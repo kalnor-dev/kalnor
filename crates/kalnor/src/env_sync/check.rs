@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::net::ToSocketAddrs;
+use std::net::{IpAddr, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -18,9 +18,44 @@ use super::{
     run_mit_timeout, which_programm,
 };
 
-const RESOLVER_SOLL: &str = "192.0.2.53";
-const RESOLVER_PROBE: &str = "git.example.invalid";
 const BOOTSTRAP_MAX_TAGE: u64 = 7;
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct CheckKonfig {
+    resolver_host: Option<String>,
+    resolver_ip: Option<String>,
+}
+
+fn check_konfig_lesen(env_dir: &Path) -> CheckKonfig {
+    let pfad = env_dir.join("check.v1.json");
+    let Ok(raw) = fs::read_to_string(&pfad) else {
+        return CheckKonfig::default();
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return CheckKonfig::default();
+    };
+    let Some(obj) = val.as_object() else {
+        return CheckKonfig::default();
+    };
+    let resolver_host = obj
+        .get("resolver_host")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| {
+            !s.is_empty() && s.is_ascii() && !s.chars().any(|c| c.is_whitespace() || c.is_control())
+        })
+        .map(str::to_owned);
+    let resolver_ip = obj
+        .get("resolver_ip")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| s.parse::<IpAddr>().is_ok())
+        .map(str::to_owned);
+    CheckKonfig {
+        resolver_host,
+        resolver_ip,
+    }
+}
 
 #[path = "check_report.rs"]
 mod report;
@@ -302,7 +337,13 @@ fn pruefe_git_zugriff(repo: &Path, home: &Path) -> CheckPunkt {
     }
 }
 
-fn pruefe_default_branch(repo: &Path) -> CheckPunkt {
+fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
+    let Some(expected_host) = git_host else {
+        return CheckPunkt::ok(
+            "Default-Branch",
+            "kein privater Git-Host konfiguriert (optional in env/check.v1.json)",
+        );
+    };
     let Some(parent) = repo.parent() else {
         return CheckPunkt::ok("Default-Branch", "uebersprungen");
     };
@@ -346,7 +387,7 @@ fn pruefe_default_branch(repo: &Path) -> CheckPunkt {
                     let Some((host, _or)) = inventory::safe_host_owner_repo(&url) else {
                         return (name, None);
                     };
-                    if host != RESOLVER_PROBE {
+                    if host != expected_host {
                         return (name, None);
                     }
                     let env = [
@@ -414,7 +455,7 @@ fn pruefe_default_branch(repo: &Path) -> CheckPunkt {
     )
 }
 
-fn pruefe_resolver(konfig: Option<&Path>, home: &Path) -> CheckPunkt {
+fn pruefe_resolver(konfig: Option<&Path>, home: &Path, check_konfig: &CheckKonfig) -> CheckPunkt {
     let profil = profil_lesen_in(konfig, home).unwrap_or_default();
     if profil != "desktop" {
         return CheckPunkt::ok(
@@ -429,22 +470,28 @@ fn pruefe_resolver(konfig: Option<&Path>, home: &Path) -> CheckPunkt {
             ),
         );
     }
-    let Ok(addrs) = format!("{RESOLVER_PROBE}:22").to_socket_addrs() else {
+    let (Some(probe), Some(soll)) = (
+        check_konfig.resolver_host.as_deref(),
+        check_konfig.resolver_ip.as_deref(),
+    ) else {
+        return CheckPunkt::ok(
+            "Resolver",
+            "nicht konfiguriert (optional in env/check.v1.json)",
+        );
+    };
+    let Ok(addrs) = format!("{probe}:22").to_socket_addrs() else {
         return CheckPunkt::hinw("Resolver", "nicht aufloesbar");
     };
     let Some(ip) = addrs.map(|a| a.ip().to_string()).next() else {
         return CheckPunkt::hinw("Resolver", "nicht aufloesbar");
     };
-    if ip == RESOLVER_SOLL {
+    if ip == soll {
         CheckPunkt::ok(
             "Resolver",
-            format!("{RESOLVER_PROBE} -> {ip} ueber konfigurierten Resolver"),
+            format!("{probe} -> {ip} ueber konfigurierten Resolver"),
         )
     } else {
-        CheckPunkt::hinw(
-            "Resolver",
-            format!("{RESOLVER_PROBE} -> {ip} (erwartet {RESOLVER_SOLL})"),
-        )
+        CheckPunkt::hinw("Resolver", format!("{probe} -> {ip} (erwartet {soll})"))
     }
 }
 
@@ -485,6 +532,7 @@ pub fn ausfuehren(json_out: bool, env_dir_override: Option<&Path>) -> Result<i32
     let env_dir = finde_env_dir(env_dir_override)?;
     let repo = repo_root_fuer(&env_dir);
     let konfig = konfig_verzeichnis();
+    let check_konfig = check_konfig_lesen(&env_dir);
     let (aufbewahrung, baseline) = pruefe_claude_settings(&home);
     let punkte = vec![
         pruefe_profil(konfig.as_deref(), &home),
@@ -495,8 +543,8 @@ pub fn ausfuehren(json_out: bool, env_dir_override: Option<&Path>) -> Result<i32
         pruefe_mcp_sperren(&home),
         pruefe_skills(&env_dir, &home),
         pruefe_git_zugriff(&repo, &home),
-        pruefe_default_branch(&repo),
-        pruefe_resolver(konfig.as_deref(), &home),
+        pruefe_default_branch(&repo, check_konfig.resolver_host.as_deref()),
+        pruefe_resolver(konfig.as_deref(), &home, &check_konfig),
         pruefe_bootstrap_alter(konfig.as_deref(), &home),
     ];
     report::ausgeben(json_out, &punkte)
@@ -544,5 +592,35 @@ mod tests {
         fs::write(home.join(".claude/CLAUDE.md"), "A").unwrap();
         let res = pruefe_anweisung(&env_dir, &home);
         assert_eq!(res.status, CheckStatus::Ok);
+    }
+
+    #[test]
+    fn check_konfig_liest_optionale_felder_und_ignoriert_ungueltige() {
+        let t = tempfile::tempdir().unwrap();
+        assert_eq!(check_konfig_lesen(t.path()), CheckKonfig::default());
+        assert_eq!(
+            pruefe_default_branch(t.path(), None).status,
+            CheckStatus::Ok
+        );
+
+        fs::write(
+            t.path().join("check.v1.json"),
+            r#"{"version":1,"resolver_host":"git.example.invalid","resolver_ip":"192.0.2.53"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            check_konfig_lesen(t.path()),
+            CheckKonfig {
+                resolver_host: Some("git.example.invalid".to_owned()),
+                resolver_ip: Some("192.0.2.53".to_owned()),
+            }
+        );
+
+        fs::write(
+            t.path().join("check.v1.json"),
+            r#"{"version":1,"resolver_host":"bad host","resolver_ip":"not-an-ip"}"#,
+        )
+        .unwrap();
+        assert_eq!(check_konfig_lesen(t.path()), CheckKonfig::default());
     }
 }
