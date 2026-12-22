@@ -19,4 +19,5 @@ pub use mapper::AgyMapper;
 pub use policy::{
     agy_env_erlaubt, agy_env_explizit, agy_kind_env, pruefe_agy_policy, pruefe_agy_settings_wert,
 };
+#[cfg(target_os = "linux")]
 pub use profil::{AgyProfil, agy_args, agy_stream_eingabe_zeile};

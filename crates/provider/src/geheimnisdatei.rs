@@ -70,12 +70,8 @@ pub fn ist_geheimnisdatei(pfad: &Path) -> bool {
             .to_str()
             .is_some_and(|k| ZUGANG_ORDNER.contains(&k.to_ascii_lowercase().as_str()))
     });
-    if in_zugangsordner
+    in_zugangsordner
         && (name == "credentials" || (name.contains("credentials") && name.ends_with(".json")))
-    {
-        return true;
-    }
-    false
 }
 
 #[cfg(test)]
