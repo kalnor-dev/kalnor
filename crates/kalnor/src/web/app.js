@@ -56,7 +56,7 @@ function aktuelleLocale() {
     { code: "en", flag: "\ud83c\uddec\ud83c\udde7", label: "English", locale: "en-US" }
   ];
   const catalogs = Object.create(null);
-  let current = "de";
+  let current = "en";
 
   function findMeta(code) {
     for (let i = 0; i < SUPPORTED.length; i += 1) {
@@ -68,11 +68,11 @@ function aktuelleLocale() {
   function readStoredLang() {
     try {
       const raw = global.localStorage && global.localStorage.getItem(I18N_KEY);
-      if (!raw) return "de";
+      if (!raw) return "en";
       const parsed = JSON.parse(raw);
-      return parsed && findMeta(parsed.sprache) ? parsed.sprache : "de";
+      return parsed && findMeta(parsed.sprache) ? parsed.sprache : "en";
     } catch (_) {
-      return "de";
+      return "en";
     }
   }
 
@@ -183,7 +183,7 @@ function aktuelleLocale() {
     lang: () => current,
     locale: () => {
       const meta = findMeta(current);
-      return meta ? meta.locale : "de-DE";
+      return meta ? meta.locale : "en-US";
     },
     supported: () => SUPPORTED.slice(),
     t: t,
