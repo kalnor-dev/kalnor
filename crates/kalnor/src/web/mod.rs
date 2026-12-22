@@ -1455,20 +1455,26 @@ impl Drop for TokenDatei {
     }
 }
 
-/// Loescht die Port-Datei beim Verlassen der Serverfunktion.
+/// Loescht die Port-Datei beim Verlassen nur, wenn sie noch zum eigenen Port gehoert.
 struct PortDatei {
     pfad: PathBuf,
+    port: u16,
 }
 
 impl PortDatei {
-    fn neu(pfad: PathBuf) -> Self {
-        Self { pfad }
+    fn neu(pfad: PathBuf, port: u16) -> Self {
+        Self { pfad, port }
     }
 }
 
 impl Drop for PortDatei {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.pfad);
+        let aktuell = std::fs::read_to_string(&self.pfad)
+            .ok()
+            .and_then(|s| s.trim().parse::<u16>().ok());
+        if aktuell == Some(self.port) {
+            let _ = std::fs::remove_file(&self.pfad);
+        }
     }
 }
 
@@ -1726,6 +1732,51 @@ fn finde_desktop_shell_pfad(exe: &Path, paket: bool, vorgabe: Option<PathBuf>) -
         .find(|dir| dir.join("main.js").is_file())
 }
 
+fn server_erreichbar(port: u16) -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(250)).is_ok()
+}
+
+fn aktiver_web_port() -> Option<u16> {
+    let daten = konfig::daten_verzeichnis_lesend().ok()?;
+    let port_text = std::fs::read_to_string(daten.join("web").join("port")).ok()?;
+    let port: u16 = port_text.trim().parse().ok()?;
+    server_erreichbar(port).then_some(port)
+}
+
+fn stelle_web_server_fuer_open_sicher() -> Result<String, WebFehler> {
+    if aktiver_web_port().is_some() {
+        return erzeuge_anmelde_url();
+    }
+    let exe = aktuelles_programm().map_err(WebFehler::Sonstiges)?;
+    let mut kind = std::process::Command::new(&exe)
+        .arg("web")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|fehler| {
+            WebFehler::Sonstiges(format!(
+                "Der lokale Kalnor-Webdienst konnte nicht gestartet werden: {fehler}"
+            ))
+        })?;
+    let frist = std::time::Instant::now() + Duration::from_secs(10);
+    while std::time::Instant::now() < frist {
+        if let Ok(Some(status)) = kind.try_wait() {
+            return Err(WebFehler::Sonstiges(format!(
+                "Der lokale Kalnor-Webdienst wurde beim Start beendet ({status})."
+            )));
+        }
+        if aktiver_web_port().is_some() {
+            return erzeuge_anmelde_url();
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(WebFehler::Sonstiges(
+        "Der lokale Kalnor-Webdienst konnte nicht gestartet werden.".to_owned(),
+    ))
+}
+
 /// Erzeugt ein Einmal-Token und öffnet die Arbeitsfläche direkt im Browser oder in der Desktop-Shell.
 pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
     let eff_app = if als_desktop {
@@ -1756,7 +1807,7 @@ pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
         als_app
     };
 
-    let url = erzeuge_anmelde_url()?;
+    let url = stelle_web_server_fuer_open_sicher()?;
     let (prog, args) = waehle_browser_befehl(eff_app, &url, bin_im_path);
     std::process::Command::new(prog)
         .args(&args)
@@ -1809,7 +1860,7 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
         datei.write_all(tatsaechlicher_port.to_string().as_bytes())?;
     }
     setze_datei_rechte(&port_pfad);
-    let _port_guard = PortDatei::neu(port_pfad.clone());
+    let _port_guard = PortDatei::neu(port_pfad.clone(), tatsaechlicher_port);
 
     let vorschau_port_gewuenscht = match args.vorschau_port {
         Some(gewuenscht) => gewuenscht,
@@ -9498,5 +9549,20 @@ mod tests {
         // 4. Inbox nutzt denselben Cache konsistent
         let ib = inbox::sammeln(&zustand, time::OffsetDateTime::now_utc()).expect("inbox");
         assert_eq!(ib.count, 0);
+    }
+
+    #[test]
+    fn port_datei_loescht_nur_eigenen_port() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let pfad = dir.path().join("port");
+        std::fs::write(&pfad, "8741").expect("write");
+
+        // Fremder Guard (18741) darf die Port-Datei von 8741 nicht loeschen.
+        drop(PortDatei::neu(pfad.clone(), 18741));
+        assert_eq!(std::fs::read_to_string(&pfad).expect("read"), "8741");
+
+        // Eigener Guard (8741) entfernt sie.
+        drop(PortDatei::neu(pfad.clone(), 8741));
+        assert!(!pfad.exists());
     }
 }
