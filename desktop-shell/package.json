@@ -74,7 +74,7 @@
     "afterPack": "./packaging/after-pack.cjs"
   },
   "devDependencies": {
-    "electron": "44.11.2",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "@electron/asar": "3.4.1"
   }
