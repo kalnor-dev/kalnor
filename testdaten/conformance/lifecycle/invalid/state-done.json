@@ -1,0 +1,10 @@
+{
+  "reason": "done is not a run state (success is succeeded)",
+  "expect_error": "enum",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "running",
+    "to": "done"
+  }
+}

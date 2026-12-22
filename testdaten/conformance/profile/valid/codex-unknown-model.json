@@ -1,0 +1,28 @@
+{
+  "reason": "codex: model unknown, context length unknown",
+  "document": {
+    "schema_version": 0,
+    "id": "codex-cli",
+    "revision": 3,
+    "backend": "codex",
+    "model": "unknown",
+    "effort": "medium",
+    "rights": [
+      "read",
+      "write"
+    ],
+    "max_confidentiality": "abo-cli",
+    "capabilities": {
+      "tools": true,
+      "mcp": true,
+      "skills": false,
+      "resume": true,
+      "structured_output": true,
+      "vision": true,
+      "compaction": true,
+      "sandbox": false,
+      "context_length": "unknown"
+    },
+    "sha": "6de147e973792fef662c017d5643e00b837fab6f88517520beca9e5386d0f850"
+  }
+}

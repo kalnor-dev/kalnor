@@ -1,0 +1,992 @@
+/* Kalnor Arbeitsfläche — Werkbuch 2.0: Fenstergerüst und Zonen-Layout. */
+
+@layer layout {
+/* ---------- Layout: Fenstergerüst (P1c-Struktur) ----------
+   Icon-Leiste voll hoch, rechts davon Kopfleiste und Zonen. Breiten aus den Variablen auf :root
+   (--breite-links, --breite-arbeitsbereich, --breite-details), gesetzt nur per CSSOM. */
+
+.app {
+  display: flex;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.rest {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Hauptnavigation mit dem Link zur Startseite an erster Stelle. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: var(--breite-rail);
+  flex: none;
+  padding: 6px 0 8px;
+  background: linear-gradient(180deg, var(--flaeche_2), var(--bg));
+  border-right: 1px solid var(--rand);
+}
+
+.rail-oben,
+.rail-unten {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.rail .menue {
+  inset: auto auto 8px calc(var(--breite-rail) + 8px);
+}
+
+/* Kopfleiste über den Zonen */
+.kopf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: var(--kopf-h);
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--rand);
+  background: linear-gradient(110deg, var(--flaeche_2), var(--flaeche) 60%);
+  flex: none;
+  min-width: 0;
+}
+
+.kopf-zonen {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nur-im-fokus {
+  display: none;
+}
+
+.app.fokus .nur-im-fokus {
+  display: inline-flex;
+}
+
+.app.fokus .nicht-im-fokus,
+.app.fokus .rail,
+.app.fokus .zone-liste,
+.app.fokus .zone-arbeit,
+.app.fokus .zone-details,
+.app.fokus .details-leiste,
+.app.fokus .zone-unten,
+.app.fokus .griff-unten,
+.app.fokus .dock-abwurf-unten,
+.app.fokus .griff {
+  display: none;
+}
+
+.app.fokus .kopf {
+  min-height: 36px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.app.ohne-rail .rail {
+  display: none;
+}
+
+/* Menü „Ansicht“ */
+.ansicht-menue {
+  inset: calc(var(--kopf-h) + 4px) 12px auto auto;
+  width: min(21rem, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--kopf-h) - 16px);
+  overflow: auto;
+  padding: 8px;
+}
+
+.ansicht-menue .menue-titel {
+  margin: 8px 4px 4px;
+}
+
+.ansicht-menue .menue-titel:first-child {
+  margin-top: 0;
+}
+
+.am-gruppe {
+  display: grid;
+  gap: 2px;
+}
+
+.am-knopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.am-knopf:hover {
+  background: var(--hover);
+}
+
+.am-info {
+  color: var(--text_3);
+  font-size: var(--text-xs);
+}
+
+.am-schalter {
+  align-items: center;
+}
+
+.am-haken {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--rand_bedienelement);
+  border-radius: var(--radius-s);
+}
+
+.am-schalter[aria-pressed="true"] .am-haken {
+  background: var(--akzent);
+  border-color: var(--akzent);
+  box-shadow: inset 0 0 0 2px var(--flaeche);
+}
+
+.am-segment {
+  margin: 0 4px;
+}
+
+.am-segment .segment-knopf {
+  flex: 1 1 auto;
+  padding: 0 0.5rem;
+}
+
+.am-paletten {
+  display: grid;
+  gap: 6px;
+  margin: 6px 4px 2px;
+}
+
+.am-paletten label {
+  font-size: var(--text-xs);
+  color: var(--text-2);
+  display: grid;
+  gap: 3px;
+}
+
+.am-theme-wahl { display: flex; align-items: center; gap: 6px; }
+.am-theme-wahl select { min-width: 0; flex: 1 1 auto; }
+.am-theme-wahl button, .ein-theme-wahl button { flex: 0 0 38px; width: 38px; min-width: 38px; padding: 0; }
+.ein-theme-wahl { display: flex; align-items: center; gap: 8px; }
+.ein-theme-wahl select { min-width: 0; flex: 1 1 auto; }
+.theme-mode svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-mode[data-mode="system"] .mode-system,
+.theme-mode[data-mode="light"] .mode-light,
+.theme-mode[data-mode="dark"] .mode-dark { display: block; }
+
+.am-fuss {
+  margin-top: 8px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--rand);
+}
+
+/* Rumpf: Liste | Griff | Mitte (Verlauf, Griff, Arbeitsbereich) | Griff | Details */
+.rumpf {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.zone {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.zone-liste {
+  width: var(--breite-links);
+  flex: none;
+  border-right: 1px solid color-mix(in srgb, var(--rand) 45%, transparent);
+  background: var(--flaeche);
+}
+
+.zonen-kopf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 12px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rand) 40%, transparent);
+}
+
+.zonen-kopf .suche-zeile {
+  padding: 0;
+}
+
+.zonen-kopf .chips {
+  padding: 0;
+}
+
+
+.mitte {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mitte-stapel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: min(520px, 100%);
+  min-height: 0;
+  isolation: isolate;
+  z-index: 0;
+}
+
+.haupt {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  scroll-behavior: smooth;
+}
+
+.haupt:focus {
+  outline: none;
+}
+
+.zone-arbeit {
+  width: var(--breite-arbeitsbereich);
+  flex: none;
+  overflow: auto;
+  border-left: 1px solid color-mix(in srgb, var(--rand) 45%, transparent);
+  background: var(--flaeche);
+}
+
+.arbeit-kopf {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--rand) 45%, transparent);
+  background: var(--bg);
+}
+
+.arbeit-kopf .reiter {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 2px;
+}
+
+
+.arbeit-leer {
+  padding: 16px;
+  color: var(--text_2);
+  font-size: var(--text-sm);
+}
+
+.zone-arbeit .panel {
+  max-width: none;
+  padding: 16px;
+}
+
+.zone-details {
+  width: var(--breite-details);
+  flex: none;
+  overflow: auto;
+  border-left: 1px solid var(--rand);
+  background: var(--flaeche);
+}
+
+.details-leiste {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 40px;
+  flex: none;
+  padding: 8px 0;
+  border-left: 1px solid color-mix(in srgb, var(--rand) 45%, transparent);
+  background: var(--bg);
+}
+
+
+.details-leiste-bereiche {
+  display: grid;
+  gap: 4px;
+}
+
+.app.z-details-leiste .details-leiste {
+  display: flex;
+}
+
+.app.z-details-leiste .zone-details,
+.app.z-details-leiste #griff-details,
+.app.z-details-zu .zone-details,
+.app.z-details-zu #griff-details,
+.app.z-liste-zu .zone-liste,
+.app.z-liste-zu #griff-liste,
+.app.z-liste-weicht .zone-liste,
+.app.z-liste-weicht #griff-liste,
+.app.z-arbeit-zu .zone-arbeit,
+.app.z-arbeit-zu #griff-arbeit,
+.app.ohne-arbeit .zone-arbeit,
+.app.ohne-arbeit #griff-arbeit,
+.app[data-ansicht="start"] .zone-details,
+.app[data-ansicht="start"] #griff-details,
+.app[data-ansicht="start"] .details-leiste,
+.app[data-ansicht="kosten"] .zone-details,
+.app[data-ansicht="kosten"] #griff-details,
+.app[data-ansicht="kosten"] .details-leiste,
+.app[data-ansicht="einstellungen"] .zone-details,
+.app[data-ansicht="einstellungen"] #griff-details,
+.app[data-ansicht="einstellungen"] .details-leiste,
+.app[data-ansicht="durchsicht"] .zone-details,
+.app[data-ansicht="durchsicht"] #griff-details,
+.app[data-ansicht="durchsicht"] .details-leiste {
+  display: none;
+}
+
+/* Überlagerung bei Platzmangel: Liste über dem Verlauf, Arbeitsbereich rechts darüber */
+.app.z-liste-ueber .zone-liste {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-overlay);
+  border-right: 1px solid var(--rand_bedienelement);
+  box-shadow: var(--dialog);
+}
+
+.app.z-liste-ueber #griff-liste {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--breite-links);
+  z-index: 21;
+}
+
+.app.z-arbeit-ueber .zone-arbeit {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: var(--z-overlay);
+  max-width: 100%;
+  border-left: 1px solid var(--rand_bedienelement);
+  box-shadow: var(--dialog);
+}
+
+/* Der Arbeitsbereich bezieht sich auf den Rumpf, damit er auch die Details überdeckt */
+.app.z-arbeit-ueber .mitte {
+  position: static;
+}
+
+/* Vorgeholte Liste liegt über der Arbeitsbereich-Überlagerung */
+.app.z-liste-ueber.z-arbeit-ueber .zone-liste {
+  z-index: 22;
+}
+
+.app.z-liste-ueber.z-arbeit-ueber #griff-liste {
+  z-index: 23;
+}
+
+.app.z-arbeit-ueber #griff-arbeit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: var(--breite-arbeitsbereich);
+  z-index: 21;
+}
+
+/* Details vorgeholt: über der Arbeitsbereich-Überlagerung, nie über dem Verlauf */
+.app.z-details-vorn .zone-details,
+.app.z-details-vorn .details-leiste {
+  position: relative;
+  z-index: 22;
+}
+
+.app.z-details-vorn #griff-details {
+  z-index: 23;
+}
+
+/* Griffe: schlanke 6 px Trefferfläche, Linie erst bei Hover und Fokus */
+.griff {
+  position: relative;
+  flex: none;
+  width: 6px;
+  margin: 0 -3px;
+  z-index: var(--z-sticky);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.griff::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+  transition: background-color 120ms ease-out;
+}
+
+.griff:hover::after {
+  background: var(--rand_bedienelement);
+}
+
+.griff.zieht::after {
+  background: var(--text_3);
+}
+
+.griff:focus-visible {
+  outline: none;
+}
+
+.griff:focus-visible::after {
+  background: var(--fokus);
+}
+
+#griff-details:focus-visible {
+  outline: 2px solid var(--fokus);
+}
+
+.app.zieht-breite,
+.app.zieht-breite * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.griff-eingabe {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: -1px 0 -3px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.griff-eingabe::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 32px;
+  height: 2px;
+  border-radius: 99px;
+  transform: translateX(-50%);
+  background: var(--rand-stark);
+  opacity: 0.35;
+  transition: opacity 120ms ease-out, background-color 120ms ease-out, width 120ms ease-out;
+}
+
+.griff-eingabe:hover::after,
+.griff-eingabe:focus-visible::after {
+  opacity: 0.9;
+  width: 52px;
+  background: var(--akzent);
+}
+
+.griff-eingabe.zieht::after {
+  opacity: 1;
+  width: 72px;
+  background: var(--akzent);
+}
+
+.griff-eingabe:focus-visible {
+  outline: 2px solid var(--fokus);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+.app.zieht-hoehe,
+.app.zieht-hoehe * {
+  cursor: row-resize;
+  user-select: none;
+}
+
+/* Bereiche: einheitlicher Kopf, eingeklappt mit Einzeiler */
+.bereiche {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.zone-liste .bereiche {
+  flex: 1;
+}
+
+.bereich {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--rand) 40%, transparent);
+}
+
+.zone-liste .bereich:not(.zu) {
+  flex: 1;
+}
+
+.bereich-rumpf {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.bereich-kopf {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 8px;
+  background: inherit;
+}
+
+.zone-liste .bereich-kopf {
+  background: var(--flaeche);
+}
+
+.zone-details .bereich-kopf {
+  background: var(--bg);
+}
+
+.bereich-schalter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--text_2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bereich-schalter:hover {
+  background: var(--hover);
+}
+
+.bereich-chevron {
+  width: 12px;
+  height: 12px;
+  transition: transform 180ms ease-in-out;
+}
+
+.bereich-schalter[aria-expanded="true"] .bereich-chevron {
+  transform: rotate(90deg);
+}
+
+.bereich-titel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text_2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bereich-anzahl {
+  color: var(--text_3);
+  font: 12px var(--mono);
+}
+
+.bereich-summe {
+  margin: 0;
+  padding: 0 8px 4px 28px;
+  color: var(--text_3);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* Details: vorhandene Kopfdaten des Laufs, schmal gesetzt */
+.zone-details .bereich-rumpf {
+  padding: 0 12px 12px;
+}
+
+.details-lauf,
+.app:not([data-ansicht="detail"]) .details-leer {
+  display: grid;
+  gap: 8px;
+}
+
+.app:not([data-ansicht="detail"]) .details-lauf,
+.app[data-ansicht="detail"] .details-leer {
+  display: none;
+}
+
+.details-leer {
+  color: var(--text_3);
+  font-size: var(--text-xs);
+}
+
+.zone-details .d-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.zone-details .meta-chip,
+.zone-details .id-zeile code {
+  max-width: 100%;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.zone-details .d-aktionen {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.zone-details .id-zeile {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.zone-details .id-zeile code {
+  min-width: 0;
+}
+
+/* Rückgängig-Hinweiszeile: 10 s, bleibt bei Tastaturfokus stehen */
+.hinweis {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(640px, calc(100% - 32px));
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--rand_bedienelement);
+  border-radius: var(--radius-m);
+  background: var(--flaeche);
+  box-shadow: var(--dialog);
+  transform: translateX(-50%);
+}
+
+.hinweis-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+
+/* Titel brechen um und werden nie abgeschnitten (Konzept, Abschnitt 5) */
+.d-titel,
+.lauf-titel,
+.lauf-meta,
+.bereich-titel,
+.ansicht h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.d-leiste-zeile,
+.lauf,
+.lauf-r1 {
+  min-width: 0;
+}
+
+.nur-mobil {
+  display: none;
+}
+
+.statband {
+  display: none;
+}
+
+/* Handy (Zeiger grob) und Notlayout unter 720 px: eine Zone zur Zeit, gespeicherte Breiten
+   gelten nicht, die Icon-Leiste liegt unten. */
+@media (pointer: coarse), (max-width: 719.98px) {
+  .app {
+    flex-direction: column;
+  }
+
+  .rest {
+    order: 1;
+  }
+
+  .rail {
+    order: 2;
+    flex-direction: row;
+    justify-content: space-around;
+    width: auto;
+    min-height: 56px;
+    padding: 0;
+    border-right: 0;
+    border-top: 1px solid var(--rand);
+  }
+
+  .rail-oben,
+  .rail-unten {
+    flex-direction: row;
+    gap: 0;
+  }
+
+  .rail-knopf {
+    width: 48px;
+    min-height: 48px;
+  }
+
+  .rail .menue {
+    inset: auto 8px calc(56px + 8px) auto;
+  }
+
+  .app.ohne-rail .rail,
+  .app.fokus .rail {
+    display: flex;
+  }
+
+  .griff,
+  .griff-unten,
+  .zone-unten,
+  .dock-abwurf-unten,
+  .details-leiste,
+  .nicht-im-fokus[data-zone-knopf="liste"] {
+    display: none !important;
+  }
+
+  .mitte-stapel {
+    min-width: 0;
+  }
+
+  .zone-liste,
+  .zone-details,
+  .zone-arbeit {
+    width: 100%;
+    border: 0;
+  }
+
+  .mitte {
+    flex-direction: column;
+  }
+
+  .app .zone-liste,
+  .app .zone-details,
+  .app .zone-arbeit,
+  .app .haupt {
+    display: none;
+  }
+
+  .app[data-mobil="liste"] .zone-liste,
+  .app[data-mobil="details"] .zone-details {
+    display: flex;
+    flex: 1;
+  }
+
+  .app[data-mobil="haupt"] .haupt {
+    display: block;
+  }
+
+  .app[data-mobil="arbeit"]:not(.ohne-arbeit) .zone-arbeit {
+    display: flex;
+    flex: 1;
+  }
+
+  .app[data-mobil="liste"] .mitte,
+  .app[data-mobil="details"] .mitte {
+    display: none;
+  }
+
+  .haupt {
+    min-width: 0;
+  }
+
+  .nur-mobil {
+    display: inline-flex;
+  }
+
+  .nur-mobil[hidden] {
+    display: none !important;
+  }
+
+  .nur-desktop {
+    display: none;
+  }
+
+  .fab {
+    display: inline-flex;
+  }
+
+  .app[data-mobil="haupt"] .fab,
+  .app[data-mobil="arbeit"] .fab,
+  .app[data-mobil="details"] .fab {
+    display: none;
+  }
+
+  .statband {
+    display: flex;
+    gap: 16px;
+    padding: 10px 14px 0;
+    color: var(--text-2);
+    font-size: var(--text-sm);
+  }
+
+  .liste-bereich {
+    padding-bottom: 84px;
+  }
+
+  .kopf .kopf-stat {
+    display: none;
+  }
+
+  .bereich-schalter,
+  .am-knopf {
+    min-height: 44px;
+  }
+
+  body {
+    font-size: var(--text-base);
+  }
+}
+
+.kopf-stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+.stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.kopf-stat .stat {
+  padding: 3px 8px;
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+
+.kopf-stat.aktiv .stat:first-child {
+  border-color: color-mix(in srgb, var(--run) 45%, var(--rand));
+  color: var(--run);
+}
+
+.stat-etikett {
+  color: var(--text-3);
+}
+
+.stat-punkt {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--off);
+}
+
+.kopf-stat.aktiv .stat-punkt,
+.statband.aktiv .stat-punkt {
+  background: var(--run);
+  animation: puls 1.6s ease-in-out infinite;
+}
+}
+
+.quota-vorschau {
+  position: relative;
+}
+
+#quota-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  inset-inline-start: 100%;
+  bottom: 0;
+  width: min(29rem, calc(100vw - 5rem));
+  max-height: min(75vh, 36rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: .3rem .85rem;
+  color: var(--text);
+  background: var(--flaeche_2);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-s);
+  font: 400 .875rem/1.45 var(--sans);
+}
+
+.quota-vorschau:hover #quota-tooltip:not(:empty),
+.quota-vorschau:focus-within #quota-tooltip:not(:empty) {
+  display: block;
+}
+
+.quota-gruppe {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 1fr) minmax(0, 3fr);
+  gap: .75rem;
+  padding: .45rem 0;
+  overflow-wrap: anywhere;
+}
+
+.quota-gruppe + .quota-gruppe {
+  border-top: 1px solid var(--rand);
+}
+
+.quota-fenster {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 .5rem;
+}
+
+.quota-fenster + .quota-fenster {
+  margin-top: .4rem;
+}
+
+.quota-messwert {
+  grid-column: 2;
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-ruecksetzung {
+  grid-column: 1 / -1;
+}
+
+@media (pointer: coarse), (max-width: 719.98px) {
+  #quota-tooltip {
+    position: fixed;
+    inset-inline: .5rem;
+    bottom: 3.5rem;
+    width: auto;
+  }
+}

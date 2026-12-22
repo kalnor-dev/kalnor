@@ -1,0 +1,467 @@
+// Selektiver Diff-Viewer (Partial Apply pro Datei & pro Hunk) + Inline-Hunk-Kommentare.
+// Backend-Vertrag: POST /api/runs/{id}/changes/apply mit { state_hash, files?, hunks?, force_conflicts? }.
+// Regel aus aenderungen.rs: Ein Pfad darf niemals zugleich in files und hunks stehen.
+
+import { byId, el } from "./dom.js";
+
+export function createDiffSelection(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const eligible = new Set();
+  const conflictPaths = new Set();
+  const hunkCounts = new Map();
+  list.forEach((e) => {
+    if (!e || typeof e.path !== "string") {
+      return;
+    }
+    if (e.blocked || e.ignored) {
+      return;
+    }
+    eligible.add(e.path);
+    if (e.conflict) {
+      conflictPaths.add(e.path);
+    }
+    if (typeof e.hunk_count === "number" && e.hunk_count >= 0) {
+      hunkCounts.set(e.path, e.hunk_count);
+    }
+  });
+  return {
+    eligible,
+    conflictPaths,
+    hunkCounts,
+    selectedFiles: new Set(eligible),
+    selectedHunks: new Map(),
+    knownHunks: new Map(),
+  };
+}
+
+export function registerFileHunks(sel, path, hunks) {
+  if (!sel || !sel.eligible.has(path)) {
+    return;
+  }
+  const indices = (Array.isArray(hunks) ? hunks : [])
+    .map((h, i) => (h && Number.isInteger(h.index) ? h.index : i))
+    .sort((a, b) => a - b);
+  sel.knownHunks.set(path, indices);
+  sel.hunkCounts.set(path, indices.length);
+  if (sel.selectedHunks.has(path)) {
+    const valid = new Set(indices);
+    const filtered = new Set([...sel.selectedHunks.get(path)].filter((idx) => valid.has(idx)));
+    if (filtered.size === 0) {
+      sel.selectedHunks.delete(path);
+    } else if (indices.length > 0 && filtered.size === indices.length) {
+      sel.selectedHunks.delete(path);
+      sel.selectedFiles.add(path);
+    } else {
+      sel.selectedHunks.set(path, filtered);
+    }
+  }
+}
+
+export function getFileCheckState(sel, path) {
+  if (!sel || !sel.eligible.has(path)) {
+    return { checked: false, indeterminate: false };
+  }
+  if (sel.selectedFiles.has(path)) {
+    return { checked: true, indeterminate: false };
+  }
+  const partial = sel.selectedHunks.get(path);
+  if (partial && partial.size > 0) {
+    return { checked: false, indeterminate: true };
+  }
+  return { checked: false, indeterminate: false };
+}
+
+export function isHunkSelected(sel, path, hunkIndex) {
+  if (!sel || !sel.eligible.has(path)) {
+    return false;
+  }
+  if (sel.selectedFiles.has(path)) {
+    return true;
+  }
+  const partial = sel.selectedHunks.get(path);
+  return Boolean(partial && partial.has(hunkIndex));
+}
+
+export function toggleFileSelection(sel, path, checked) {
+  if (!sel || !sel.eligible.has(path)) {
+    return;
+  }
+  sel.selectedHunks.delete(path);
+  if (checked) {
+    sel.selectedFiles.add(path);
+  } else {
+    sel.selectedFiles.delete(path);
+  }
+}
+
+export function toggleAllSelection(sel, checked) {
+  if (!sel) {
+    return;
+  }
+  sel.selectedHunks.clear();
+  sel.selectedFiles.clear();
+  if (checked) {
+    sel.eligible.forEach((p) => sel.selectedFiles.add(p));
+  }
+}
+
+export function toggleHunkSelection(sel, path, hunkIndex, checked, allIndices) {
+  if (!sel || !sel.eligible.has(path)) {
+    return;
+  }
+  const known = Array.isArray(allIndices) && allIndices.length > 0
+    ? allIndices.slice().sort((a, b) => a - b)
+    : (sel.knownHunks.get(path) || [hunkIndex]).slice().sort((a, b) => a - b);
+  sel.knownHunks.set(path, known);
+
+  let set;
+  if (sel.selectedFiles.has(path)) {
+    set = new Set(known);
+    sel.selectedFiles.delete(path);
+  } else {
+    set = new Set(sel.selectedHunks.get(path) || []);
+  }
+  if (checked) {
+    set.add(hunkIndex);
+  } else {
+    set.delete(hunkIndex);
+  }
+  if (set.size === 0) {
+    sel.selectedHunks.delete(path);
+    sel.selectedFiles.delete(path);
+  } else if (known.length > 0 && set.size >= known.length && known.every((idx) => set.has(idx))) {
+    sel.selectedHunks.delete(path);
+    sel.selectedFiles.add(path);
+  } else {
+    sel.selectedHunks.set(path, set);
+  }
+}
+
+export function summarizeSelection(sel) {
+  if (!sel) {
+    return {
+      eligibleCount: 0,
+      wholeFilesCount: 0,
+      partialFilesCount: 0,
+      selectedHunksCount: 0,
+      touchedFilesCount: 0,
+      selectedConflicts: [],
+      anySelected: false,
+      allSelected: false,
+    };
+  }
+  const wholeFilesCount = sel.selectedFiles.size;
+  let partialFilesCount = 0;
+  let selectedHunksCount = 0;
+  const selectedConflicts = [];
+
+  sel.selectedFiles.forEach((p) => {
+    if (sel.conflictPaths.has(p)) {
+      selectedConflicts.push(p);
+    }
+  });
+  sel.selectedHunks.forEach((set, p) => {
+    if (set.size > 0) {
+      partialFilesCount += 1;
+      selectedHunksCount += set.size;
+      if (sel.conflictPaths.has(p)) {
+        selectedConflicts.push(p);
+      }
+    }
+  });
+
+  const touchedFilesCount = wholeFilesCount + partialFilesCount;
+  const eligibleCount = sel.eligible.size;
+  const allSelected = eligibleCount > 0 && wholeFilesCount === eligibleCount && partialFilesCount === 0;
+  return {
+    eligibleCount,
+    wholeFilesCount,
+    partialFilesCount,
+    selectedHunksCount,
+    touchedFilesCount,
+    selectedConflicts,
+    anySelected: touchedFilesCount > 0,
+    allSelected,
+  };
+}
+
+export function buildPartialApplyPayload(stateHash, sel, forceConflicts) {
+  const summary = summarizeSelection(sel);
+  if (!summary.anySelected) {
+    return null;
+  }
+  const body = {};
+  if (typeof stateHash === "string" && stateHash) {
+    body.state_hash = stateHash;
+  }
+  if (forceConflicts) {
+    body.force_conflicts = true;
+  }
+  const files = [...sel.selectedFiles].sort();
+  const hunks = {};
+  let hasHunks = false;
+  sel.selectedHunks.forEach((set, path) => {
+    if (sel.selectedFiles.has(path) || set.size === 0) {
+      return;
+    }
+    hunks[path] = [...set].sort((a, b) => a - b);
+    hasHunks = true;
+  });
+  if (files.length > 0) {
+    body.files = files;
+  }
+  if (hasHunks) {
+    body.hunks = hunks;
+  }
+  return body;
+}
+
+export function formatSelectionLabel(summary) {
+  if (!summary || !summary.anySelected) {
+    return "Auswahl übernehmen";
+  }
+  const parts = [];
+  if (summary.wholeFilesCount > 0) {
+    parts.push(summary.wholeFilesCount === 1 ? "1 Datei" : summary.wholeFilesCount + " Dateien");
+  }
+  if (summary.selectedHunksCount > 0) {
+    parts.push(summary.selectedHunksCount === 1 ? "1 Hunk" : summary.selectedHunksCount + " Hunks");
+  }
+  return "Auswahl (" + parts.join(", ") + ")";
+}
+
+export function formatHunkCommentPrompt(path, hunk) {
+  const cleanPath = String(path || "").trim();
+  const oldStart = hunk && typeof hunk.old_start === "number" ? hunk.old_start : 1;
+  const newStart = hunk && typeof hunk.new_start === "number" ? hunk.new_start : 1;
+  const lines = hunk && Array.isArray(hunk.lines) ? hunk.lines : [];
+  const oldLen = lines.filter((l) => l && l.kind !== "+").length;
+  const newLen = lines.filter((l) => l && l.kind !== "-").length;
+  const header = "@@ -" + oldStart + "," + oldLen + " +" + newStart + "," + newLen + " @@";
+  const excerpt = lines
+    .filter((l) => l && (l.kind === "+" || l.kind === "-"))
+    .slice(0, 6)
+    .map((l) => l.kind + " " + String(l.text || ""))
+    .join("\n");
+  const linesOut = ["Kommentar zu `" + cleanPath + "` (" + header + "):"];
+  if (excerpt) {
+    linesOut.push("```diff", excerpt, "```");
+  }
+  linesOut.push("");
+  return linesOut.join("\n");
+}
+
+export function createDiffSelectController(bridge) {
+  let stateSig = "";
+  let selection = createDiffSelection([]);
+  let currentPath = null;
+  let currentHunks = [];
+
+  function syncToolbar() {
+    const bar = byId("a-auswahl-leiste");
+    const countEl = byId("a-auswahl-zaehler");
+    const applySelBtn = byId("a-auswahl-uebernehmen");
+    const toggleAllBtn = byId("a-auswahl-alle");
+    const summary = summarizeSelection(selection);
+    const active = bridge.isChainRunning() || bridge.isApplyBusy();
+
+    if (bar) {
+      bar.hidden = summary.eligibleCount === 0;
+    }
+    if (countEl) {
+      if (summary.allSelected) {
+        countEl.textContent =
+          summary.eligibleCount === 1
+            ? "1 von 1 Datei gewählt"
+            : summary.eligibleCount + " von " + summary.eligibleCount + " Dateien gewählt";
+      } else if (!summary.anySelected) {
+        countEl.textContent = "Keine Änderung gewählt";
+      } else {
+        const teile = [];
+        if (summary.wholeFilesCount > 0) {
+          teile.push(summary.wholeFilesCount === 1 ? "1 Datei" : summary.wholeFilesCount + " Dateien");
+        }
+        if (summary.selectedHunksCount > 0) {
+          teile.push(
+            summary.selectedHunksCount === 1
+              ? "1 Hunk"
+              : summary.selectedHunksCount + " Hunks"
+          );
+        }
+        countEl.textContent = "Gewählt: " + teile.join(" + ");
+      }
+    }
+    if (toggleAllBtn) {
+      toggleAllBtn.textContent = summary.allSelected ? "Keine wählen" : "Alle wählen";
+      toggleAllBtn.disabled = active || summary.eligibleCount === 0;
+    }
+    if (applySelBtn) {
+      applySelBtn.hidden = summary.eligibleCount === 0;
+      applySelBtn.textContent = formatSelectionLabel(summary);
+      applySelBtn.disabled = active || !summary.anySelected;
+    }
+  }
+
+  function syncFileCheckboxes() {
+    document.querySelectorAll("#a-inhalt .datei-check").forEach((cb) => {
+      const p = cb.dataset.path;
+      const st = getFileCheckState(selection, p);
+      cb.checked = st.checked;
+      cb.indeterminate = st.indeterminate;
+    });
+  }
+
+  function syncHunkCheckboxes() {
+    if (!currentPath) {
+      return;
+    }
+    document.querySelectorAll("#a-diff .hunk-check").forEach((cb) => {
+      const idx = Number(cb.dataset.hunkIndex);
+      cb.checked = isHunkSelected(selection, currentPath, idx);
+    });
+  }
+
+  function onChangesRendered(data) {
+    const entries = data && Array.isArray(data.entries) ? data.entries : [];
+    const sig = String((data && data.state_hash) || "") + ":" + entries.map((e) => e.path + "|" + e.kind + "|" + Boolean(e.conflict)).join(",");
+    if (sig !== stateSig) {
+      stateSig = sig;
+      selection = createDiffSelection(entries);
+    }
+
+    ["a-konflikte-liste", "a-bereit-liste"].forEach((listId) => {
+      const ul = byId(listId);
+      if (!ul) {
+        return;
+      }
+      ul.querySelectorAll("li.datei-li").forEach((li) => {
+        const rowBtn = li.querySelector(".datei-zeile");
+        if (!rowBtn) {
+          return;
+        }
+        const path = rowBtn.dataset.path;
+        if (!path || !selection.eligible.has(path)) {
+          return;
+        }
+        if (li.querySelector(".datei-check")) {
+          return;
+        }
+        const wrap = el("label", "datei-check-wrap");
+        const cb = el("input", "datei-check");
+        cb.type = "checkbox";
+        cb.dataset.path = path;
+        cb.ariaLabel = "Datei " + path + " zur Übernahme wählen";
+        const st = getFileCheckState(selection, path);
+        cb.checked = st.checked;
+        cb.indeterminate = st.indeterminate;
+        cb.addEventListener("change", () => {
+          toggleFileSelection(selection, path, cb.checked);
+          syncFileCheckboxes();
+          syncHunkCheckboxes();
+          syncToolbar();
+        });
+        wrap.appendChild(cb);
+        li.classList.add("mit-auswahl");
+        li.prepend(wrap);
+      });
+    });
+
+    syncFileCheckboxes();
+    syncToolbar();
+  }
+
+  function onDiffRendered(entry, diffData) {
+    const path = (entry && entry.path) || (diffData && diffData.path) || "";
+    const hunks = diffData && Array.isArray(diffData.hunks) ? diffData.hunks : [];
+    currentPath = path;
+    currentHunks = hunks;
+    if (!path || hunks.length === 0) {
+      return;
+    }
+    const eligible = selection.eligible.has(path);
+    if (eligible) {
+      registerFileHunks(selection, path, hunks);
+    }
+    const allIndices = hunks.map((h, i) => (Number.isInteger(h.index) ? h.index : i));
+    const hunkRows = document.querySelectorAll("#a-diff .dz-kopf");
+    hunkRows.forEach((row, pos) => {
+      const hunk = hunks[pos];
+      if (!hunk || row.querySelector(".dz-hunk-aktionen")) {
+        return;
+      }
+      const hunkIndex = Number.isInteger(hunk.index) ? hunk.index : pos;
+      const controls = el("span", "dz-hunk-aktionen");
+      if (eligible) {
+        const lbl = el("label", "hunk-check-label");
+        const cb = el("input", "hunk-check");
+        cb.type = "checkbox";
+        cb.dataset.hunkIndex = String(hunkIndex);
+        cb.checked = isHunkSelected(selection, path, hunkIndex);
+        cb.ariaLabel = "Hunk " + (hunkIndex + 1) + " auswählen";
+        cb.addEventListener("change", () => {
+          toggleHunkSelection(selection, path, hunkIndex, cb.checked, allIndices);
+          syncFileCheckboxes();
+          syncHunkCheckboxes();
+          syncToolbar();
+        });
+        lbl.appendChild(cb);
+        lbl.appendChild(el("span", "", "Wählen"));
+        controls.appendChild(lbl);
+      }
+      const commentBtn = el("button", "knopf ghost klein-knopf hunk-kommentar-knopf", "Kommentieren");
+      commentBtn.type = "button";
+      commentBtn.title = "Diesen Diff-Abschnitt direkt im Folgeauftrag kommentieren";
+      commentBtn.addEventListener("click", () => {
+        bridge.insertFollowUpComment(formatHunkCommentPrompt(path, hunk));
+      });
+      controls.appendChild(commentBtn);
+      row.appendChild(controls);
+    });
+    syncFileCheckboxes();
+    syncToolbar();
+  }
+
+  function applySelected() {
+    const summary = summarizeSelection(selection);
+    if (!summary.anySelected || bridge.isChainRunning() || bridge.isApplyBusy()) {
+      return;
+    }
+    const payload = buildPartialApplyPayload(bridge.getStateHash(), selection, false);
+    if (!payload) {
+      return;
+    }
+    if (summary.selectedConflicts.length > 0) {
+      bridge.openPartialConflictDialog(payload, summary);
+      return;
+    }
+    bridge.executeApplyPayload(payload, false);
+  }
+
+  const toggleAllBtn = byId("a-auswahl-alle");
+  if (toggleAllBtn) {
+    toggleAllBtn.addEventListener("click", () => {
+      const summary = summarizeSelection(selection);
+      toggleAllSelection(selection, !summary.allSelected);
+      syncFileCheckboxes();
+      syncHunkCheckboxes();
+      syncToolbar();
+    });
+  }
+  const applySelBtn = byId("a-auswahl-uebernehmen");
+  if (applySelBtn) {
+    applySelBtn.addEventListener("click", applySelected);
+  }
+
+  return {
+    onChangesRendered,
+    onDiffRendered,
+    syncToolbar,
+    reset() {
+      stateSig = "";
+      selection = createDiffSelection([]);
+      currentPath = null;
+      currentHunks = [];
+      syncToolbar();
+    },
+  };
+}

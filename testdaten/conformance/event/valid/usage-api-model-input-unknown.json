@@ -1,0 +1,30 @@
+{
+  "reason": "realistic usage-api-model-input-unknown",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 5,
+    "ts": "2026-11-08T10:00:05.000Z",
+    "type": "usage",
+    "actor_id": "claude-runner",
+    "payload": {
+      "input_tokens": "unknown",
+      "output_tokens": "unknown",
+      "cache_read_tokens": 65000,
+      "cache_write_tokens": 42000,
+      "reasoning_tokens": "unknown",
+      "cost_micro_usd": 41200,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "provider": "anthropic",
+      "provider_request_id": "msg_1",
+      "raw": {
+        "usage": {
+          "input_tokens": null
+        }
+      }
+    },
+    "prev_hash": "fd8849164b3873b4e6880a1420603be5a272c19c3bf4548169c840ee0bb969ae"
+  }
+}

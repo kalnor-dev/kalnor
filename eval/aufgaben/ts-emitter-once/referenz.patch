@@ -1,0 +1,86 @@
+diff --git a/src/emitter.ts b/src/emitter.ts
+index a208eeb..732287d 100644
+--- a/src/emitter.ts
++++ b/src/emitter.ts
+@@ -1,20 +1,71 @@
+ type Handler = (...args: any[]) => void;
+ 
++interface Eintrag {
++  fn: Handler;
++  once: boolean;
++  benutzt: boolean;
++}
++
+ export class Emitter {
+-  private handlers = new Map<string, Handler[]>();
++  private handlers = new Map<string, Eintrag[]>();
+ 
+-  /** Registriert einen Handler und liefert eine Funktion zum Abmelden. */
+-  on(event: string, fn: Handler): () => void {
++  private hinzufuegen(event: string, fn: Handler, once: boolean): () => void {
++    const eintrag: Eintrag = { fn, once, benutzt: false };
+     const liste = this.handlers.get(event) ?? [];
+-    liste.push(fn);
++    liste.push(eintrag);
+     this.handlers.set(event, liste);
+-    return () => {
+-      const i = liste.indexOf(fn);
+-      if (i >= 0) liste.splice(i, 1);
+-    };
++    return () => this.entfernen(event, eintrag);
++  }
++
++  private entfernen(event: string, eintrag: Eintrag): void {
++    const liste = this.handlers.get(event);
++    if (!liste) return;
++    const i = liste.indexOf(eintrag);
++    if (i >= 0) liste.splice(i, 1);
++    if (liste.length === 0) this.handlers.delete(event);
++  }
++
++  /** Registriert einen Handler und liefert eine Funktion zum Abmelden. */
++  on(event: string, fn: Handler): () => void {
++    return this.hinzufuegen(event, fn, false);
++  }
++
++  /** Wie `on`, der Handler laeuft aber hoechstens einmal. */
++  once(event: string, fn: Handler): () => void {
++    return this.hinzufuegen(event, fn, true);
++  }
++
++  /** Meldet die erste Registrierung von `fn` fuer `event` ab. */
++  off(event: string, fn: Handler): void {
++    const eintrag = this.handlers.get(event)?.find((e) => e.fn === fn);
++    if (eintrag) this.entfernen(event, eintrag);
++  }
++
++  listenerCount(event: string): number {
++    return this.handlers.get(event)?.length ?? 0;
+   }
+ 
+-  emit(event: string, ...args: any[]): void {
+-    for (const fn of this.handlers.get(event) ?? []) fn(...args);
++  emit(event: string, ...args: any[]): boolean {
++    const liste = this.handlers.get(event);
++    if (!liste || liste.length === 0) return false;
++    let hatFehler = false;
++    let fehler: unknown;
++    for (const e of [...liste]) {
++      if (e.once) {
++        if (e.benutzt) continue;
++        e.benutzt = true;
++        this.entfernen(event, e);
++      }
++      try {
++        e.fn(...args);
++      } catch (err) {
++        if (!hatFehler) {
++          hatFehler = true;
++          fehler = err;
++        }
++      }
++    }
++    if (hatFehler) throw fehler;
++    return true;
+   }
+ }

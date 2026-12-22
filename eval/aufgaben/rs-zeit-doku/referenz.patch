@@ -1,0 +1,73 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 2219928..75d7177 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,3 +1,17 @@
++//! Hilfen fuer Zeitdauern in Sekunden.
++//!
++//! ```
++//! assert_eq!(zeit::dauer_formatieren(3725), "1h 2m 5s");
++//! assert_eq!(zeit::dauer_parsen("1h 2m 5s"), Ok(3725));
++//! ```
++
++/// Formatiert Sekunden als Text aus Tagen, Stunden, Minuten und Sekunden.
++/// Einheiten mit Wert 0 entfallen, 0 Sekunden ergeben `"0s"`.
++///
++/// ```
++/// assert_eq!(zeit::dauer_formatieren(90), "1m 30s");
++/// assert_eq!(zeit::dauer_formatieren(0), "0s");
++/// ```
+ pub fn dauer_formatieren(sekunden: u64) -> String {
+     if sekunden == 0 {
+         return "0s".to_string();
+@@ -15,3 +29,50 @@ pub fn dauer_formatieren(sekunden: u64) -> String {
+         .collect::<Vec<_>>()
+         .join(" ")
+ }
++
++/// Liest eine Dauer wie `"1h30m"`, `"90s"` oder `"2d 4h"` und liefert Sekunden.
++/// Erlaubt sind die Einheiten `d`, `h`, `m`, `s`, jeweils mit einer Zahl davor;
++/// Leerzeichen zwischen den Teilen sind erlaubt. Leere Eingaben, Zahlen ohne
++/// Einheit, unbekannte Einheiten und Ueberlauf sind ein Fehler.
++///
++/// ```
++/// assert_eq!(zeit::dauer_parsen("90s"), Ok(90));
++/// assert!(zeit::dauer_parsen("5x").is_err());
++/// ```
++pub fn dauer_parsen(text: &str) -> Result<u64, String> {
++    let mut gesamt: u64 = 0;
++    let mut zahl = String::new();
++    let mut gefunden = false;
++    for zeichen in text.chars() {
++        if zeichen.is_ascii_digit() {
++            zahl.push(zeichen);
++        } else if zeichen.is_whitespace() && zahl.is_empty() {
++            continue;
++        } else {
++            let faktor: u64 = match zeichen {
++                'd' => 86_400,
++                'h' => 3_600,
++                'm' => 60,
++                's' => 1,
++                _ => return Err(format!("unbekannte Einheit: {zeichen}")),
++            };
++            if zahl.is_empty() {
++                return Err(format!("Zahl fehlt vor {zeichen}"));
++            }
++            let n: u64 = zahl.parse().map_err(|_| "Zahl zu gross".to_string())?;
++            gesamt = n
++                .checked_mul(faktor)
++                .and_then(|s| gesamt.checked_add(s))
++                .ok_or_else(|| "Ueberlauf".to_string())?;
++            zahl.clear();
++            gefunden = true;
++        }
++    }
++    if !zahl.is_empty() {
++        return Err("Einheit fehlt am Ende".to_string());
++    }
++    if !gefunden {
++        return Err("leere Dauer".to_string());
++    }
++    Ok(gesamt)
++}

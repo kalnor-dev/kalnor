@@ -1,0 +1,12 @@
+{
+  "reason": "new_sha256 missing",
+  "expect_error": "new_sha256",
+  "document": {
+    "schema_version": 0,
+    "entity": "profile",
+    "entity_id": "claude-abo-impl",
+    "expected_revision": 2,
+    "new_revision": 3,
+    "previous_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

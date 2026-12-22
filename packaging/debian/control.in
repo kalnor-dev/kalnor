@@ -1,0 +1,10 @@
+Package: kalnor
+Version: @VERSION@
+Architecture: amd64
+Section: devel
+Priority: optional
+Maintainer: Kalnor local packaging <noreply@localhost.invalid>
+Depends: libc6 (>= 2.41), libgcc-s1, libstdc++6, libpipewire-0.3-0t64, pipewire-bin, bubblewrap, git, xdg-utils, ca-certificates, libgtk-3-0t64, libnss3, libasound2t64, libxss1, libgbm1, libdrm2, libxkbcommon0, libxshmfence1, libayatana-appindicator3-1, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libxtst6
+Recommends: wl-clipboard, xclip, xdg-desktop-portal, dbus-user-session
+Description: Kalnor terminal chat, web workspace and desktop integration
+ Includes the CLI, desktop MCP and graphical workspace with its Electron runtime.

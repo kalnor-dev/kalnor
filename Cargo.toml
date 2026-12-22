@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "AGPL-3.0-or-later"
+homepage = "https://kalnor.dev"
+repository = "https://github.com/kalnor-dev/kalnor"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[workspace.dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query", "form", "ws"] }
+tokio = { version = "1.54.1", features = ["rt", "net", "macros", "time", "process", "signal"] }
+ureq = "3.5.1"
+kalnor-protokoll = { path = "crates/protokoll" }
+kalnor-arbeitskopie = { path = "crates/arbeitskopie" }
+kalnor-sandbox = { path = "crates/sandbox" }
+kalnor-ledger = { path = "crates/ledger" }
+kalnor-lebenszyklus = { path = "crates/lebenszyklus" }
+kalnor-runner = { path = "crates/runner" }
+kalnor-provider = { path = "crates/provider" }
+kalnor-geheimnis = { path = "crates/geheimnis" }
+kalnor-mcp = { path = "crates/mcp" }
+kalnor-desktop = { path = "crates/desktop", default-features = false }
+base64 = "0.23.1"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+rustix = { version = "1.1.6", features = ["process", "fs", "pipe", "event", "net", "pty", "termios"] }
+tempfile = "3.27.0"
+sha2 = "0.11.1"
+jsonschema = { version = "0.61.1", default-features = false }
+memchr = "2.8.3"
+regex = "1.13.1"
+rusqlite = { version = "0.41.1", features = ["bundled"] }
+zstd = "0.14.3"
+time = { version = "0.3.55", features = ["formatting", "parsing"] }
+clap = { version = "4.6.7", features = ["derive"] }
+signal-hook = "0.4.6"
+crossterm = { version = "0.29.0", default-features = false, features = ["events", "bracketed-paste"] }
+rustyline = { version = "19.0.0", default-features = false, features = ["custom-bindings", "with-file-history"] }
+unicode-segmentation = "1.13.3"
+unicode-width = "0.2.3"
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "service"] }

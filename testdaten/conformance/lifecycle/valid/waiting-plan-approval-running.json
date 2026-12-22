@@ -1,0 +1,9 @@
+{
+  "reason": "chain resumes from plan approval gate",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "waiting_plan_approval",
+    "to": "running"
+  }
+}

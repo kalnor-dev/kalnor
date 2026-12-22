@@ -1,0 +1,26 @@
+{
+  "reason": "builder_model/reviewer_model missing",
+  "expect_error": "builder_model",
+  "document": {
+    "schema_version": 0,
+    "review_id": "rv-1",
+    "candidate_commit_oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "round": 1,
+    "prev_review_hash": null,
+    "reviewer_profile": {
+      "profile_id": "codex-review",
+      "revision": 1,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    "builder_profile_id": "claude-abo-impl",
+    "verdict": "pass",
+    "criteria": [
+      {
+        "index": 0,
+        "verdict": "satisfied",
+        "reason": "ok"
+      }
+    ],
+    "findings": []
+  }
+}

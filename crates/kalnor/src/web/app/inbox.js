@@ -1,0 +1,148 @@
+// Unified Multi-Run-Inbox (GET /api/inbox): speist #braucht-knopf und #braucht-menue
+// gegliedert nach Freigabe, Plan pruefen, Offene Aenderungen und Fehler.
+
+import { byId, clear, el, formatRelativeTime } from "./dom.js";
+
+export const INBOX_GROUPS = [
+  { kind: "waiting_input", label: "Freigabe", shortLabel: "Freigabe" },
+  { kind: "waiting_plan_approval", label: "Plan prüfen", shortLabel: "Plan prüfen" },
+  { kind: "pending_apply", label: "Offene Änderungen", shortLabel: "Änderungen" },
+  { kind: "failed", label: "Fehler", shortLabel: "Fehler" },
+];
+
+export function groupInboxItems(items) {
+  const list = Array.isArray(items) ? items : [];
+  const buckets = new Map();
+  INBOX_GROUPS.forEach((g) => buckets.set(g.kind, []));
+  list.forEach((item) => {
+    if (!item || typeof item.run_id !== "string") {
+      return;
+    }
+    const bucket = buckets.get(item.kind);
+    if (bucket) {
+      bucket.push(item);
+    }
+  });
+  return INBOX_GROUPS.map((g) => ({
+    kind: g.kind,
+    label: g.label,
+    items: buckets.get(g.kind) || [],
+  })).filter((g) => g.items.length > 0);
+}
+
+export function inboxTargetTab(kind) {
+  return kind === "pending_apply" ? "aenderungen" : "verlauf";
+}
+
+export function createInboxController(bridge) {
+  let latestCount = 0;
+  let latestItems = [];
+  let inFlight = false;
+  let lastSig = "";
+
+  function render() {
+    const btn = byId("braucht-knopf");
+    const countEl = byId("braucht-n");
+    const listEl = byId("braucht-liste");
+    const menu = byId("braucht-menue");
+
+    if (btn) {
+      btn.hidden = latestCount === 0;
+    }
+    if (countEl) {
+      countEl.textContent = String(latestCount);
+    }
+    bridge.updateWindowTitle(latestCount);
+
+    if (!listEl) {
+      return;
+    }
+    const sig = JSON.stringify(latestItems.map((i) => [i.kind, i.run_id, i.title, i.project, i.detail, i.updated_at]));
+    if (sig === lastSig) {
+      return;
+    }
+    lastSig = sig;
+    clear(listEl);
+
+    const groups = groupInboxItems(latestItems);
+    groups.forEach((group) => {
+      const heading = el("li", "inbox-gruppe-kopf");
+      heading.role = "presentation";
+      heading.appendChild(el("span", "inbox-gruppe-name", group.label));
+      heading.appendChild(el("span", "inbox-gruppe-anzahl zahl", String(group.items.length)));
+      listEl.appendChild(heading);
+
+      group.items.forEach((item) => {
+        const li = el("li", "inbox-eintrag");
+        const row = el("button", "braucht-zeile inbox-zeile inbox-art-" + item.kind);
+        row.type = "button";
+
+        const top = el("span", "inbox-zeile-kopf");
+        top.appendChild(el("span", "braucht-titel", item.title || ("Lauf " + item.run_id)));
+        if (item.project) {
+          top.appendChild(el("span", "inbox-projekt", item.project));
+        }
+        row.appendChild(top);
+
+        const metaParts = [];
+        if (item.detail) {
+          metaParts.push(item.detail);
+        }
+        const rel = formatRelativeTime(item.updated_at);
+        if (rel) {
+          metaParts.push(rel);
+        }
+        row.appendChild(el("span", "braucht-meta", metaParts.join(" · ")));
+
+        row.addEventListener("click", () => {
+          if (menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
+            menu.hidePopover();
+          }
+          bridge.openInboxItem(item.run_id, inboxTargetTab(item.kind));
+        });
+        li.appendChild(row);
+        listEl.appendChild(li);
+      });
+    });
+
+    if (latestCount === 0 && menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
+      menu.hidePopover();
+    }
+  }
+
+  async function refresh() {
+    if (inFlight || bridge.isSessionEnded()) {
+      return;
+    }
+    inFlight = true;
+    try {
+      const res = await bridge.api("/api/inbox");
+      if (res && Array.isArray(res.items)) {
+        latestItems = res.items;
+        latestCount = typeof res.count === "number" ? res.count : res.items.length;
+        render();
+      }
+    } catch (_err) {
+      // Fallback bleibt still beim letzten gueltigen Stand.
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  const trigger = byId("braucht-knopf");
+  if (trigger) {
+    trigger.addEventListener("click", () => {
+      refresh();
+    });
+  }
+
+  return {
+    refresh,
+    getCount() {
+      return latestCount;
+    },
+    getItems() {
+      return latestItems.slice();
+    },
+  };
+}

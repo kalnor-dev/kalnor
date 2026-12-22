@@ -1,0 +1,10 @@
+{
+  "reason": "failed is terminal: no blind restart",
+  "expect_error": "semantisch",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "failed",
+    "to": "queued"
+  }
+}

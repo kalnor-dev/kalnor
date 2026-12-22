@@ -1,0 +1,81 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 6486a21..f1ce5a5 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -5,39 +5,59 @@ use std::hash::Hash;
+ /// ungenutzten Eintrag verdraengt (Least Recently Used).
+ pub struct LruCache<K, V> {
+     kapazitaet: usize,
+-    eintraege: HashMap<K, V>,
++    tick: u64,
++    eintraege: HashMap<K, (V, u64)>,
+ }
+ 
+ impl<K: Hash + Eq + Clone, V> LruCache<K, V> {
+     /// Panic, wenn `kapazitaet` 0 ist.
+     pub fn new(kapazitaet: usize) -> Self {
+-        todo!()
++        assert!(kapazitaet > 0, "Kapazitaet muss > 0 sein");
++        LruCache { kapazitaet, tick: 0, eintraege: HashMap::new() }
+     }
+ 
+     /// Liefert den Wert und markiert den Eintrag als gerade benutzt.
+     pub fn get(&mut self, key: &K) -> Option<&V> {
+-        todo!()
++        self.tick += 1;
++        let tick = self.tick;
++        self.eintraege.get_mut(key).map(|e| {
++            e.1 = tick;
++            &e.0
++        })
+     }
+ 
+     /// Liefert den Wert, ohne die Nutzungsreihenfolge zu aendern.
+     pub fn peek(&self, key: &K) -> Option<&V> {
+-        todo!()
++        self.eintraege.get(key).map(|e| &e.0)
+     }
+ 
+     /// Fuegt ein oder ersetzt den Wert (der Eintrag zaehlt dann als gerade
+     /// benutzt) und gibt bei Ersetzung den alten Wert zurueck. Wird dadurch die
+     /// Kapazitaet ueberschritten, faellt der am laengsten ungenutzte Eintrag raus.
+     pub fn put(&mut self, key: K, value: V) -> Option<V> {
+-        todo!()
++        self.tick += 1;
++        let tick = self.tick;
++        if let Some(e) = self.eintraege.get_mut(&key) {
++            e.1 = tick;
++            return Some(std::mem::replace(&mut e.0, value));
++        }
++        if self.eintraege.len() >= self.kapazitaet {
++            let aeltester = self.eintraege.iter().min_by_key(|(_, e)| e.1).map(|(k, _)| k.clone());
++            if let Some(k) = aeltester {
++                self.eintraege.remove(&k);
++            }
++        }
++        self.eintraege.insert(key, (value, tick));
++        None
+     }
+ 
+     /// Entfernt einen Eintrag und gibt dessen Wert zurueck.
+     pub fn remove(&mut self, key: &K) -> Option<V> {
+-        todo!()
++        self.eintraege.remove(key).map(|e| e.0)
+     }
+ 
+     pub fn len(&self) -> usize {
+-        todo!()
++        self.eintraege.len()
+     }
+ 
+     pub fn is_empty(&self) -> bool {
+@@ -46,6 +66,8 @@ impl<K: Hash + Eq + Clone, V> LruCache<K, V> {
+ 
+     /// Alle Schluessel, zuletzt benutzter zuerst.
+     pub fn keys_by_recency(&self) -> Vec<K> {
+-        todo!()
++        let mut paare: Vec<(&K, u64)> = self.eintraege.iter().map(|(k, e)| (k, e.1)).collect();
++        paare.sort_by(|a, b| b.1.cmp(&a.1));
++        paare.into_iter().map(|(k, _)| k.clone()).collect()
+     }
+ }

@@ -1,0 +1,12 @@
+{
+  "reason": "creation: expected 0, previous_sha256 null",
+  "document": {
+    "schema_version": 0,
+    "entity": "profile",
+    "entity_id": "claude-abo-impl",
+    "expected_revision": 0,
+    "new_revision": 1,
+    "previous_sha256": null,
+    "new_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}

@@ -1,0 +1,913 @@
+//! Projektion und Huelle fuer claude und codex (R20).
+//!
+//! Beide Backends laufen in einer bwrap-Huelle. Das Projekt ist dort als
+//! Overlay-Arbeitskopie eingehaengt (wie beim Werkzeug-Kind des Provider-Pfads),
+//! Home ist verdeckt, sichtbar sind nur die noetigen CLI-Pfade. Datenordner,
+//! Konfiguration, Registry/secrets, `.ssh` und `.gnupg` sind nie sichtbar.
+
+use std::path::{Path, PathBuf};
+
+use kalnor_arbeitskopie::{Arbeitskopie, ArbeitskopieFehler, SperrWache, session_id_gueltig};
+use kalnor_protokoll::RunId;
+use kalnor_runner::{ClaudeProfil, GatewayEintrag, Huelle, claude_args};
+use kalnor_sandbox::LeseSandbox;
+
+use crate::codex::{BWRAP, huelle_bauen, huelle_quellen_pruefen, verbotene_pfade};
+use crate::fehler::Fehler;
+use crate::git_worktree::{BWRAP_COMMON_DIR, GitWorktree, WorktreeSperre, erkenne_git_repo};
+use crate::kette::freigabe::EingeloesteFreigabe;
+use crate::zugriff::Stufe;
+
+/// Zusaetzliche, nur lesend eingeblendete Pfade (absolut, durch `:` getrennt).
+/// Sie durchlaufen dieselbe Pruefung gegen geschuetzte Pfade wie alle Bindquellen.
+/// Gedacht fuer Tests (Hilfsbinaries); wirkt nur in Debug-Builds, im Release-Build ignoriert.
+pub const EXTRA_LESEN_ENV: &str = "KALNOR_HULL_RO";
+
+enum ProjektionZiel {
+    Keine,
+    Overlay(Arbeitskopie),
+    GitWorktree(GitWorktree),
+}
+
+/// Die Projektion eines Laufs: Arbeitskopie (Overlay) oder Git-Worktree samt Sperre.
+pub struct Projektion {
+    ziel: ProjektionZiel,
+    _sperre: Option<SperrWache>,
+    _wt_sperre: Option<WorktreeSperre>,
+    stufe: Stufe,
+    /// Dieser Lauf hat die Projektion angelegt.
+    neu: bool,
+    /// Der Schluessel ist noch nicht die echte Session-ID.
+    vorlaeufig: bool,
+    /// Sitzungsablage von codex (ein Ordner je Unterhaltung).
+    codex_ablage: Option<CodexAblage>,
+}
+
+/// Ablage der codex-Sitzungen einer Unterhaltung: `KALNOR_DATA/codex-sessions/<Session>`,
+/// in der Huelle `CODEX_HOME/sessions`. Codex sieht nur den eigenen Verlauf.
+struct CodexAblage {
+    wurzel: PathBuf,
+    pfad: PathBuf,
+    vorlaeufig: bool,
+}
+
+impl Projektion {
+    /// Bereitet die Arbeitskopie vor. `write` und `exec` oeffnen bzw. legen sie
+    /// an und sperren sie fuer die Dauer des Laufs; `none` und `read` sehen eine
+    /// vorhandene Arbeitskopie nur lesend, ohne sie bleibt das Projekt lesend
+    /// gebunden. Eine Wiederaufnahme (`resume`) nutzt die Arbeitskopie der
+    /// Sitzung; ein neuer Lauf legt sie unter einem vorlaeufigen Namen an und
+    /// benennt sie nach dem Lauf auf die Session-ID um ([`Self::abschliessen`]).
+    ///
+    /// Mit einer eingeloesten Schrittfreigabe gehoert die Arbeitskopie der Kette
+    /// (`wc_`): sie wird geoeffnet, bei `write`/`exec` auch angelegt, und nie
+    /// umbenannt. Ohne Freigabe oeffnet kein Lauf eine `wc_`-Arbeitskopie:
+    /// `resume` kennt nur Session-IDs.
+    pub fn vorbereiten(
+        daten_wurzel: &Path,
+        stufe: Stufe,
+        resume: Option<&str>,
+        cwd: &Path,
+        run_id: &RunId,
+        freigabe: Option<&EingeloesteFreigabe>,
+    ) -> Result<Projektion, Fehler> {
+        Self::vorbereiten_mit_modus(
+            daten_wurzel,
+            stufe,
+            resume,
+            cwd,
+            run_id,
+            freigabe,
+            false,
+            None,
+            None,
+            None,
+        )
+    }
+
+    /// Bereitet die Projektion mit optionalem Git-Worktree-Modus (`nutze_git_worktree`) vor.
+    #[allow(clippy::too_many_arguments)]
+    pub fn vorbereiten_mit_modus(
+        daten_wurzel: &Path,
+        stufe: Stufe,
+        resume: Option<&str>,
+        cwd: &Path,
+        run_id: &RunId,
+        freigabe: Option<&EingeloesteFreigabe>,
+        nutze_git_worktree: bool,
+        worktree_branch: Option<&str>,
+        vorhandener_worktree_id: Option<&str>,
+        vorhandene_ak_id: Option<&str>,
+    ) -> Result<Projektion, Fehler> {
+        let resume = resume.filter(|s| !s.is_empty());
+        let vorhandene_ak_id = vorhandene_ak_id.filter(|s| session_id_gueltig(s));
+        if stufe == Stufe::Kein {
+            // Kein Projekt in der Huelle: leeres Arbeitsverzeichnis, keine Arbeitskopie.
+            return Ok(Projektion::leer(stufe));
+        }
+        if let Some(freigabe) = freigabe {
+            return Self::fuer_kette(daten_wurzel, stufe, cwd, freigabe);
+        }
+        if let Some(session) = resume
+            && !session_id_gueltig(session)
+        {
+            if stufe.schreibt() {
+                return Err(Fehler::Bedienung(format!(
+                    "run: Session-ID {session} ist für eine Arbeitskopie ungültig"
+                )));
+            }
+            return Ok(Projektion::leer(stufe));
+        }
+        if let Some(wt_id) = resume.or(vorhandener_worktree_id.filter(|s| !s.is_empty())) {
+            match GitWorktree::oeffnen(daten_wurzel, wt_id, Some(cwd)) {
+                Ok(wt) => {
+                    let wt_sperre = if stufe.schreibt() {
+                        Some(wt.sperren()?)
+                    } else {
+                        Some(wt.sperren_gemeinsam()?)
+                    };
+                    return Ok(Projektion {
+                        ziel: ProjektionZiel::GitWorktree(wt),
+                        _sperre: None,
+                        _wt_sperre: wt_sperre,
+                        stufe,
+                        neu: false,
+                        vorlaeufig: false,
+                        codex_ablage: None,
+                    });
+                }
+                Err(crate::git_worktree::GitWorktreeFehler::Fehlt(_)) => {}
+                Err(fehler) => return Err(fehler.into()),
+            }
+        }
+
+        let overlay_existiert = resume
+            .or(vorhandene_ak_id)
+            .is_some_and(|id| Arbeitskopie::oeffnen(daten_wurzel, id, cwd).is_ok());
+        if nutze_git_worktree
+            && stufe.schreibt()
+            && !overlay_existiert
+            && erkenne_git_repo(cwd).is_some()
+        {
+            let (id, vorlaeufig) = match resume {
+                Some(session) => (session.to_owned(), false),
+                None => {
+                    let hex = run_id.as_str().trim_start_matches("run_");
+                    (format!("sess_{hex}"), true)
+                }
+            };
+            let wt =
+                GitWorktree::anlegen(daten_wurzel, &id, cwd, worktree_branch, run_id.as_str())?;
+            let wt_sperre = Some(wt.sperren()?);
+            return Ok(Projektion {
+                ziel: ProjektionZiel::GitWorktree(wt),
+                _sperre: None,
+                _wt_sperre: wt_sperre,
+                stufe,
+                neu: true,
+                vorlaeufig,
+                codex_ablage: None,
+            });
+        }
+
+        let (ak, neu, vorlaeufig) = match (resume, stufe.schreibt()) {
+            (Some(session), schreibt) => match Arbeitskopie::oeffnen(daten_wurzel, session, cwd) {
+                Ok(ak) => (Some(ak), false, false),
+                Err(ArbeitskopieFehler::Fehlt(_)) => {
+                    if let Some(ak_id) = vorhandene_ak_id
+                        && let Ok(ak) = Arbeitskopie::oeffnen(daten_wurzel, ak_id, cwd)
+                    {
+                        (Some(ak), false, false)
+                    } else if schreibt {
+                        (
+                            Some(Arbeitskopie::anlegen(daten_wurzel, session, cwd)?),
+                            true,
+                            false,
+                        )
+                    } else {
+                        (None, false, false)
+                    }
+                }
+                Err(fehler) => return Err(fehler.into()),
+            },
+            (None, schreibt) => {
+                if let Some(ak_id) = vorhandene_ak_id
+                    && let Ok(ak) = Arbeitskopie::oeffnen(daten_wurzel, ak_id, cwd)
+                {
+                    (Some(ak), false, false)
+                } else if schreibt {
+                    let hex = run_id.as_str().trim_start_matches("run_");
+                    let vorlaeufig = format!("sess_{hex}");
+                    (
+                        Some(Arbeitskopie::anlegen(daten_wurzel, &vorlaeufig, cwd)?),
+                        true,
+                        true,
+                    )
+                } else {
+                    (None, false, false)
+                }
+            }
+        };
+        // Schreiber exklusiv, Leser gemeinsam: kein Leser sieht einen halb uebernommenen Stand.
+        let sperre = match (&ak, stufe.schreibt()) {
+            (Some(ak), true) => Some(ak.sperren()?),
+            (Some(ak), false) => Some(ak.sperren_gemeinsam()?),
+            _ => None,
+        };
+        Ok(Projektion {
+            ziel: ak.map_or(ProjektionZiel::Keine, ProjektionZiel::Overlay),
+            _sperre: sperre,
+            _wt_sperre: None,
+            stufe,
+            neu,
+            vorlaeufig,
+            codex_ablage: None,
+        })
+    }
+
+    /// Projektion eines Kettenschritts: die Arbeitskopie der Freigabe.
+    fn fuer_kette(
+        daten_wurzel: &Path,
+        stufe: Stufe,
+        cwd: &Path,
+        freigabe: &EingeloesteFreigabe,
+    ) -> Result<Projektion, Fehler> {
+        let wc = freigabe.workcopy_id();
+        let schreibt = stufe.schreibt();
+        let (ak, neu) = match Arbeitskopie::oeffnen(daten_wurzel, wc, cwd) {
+            Ok(ak) => (Some(ak), false),
+            Err(ArbeitskopieFehler::Fehlt(_)) if schreibt => {
+                (Some(Arbeitskopie::anlegen(daten_wurzel, wc, cwd)?), true)
+            }
+            Err(ArbeitskopieFehler::Fehlt(_)) => (None, false),
+            Err(fehler) => return Err(fehler.into()),
+        };
+        let sperre = match (&ak, schreibt) {
+            (Some(ak), true) => Some(ak.sperren()?),
+            (Some(ak), false) => Some(ak.sperren_gemeinsam()?),
+            _ => None,
+        };
+        Ok(Projektion {
+            ziel: ak.map_or(ProjektionZiel::Keine, ProjektionZiel::Overlay),
+            _sperre: sperre,
+            _wt_sperre: None,
+            stufe,
+            neu,
+            // Ketten-Arbeitskopien behalten ihre ID: nie umbenennen.
+            vorlaeufig: false,
+            codex_ablage: None,
+        })
+    }
+
+    fn leer(stufe: Stufe) -> Projektion {
+        Projektion {
+            ziel: ProjektionZiel::Keine,
+            _sperre: None,
+            _wt_sperre: None,
+            stufe,
+            neu: false,
+            vorlaeufig: false,
+            codex_ablage: None,
+        }
+    }
+
+    /// Bestimmt die Sitzungsablage von codex fuer diese Unterhaltung (Wiederaufnahme: die
+    /// der Sitzung) und liefert ihren Pfad im Host; angelegt wird sie erst von
+    /// [`Self::ablage_anlegen`], nachdem alle Pruefungen des Starts bestanden sind. Ein neuer Lauf nutzt einen vorlaeufigen
+    /// Namen; [`Self::abschliessen`] benennt ihn auf die Session-ID um.
+    pub fn codex_ablage(
+        &mut self,
+        daten_wurzel: &Path,
+        resume: Option<&str>,
+        run_id: &RunId,
+    ) -> Result<PathBuf, Fehler> {
+        let wurzel = daten_wurzel.join("codex-sessions");
+        let (name, vorlaeufig) = match resume.filter(|s| !s.is_empty()) {
+            Some(session) if session_id_gueltig(session) => (session.to_owned(), false),
+            Some(session) => {
+                return Err(Fehler::Bedienung(format!(
+                    "run: Session-ID {session} ist ungültig"
+                )));
+            }
+            None => (
+                format!("sess_{}", run_id.as_str().trim_start_matches("run_")),
+                true,
+            ),
+        };
+        let pfad = wurzel.join(name);
+        self.codex_ablage = Some(CodexAblage {
+            wurzel,
+            pfad: pfad.clone(),
+            vorlaeufig,
+        });
+        Ok(pfad)
+    }
+
+    /// Die Arbeitskopie (OverlayFS), falls es eine gibt.
+    #[must_use]
+    pub fn arbeitskopie(&self) -> Option<&Arbeitskopie> {
+        match &self.ziel {
+            ProjektionZiel::Overlay(ak) => Some(ak),
+            _ => None,
+        }
+    }
+
+    /// Der Git-Worktree, falls aktiv.
+    #[must_use]
+    pub fn git_worktree(&self) -> Option<&GitWorktree> {
+        match &self.ziel {
+            ProjektionZiel::GitWorktree(wt) => Some(wt),
+            _ => None,
+        }
+    }
+
+    /// Konfigurierte Zugriffsstufe der Projektion.
+    #[must_use]
+    pub fn stufe(&self) -> Stufe {
+        self.stufe
+    }
+
+    /// Haengt die Projektion in die Sandbox ein: mit Arbeitskopie als Overlay,
+    /// mit Git-Worktree als gebundenes Arbeitsverzeichnis samt `.git`-/`.venv`-Binds,
+    /// oder sonst `--ro-overlay`.
+    pub fn anwenden(&self, sandbox: &mut LeseSandbox) {
+        if self.stufe == Stufe::Kein {
+            sandbox.arbeitsverzeichnis_leer = true;
+            return;
+        }
+        match &self.ziel {
+            ProjektionZiel::Overlay(ak) => {
+                sandbox.overlay_oben = Some(ak.oben().to_path_buf());
+                sandbox.overlay_arbeit = self.stufe.schreibt().then(|| ak.arbeit().to_path_buf());
+            }
+            ProjektionZiel::GitWorktree(wt) => {
+                sandbox.arbeitsverzeichnis_quelle = Some(wt.baum().to_path_buf());
+                sandbox.arbeitsverzeichnis_schreibbar = self.stufe.schreibt();
+                if self.stufe.schreibt() {
+                    sandbox.abbildungen.push((
+                        wt.common_dir().to_path_buf(),
+                        PathBuf::from(BWRAP_COMMON_DIR),
+                    ));
+                } else {
+                    sandbox.abbildungen_ro.push((
+                        wt.common_dir().to_path_buf(),
+                        PathBuf::from(BWRAP_COMMON_DIR),
+                    ));
+                }
+                sandbox.arbeitsverzeichnis_ro.push((
+                    wt.bwrap_gitfile().to_path_buf(),
+                    sandbox.arbeitsverzeichnis.join(".git"),
+                ));
+                if let Some(venv) = wt.venv_ro_bind()
+                    && (self.stufe.schreibt() || wt.baum().join(".venv").is_dir())
+                {
+                    sandbox
+                        .arbeitsverzeichnis_ro
+                        .push((venv, sandbox.arbeitsverzeichnis.join(".venv")));
+                }
+            }
+            ProjektionZiel::Keine => sandbox.arbeitsverzeichnis_schreibbar = false,
+        }
+    }
+
+    /// Legt die Sitzungsablage von codex an (Rechte 0700), erst nach allen Pruefungen des Starts.
+    pub fn ablage_anlegen(&self) -> Result<(), Fehler> {
+        use std::os::unix::fs::DirBuilderExt as _;
+        if let Some(ablage) = &self.codex_ablage {
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&ablage.pfad)
+                .map_err(Fehler::Io)?;
+        }
+        Ok(())
+    }
+
+    /// Nach dem Lauf: benennt eine vorlaeufig angelegte Arbeitskopie auf die
+    /// Session-ID um. Ohne bekannte Session bleibt sie unter dem vorlaeufigen
+    /// Namen (mit Aenderungen) oder wird entfernt (leer). Liefert eine Warnung,
+    /// wenn Aenderungen nicht zuordenbar sind.
+    pub fn abschliessen(&mut self, session: Option<&str>) -> Option<String> {
+        let mut hinweis = self.ablage_abschliessen(session);
+        if !self.vorlaeufig {
+            return hinweis;
+        }
+        hinweis = hinweis.or_else(|| self.arbeitskopie_abschliessen(session));
+        hinweis
+    }
+
+    /// Benennt die vorlaeufige codex-Ablage auf die Session-ID um; ohne Session wird sie
+    /// entfernt (ein Verlauf ohne ID ist nicht fortsetzbar).
+    fn ablage_abschliessen(&mut self, session: Option<&str>) -> Option<String> {
+        let ablage = self.codex_ablage.as_mut()?;
+        if !ablage.vorlaeufig || !ablage.pfad.exists() {
+            return None;
+        }
+        let Some(session) = session.filter(|s| session_id_gueltig(s)) else {
+            let _ = std::fs::remove_dir_all(&ablage.pfad);
+            ablage.vorlaeufig = false;
+            return None;
+        };
+        let ziel = ablage.wurzel.join(session);
+        if ziel.exists() {
+            return Some(format!(
+                "Hinweis: Sitzungsablage für {session} existiert schon; Verlauf bleibt unter {}",
+                ablage.pfad.display()
+            ));
+        }
+        match std::fs::rename(&ablage.pfad, &ziel) {
+            Ok(()) => {
+                ablage.pfad = ziel;
+                ablage.vorlaeufig = false;
+                None
+            }
+            Err(fehler) => Some(format!(
+                "Hinweis: Sitzungsablage konnte nicht auf {session} umbenannt werden: {fehler}"
+            )),
+        }
+    }
+
+    fn arbeitskopie_abschliessen(&mut self, session: Option<&str>) -> Option<String> {
+        match &mut self.ziel {
+            ProjektionZiel::Overlay(ak) => {
+                if let Some(session) = session.filter(|s| session_id_gueltig(s)) {
+                    return match ak.umbenennen(session) {
+                        Ok(()) => {
+                            self.vorlaeufig = false;
+                            None
+                        }
+                        Err(fehler) => Some(format!(
+                            "Hinweis: Arbeitskopie konnte nicht auf die Session {session} umbenannt \
+                             werden: {fehler}"
+                        )),
+                    };
+                }
+                self.abbrechen();
+                match &self.ziel {
+                    ProjektionZiel::Overlay(ak) => Some(format!(
+                        "Hinweis: Der Lauf meldete keine Session; die Arbeitskopie bleibt unter {}",
+                        ak.wurzel().display()
+                    )),
+                    _ => None,
+                }
+            }
+            ProjektionZiel::GitWorktree(wt) => {
+                if let Some(session) = session.filter(|s| session_id_gueltig(s)) {
+                    self._wt_sperre = None;
+                    return match wt.umbenennen(session) {
+                        Ok(()) => {
+                            self.vorlaeufig = false;
+                            None
+                        }
+                        Err(fehler) => Some(format!(
+                            "Hinweis: Git-Worktree konnte nicht auf die Session {session} umbenannt \
+                             werden: {fehler}"
+                        )),
+                    };
+                }
+                self.abbrechen();
+                match &self.ziel {
+                    ProjektionZiel::GitWorktree(wt) => Some(format!(
+                        "Hinweis: Der Lauf meldete keine Session; der Aufgaben-Branch {} bleibt unter {}",
+                        wt.branch(),
+                        wt.baum().display()
+                    )),
+                    _ => None,
+                }
+            }
+            ProjektionZiel::Keine => None,
+        }
+    }
+}
+
+impl Projektion {
+    /// Entfernt eine von diesem Lauf neu angelegte Arbeitskopie bzw. einen leeren Git-Worktree
+    /// (Start gescheitert, keine Aenderungen).
+    pub fn abbrechen(&mut self) {
+        self._sperre = None;
+        self._wt_sperre = None;
+        match &self.ziel {
+            ProjektionZiel::Overlay(ak) => {
+                if !self.neu || !ak.aenderungen().is_ok_and(|a| a.eintraege.is_empty()) {
+                    return;
+                }
+                let wurzel = ak.wurzel().to_path_buf();
+                let _ = ak.verwerfen();
+                let _ = std::fs::remove_dir_all(wurzel);
+                self.ziel = ProjektionZiel::Keine;
+            }
+            ProjektionZiel::GitWorktree(wt) => {
+                if !self.neu || !wt.leeren_entfernen().unwrap_or(false) {
+                    return;
+                }
+                self.ziel = ProjektionZiel::Keine;
+            }
+            ProjektionZiel::Keine => {}
+        }
+    }
+}
+
+impl Drop for Projektion {
+    fn drop(&mut self) {
+        // Nie abgeschlossen (Start scheiterte): leere Arbeitskopie nicht liegen lassen.
+        if self.vorlaeufig {
+            self.abbrechen();
+        }
+        if let Some(ablage) = &self.codex_ablage
+            && ablage.vorlaeufig
+        {
+            let _ = std::fs::remove_dir_all(&ablage.pfad);
+        }
+    }
+}
+
+fn home_verzeichnis() -> Result<PathBuf, Fehler> {
+    std::env::var_os("HOME")
+        .filter(|wert| !wert.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| Fehler::Bedienung("run: HOME nicht gesetzt".to_owned()))
+}
+
+/// Zusaetzliche Lese-Binds aus [`EXTRA_LESEN_ENV`].
+pub fn extra_lesen() -> Result<Vec<PathBuf>, Fehler> {
+    // Nur in Debug-Builds (Entwicklung und Tests); im Release-Build wirkungslos.
+    if !cfg!(debug_assertions) {
+        return Ok(Vec::new());
+    }
+    let Some(liste) = std::env::var_os(EXTRA_LESEN_ENV).filter(|w| !w.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let mut ergebnis = Vec::new();
+    for teil in liste.to_string_lossy().split(':').filter(|t| !t.is_empty()) {
+        let pfad = PathBuf::from(teil);
+        if !pfad.is_absolute() {
+            return Err(Fehler::Bedienung(format!(
+                "{EXTRA_LESEN_ENV}: Pfad ist nicht absolut: {teil}"
+            )));
+        }
+        // Kanonisch: ohne `..` und ohne Symlinks, damit die Pruefung den echten Ort sieht.
+        let kanonisch = std::fs::canonicalize(&pfad).map_err(|fehler| {
+            Fehler::Bedienung(format!("{EXTRA_LESEN_ENV}: {teil} nicht lesbar: {fehler}"))
+        })?;
+        ergebnis.push(kanonisch);
+    }
+    Ok(ergebnis)
+}
+
+/// Blendet Broker-Socket-Ordner und Proxy-Programm ein (nur mit Gateway).
+pub fn gateway_einblenden(sandbox: &mut LeseSandbox, gateway: Option<&GatewayEintrag>) {
+    if let Some(g) = gateway {
+        // Nur der Ordner mit dem Socket des Brokers und der Proxy selbst kommen hinein;
+        // Datenordner, Konfiguration, Registry und Geheimnisse bleiben unsichtbar.
+        if let Some(ordner) = g.socket.parent() {
+            sandbox.lesen_schreiben.push(ordner.to_path_buf());
+        }
+        if !g.programm.starts_with("/usr") && !sandbox.nur_lesen.contains(&g.programm) {
+            sandbox.nur_lesen.push(g.programm.clone());
+        }
+    }
+}
+
+/// Ablage der claude-Sitzungen (`~/.claude/projects` in der Huelle): ein eigener
+/// Ordner je Projekt im Datenordner (Schluessel: SHA-256 des kanonischen Pfads, damit
+/// `/work/a-b` und `/work/a/b` nie kollidieren), nie der echte `~/.claude/projects`
+/// (dort liegen die Verlaeufe der interaktiven Sitzungen des Nutzers).
+pub fn claude_sitzungsablage(daten_wurzel: &Path, cwd: &Path) -> Result<PathBuf, Fehler> {
+    use sha2::{Digest as _, Sha256};
+    use std::os::unix::fs::DirBuilderExt as _;
+    let kanonisch = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    let schluessel: String = Sha256::digest(kanonisch.as_os_str().as_encoded_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let ordner = daten_wurzel.join("claude-sessions").join(schluessel);
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&ordner)
+        .map_err(Fehler::Io)?;
+    Ok(ordner)
+}
+
+/// Die Sandbox von claude ohne Projektion: Binary (lesend), Login
+/// (`.credentials.json`, schreibbar durchgereicht) und die Sitzungsablage als
+/// `~/.claude/projects`; Home ist verdeckt, das Netz offen (API der CLI).
+#[must_use]
+pub fn claude_sandbox(
+    home: &Path,
+    cwd: &Path,
+    programm: &Path,
+    ablage: &Path,
+    verboten: Vec<PathBuf>,
+) -> LeseSandbox {
+    let mut nur_lesen = Vec::new();
+    if !programm.starts_with("/usr") {
+        nur_lesen.push(programm.to_path_buf());
+    }
+    let mut lesen_schreiben = Vec::new();
+    // Login: nur durchgereicht, nie gelesen. Ohne die Datei (anderer Speicherort)
+    // scheitert der Start der CLI mit ihrer eigenen Meldung.
+    let login = home.join(".claude").join(".credentials.json");
+    if login.is_file() {
+        lesen_schreiben.push(login);
+    }
+    LeseSandbox {
+        home: home.to_path_buf(),
+        arbeitsverzeichnis: cwd.to_path_buf(),
+        arbeitsverzeichnis_schreibbar: false,
+        nur_lesen,
+        lesen_schreiben,
+        verboten,
+        // Die CLI braucht das Netz fuer ihre API; Befehle (Bash) laufen in
+        // claudes eigener Befehls-Sandbox ohne Netz.
+        netz: true,
+        overlay_oben: None,
+        overlay_arbeit: None,
+        etc_schmal: false,
+        arbeitsverzeichnis_leer: false,
+        toolchain: Vec::new(),
+        abbildungen: vec![(ablage.to_path_buf(), home.join(".claude").join("projects"))],
+        abbildungen_ro: Vec::new(),
+        arbeitsverzeichnis_quelle: None,
+        arbeitsverzeichnis_ro: Vec::new(),
+        ausblenden: Vec::new(),
+    }
+}
+
+/// Baut die Huelle fuer claude: [`claude_sandbox`], Projekt als Projektion,
+/// gepruefte Bindquellen.
+pub fn claude_huelle(
+    profil: &ClaudeProfil,
+    prompt: &str,
+    cwd: &Path,
+    programm: &Path,
+    projektion: &Projektion,
+    daten_wurzel: &Path,
+) -> Result<Huelle, Fehler> {
+    if !Path::new(BWRAP).is_file() {
+        return Err(Fehler::Bedienung(format!(
+            "run: claude läuft in einer Hülle und braucht {BWRAP}, es fehlt"
+        )));
+    }
+    let home = home_verzeichnis()?;
+    let verboten = verbotene_pfade(
+        &crate::konfig::daten_verzeichnis()?,
+        std::env::var_os("KALNOR_READ_FORBIDDEN").as_deref(),
+    )?;
+    let ablage = claude_sitzungsablage(daten_wurzel, cwd)?;
+    let mut sandbox = claude_sandbox(&home, cwd, programm, &ablage, verboten);
+    sandbox.nur_lesen.extend(extra_lesen()?);
+    if projektion.stufe() == Stufe::Ausfuehren {
+        sandbox.toolchain = crate::konfig::toolchain_pfade()?;
+    }
+    gateway_einblenden(&mut sandbox, profil.gateway.as_ref());
+    projektion.anwenden(&mut sandbox);
+    huelle_quellen_pruefen(&mut sandbox)?;
+    let argumente = claude_args(profil, prompt)?;
+    huelle_bauen(&sandbox, programm, &argumente)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sandbox() -> LeseSandbox {
+        LeseSandbox {
+            home: "/h".into(),
+            arbeitsverzeichnis: "/p".into(),
+            arbeitsverzeichnis_schreibbar: true,
+            nur_lesen: vec![],
+            lesen_schreiben: vec![],
+            verboten: vec![],
+            netz: true,
+            overlay_oben: None,
+            overlay_arbeit: None,
+            etc_schmal: false,
+            arbeitsverzeichnis_leer: false,
+            toolchain: vec![],
+            abbildungen: vec![],
+            abbildungen_ro: vec![],
+            arbeitsverzeichnis_quelle: None,
+            arbeitsverzeichnis_ro: vec![],
+            ausblenden: vec![],
+        }
+    }
+
+    #[test]
+    fn projektion_haengt_overlay_je_stufe_ein() {
+        let ort = tempfile::tempdir().unwrap();
+        let basis = ort.path().join("p");
+        std::fs::create_dir_all(&basis).unwrap();
+        let run = RunId::neu().unwrap();
+        // none/read ohne Arbeitskopie: nur lesend gebunden.
+        let p =
+            Projektion::vorbereiten(ort.path(), Stufe::Lesen, None, &basis, &run, None).unwrap();
+        let mut sb = sandbox();
+        p.anwenden(&mut sb);
+        assert!(sb.overlay_oben.is_none() && !sb.arbeitsverzeichnis_schreibbar);
+        // write: beschreibbares Overlay.
+        let mut p = Projektion::vorbereiten(ort.path(), Stufe::Schreiben, None, &basis, &run, None)
+            .unwrap();
+        let mut sb = sandbox();
+        p.anwenden(&mut sb);
+        assert!(sb.overlay_oben.is_some() && sb.overlay_arbeit.is_some());
+        // Umbenennen auf die Session-ID; danach ist sie ueber die ID zu finden, read sieht sie ro.
+        let session = "01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7b";
+        assert_eq!(p.abschliessen(Some(session)), None);
+        drop(p);
+        let p =
+            Projektion::vorbereiten(ort.path(), Stufe::Lesen, Some(session), &basis, &run, None)
+                .unwrap();
+        let mut sb = sandbox();
+        p.anwenden(&mut sb);
+        assert!(sb.overlay_oben.is_some() && sb.overlay_arbeit.is_none());
+    }
+
+    #[test]
+    fn ungueltige_session_fuer_write_ist_fehler_fuer_read_ohne_arbeitskopie() {
+        let ort = tempfile::tempdir().unwrap();
+        let run = RunId::neu().unwrap();
+        assert!(
+            Projektion::vorbereiten(
+                ort.path(),
+                Stufe::Schreiben,
+                Some("../x"),
+                ort.path(),
+                &run,
+                None
+            )
+            .is_err()
+        );
+        let p = Projektion::vorbereiten(
+            ort.path(),
+            Stufe::Lesen,
+            Some("../x"),
+            ort.path(),
+            &run,
+            None,
+        )
+        .unwrap();
+        assert!(p.arbeitskopie().is_none());
+    }
+
+    #[test]
+    fn leere_neue_arbeitskopie_ohne_session_wird_entfernt() {
+        let ort = tempfile::tempdir().unwrap();
+        let basis = ort.path().join("p");
+        std::fs::create_dir_all(&basis).unwrap();
+        let run = RunId::neu().unwrap();
+        let mut p = Projektion::vorbereiten(ort.path(), Stufe::Schreiben, None, &basis, &run, None)
+            .unwrap();
+        let wurzel = p.arbeitskopie().unwrap().wurzel().to_path_buf();
+        assert!(wurzel.exists());
+        assert_eq!(p.abschliessen(None), None);
+        assert!(!wurzel.exists());
+    }
+
+    #[test]
+    fn projektion_mit_git_worktree_bindet_baum_gitfile_und_common_dir() {
+        let ort = tempfile::tempdir().unwrap();
+        let daten = ort.path().join("daten");
+        let basis = std::fs::canonicalize(ort.path()).unwrap().join("repo");
+        std::fs::create_dir_all(&daten).unwrap();
+        std::fs::create_dir_all(&basis).unwrap();
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&basis)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{:?}", out);
+        };
+        git(&["init", "-b", "main"]);
+        git(&["config", "user.name", "Test"]);
+        git(&["config", "user.email", "t@example.com"]);
+        std::fs::write(basis.join("a.txt"), "1\n").unwrap();
+        git(&["add", "a.txt"]);
+        git(&["commit", "-m", "init"]);
+
+        let run = RunId::neu().unwrap();
+        let mut p = Projektion::vorbereiten_mit_modus(
+            &daten,
+            Stufe::Ausfuehren,
+            None,
+            &basis,
+            &run,
+            None,
+            true,
+            Some("kalnor/proj-test"),
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(p.arbeitskopie().is_none());
+        let wt = p.git_worktree().expect("GitWorktree erwartet");
+        assert_eq!(wt.branch(), "kalnor/proj-test");
+
+        let mut sb = sandbox();
+        sb.arbeitsverzeichnis = basis.clone();
+        p.anwenden(&mut sb);
+        assert!(sb.arbeitsverzeichnis_schreibbar);
+        assert_eq!(sb.arbeitsverzeichnis_quelle.as_deref(), Some(wt.baum()));
+        assert!(
+            sb.abbildungen
+                .iter()
+                .any(|(_, z)| z == Path::new(BWRAP_COMMON_DIR))
+        );
+        assert!(
+            sb.arbeitsverzeichnis_ro
+                .iter()
+                .any(|(_, z)| z == &basis.join(".git"))
+        );
+
+        let session = "01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7b";
+        assert_eq!(p.abschliessen(Some(session)), None);
+        drop(p);
+
+        // Wiederaufnahme im Lesemodus nutzt denselben Worktree schreibgeschuetzt.
+        let p_ro = Projektion::vorbereiten_mit_modus(
+            &daten,
+            Stufe::Lesen,
+            Some(session),
+            &basis,
+            &run,
+            None,
+            false,
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let mut sb_ro = sandbox();
+        sb_ro.arbeitsverzeichnis = basis.clone();
+        p_ro.anwenden(&mut sb_ro);
+        assert!(!sb_ro.arbeitsverzeichnis_schreibbar);
+        assert!(
+            sb_ro
+                .abbildungen_ro
+                .iter()
+                .any(|(_, z)| z == Path::new(BWRAP_COMMON_DIR))
+        );
+    }
+
+    #[test]
+    fn vorhandene_arbeitskopie_wird_bei_wechsel_weiterverwendet() {
+        let dir = tempfile::tempdir().unwrap();
+        let daten = dir.path().join("daten");
+        let basis = dir.path().join("projekt");
+        std::fs::create_dir_all(&daten).unwrap();
+        std::fs::create_dir_all(&basis).unwrap();
+
+        let alt_session = "01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7b";
+        let ak = Arbeitskopie::anlegen(&daten, alt_session, &basis).unwrap();
+        std::fs::write(ak.oben().join("merk.txt"), "da\n").unwrap();
+        drop(ak);
+
+        // 1. Folge ohne --resume (Backend-Wechsel): nutzt bestehende AK, legt keine neue an.
+        let run1 = RunId::neu().unwrap();
+        let mut p1 = Projektion::vorbereiten_mit_modus(
+            &daten,
+            Stufe::Ausfuehren,
+            None,
+            &basis,
+            &run1,
+            None,
+            false,
+            None,
+            None,
+            Some(alt_session),
+        )
+        .unwrap();
+        let ak1 = p1.arbeitskopie().expect("Overlay-Arbeitskopie erwartet");
+        assert!(ak1.oben().join("merk.txt").exists());
+        assert_eq!(
+            p1.abschliessen(Some("01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7c")),
+            None
+        );
+        drop(p1);
+        assert!(
+            Arbeitskopie::oeffnen(&daten, alt_session, &basis).is_ok(),
+            "bestehende Arbeitskopie darf nicht umbenannt werden"
+        );
+
+        // 2. Folge mit neuer --resume-Session ohne eigene AK: nutzt ebenfalls vorhandene_ak_id.
+        let run2 = RunId::neu().unwrap();
+        let neue_session = "01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7d";
+        let p2 = Projektion::vorbereiten_mit_modus(
+            &daten,
+            Stufe::Ausfuehren,
+            Some(neue_session),
+            &basis,
+            &run2,
+            None,
+            false,
+            None,
+            None,
+            Some(alt_session),
+        )
+        .unwrap();
+        assert!(p2.arbeitskopie().unwrap().oben().join("merk.txt").exists());
+        assert!(Arbeitskopie::oeffnen(&daten, neue_session, &basis).is_err());
+    }
+}

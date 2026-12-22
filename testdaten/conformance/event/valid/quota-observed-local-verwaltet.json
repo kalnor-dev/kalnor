@@ -1,0 +1,33 @@
+{
+  "reason": "local quota observation with a managed llama.cpp server (managed_state)",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-12T00:00:00Z",
+    "type": "quota_observed",
+    "actor_id": "kalnor-quota",
+    "payload": {
+      "backend": "local",
+      "kind": "window",
+      "values": {
+        "reachable": false,
+        "models": [],
+        "servers": [
+          {
+            "name": "llama",
+            "kind": "llamacpp",
+            "base_url": "http://127.0.0.1:8091/v1",
+            "reachable": false,
+            "loaded": [],
+            "model_count": 1,
+            "managed_state": "gestoppt"
+          }
+        ]
+      },
+      "source": "local-servers",
+      "observed_at": 1794441600
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

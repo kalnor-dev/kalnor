@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de" data-theme="dark" data-resolved-theme="dark" data-palette-light="kalnor-lime-light" data-palette-dark="kalnor-lime-dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:;">
+  <title>Kalnor Desktop</title>
+  <link rel="stylesheet" href="chrome.css">
+</head>
+<body>
+  <div id="shell-root" class="shell-root">
+    <header class="top-bar">
+      <div class="left-group">
+        <span id="status-dot" class="status-dot" title="Verbindungsstatus"></span>
+        <span id="status-text" class="status-text">Verbinde …</span>
+        <button id="reconnect-btn" class="btn btn-subtle" type="button" hidden>Neu verbinden</button>
+      </div>
+
+      <div id="browser-tabs-wrap" class="tabs-wrap" hidden>
+        <div id="tabs-list" class="tabs-list" role="tablist" aria-label="Browser-Tabs"></div>
+        <button id="new-tab-btn" class="btn btn-icon" type="button" title="Neuer Tab" aria-label="Neuer Tab">+</button>
+      </div>
+    </header>
+
+    <section id="verbindung" aria-labelledby="verbindung-titel" hidden>
+      <h1 id="verbindung-titel">Mit Kalnor verbinden</h1>
+      <p>Öffne einen SSH-Tunnel zu dem Rechner, auf dem Kalnor läuft. Ersetze <code>HOST</code> durch deinen SSH-Zielnamen. Verwende auf beiden Seiten den Port deines Webdienstes.</p>
+      <pre>ssh -N -L 127.0.0.1:8741:127.0.0.1:8741 HOST</pre>
+      <p>Erzeuge auf dem Kalnor-Server mit <code>kalnor web login</code> eine neue Anmelde-Adresse. Sie ist zwei Minuten gültig.</p>
+      <form id="verbindung-form" autocomplete="off">
+        <label for="verbindung-url">Einmalige Anmelde-Adresse</label>
+        <input id="verbindung-url" type="password" spellcheck="false" autocomplete="off" required maxlength="512">
+        <div><button id="verbindung-submit" class="btn" type="submit">Verbinden</button>
+          <button id="verbindung-zurueck" class="btn btn-subtle" type="button" hidden>Zur Arbeitsfläche</button></div>
+      </form>
+      <p id="verbindung-hinweis" role="status" aria-live="polite"></p>
+    </section>
+
+    <div id="browser-nav-bar" class="nav-bar" hidden>
+      <div class="nav-controls">
+        <button id="nav-back" class="btn btn-icon" type="button" title="Zurück" aria-label="Zurück">&larr;</button>
+        <button id="nav-forward" class="btn btn-icon" type="button" title="Vor" aria-label="Vor">&rarr;</button>
+        <button id="nav-reload" class="btn btn-icon" type="button" title="Neu laden" aria-label="Neu laden">&#8635;</button>
+        <form id="url-form" class="url-form">
+          <input id="url-input" class="url-input" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" aria-label="Adresse">
+        </form>
+        <button id="mute-btn" class="btn btn-subtle" type="button" title="Tab stummschalten">Ton</button>
+        <button id="downloads-btn" class="btn btn-subtle" type="button" title="Download-Ordner öffnen">Downloads</button>
+        <div id="agent-banner" class="agent-banner" hidden>
+          <span class="agent-dot"></span>
+          <span id="agent-label" class="agent-label">Agent steuert Browser …</span>
+          <button id="stop-agent" class="btn btn-stop" type="button">Stop</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="split-handle" class="split-handle" role="separator" aria-orientation="vertical" title="Teilung verschieben" hidden></div>
+  </div>
+  <script src="chrome.js"></script>
+</body>
+</html>

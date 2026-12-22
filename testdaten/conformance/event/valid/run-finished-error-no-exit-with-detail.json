@@ -1,0 +1,18 @@
+{
+  "reason": "error without process-end info but with a known detail",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 6,
+    "ts": "2026-11-08T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "error",
+      "exit_code": null,
+      "signal": null,
+      "detail": "lease_verloren"
+    },
+    "prev_hash": "d10ec8233ff89c2a23ecdd28ddf721739c7fc48213a797768951f5c84a6e8712"
+  }
+}

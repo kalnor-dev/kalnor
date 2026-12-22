@@ -1,0 +1,19 @@
+{
+  "reason": "verdict repair is not a final chain verdict",
+  "expect_error": "verdict",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_ready",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "verdict": "repair",
+      "candidate_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "changed_paths": [],
+      "repairs": 0
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

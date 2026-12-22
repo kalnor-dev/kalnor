@@ -1,0 +1,18 @@
+{
+  "reason": "realistic run-finished-orphaned-no-exit-code",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 6,
+    "ts": "2026-11-08T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "orphaned",
+      "exit_code": null,
+      "signal": null,
+      "detail": "unknown"
+    },
+    "prev_hash": "d10ec8233ff89c2a23ecdd28ddf721739c7fc48213a797768951f5c84a6e8712"
+  }
+}

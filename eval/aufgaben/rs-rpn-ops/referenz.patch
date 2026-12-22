@@ -1,0 +1,56 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 9bcbd68..115f16c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -2,6 +2,9 @@
+ pub enum RpnError {
+     Unbekannt(String),
+     StackUnterlauf,
++    DivisionDurchNull,
++    Definitionsbereich,
++    UnbenutzteWerte(usize),
+ }
+ 
+ /// Wertet einen Ausdruck in umgekehrter polnischer Notation aus, z. B. "3 4 + 2 *".
+@@ -9,20 +12,38 @@ pub fn eval(ausdruck: &str) -> Result<f64, RpnError> {
+     let mut stack: Vec<f64> = Vec::new();
+     for tok in ausdruck.split_whitespace() {
+         match tok {
+-            "+" | "-" | "*" | "/" => {
++            "+" | "-" | "*" | "/" | "^" | "%" => {
+                 let b = stack.pop().ok_or(RpnError::StackUnterlauf)?;
+                 let a = stack.pop().ok_or(RpnError::StackUnterlauf)?;
+                 stack.push(match tok {
+                     "+" => a + b,
+                     "-" => a - b,
+                     "*" => a * b,
+-                    _ => a / b,
++                    "^" => a.powf(b),
++                    "/" | "%" if b == 0.0 => return Err(RpnError::DivisionDurchNull),
++                    "/" => a / b,
++                    _ => a % b,
+                 });
+             }
++            "neg" => {
++                let a = stack.pop().ok_or(RpnError::StackUnterlauf)?;
++                stack.push(-a);
++            }
++            "sqrt" => {
++                let a = stack.pop().ok_or(RpnError::StackUnterlauf)?;
++                if a < 0.0 {
++                    return Err(RpnError::Definitionsbereich);
++                }
++                stack.push(a.sqrt());
++            }
+             _ => stack.push(tok.parse().map_err(|_| RpnError::Unbekannt(tok.to_string()))?),
+         }
+     }
+-    stack.pop().ok_or(RpnError::StackUnterlauf)
++    let ergebnis = stack.pop().ok_or(RpnError::StackUnterlauf)?;
++    if !stack.is_empty() {
++        return Err(RpnError::UnbenutzteWerte(stack.len() + 1));
++    }
++    Ok(ergebnis)
+ }
+ 
+ #[cfg(test)]

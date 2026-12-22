@@ -1,0 +1,1 @@
+Unser Backup-Skript `sichere.sh` zerlegt Dateien mit Leerzeichen im Namen (und Ordner mit Leerzeichen sowieso) und bricht ab, wenn gar keine `.txt`-Datei da ist. Es soll mit beliebigen Namen funktionieren, auch Ordner mit Leerzeichen als Quelle und Ziel. Gibt es keine `.txt`-Dateien, soll es sauber mit Exit 0 und `gesichert: 0` enden. Gemeldet wird die Zahl der kopierten Dateien.

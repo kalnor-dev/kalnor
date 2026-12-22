@@ -1,0 +1,15 @@
+{
+  "reason": "realistic codex-4-assistant_text",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 4,
+    "ts": "2026-11-08T10:00:04.000Z",
+    "type": "assistant_text",
+    "actor_id": "codex-runner",
+    "payload": {
+      "text": "Fertig."
+    },
+    "prev_hash": "0637464ac7ace2c072028aa6f93687418e9c2a53f33fc42d254943bcb0b20fb8"
+  }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "kalnor-runner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalnor-geheimnis.workspace = true
+kalnor-protokoll.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+zstd.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+kalnor-ledger.workspace = true
+kalnor-lebenszyklus.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

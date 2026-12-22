@@ -1,0 +1,9 @@
+{
+  "reason": "normal start",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "queued",
+    "to": "starting"
+  }
+}

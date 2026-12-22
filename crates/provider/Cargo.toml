@@ -1,0 +1,33 @@
+[package]
+name = "kalnor-provider"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalnor-sandbox.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+kalnor-geheimnis.workspace = true
+kalnor-protokoll.workspace = true
+kalnor-arbeitskopie.workspace = true
+kalnor-ledger.workspace = true
+kalnor-lebenszyklus.workspace = true
+kalnor-runner.workspace = true
+base64.workspace = true
+regex.workspace = true
+rustix.workspace = true
+sha2.workspace = true
+time.workspace = true
+ureq.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,34 @@
+{
+  "_hinweis": "Nachgebaut aus der privaten Notiz kalnor-lokale-llm-messung (Ollama 0.40.15, qwen3:8b, Werkzeuganfrage); nicht live erneut abgerufen. Tokenzahlen sind Platzhalter, die Felder und ihre Form entsprechen der Messung.",
+  "id": "chatcmpl-570",
+  "model": "qwen3:8b",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": "",
+        "reasoning": "Ich muss die Datei lesen, um die Frage zu beantworten.",
+        "tool_calls": [
+          {
+            "id": "call_0",
+            "type": "function",
+            "function": {
+              "name": "datei_lesen",
+              "arguments": "{\"pfad\":\"README.md\"}"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1234,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens": 456,
+    "total_tokens": 1690
+  }
+}

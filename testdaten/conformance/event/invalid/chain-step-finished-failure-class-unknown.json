@@ -1,0 +1,27 @@
+{
+  "reason": "unknown failure class",
+  "expect_error": "failure_class",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "chain_step_finished",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "repair",
+      "attempt": 1,
+      "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "grant_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "outcome": "error",
+      "candidate_sha256": null,
+      "role_spec": {
+        "backend": "codex",
+        "model": "gpt-6-luna",
+        "effort": null
+      },
+      "failure_class": "timeout"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

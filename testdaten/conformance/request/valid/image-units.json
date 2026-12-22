@@ -1,0 +1,29 @@
+{
+  "reason": "image request priced per image",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "request_id": "req-1",
+    "parent": null,
+    "provider": "anthropic",
+    "model_requested": "claude-sonnet-5-5",
+    "model_served": "claude-sonnet-5-5",
+    "endpoint": "unknown",
+    "tier": "unknown",
+    "request_key": "3f2b8c1e-5d4a-4e6b-9a7c-1b2c3d4e5f60",
+    "tokens_input_uncached": 12,
+    "tokens_cache_read": 65000,
+    "tokens_cache_write": 42000,
+    "tokens_output": 340,
+    "tokens_reasoning": "unknown",
+    "units_kind": "image",
+    "units": 1,
+    "raw_usage_json": {
+      "input_tokens": 12
+    },
+    "wall_ms": 8123,
+    "active_ms": "unknown",
+    "dedupe_key": "claude:run-claude-0001:req-1",
+    "source": "live"
+  }
+}

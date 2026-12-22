@@ -1,0 +1,330 @@
+//! Parser der Slash-Befehle von `kalnor chat`.
+
+/// Ein erkannter Slash-Befehl.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Slash {
+    Help,
+    Image,
+    /// Vorbelegte Folgeaufträge oder eine leere interaktive Sammlung.
+    Queue(Vec<String>),
+    New,
+    Runs(Option<String>),
+    Status,
+    Cost,
+    Quit,
+    Model(Option<String>),
+    Backend(Option<String>),
+    Access(Option<String>),
+    /// `None` zeigt die Stufe, `Some("off")` schaltet sie ab.
+    Reasoning(Option<String>),
+    Changes,
+    /// Mit `yes` entfaellt die Rueckfrage.
+    Apply {
+        ja: bool,
+    },
+    Discard {
+        ja: bool,
+    },
+    /// Ohne Argument: Liste und Auswahl; sonst `NAMEN`, `none` oder `write NAMEN|none`.
+    Mcp(Vec<String>),
+    /// Ohne Argument: Liste und Auswahl; sonst `all`, `none` oder Namen.
+    Skills(Vec<String>),
+}
+
+/// Name, Argument-Hinweis und Kurzbeschreibung fuer `/help` und die Vervollstaendigung.
+pub const BEFEHLE: &[(&str, &str, &str)] = &[
+    ("/model", "[id]", "Modell wählen (ohne Argument: Liste)"),
+    (
+        "/backend",
+        "[name]",
+        "Backend wählen (ohne Argument: Liste)",
+    ),
+    (
+        "/access",
+        "none|read|write|exec",
+        "Zugriffsstufe der Werkzeuge",
+    ),
+    (
+        "/reasoning",
+        "[Stufe|off]",
+        "Reasoning-Aufwand anzeigen oder setzen (auch /effort)",
+    ),
+    ("/changes", "", "Offene Änderungen der Arbeitskopie zeigen"),
+    (
+        "/apply",
+        "[yes]",
+        "Änderungen in den echten Ordner übernehmen",
+    ),
+    ("/discard", "[yes]", "Änderungen verwerfen"),
+    ("/cost", "", "Verbrauch dieser Unterhaltung und heute"),
+    (
+        "/status",
+        "",
+        "Backend, Modell, Zugriff, Ordner, Kontingent",
+    ),
+    ("/new", "", "Neue Unterhaltung beginnen"),
+    (
+        "/runs",
+        "[Lauf-ID]",
+        "Gespeicherte Läufe anzeigen und öffnen",
+    ),
+    (
+        "/mcp",
+        "[NAMEN|none|write NAMEN]",
+        "MCP-Server wählen (ohne Argument: Liste)",
+    ),
+    (
+        "/skills",
+        "[all|none|NAMEN]",
+        "Skills wählen (ohne Argument: Liste)",
+    ),
+    ("/image", "", "PNG aus der Zwischenablage anhängen"),
+    (
+        "/queue",
+        "[Auftrag je Zeile]",
+        "Bis zu zehn Folgeaufträge sammeln und starten",
+    ),
+    ("/help", "", "Diese Übersicht"),
+    ("/exit", "", "Sitzung beenden (auch /quit)"),
+];
+
+const ZUGRIFFE: &[&str] = &["none", "read", "write", "exec"];
+const REASONING: &[&str] = &["low", "medium", "high", "xhigh", "max", "off"];
+
+pub(super) fn argumentwerte(
+    befehl: &str,
+    backends: &[&'static str],
+    effort_stufen: &[&'static str],
+) -> Vec<&'static str> {
+    match befehl {
+        "/backend" => backends.to_vec(),
+        "/access" => ZUGRIFFE.to_vec(),
+        "/reasoning" | "/effort" => effort_stufen.iter().copied().chain(["off"]).collect(),
+        "/apply" | "/discard" => vec!["yes"],
+        "/mcp" => vec!["none", "write"],
+        "/skills" => vec!["all", "none"],
+        _ => Vec::new(),
+    }
+}
+
+/// Ergebnis der Eingabe-Analyse.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Analyse {
+    /// Normaler Auftrag (auch `//text` fuer einen Auftrag mit fuehrendem `/`).
+    Auftrag(String),
+    Befehl(Slash),
+    /// Fehlerhafter Slash-Befehl mit Meldung fuer den Menschen.
+    Fehler(String),
+}
+
+/// Zerlegt eine Eingabezeile.
+///
+/// Ein Slash-Befehl ist `/name` als erstes Wort aus Buchstaben. Pfade wie
+/// `/etc/hosts lies das` und `//text` bleiben Auftraege.
+#[must_use]
+pub fn analysieren(zeile: &str) -> Analyse {
+    let text = zeile.trim();
+    if let Some(rest) = text.strip_prefix("//") {
+        return Analyse::Auftrag(format!("/{rest}"));
+    }
+    let Some(ohne) = text.strip_prefix('/') else {
+        return Analyse::Auftrag(zeile.to_owned());
+    };
+    let (name, rest) = match ohne.split_once(char::is_whitespace) {
+        Some((name, rest)) => (name, rest.trim()),
+        None => (ohne, ""),
+    };
+    if name.is_empty() || !name.chars().all(|zeichen| zeichen.is_ascii_alphabetic()) {
+        return Analyse::Auftrag(zeile.to_owned());
+    }
+    if name == "queue" {
+        use super::warteliste::MAX_AUFTRAEGE;
+        let mut auftraege = Vec::new();
+        for auftrag in rest.lines().map(str::trim).filter(|text| !text.is_empty()) {
+            if auftraege.len() == MAX_AUFTRAEGE {
+                return Analyse::Fehler(format!(
+                    "/queue akzeptiert höchstens {MAX_AUFTRAEGE} Aufträge, einen pro Zeile."
+                ));
+            }
+            auftraege.push(auftrag.to_owned());
+        }
+        return Analyse::Befehl(Slash::Queue(auftraege));
+    }
+    let args: Vec<&str> = rest.split_whitespace().collect();
+    let keine = |befehl: Slash| -> Analyse {
+        if args.is_empty() {
+            Analyse::Befehl(befehl)
+        } else {
+            Analyse::Fehler(format!("/{name} erwartet kein Argument"))
+        }
+    };
+    let eines = |stufen: &[&str], bauen: fn(Option<String>) -> Slash| -> Analyse {
+        match args.as_slice() {
+            [] => Analyse::Befehl(bauen(None)),
+            [wert] if stufen.is_empty() || stufen.contains(wert) => {
+                Analyse::Befehl(bauen(Some((*wert).to_owned())))
+            }
+            [wert] => Analyse::Fehler(format!(
+                "/{name}: ungültiger Wert `{wert}` (erlaubt: {})",
+                stufen.join(", ")
+            )),
+            _ => Analyse::Fehler(format!("/{name} erwartet höchstens ein Argument")),
+        }
+    };
+    let bestaetigung = |bauen: fn(bool) -> Slash| -> Analyse {
+        match args.as_slice() {
+            [] => Analyse::Befehl(bauen(false)),
+            ["yes"] => Analyse::Befehl(bauen(true)),
+            _ => Analyse::Fehler(format!("/{name}: erlaubt ist nur `yes`")),
+        }
+    };
+    match name {
+        "help" | "h" => keine(Slash::Help),
+        "image" => keine(Slash::Image),
+        "new" => keine(Slash::New),
+        "runs" => eines(&[], Slash::Runs),
+        "status" => keine(Slash::Status),
+        "cost" => keine(Slash::Cost),
+        "exit" | "quit" => keine(Slash::Quit),
+        "changes" => keine(Slash::Changes),
+        "mcp" => Analyse::Befehl(Slash::Mcp(args.iter().map(|a| (*a).to_owned()).collect())),
+        "skills" => Analyse::Befehl(Slash::Skills(
+            args.iter().map(|a| (*a).to_owned()).collect(),
+        )),
+        "model" => eines(&[], Slash::Model),
+        "backend" => eines(&crate::backend::Backend::namen(), Slash::Backend),
+        "access" => eines(ZUGRIFFE, Slash::Access),
+        "reasoning" | "effort" => eines(REASONING, Slash::Reasoning),
+        "apply" => bestaetigung(|ja| Slash::Apply { ja }),
+        "discard" => bestaetigung(|ja| Slash::Discard { ja }),
+        _ => Analyse::Fehler(format!("Unbekannter Befehl: /{name} (siehe /help)")),
+    }
+}
+
+/// Text von `/help`.
+#[must_use]
+pub fn hilfe_text() -> String {
+    let mut text = String::from("Slash-Befehle\n\n");
+    for (name, argument, beschreibung) in BEFEHLE {
+        text.push_str(&format!("  {name:<11} {beschreibung}\n"));
+        if !argument.is_empty() {
+            text.push_str(&format!("              {argument}\n"));
+        }
+    }
+    text.push_str(
+        "\nTasten\n\n  Tab         Eingabe vervollständigen\n  Alt+Enter   Neue Zeile\n  Strg+V      Bild am Cursor einfügen\n  Strg+C      Lauf abbrechen\n  Strg+D      Sitzung beenden\n\n         Anhänge und Text\n\n  @pfad       Datei oder Ordner anhängen\n  //text      Auftrag mit führendem / senden\n",    );
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn befehl(zeile: &str) -> Slash {
+        match analysieren(zeile) {
+            Analyse::Befehl(slash) => slash,
+            anderes => panic!("{zeile}: {anderes:?}"),
+        }
+    }
+
+    #[test]
+    fn einfache_befehle() {
+        assert_eq!(befehl("/help"), Slash::Help);
+        assert_eq!(befehl("  /new  "), Slash::New);
+        assert_eq!(befehl("/quit"), Slash::Quit);
+        assert_eq!(befehl("/changes"), Slash::Changes);
+        assert_eq!(befehl("/cost"), Slash::Cost);
+        assert_eq!(befehl("/status"), Slash::Status);
+        assert_eq!(befehl("/mcp"), Slash::Mcp(vec![]));
+        assert_eq!(befehl("/skills"), Slash::Skills(vec![]));
+        assert_eq!(
+            befehl("/mcp write gridcraft"),
+            Slash::Mcp(vec!["write".to_owned(), "gridcraft".to_owned()])
+        );
+        assert_eq!(befehl("/skills all"), Slash::Skills(vec!["all".to_owned()]));
+    }
+
+    #[test]
+    fn befehle_mit_argument() {
+        assert_eq!(befehl("/model"), Slash::Model(None));
+        assert_eq!(
+            befehl("/model ollama:qwen3:8b"),
+            Slash::Model(Some("ollama:qwen3:8b".to_owned()))
+        );
+        assert_eq!(
+            befehl("/backend local"),
+            Slash::Backend(Some("local".to_owned()))
+        );
+        assert_eq!(
+            befehl("/access write"),
+            Slash::Access(Some("write".to_owned()))
+        );
+        assert_eq!(
+            befehl("/reasoning off"),
+            Slash::Reasoning(Some("off".to_owned()))
+        );
+        assert_eq!(befehl("/apply"), Slash::Apply { ja: false });
+        assert_eq!(befehl("/apply yes"), Slash::Apply { ja: true });
+        assert_eq!(befehl("/discard yes"), Slash::Discard { ja: true });
+    }
+
+    #[test]
+    fn queue_erhaelt_reihenfolge_und_setzt_ein_limit() {
+        assert_eq!(befehl("/queue"), Slash::Queue(vec![]));
+        assert_eq!(
+            befehl("/queue erster Auftrag\n\n /new "),
+            Slash::Queue(vec!["erster Auftrag".into(), "/new".into()])
+        );
+        for anzahl in [9, 10] {
+            let zeile = format!("/queue{}", "\nα".repeat(anzahl));
+            assert_eq!(befehl(&zeile), Slash::Queue(vec!["α".into(); anzahl]));
+        }
+        assert!(matches!(
+            analysieren(&format!("/queue{}", "\nα".repeat(11))),
+            Analyse::Fehler(_)
+        ));
+    }
+
+    #[test]
+    fn fehlerhafte_befehle() {
+        for zeile in [
+            "/access root",
+            "/backend gpt",
+            "/reasoning ultra",
+            "/new now",
+            "/model a b",
+            "/apply sure",
+            "/bogus",
+        ] {
+            assert!(matches!(analysieren(zeile), Analyse::Fehler(_)), "{zeile}");
+        }
+    }
+
+    #[test]
+    fn pfade_und_text_bleiben_auftraege() {
+        for zeile in [
+            "lies die Datei",
+            "/etc/hosts erklären",
+            "/ allein",
+            "/1",
+            "/",
+        ] {
+            assert_eq!(
+                analysieren(zeile),
+                Analyse::Auftrag(zeile.to_owned()),
+                "{zeile}"
+            );
+        }
+        assert_eq!(
+            analysieren("//help mich"),
+            Analyse::Auftrag("/help mich".to_owned())
+        );
+    }
+
+    #[test]
+    fn alle_befehle_der_hilfe_sind_parsebar() {
+        for (name, _, _) in BEFEHLE {
+            assert!(matches!(analysieren(name), Analyse::Befehl(_)), "{name}");
+        }
+    }
+}

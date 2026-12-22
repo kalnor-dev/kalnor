@@ -1,0 +1,18 @@
+{
+  "reason": "decision must be allow or deny",
+  "expect_error": "decision",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "seq": 5,
+    "ts": "2026-11-12T10:00:05.000Z",
+    "type": "approval_decided",
+    "actor_id": "cli",
+    "payload": {
+      "approval_id": "apr_0123456789abcdef",
+      "decision": "maybe",
+      "decided_by": "web"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

@@ -1,0 +1,686 @@
+//! Synchroner, begrenzter MCP-Client fuer explizit freigegebene Server.
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::fmt;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, Command, Stdio};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// Grenzen der Werkzeug-Entdeckung (`tools/list`).
+pub const ENTDECKUNG_SEITEN_MAX: usize = 50;
+pub const ENTDECKUNG_WERKZEUGE_MAX: usize = 1000;
+pub const ENTDECKUNG_BYTES_MAX: usize = 4 * 1024 * 1024;
+pub use kalnor_geheimnis::{SCHWAERZEN_MIN, schwaerzen, schwaerzen_wert};
+/// Hoechstgroesse einer Anfrage an einen Server.
+pub const NACHRICHT_MAX: usize = 1024 * 1024;
+/// Hoechstgroesse einer Antwort eines Servers: gross genug fuer ein Bild je Ergebnis
+/// (5 MiB roh, base64 rund 6,7 MiB; das Gateway lehnt groessere Bilder ab).
+pub const ANTWORT_MAX: usize = 8 * 1024 * 1024;
+pub const PROTOKOLL: &str = "2026-07-28";
+pub const RUECKFALL: &str = "2025-06-18";
+/// Antwortet ein Server mit dieser Version (Playwright-MCP, Stand 2026-11), arbeitet der Client mit ihr:
+/// `tools/list` und `tools/call` sind gegenueber `RUECKFALL` unveraendert.
+pub const ZWISCHENVERSION: &str = "2025-11-25";
+#[derive(Debug)]
+pub enum Fehler {
+    Io(std::io::Error),
+    Json(serde_json::Error),
+    Protokoll(String),
+    Http(String),
+    Frist,
+    Abgebrochen,
+    ZuGross,
+    Beendet,
+}
+impl fmt::Display for Fehler {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "MCP-E/A: {e}"),
+            Self::Json(e) => write!(f, "MCP-JSON: {e}"),
+            Self::Protokoll(e) => write!(f, "MCP-Protokoll: {e}"),
+            Self::Http(e) => write!(f, "MCP-HTTP: {e}"),
+            Self::Frist => f.write_str("MCP-Frist abgelaufen"),
+            Self::Abgebrochen => f.write_str("MCP abgebrochen"),
+            Self::ZuGross => {
+                f.write_str("MCP-Nachricht zu gross (Anfrage ueber 1 MiB, Antwort ueber 8 MiB)")
+            }
+            Self::Beendet => f.write_str("MCP-Verbindung beendet"),
+        }
+    }
+}
+impl std::error::Error for Fehler {}
+impl From<std::io::Error> for Fehler {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+impl From<serde_json::Error> for Fehler {
+    fn from(e: serde_json::Error) -> Self {
+        Self::Json(e)
+    }
+}
+#[derive(Clone, Default)]
+pub struct AbbruchHandle(Arc<AtomicBool>);
+impl AbbruchHandle {
+    pub fn neu() -> Self {
+        Self::default()
+    }
+    pub fn abbrechen(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+    pub fn abgebrochen(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+#[derive(Clone)]
+pub struct Optionen {
+    pub frist: Duration,
+    pub beenden_frist: Duration,
+    /// Zeile, die ein vorgeschaltetes Trampolin vor dem Start des Servers auf
+    /// stdout schreibt; sie wird gelesen, geprueft und verworfen.
+    pub handschlag: Option<String>,
+}
+impl Default for Optionen {
+    fn default() -> Self {
+        Self {
+            frist: Duration::from_secs(60),
+            beenden_frist: Duration::from_millis(500),
+            handschlag: None,
+        }
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Werkzeug {
+    pub name: String,
+    #[serde(rename = "description", default)]
+    pub beschreibung: Option<String>,
+    #[serde(rename = "inputSchema")]
+    pub eingabe_schema: Value,
+    #[serde(default)]
+    pub annotations: Value,
+}
+impl Werkzeug {
+    pub fn nur_lesen(&self) -> bool {
+        self.annotations
+            .get("readOnlyHint")
+            .and_then(Value::as_bool)
+            == Some(true)
+    }
+}
+struct Auftrag {
+    text: String,
+    antwort: bool,
+    kanal: mpsc::SyncSender<Result<Option<Value>, Fehler>>,
+}
+enum Transport {
+    Stdio {
+        kanal: Option<mpsc::SyncSender<Auftrag>>,
+        kind: Child,
+        stdin: Arc<Mutex<Option<std::process::ChildStdin>>>,
+        diagnose: Arc<Mutex<Vec<u8>>>,
+    },
+    Http {
+        url: String,
+        headers: Vec<(String, String)>,
+        session: Option<String>,
+    },
+}
+pub struct Client {
+    transport: Transport,
+    optionen: Optionen,
+    abbruch: AbbruchHandle,
+    nummer: u64,
+    version: String,
+    bereit: bool,
+    beendet: bool,
+    geheim: Vec<(String, String)>,
+}
+impl Client {
+    /// Der Aufrufer setzt bereinigte Umgebung, Argumente und gegebenenfalls das cgroup-Trampolin.
+    /// Der Client beendet sein direktes Kind. Isolation und Aufraeumen des
+    /// gesamten Prozessbaums liegen beim Aufrufer.
+    pub fn stdio(
+        command: &mut Command,
+        optionen: Optionen,
+        abbruch: AbbruchHandle,
+    ) -> Result<Self, Fehler> {
+        let mut kind = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdin = kind.stdin.take().ok_or(Fehler::Beendet)?;
+        let stdout = kind.stdout.take().ok_or(Fehler::Beendet)?;
+        let stderr = kind.stderr.take().ok_or(Fehler::Beendet)?;
+        let diagnose = Arc::new(Mutex::new(Vec::new()));
+        let d = diagnose.clone();
+        thread::spawn(move || {
+            let mut r = stderr;
+            let mut b = [0; 1024];
+            while let Ok(n) = r.read(&mut b) {
+                if n == 0 {
+                    break;
+                }
+                if let Ok(mut v) = d.lock() {
+                    let frei = 4096_usize.saturating_sub(v.len());
+                    v.extend_from_slice(&b[..n.min(frei)]);
+                }
+            }
+        });
+        let stdin = Arc::new(Mutex::new(Some(stdin)));
+        let writer_stdin = stdin.clone();
+        let (tx, rx) = mpsc::sync_channel::<Auftrag>(1);
+        let handschlag = optionen.handschlag.clone();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            if let Some(erwartet) = handschlag {
+                match lese_zeile(&mut reader) {
+                    Ok(zeile) if zeile == erwartet.as_bytes() => {}
+                    _ => return,
+                }
+            }
+            while let Ok(a) = rx.recv() {
+                let result = (|| {
+                    {
+                        let mut guard = writer_stdin.lock().map_err(|_| Fehler::Beendet)?;
+                        let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
+                        writer.write_all(a.text.as_bytes())?;
+                        writer.write_all(b"\n")?;
+                        writer.flush()?;
+                    }
+                    if !a.antwort {
+                        return Ok(None);
+                    }
+                    loop {
+                        let line = lese_zeile(&mut reader)?;
+                        let v: Value = serde_json::from_slice(&line)?;
+                        if v.get("id").is_some() {
+                            return Ok(Some(v));
+                        }
+                        if v.get("method").is_none() {
+                            return Err(Fehler::Protokoll("Nachricht ohne ID oder Methode".into()));
+                        }
+                    }
+                })();
+                let fehler = result.is_err();
+                let _ = a.kanal.send(result);
+                if fehler {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            transport: Transport::Stdio {
+                kanal: Some(tx),
+                kind,
+                stdin,
+                diagnose,
+            },
+            optionen,
+            abbruch,
+            nummer: 0,
+            version: PROTOKOLL.into(),
+            bereit: false,
+            beendet: false,
+            geheim: Vec::new(),
+        })
+    }
+    pub fn http(url: impl Into<String>, optionen: Optionen, abbruch: AbbruchHandle) -> Self {
+        Self::http_mit_headern(url, Vec::new(), optionen, abbruch)
+    }
+
+    /// HTTP-/SSE-MCP-Client mit zusaetzlichen HTTP-Headern (z. B. `Authorization`).
+    pub fn http_mit_headern(
+        url: impl Into<String>,
+        headers: Vec<(String, String)>,
+        optionen: Optionen,
+        abbruch: AbbruchHandle,
+    ) -> Self {
+        Self {
+            transport: Transport::Http {
+                url: url.into(),
+                headers,
+                session: None,
+            },
+            optionen,
+            abbruch,
+            nummer: 0,
+            version: PROTOKOLL.into(),
+            bereit: false,
+            beendet: false,
+            geheim: Vec::new(),
+        }
+    }
+    pub fn diagnose(&self) -> String {
+        match &self.transport {
+            Transport::Stdio { diagnose, .. } => diagnose
+                .lock()
+                .map(|v| String::from_utf8_lossy(&v).into_owned())
+                .unwrap_or_default(),
+            _ => String::new(),
+        }
+    }
+    pub fn initialisieren(&mut self) -> Result<(), Fehler> {
+        self.initialisieren_bis(None)
+    }
+    /// Wie `initialisieren`, mit gemeinsamer Frist (`ende`) fuer `initialize` und
+    /// `notifications/initialized`; jede Nachricht bekommt nur die Restzeit.
+    pub fn initialisieren_bis(&mut self, ende: Option<Instant>) -> Result<(), Fehler> {
+        let normal = self.optionen.frist;
+        let r = self.initialisieren_schritte(ende);
+        self.optionen.frist = normal;
+        r
+    }
+    fn restzeit(&mut self, ende: Option<Instant>) -> Result<(), Fehler> {
+        if let Some(ende) = ende {
+            let rest = ende.saturating_duration_since(Instant::now());
+            if rest.is_zero() {
+                self.beenden();
+                return Err(Fehler::Frist);
+            }
+            self.optionen.frist = rest;
+        }
+        Ok(())
+    }
+    fn initialisieren_schritte(&mut self, ende: Option<Instant>) -> Result<(), Fehler> {
+        self.restzeit(ende)?;
+        let result=self.anfrage("initialize",json!({"protocolVersion":PROTOKOLL,"capabilities":{},"clientInfo":{"name":"kalnor","version":env!("CARGO_PKG_VERSION")}}));
+        let result = result?;
+        let version = result
+            .get("protocolVersion")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Fehler::Protokoll("protocolVersion fehlt".into()))?;
+        if version != PROTOKOLL && version != ZWISCHENVERSION && version != RUECKFALL {
+            return Err(Fehler::Protokoll(
+                "Protokollversion nicht unterstuetzt".into(),
+            ));
+        }
+        self.version = version.into();
+        self.restzeit(ende)?;
+        self.senden(
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            false,
+        )?;
+        self.bereit = true;
+        Ok(())
+    }
+    /// Werte, die in Fehlermeldungen des Servers geschwaerzt werden.
+    pub fn geheim_setzen(&mut self, geheim: Vec<(String, String)>) {
+        self.geheim = geheim;
+    }
+    /// Setzt die Frist fuer die folgenden Anfragen (z. B. nach `initialize`).
+    pub fn frist_setzen(&mut self, frist: Duration) {
+        self.optionen.frist = frist;
+    }
+    pub fn protokollversion(&self) -> &str {
+        &self.version
+    }
+    pub fn werkzeuge(&mut self) -> Result<Vec<Werkzeug>, Fehler> {
+        self.werkzeuge_bis(None)
+    }
+    /// Wie `werkzeuge`, mit gemeinsamer Frist (`ende`) fuer alle Seiten und den
+    /// Grenzen `ENTDECKUNG_SEITEN_MAX`, `ENTDECKUNG_WERKZEUGE_MAX` und
+    /// `ENTDECKUNG_BYTES_MAX`.
+    pub fn werkzeuge_bis(&mut self, ende: Option<Instant>) -> Result<Vec<Werkzeug>, Fehler> {
+        self.pruefe_bereit()?;
+        let normal = self.optionen.frist;
+        let ergebnis = self.werkzeuge_seiten(ende);
+        self.optionen.frist = normal;
+        ergebnis
+    }
+    fn werkzeuge_seiten(&mut self, ende: Option<Instant>) -> Result<Vec<Werkzeug>, Fehler> {
+        let mut alle = Vec::new();
+        let mut cursor = None;
+        let mut gesehen = std::collections::HashSet::new();
+        let mut seiten = 0_usize;
+        let mut bytes = 0_usize;
+        loop {
+            self.restzeit(ende)?;
+            seiten += 1;
+            if seiten > ENTDECKUNG_SEITEN_MAX {
+                return Err(Fehler::Protokoll("zu viele Seiten in tools/list".into()));
+            }
+            let params = cursor
+                .as_ref()
+                .map(|c| json!({"cursor":c}))
+                .unwrap_or_else(|| json!({}));
+            let result = self.anfrage("tools/list", params)?;
+            let tools = result
+                .get("tools")
+                .ok_or_else(|| Fehler::Protokoll("tools fehlt".into()))?;
+            bytes += tools.to_string().len();
+            if bytes > ENTDECKUNG_BYTES_MAX {
+                return Err(Fehler::Protokoll("tools/list zu gross".into()));
+            }
+            alle.extend(serde_json::from_value::<Vec<Werkzeug>>(tools.clone())?);
+            if alle.len() > ENTDECKUNG_WERKZEUGE_MAX {
+                return Err(Fehler::Protokoll("zu viele Werkzeuge".into()));
+            }
+            match result.get("nextCursor") {
+                None | Some(Value::Null) => return Ok(alle),
+                Some(Value::String(c)) if !c.is_empty() && gesehen.insert(c.clone()) => {
+                    cursor = Some(c.clone())
+                }
+                _ => {
+                    return Err(Fehler::Protokoll(
+                        "ungueltiger oder wiederholter Cursor".into(),
+                    ));
+                }
+            }
+        }
+    }
+    pub fn aufrufen(&mut self, name: &str, argumente: &Value) -> Result<Value, Fehler> {
+        self.pruefe_bereit()?;
+        self.anfrage("tools/call", json!({"name":name,"arguments":argumente}))
+    }
+    fn pruefe_bereit(&self) -> Result<(), Fehler> {
+        if self.bereit {
+            Ok(())
+        } else {
+            Err(Fehler::Protokoll("initialize fehlt".into()))
+        }
+    }
+    fn anfrage(&mut self, methode: &str, params: Value) -> Result<Value, Fehler> {
+        self.nummer = self
+            .nummer
+            .checked_add(1)
+            .ok_or_else(|| Fehler::Protokoll("ID-Ueberlauf".into()))?;
+        let id = self.nummer;
+        let v = self
+            .senden(
+                json!({"jsonrpc":"2.0","id":id,"method":methode,"params":params}),
+                true,
+            )?
+            .ok_or(Fehler::Beendet)?;
+        if v.get("jsonrpc").and_then(Value::as_str) != Some("2.0")
+            || v.get("id").and_then(Value::as_u64) != Some(id)
+        {
+            return Err(Fehler::Protokoll("falsche JSON-RPC-ID oder Version".into()));
+        }
+        if let Some(fehler) = v.get("error") {
+            let text = fehler
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let text = schwaerzen(text, &self.geheim);
+            let text: String = text.chars().take(300).collect();
+            return Err(Fehler::Protokoll(format!(
+                "Server meldet JSON-RPC-Fehler: {text}"
+            )));
+        }
+        v.get("result")
+            .cloned()
+            .ok_or_else(|| Fehler::Protokoll("result fehlt".into()))
+    }
+    fn senden(&mut self, wert: Value, antwort: bool) -> Result<Option<Value>, Fehler> {
+        if self.abbruch.abgebrochen() {
+            return Err(Fehler::Abgebrochen);
+        }
+        if self.beendet {
+            return Err(Fehler::Beendet);
+        }
+        let text = serde_json::to_string(&wert)?;
+        if text.len() > NACHRICHT_MAX {
+            return Err(Fehler::ZuGross);
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        let http = match &mut self.transport {
+            Transport::Stdio { kanal, .. } => {
+                kanal
+                    .as_ref()
+                    .ok_or(Fehler::Beendet)?
+                    .send(Auftrag {
+                        text,
+                        antwort,
+                        kanal: tx,
+                    })
+                    .map_err(|_| Fehler::Beendet)?;
+                false
+            }
+            Transport::Http {
+                url,
+                headers,
+                session,
+            } => {
+                let url = url.clone();
+                let headers = headers.clone();
+                let session = session.clone();
+                let version = self.version.clone();
+                let frist = self.optionen.frist;
+                thread::spawn(move || {
+                    let _ = tx.send(
+                        http_post_mit_headern(
+                            &url,
+                            &headers,
+                            session.as_deref(),
+                            &version,
+                            &text,
+                            antwort,
+                            frist,
+                        )
+                        .map(|(v, s)| Some(json!({"wert":v,"session":s}))),
+                    );
+                });
+                true
+            }
+        };
+        let beginn = Instant::now();
+        loop {
+            if self.abbruch.abgebrochen() {
+                self.beenden();
+                return Err(Fehler::Abgebrochen);
+            }
+            if beginn.elapsed() >= self.optionen.frist {
+                self.beenden();
+                return Err(Fehler::Frist);
+            }
+            match rx.recv_timeout(Duration::from_millis(10)) {
+                Ok(result) => {
+                    let value = result?;
+                    if http {
+                        let pack = value.ok_or(Fehler::Beendet)?;
+                        if let Transport::Http { session, .. } = &mut self.transport
+                            && let Some(s) = pack["session"].as_str()
+                        {
+                            *session = Some(s.into())
+                        }
+                        return Ok(if pack["wert"].is_null() {
+                            None
+                        } else {
+                            Some(pack["wert"].clone())
+                        });
+                    }
+                    return Ok(value);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => return Err(Fehler::Beendet),
+            }
+        }
+    }
+    pub fn beenden(&mut self) {
+        self.beendet = true;
+        self.bereit = false;
+        if let Transport::Stdio {
+            kanal, kind, stdin, ..
+        } = &mut self.transport
+        {
+            kanal.take();
+            if let Ok(mut guard) = stdin.try_lock() {
+                guard.take();
+            }
+            let start = Instant::now();
+            loop {
+                match kind.try_wait() {
+                    Ok(Some(_)) => return,
+                    Err(_) => break,
+                    _ => {}
+                }
+                if start.elapsed() >= self.optionen.beenden_frist {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+            let _ = kind.kill();
+            let _ = kind.wait();
+        }
+        self.bereit = false;
+    }
+}
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.beenden()
+    }
+}
+fn lese_zeile(reader: &mut impl BufRead) -> Result<Vec<u8>, Fehler> {
+    let mut b = Vec::new();
+    loop {
+        let part = reader.fill_buf()?;
+        if part.is_empty() {
+            return Err(Fehler::Beendet);
+        }
+        let n = part
+            .iter()
+            .position(|b| *b == b'\n')
+            .map(|p| p + 1)
+            .unwrap_or(part.len());
+        if b.len() + n > ANTWORT_MAX + 1 {
+            return Err(Fehler::ZuGross);
+        }
+        let ende = part[n - 1] == b'\n';
+        b.extend_from_slice(&part[..n]);
+        reader.consume(n);
+        if ende {
+            b.pop();
+            if b.len() > ANTWORT_MAX {
+                return Err(Fehler::ZuGross);
+            }
+            if b.last() == Some(&b'\r') {
+                b.pop();
+            }
+            return Ok(b);
+        }
+    }
+}
+
+/// Sendet eine MCP-Nachricht per Streamable HTTP ohne Weiterleitungen.
+/// Der Aufrufer liefert eine freigegebene URL und begrenztes JSON. Er verwaltet
+/// die vom Server ausgegebene Sitzungskennung zwischen den Aufrufen.
+///
+/// # Errors
+/// Transportfehler, ungueltige Antworten und ueberschrittene Groessenlimits
+/// brechen ab. An einer externen Grenze sind die Fehler zu redigieren.
+pub fn http_post(
+    url: &str,
+    session: Option<&str>,
+    version: &str,
+    text: &str,
+    antwort: bool,
+    frist: Duration,
+) -> Result<(Option<Value>, Option<String>), Fehler> {
+    http_post_mit_headern(url, &[], session, version, text, antwort, frist)
+}
+
+/// Sendet eine MCP-Nachricht per Streamable HTTP/SSE mit zusaetzlichen Headern.
+///
+/// # Errors
+/// Transportfehler, ungueltige Header/Antworten und ueberschrittene Groessenlimits
+/// brechen ab.
+pub fn http_post_mit_headern(
+    url: &str,
+    headers: &[(String, String)],
+    session: Option<&str>,
+    version: &str,
+    text: &str,
+    antwort: bool,
+    frist: Duration,
+) -> Result<(Option<Value>, Option<String>), Fehler> {
+    if text.len() > NACHRICHT_MAX {
+        return Err(Fehler::ZuGross);
+    }
+    let config = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(frist))
+        .max_redirects(0)
+        .build();
+    let agent: ureq::Agent = config.into();
+    let mut req = agent
+        .post(url)
+        .header("Content-Type", "application/json")
+        .header("Accept", "application/json, text/event-stream")
+        .header("MCP-Protocol-Version", version);
+    for (name, value) in headers {
+        let lower = name.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "host" | "content-length" | "transfer-encoding" | "content-type"
+        ) || name.is_empty()
+            || name.contains(['\r', '\n', '\0'])
+            || value.contains(['\r', '\n', '\0'])
+        {
+            return Err(Fehler::Http("Ungültiger HTTP-Header".into()));
+        }
+        req = req.header(name.as_str(), value.as_str());
+    }
+    if let Some(s) = session {
+        req = req.header("Mcp-Session-Id", s)
+    }
+    let mut response = req
+        .send(text)
+        .map_err(|_| Fehler::Http("Transportfehler".into()))?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(Fehler::Http(format!("Status {status}")));
+    }
+    let session = response
+        .headers()
+        .get("Mcp-Session-Id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    if !antwort {
+        return Ok((None, session));
+    }
+    let sse = response
+        .headers()
+        .get("Content-Type")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.starts_with("text/event-stream"));
+    let mut reader = BufReader::new(response.body_mut().as_reader());
+    if sse {
+        let mut data = Vec::new();
+        loop {
+            let line = lese_zeile(&mut reader)?;
+            if line.is_empty() || line == b"\r" {
+                if !data.is_empty() {
+                    let v: Value = serde_json::from_slice(&data)?;
+                    data.clear();
+                    if v.get("id").is_some() {
+                        return Ok((Some(v), session));
+                    }
+                }
+            } else if let Some(part) = line.strip_prefix(b"data:") {
+                let part = part.strip_prefix(b" ").unwrap_or(part);
+                if data.len() + part.len() + 1 > ANTWORT_MAX {
+                    return Err(Fehler::ZuGross);
+                }
+                if !data.is_empty() {
+                    data.push(b'\n')
+                }
+                data.extend_from_slice(part);
+            }
+        }
+    }
+    let mut body = Vec::new();
+    reader
+        .take((ANTWORT_MAX + 1) as u64)
+        .read_to_end(&mut body)?;
+    if body.len() > ANTWORT_MAX {
+        return Err(Fehler::ZuGross);
+    }
+    Ok((Some(serde_json::from_slice(&body)?), session))
+}

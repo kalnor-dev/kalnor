@@ -1,0 +1,16 @@
+{
+  "reason": "prev_hash is not sha256 hex",
+  "expect_error": "prev_hash",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "assistant_text",
+    "actor_id": "claude-runner",
+    "payload": {
+      "text": "Ich lese zuerst die README."
+    },
+    "prev_hash": "abc"
+  }
+}

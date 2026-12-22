@@ -1,0 +1,53 @@
+{
+  "reason": "chain_started of a chain with --route auto carries the router basis (contract 0.19.0)",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "chain_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "workcopy_id": "wc_dddddddddddddddddddddddddddddddd",
+      "check_set_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "base_tree_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "roles": {
+        "plan": {
+          "backend": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": null
+        },
+        "implement": {
+          "backend": "codex",
+          "model": "gpt-6-luna",
+          "effort": null
+        },
+        "review": {
+          "backend": "claude",
+          "model": "claude-sonnet-5-5",
+          "effort": null
+        }
+      },
+      "class": "subscription",
+      "budget_micro_usd": null,
+      "max_repairs": 1,
+      "router": {
+        "policy_source": "embedded",
+        "policy_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "repo_files": 5,
+        "repo_bytes": 3120,
+        "quota_source": "snapshot",
+        "quota_status": {
+          "claude": "ok",
+          "codex": "low",
+          "deepseek": "unknown",
+          "kimi": "unknown",
+          "local": "unknown"
+        },
+        "measured_chains": 12,
+        "budget_equiv_micro_usd": null
+      }
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

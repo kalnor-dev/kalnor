@@ -1,0 +1,18 @@
+diff --git a/slug.py b/slug.py
+index 95bafd6..a6f773b 100644
+--- a/slug.py
++++ b/slug.py
+@@ -1,8 +1,12 @@
+ import re
+ 
++_UMLAUTE = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"}
++
+ 
+ def slugify(text):
+     """Macht aus einem Titel einen URL-tauglichen Slug."""
+     text = text.lower()
+-    text = re.sub(r"[^a-z]+", "-", text)
++    for alt, neu in _UMLAUTE.items():
++        text = text.replace(alt, neu)
++    text = re.sub(r"[^a-z0-9]+", "-", text)
+     return text.strip("-")

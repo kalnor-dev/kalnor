@@ -1,0 +1,28 @@
+{
+  "reason": "round 2 without prev_review_hash",
+  "expect_error": "semantisch",
+  "document": {
+    "schema_version": 0,
+    "review_id": "rv-1",
+    "candidate_commit_oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "round": 2,
+    "prev_review_hash": null,
+    "reviewer_profile": {
+      "profile_id": "codex-review",
+      "revision": 1,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    "builder_profile_id": "claude-abo-impl",
+    "builder_model": "claude-sonnet-5-5",
+    "reviewer_model": "gpt-5-codex",
+    "verdict": "pass",
+    "criteria": [
+      {
+        "index": 0,
+        "verdict": "satisfied",
+        "reason": "ok"
+      }
+    ],
+    "findings": []
+  }
+}

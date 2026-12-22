@@ -1,0 +1,29 @@
+{
+  "reason": "realistic routing-decision-all-filtered",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "routing_decision",
+    "actor_id": "claude-runner",
+    "payload": {
+      "step": "image",
+      "task_type": "text_in_image",
+      "candidates": [
+        "fal-a"
+      ],
+      "filtered_out": [
+        {
+          "candidate": "fal-a",
+          "reason": "confidentiality"
+        }
+      ],
+      "chosen": null,
+      "scores": {},
+      "basis": "unmeasured_start_order",
+      "policy_version": "start-2026-11"
+    },
+    "prev_hash": "e7a0550eb54ccc46e17e319daf37a9b45932cf1560f5452bfb69f12a86af20b2"
+  }
+}

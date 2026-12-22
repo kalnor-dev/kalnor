@@ -1,0 +1,10 @@
+{
+  "reason": "succeeded is terminal",
+  "expect_error": "semantisch",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "succeeded",
+    "to": "running"
+  }
+}

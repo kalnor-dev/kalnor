@@ -1,0 +1,13 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 6fe6bd7..3610583 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -14,7 +14,7 @@ pub fn parse_bereiche(s: &str) -> Result<Vec<u32>, String> {
+                 if a > b {
+                     return Err(format!("rueckwaerts: {teil}"));
+                 }
+-                out.extend(a..b);
++                out.extend(a..=b);
+             }
+             None => out.push(teil.parse().map_err(|_| format!("ungueltig: {teil}"))?),
+         }

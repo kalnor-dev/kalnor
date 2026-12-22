@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:chain_review:v1",
+  "$comment": "contract version 0.18.0; chain_review v1; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "chain_review",
+  "description": "Review record of a task chain (docs/auftragsketten-spec.md, Review). Two parts: the HOST part (chain_run_id, round, plan_sha256, candidate_sha256, check_results, builder and reviewer taken from the step grants, prev_review_sha256, host_findings, verdict) is set by the host and never by a model; the MODEL part (criteria, findings, plan_covers_request) is the only thing a reviewer model delivers and is validated alone against #/$defs/model_output. The host checks exact coverage: exactly one criterion verdict per (ticket_id, index) of the accepted plan, none missing, none duplicated, none foreign. verdict is decided by the host: pass needs plan_covers_request true, all criteria satisfied, no findings, no host findings, all checks green; pass_unchecked is pass without any check command; repair means defects with a repair round still open; changes_remaining ends the chain with defects. Host findings win over a model pass. prev_review_sha256 is the sha256 of the canonical JSON of the previous review record of the chain, null for round 1 (defined absence). Independence: builder and reviewer must differ (other backend, or same backend with two different explicit models); both taken from the step grants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "chain_run_id",
+    "round",
+    "plan_sha256",
+    "candidate_sha256",
+    "prev_review_sha256",
+    "check_results",
+    "builder",
+    "reviewer",
+    "host_findings",
+    "verdict",
+    "plan_covers_request",
+    "criteria",
+    "findings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "chain_run_id": {
+      "$ref": "#/$defs/run_id"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2
+    },
+    "plan_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "candidate_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "prev_review_sha256": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "check_results": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "argv_sha256",
+          "output_sha256",
+          "green"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "argv_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "output_sha256": {
+            "$ref": "#/$defs/sha256"
+          },
+          "green": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "builder": {
+      "$ref": "#/$defs/actor"
+    },
+    "reviewer": {
+      "$ref": "#/$defs/actor"
+    },
+    "host_findings": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "detail"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "check_failed",
+              "path_violation",
+              "base_changed",
+              "candidate_mismatch"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "pass_unchecked",
+        "changes_remaining",
+        "repair"
+      ]
+    },
+    "plan_covers_request": {
+      "type": "boolean"
+    },
+    "criteria": {
+      "$ref": "#/$defs/criteria"
+    },
+    "findings": {
+      "$ref": "#/$defs/findings"
+    }
+  },
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "model",
+        "profile_id",
+        "step_run_id"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "null: default model of the backend"
+        },
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "step_run_id": {
+          "$ref": "#/$defs/run_id"
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 48,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ticket_id",
+          "index",
+          "verdict",
+          "reason"
+        ],
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "description": "id of a plan ticket, T1, T2, ..."
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "index of the criterion within the ticket, from 0"
+          },
+          "verdict": {
+            "enum": [
+              "satisfied",
+              "unsatisfied",
+              "uncertain"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "path",
+          "line",
+          "message",
+          "repair_goal"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "repair_goal": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      }
+    },
+    "model_output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_covers_request",
+        "criteria",
+        "findings"
+      ],
+      "properties": {
+        "plan_covers_request": {
+          "type": "boolean",
+          "description": "true if the plan covers the original request completely"
+        },
+        "criteria": {
+          "$ref": "#/$defs/criteria"
+        },
+        "findings": {
+          "$ref": "#/$defs/findings"
+        }
+      }
+    }
+  }
+}

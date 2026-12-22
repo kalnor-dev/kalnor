@@ -1,0 +1,60 @@
+diff --git a/kv.py b/kv.py
+new file mode 100644
+index 0000000..c9f1949
+--- /dev/null
++++ b/kv.py
+@@ -0,0 +1,10 @@
++def parse_kv(text):
++    """Liest `key=value`-Zeilen; Leerzeilen und #-Kommentare werden ignoriert."""
++    raw = {}
++    for line in text.splitlines():
++        line = line.strip()
++        if not line or line.startswith("#"):
++            continue
++        key, _, value = line.partition("=")
++        raw[key.strip()] = value.strip().strip('"')
++    return raw
+diff --git a/settings.py b/settings.py
+index 1cd25d0..745b9a3 100644
+--- a/settings.py
++++ b/settings.py
+@@ -1,33 +1,18 @@
++from kv import parse_kv
++
++
+ def load_server(text):
+-    raw = {}
+-    for line in text.splitlines():
+-        line = line.strip()
+-        if not line or line.startswith("#"):
+-            continue
+-        key, _, value = line.partition("=")
+-        raw[key.strip()] = value.strip().strip('"')
++    raw = parse_kv(text)
+     return {"host": raw.get("host", "0.0.0.0"), "port": int(raw.get("port", "8080"))}
+ 
+ 
+ def load_client(text):
+-    raw = {}
+-    for line in text.splitlines():
+-        line = line.strip()
+-        if not line or line.startswith("#"):
+-            continue
+-        key, _, value = line.partition("=")
+-        raw[key.strip()] = value.strip().strip('"')
++    raw = parse_kv(text)
+     return {"url": raw.get("url", "http://localhost"), "retries": int(raw.get("retries", "3"))}
+ 
+ 
+ def load_worker(text):
+-    raw = {}
+-    for line in text.splitlines():
+-        line = line.strip()
+-        if not line or line.startswith("#"):
+-            continue
+-        key, _, value = line.partition("=")
+-        raw[key.strip()] = value.strip().strip('"')
++    raw = parse_kv(text)
+     return {
+         "queue": raw.get("queue", "default"),
+         "threads": int(raw.get("threads", "2")),

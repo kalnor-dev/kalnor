@@ -1,0 +1,62 @@
+diff --git a/README.md b/README.md
+index 44968af..4d7df46 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,16 @@
+ # zaehle
+ 
+ Kleines Hilfsskript, das Zeilen und Wörter von Dateien zählt.
++
++## Verwendung
++
++```
++zaehle.sh [-s|--summe] [-h|--help] DATEI...
++```
++
++Je Datei erscheint eine Zeile `ZEILEN WÖRTER DATEI`.
++
++- `-s`, `--summe`: hängt eine Zeile `gesamt: ZEILEN WÖRTER` an.
++- `-h`, `--help`: zeigt die Hilfe und beendet sich mit Exit 0.
++
++Unbekannte Optionen enden mit Exit 2.
+diff --git a/zaehle.sh b/zaehle.sh
+index 4088ceb..a0a1f05 100644
+--- a/zaehle.sh
++++ b/zaehle.sh
+@@ -1,6 +1,36 @@
+ #!/usr/bin/env bash
++verwendung() {
++  cat <<'HILFE'
++Verwendung: zaehle.sh [-s|--summe] [-h|--help] DATEI...
++
++Zaehlt Zeilen und Woerter je Datei und gibt "ZEILEN WOERTER DATEI" aus.
++
++Optionen:
++  -s, --summe   zusaetzlich eine Zeile "gesamt: ZEILEN WOERTER" am Ende
++  -h, --help    diese Hilfe anzeigen
++HILFE
++}
++
++summe=0
++while [ $# -gt 0 ]; do
++  case "$1" in
++    -h|--help) verwendung; exit 0 ;;
++    -s|--summe) summe=1; shift ;;
++    --) shift; break ;;
++    -*) verwendung >&2; exit 2 ;;
++    *) break ;;
++  esac
++done
++
++zs=0
++ws=0
+ for f in "$@"; do
+   z=$(wc -l < "$f")
+   w=$(wc -w < "$f")
+   echo "$z $w $f"
++  zs=$((zs + z))
++  ws=$((ws + w))
+ done
++if [ "$summe" -eq 1 ]; then
++  echo "gesamt: $zs $ws"
++fi

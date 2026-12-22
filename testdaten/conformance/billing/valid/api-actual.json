@@ -1,0 +1,16 @@
+{
+  "reason": "metered API with real bill",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "request_id": "req-1",
+    "billing_mode": "api_metered",
+    "cost_basis": "actual_bill",
+    "cost_reported_micro_usd": 41200,
+    "cost_computed_micro_usd": 40500,
+    "cost_billed_micro_usd": 40000,
+    "cost_status": "billed",
+    "price_table_version": "2026-11-01",
+    "quota_window_id": null
+  }
+}

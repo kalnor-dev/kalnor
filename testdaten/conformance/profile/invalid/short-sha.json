@@ -1,0 +1,29 @@
+{
+  "reason": "sha is not sha256 hex",
+  "expect_error": "sha",
+  "document": {
+    "schema_version": 0,
+    "id": "claude-abo-impl",
+    "revision": 3,
+    "backend": "claude",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "rights": [
+      "read",
+      "write"
+    ],
+    "max_confidentiality": "abo-cli",
+    "capabilities": {
+      "tools": true,
+      "mcp": true,
+      "skills": true,
+      "resume": true,
+      "structured_output": true,
+      "vision": true,
+      "compaction": true,
+      "sandbox": false,
+      "context_length": 200000
+    },
+    "sha": "abc"
+  }
+}

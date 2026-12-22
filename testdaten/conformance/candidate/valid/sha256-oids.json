@@ -1,0 +1,32 @@
+{
+  "reason": "sha256 object format oids",
+  "document": {
+    "schema_version": 0,
+    "source_kind": "cli_candidate",
+    "source_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_binding_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "candidate_evidence_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "project_id": "p1",
+    "task_id": "T1",
+    "project_revision": 4,
+    "task_revision": 2,
+    "grant_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+    "policy_fingerprint": "fp-1",
+    "base_oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "commit_oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "tree_oid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "changed_paths": [
+      "src/a.ts",
+      "docs/x.md"
+    ],
+    "check_profiles": [
+      "system_node"
+    ],
+    "check_set_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+    "review_profile": {
+      "profile_id": "claude-abo-review",
+      "revision": 1,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    }
+  }
+}

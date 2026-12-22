@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "id": "sample-light",
+  "name": "Example light theme",
+  "mode": "light",
+  "colors": {
+    "background": "#f7f7f6",
+    "surface": "#fdfdfd",
+    "surface_alt": "#f0f0ee",
+    "hover": "#e8e9e6",
+    "border": "#c8c9c2",
+    "border_strong": "#7f8270",
+    "text": "#1c1d19",
+    "text_muted": "#404239",
+    "text_subtle": "#57594d",
+    "accent": "#557d14",
+    "accent_hover": "#4a6d12",
+    "accent_text": "#fefefe",
+    "selection": "#e2ead4",
+    "selection_text": "#1c1d19",
+    "selection_border": "#557d14",
+    "info": "#196d84",
+    "info_surface": "#e5f4f8",
+    "info_text": "#196d84",
+    "success": "#167339",
+    "error": "#961d4b",
+    "error_surface": "#f8e5ec",
+    "warning": "#746416",
+    "warning_surface": "#f8f5e5",
+    "diff_add": "#167339",
+    "diff_add_surface": "#e5f8ec",
+    "diff_remove": "#961d4b",
+    "diff_remove_surface": "#f8e5ec"
+  },
+  "icons": {
+    "i-plus": [
+      "M5 12 H19",
+      "M12 5 V19"
+    ]
+  }
+}

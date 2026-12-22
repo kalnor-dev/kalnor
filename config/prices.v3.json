@@ -1,0 +1,493 @@
+{
+  "version": "v3",
+  "source": "DeepSeek: https://api-docs.deepseek.com/quick_start/pricing; Kimi: https://platform.kimi.ai/docs/pricing/chat; Anthropic: https://platform.claude.com/docs/en/about-claude/pricing; OpenAI: https://developers.openai.com/api/docs/pricing. Werte in Mikro-USD je 1 Mio. Tokens.",
+  "entries": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-flash",
+      "windows": [
+        {
+          "name": "peak",
+          "input_uncached_micro_usd_per_mtok": 300000,
+          "cache_read_micro_usd_per_mtok": 6000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 1200000,
+          "reasoning_micro_usd_per_mtok": 1200000
+        },
+        {
+          "name": "off_peak",
+          "input_uncached_micro_usd_per_mtok": 150000,
+          "cache_read_micro_usd_per_mtok": 3000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 600000,
+          "reasoning_micro_usd_per_mtok": 600000
+        }
+      ]
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "windows": [
+        {
+          "name": "peak",
+          "input_uncached_micro_usd_per_mtok": 1320000,
+          "cache_read_micro_usd_per_mtok": 44000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 3960000,
+          "reasoning_micro_usd_per_mtok": 3960000
+        },
+        {
+          "name": "off_peak",
+          "input_uncached_micro_usd_per_mtok": 660000,
+          "cache_read_micro_usd_per_mtok": 22000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 1980000,
+          "reasoning_micro_usd_per_mtok": 1980000
+        }
+      ]
+    },
+    {
+      "provider": "kimi",
+      "model": "kimi-k3.1-pro",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": 2000000,
+          "output_micro_usd_per_mtok": 10000000,
+          "reasoning_micro_usd_per_mtok": 10000000
+        }
+      ]
+    },
+    {
+      "provider": "kimi",
+      "model": "kimi-k3",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 3000000,
+          "cache_read_micro_usd_per_mtok": 300000,
+          "cache_write_micro_usd_per_mtok": 3000000,
+          "output_micro_usd_per_mtok": 15000000,
+          "reasoning_micro_usd_per_mtok": 15000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5-5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 4000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": 8000000,
+          "output_micro_usd_per_mtok": 20000000,
+          "reasoning_micro_usd_per_mtok": 20000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 100000,
+          "cache_write_micro_usd_per_mtok": 4000000,
+          "output_micro_usd_per_mtok": 10000000,
+          "reasoning_micro_usd_per_mtok": 10000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "windows": [
+        {
+          "name": "up_to_100k",
+          "input_uncached_micro_usd_per_mtok": 100000,
+          "cache_read_micro_usd_per_mtok": 10000,
+          "cache_write_micro_usd_per_mtok": 200000,
+          "output_micro_usd_per_mtok": 500000,
+          "reasoning_micro_usd_per_mtok": 500000
+        },
+        {
+          "name": "over_100k",
+          "prompt_tokens_over": 100000,
+          "input_uncached_micro_usd_per_mtok": 500000,
+          "cache_read_micro_usd_per_mtok": 50000,
+          "cache_write_micro_usd_per_mtok": 1000000,
+          "output_micro_usd_per_mtok": 2500000,
+          "reasoning_micro_usd_per_mtok": 2500000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-2",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 8000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": 16000000,
+          "output_micro_usd_per_mtok": 40000000,
+          "reasoning_micro_usd_per_mtok": 40000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-8",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 5000000,
+          "cache_read_micro_usd_per_mtok": 500000,
+          "cache_write_micro_usd_per_mtok": 10000000,
+          "output_micro_usd_per_mtok": 25000000,
+          "reasoning_micro_usd_per_mtok": 25000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 10000000,
+          "cache_read_micro_usd_per_mtok": 1000000,
+          "cache_write_micro_usd_per_mtok": 20000000,
+          "output_micro_usd_per_mtok": 50000000,
+          "reasoning_micro_usd_per_mtok": 50000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-fable-5-1",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 10000000,
+          "cache_read_micro_usd_per_mtok": 250000,
+          "cache_write_micro_usd_per_mtok": 20000000,
+          "output_micro_usd_per_mtok": 50000000,
+          "reasoning_micro_usd_per_mtok": 50000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 5000000,
+          "cache_read_micro_usd_per_mtok": 500000,
+          "cache_write_micro_usd_per_mtok": 10000000,
+          "output_micro_usd_per_mtok": 25000000,
+          "reasoning_micro_usd_per_mtok": 25000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-7",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 5000000,
+          "cache_read_micro_usd_per_mtok": 500000,
+          "cache_write_micro_usd_per_mtok": 10000000,
+          "output_micro_usd_per_mtok": 25000000,
+          "reasoning_micro_usd_per_mtok": 25000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-opus-4-6",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 5000000,
+          "cache_read_micro_usd_per_mtok": 500000,
+          "cache_write_micro_usd_per_mtok": 10000000,
+          "output_micro_usd_per_mtok": 25000000,
+          "reasoning_micro_usd_per_mtok": 25000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": 4000000,
+          "output_micro_usd_per_mtok": 10000000,
+          "reasoning_micro_usd_per_mtok": 10000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-4-6",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 3000000,
+          "cache_read_micro_usd_per_mtok": 300000,
+          "cache_write_micro_usd_per_mtok": 6000000,
+          "output_micro_usd_per_mtok": 15000000,
+          "reasoning_micro_usd_per_mtok": 15000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 1000000,
+          "cache_read_micro_usd_per_mtok": 100000,
+          "cache_write_micro_usd_per_mtok": 2000000,
+          "output_micro_usd_per_mtok": 5000000,
+          "reasoning_micro_usd_per_mtok": 5000000
+        }
+      ]
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-haiku-4-5-20251001",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 1000000,
+          "cache_read_micro_usd_per_mtok": 100000,
+          "cache_write_micro_usd_per_mtok": 2000000,
+          "output_micro_usd_per_mtok": 5000000,
+          "reasoning_micro_usd_per_mtok": 5000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.4",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2500000,
+          "cache_read_micro_usd_per_mtok": 250000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 15000000,
+          "reasoning_micro_usd_per_mtok": 15000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.5",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 5000000,
+          "cache_read_micro_usd_per_mtok": 500000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 30000000,
+          "reasoning_micro_usd_per_mtok": 30000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.6-sol",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 4000000,
+          "cache_read_micro_usd_per_mtok": 400000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 20000000,
+          "reasoning_micro_usd_per_mtok": 20000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.6-terra",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 12000000,
+          "reasoning_micro_usd_per_mtok": 12000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.6-luna",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 200000,
+          "cache_read_micro_usd_per_mtok": 20000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 1200000,
+          "reasoning_micro_usd_per_mtok": 1200000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-astra",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 10000000,
+          "cache_read_micro_usd_per_mtok": 1000000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 50000000,
+          "reasoning_micro_usd_per_mtok": 50000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 100000,
+          "cache_read_micro_usd_per_mtok": 10000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 500000,
+          "reasoning_micro_usd_per_mtok": 500000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6-sol",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 10000000,
+          "reasoning_micro_usd_per_mtok": 10000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-6.1-sol",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 100000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 10000000,
+          "reasoning_micro_usd_per_mtok": 10000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.3-codex",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 1750000,
+          "cache_read_micro_usd_per_mtok": 175000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 14000000,
+          "reasoning_micro_usd_per_mtok": 14000000
+        }
+      ]
+    },
+    {
+      "provider": "openai",
+      "model": "gpt-5.4-mini",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 750000,
+          "cache_read_micro_usd_per_mtok": 75000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 4500000,
+          "reasoning_micro_usd_per_mtok": 4500000
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "gemini-pro-orchestrator-neon",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 12000000,
+          "reasoning_micro_usd_per_mtok": 12000000
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "gemini-4-carbon-high",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 2000000,
+          "cache_read_micro_usd_per_mtok": 200000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 12000000,
+          "reasoning_micro_usd_per_mtok": 12000000
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "gemini-4-argon-medium",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 1250000,
+          "cache_read_micro_usd_per_mtok": 125000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 10000000,
+          "reasoning_micro_usd_per_mtok": 10000000
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "gemini-3.8-flash-medium",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 150000,
+          "cache_read_micro_usd_per_mtok": 15000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 600000,
+          "reasoning_micro_usd_per_mtok": 600000
+        }
+      ]
+    }
+  ]
+}

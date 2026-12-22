@@ -1,0 +1,15 @@
+diff --git a/src/paginate.ts b/src/paginate.ts
+index a8ec248..f171061 100644
+--- a/src/paginate.ts
++++ b/src/paginate.ts
+@@ -7,8 +7,8 @@ export interface Seite<T> {
+ 
+ /** Liefert eine Seite der Liste. Seitennummern beginnen bei 1. */
+ export function paginate<T>(items: T[], seite: number, proSeite: number): Seite<T> {
+-  const seitenGesamt = Math.floor(items.length / proSeite);
+-  const start = seite * proSeite;
++  const seitenGesamt = Math.ceil(items.length / proSeite);
++  const start = (seite - 1) * proSeite;
+   return {
+     items: items.slice(start, start + proSeite),
+     seite,

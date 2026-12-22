@@ -1,0 +1,25 @@
+{
+  "reason": "quota observed record",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-12T00:00:00Z",
+    "type": "quota_observed",
+    "actor_id": "kalnor-quota",
+    "payload": {
+      "backend": "codex",
+      "kind": "window",
+      "values": {
+        "primary": {
+          "used_per_mille": 825,
+          "window_minutes": 300,
+          "resets_at": 1794480000
+        }
+      },
+      "source": "codex_session",
+      "observed_at": 1794441600
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

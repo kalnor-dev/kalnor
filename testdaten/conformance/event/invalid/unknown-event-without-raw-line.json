@@ -1,0 +1,17 @@
+{
+  "reason": "unknown event must keep raw_line",
+  "expect_error": "raw_line",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 3,
+    "ts": "2026-11-08T10:00:03.000Z",
+    "type": "unknown",
+    "actor_id": "codex-runner",
+    "payload": {
+      "backend": "codex",
+      "reason": "x"
+    },
+    "prev_hash": "ac54c214325585f3ccee2e4a1c0812bbadf825114dc7cac0ca28d11078a2b765"
+  }
+}

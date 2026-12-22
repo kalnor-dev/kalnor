@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:revision:v0",
+  "$comment": "contract version 0.1.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "revision",
+  "description": "CAS revision update (legacy: expected_revision / previous_policy_sha256 in cli_provider_design.md, candidate_result_adoption.py:753). The writer states the revision it read; the store applies only if the current revision matches, and new_revision must be expected_revision + 1 (semantic check). previous_sha256 is null when the entity is created (expected_revision 0; defined absence).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "entity": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entity_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expected_revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "new_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "previous_sha256": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "new_sha256": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "entity",
+    "entity_id",
+    "expected_revision",
+    "new_revision",
+    "previous_sha256",
+    "new_sha256"
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

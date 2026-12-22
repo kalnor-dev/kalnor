@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "note": "Rollenbelegung der Auftragsketten je Vertraulichkeitsklasse (docs/auftragsketten-spec.md). Jede belegte Rolle nennt ein konkretes Modell und einen Effort (null: Standard; deepseek kennt keinen Effort). Ein Rolleneintrag null in Klasse local ist Pflichtangabe: --plan, --implement und --review BACKEND:MODELL.",
+  "classes": {
+    "subscription": {
+      "plan": { "backend": "claude", "model": "claude-opus-5-5", "effort": "high" },
+      "implement": { "backend": "claude", "model": "claude-sonnet-5-5", "effort": "medium" },
+      "review": { "backend": "codex", "model": "gpt-6.1-sol", "effort": "high" }
+    },
+    "external": {
+      "plan": { "backend": "claude", "model": "claude-opus-5-5", "effort": "high" },
+      "implement": { "backend": "deepseek", "model": "deepseek-v4-pro", "effort": null },
+      "review": { "backend": "codex", "model": "gpt-6.1-sol", "effort": "high" }
+    },
+    "local": {
+      "plan": null,
+      "implement": null,
+      "review": null
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "rs-formen-trait",
+  "sprache": "rust",
+  "art": "refactoring",
+  "stufe": 3,
+  "erwartete_dauer": "5-10 min"
+}

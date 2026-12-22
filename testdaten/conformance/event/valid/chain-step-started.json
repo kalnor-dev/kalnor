@@ -1,0 +1,18 @@
+{
+  "reason": "step start of a model step",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_step_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "implement",
+      "attempt": 1,
+      "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "grant_sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

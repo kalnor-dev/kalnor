@@ -1,0 +1,122 @@
+{
+  "document": [
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "backend": "claude",
+        "cwd": "/work/repo",
+        "model": "claude-sonnet-5-5",
+        "session_id": "7f0c1c1e-2d0e-4a53-9b0e-3d1f0b8f2a11"
+      },
+      "prev_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 0,
+      "ts": "2026-11-08T10:00:00.000Z",
+      "type": "run_started"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "text": "Ich lese zuerst die README."
+      },
+      "prev_hash": "534b83e812c78ecf5c3f1accb7ff0ef897c8734ded731a3dc8937bf3a7a6f26f",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 1,
+      "ts": "2026-11-08T10:00:01.000Z",
+      "type": "assistant_text"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "call_id": "toolu_01A",
+        "input": {
+          "command": "cat README.md"
+        },
+        "name": "Bash"
+      },
+      "prev_hash": "6fe60b89a92989d79c7ec97fa91b1c5da007123398c61d2cd3998040e61f3295",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 2,
+      "ts": "2026-11-08T10:00:02.000Z",
+      "type": "tool_call"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "call_id": "toolu_01A",
+        "exit_code": "unknown",
+        "is_error": false,
+        "output": "# repo"
+      },
+      "prev_hash": "fd52fec1bc55302744dca81f3b52673c808329ec7a0e553e675a9cc40ccc38d9",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 3,
+      "ts": "2026-11-08T10:00:03.000Z",
+      "type": "tool_result"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "resets_at": 1794141600,
+        "status": "allowed_warning",
+        "utilization": 820,
+        "window": "five_hour"
+      },
+      "prev_hash": "2a7c38671e5d5eb698b12bfc085d71234b6a5a816f8144e0c068e5529b84eb88",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 4,
+      "ts": "2026-11-08T10:00:04.000Z",
+      "type": "rate_limit"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "cache_read_tokens": 65000,
+        "cache_write_tokens": 42000,
+        "cost_micro_usd": 41200,
+        "input_tokens": 12,
+        "models": [
+          "claude-sonnet-5-5"
+        ],
+        "output_tokens": 340,
+        "provider": "anthropic",
+        "provider_request_id": "msg_1",
+        "raw": {
+          "cache_creation_input_tokens": 42000,
+          "cache_read_input_tokens": 65000,
+          "input_tokens": 12,
+          "output_tokens": 340
+        },
+        "reasoning_tokens": "unknown"
+      },
+      "prev_hash": "533bb24522ca44718e6ead76a00ae571c7d1c4c93903e1410f91ac382bb8b9d6",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 5,
+      "ts": "2026-11-08T10:00:05.000Z",
+      "type": "usage"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "detail": "completed",
+        "exit_code": 0,
+        "signal": null,
+        "status": "completed"
+      },
+      "prev_hash": "4b57b5881ab863e8e17f6383ee99385774c87da86a1cea517835fce33abb18b4",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 6,
+      "ts": "2026-11-08T10:00:06.000Z",
+      "type": "run_finished"
+    }
+  ],
+  "expect_error": "genesis",
+  "reason": "first event does not carry the genesis prev_hash"
+}

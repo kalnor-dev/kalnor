@@ -1,0 +1,21 @@
+{
+  "reason": "chain_ready with verdict",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_ready",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "verdict": "changes_remaining",
+      "candidate_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "changed_paths": [
+        "src/a.rs"
+      ],
+      "repairs": 1,
+      "note": "Plan deckt den Auftrag nicht ab"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

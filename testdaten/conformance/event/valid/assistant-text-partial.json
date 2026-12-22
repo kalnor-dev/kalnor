@@ -1,0 +1,16 @@
+{
+  "reason": "assistant_text with partial (contract 0.25.0)",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "assistant_text",
+    "actor_id": "claude-runner",
+    "payload": {
+      "text": "Ich lese zuerst",
+      "partial": true
+    },
+    "prev_hash": "e7a0550eb54ccc46e17e319daf37a9b45932cf1560f5452bfb69f12a86af20b2"
+  }
+}

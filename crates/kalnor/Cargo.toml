@@ -1,0 +1,70 @@
+[package]
+name = "kalnor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalnor-geheimnis.workspace = true
+kalnor-protokoll.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+kalnor-mcp.workspace = true
+kalnor-desktop.workspace = true
+axum.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+kalnor-sandbox.workspace = true
+kalnor-ledger.workspace = true
+kalnor-lebenszyklus.workspace = true
+kalnor-runner.workspace = true
+kalnor-provider.workspace = true
+kalnor-arbeitskopie.workspace = true
+signal-hook.workspace = true
+crossterm.workspace = true
+rustyline = { workspace = true, features = ["signal-hook"] }
+unicode-segmentation.workspace = true
+unicode-width.workspace = true
+serde_json.workspace = true
+time.workspace = true
+ureq.workspace = true
+rustix.workspace = true
+rusqlite.workspace = true
+memchr.workspace = true
+sha2.workspace = true
+base64.workspace = true
+jsonschema.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+cap-primitives = "4.0.3"
+gix-config = { version = "0.63.0", default-features = false }
+sha2.workspace = true
+gix-index = { version = "0.59.0", features = ["sha1", "sha256"] }
+junction = "2.1.0"
+rusqlite = { workspace = true, features = ["serialize", "hooks"] }
+tarseer-nt = "0.0.1"
+toml = "1.2.2"
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+winx = "0.36.4"
+win-custody = "0.1.6"
+winsafe = { version = "0.0.28", features = ["advapi"] }
+
+[dev-dependencies]
+ureq.workspace = true
+zstd.workspace = true
+
+[[bin]]
+name = "kalnor"
+path = "src/main.rs"

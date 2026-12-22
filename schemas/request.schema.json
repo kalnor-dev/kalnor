@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:request:v0",
+  "$comment": "contract version 0.3.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "request",
+  "description": "Physical provider request (plan 4.2 request). request_key = client idempotency key for the logical request (legacy REQUEST_KEY in run_followup.js:8); it may be \"unknown\" when the client did not report one. dedupe_key = stable hash to collapse the same physical request seen via several sources (live capture, import). parent is null on a root request (defined absence). Unreported values are \"unknown\", never null. tokens_input_uncached excludes cache reads/writes.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "provider": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_requested": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "model_served": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "endpoint": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "tier": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "request_key": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "tokens_input_uncached": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "tokens_cache_read": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "tokens_cache_write": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "tokens_output": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "tokens_reasoning": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "units_kind": {
+      "enum": [
+        "image",
+        "second",
+        "megapixel",
+        "character",
+        "none"
+      ]
+    },
+    "units": {
+      "$ref": "#/$defs/unknown_or_number"
+    },
+    "raw_usage_json": {
+      "anyOf": [
+        {
+          "type": "object"
+        },
+        {
+          "const": "unknown"
+        }
+      ],
+      "description": "backend usage object verbatim; \"unknown\" if none"
+    },
+    "wall_ms": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "active_ms": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "dedupe_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "request_id",
+    "parent",
+    "provider",
+    "model_requested",
+    "model_served",
+    "endpoint",
+    "tier",
+    "request_key",
+    "tokens_input_uncached",
+    "tokens_cache_read",
+    "tokens_cache_write",
+    "tokens_output",
+    "tokens_reasoning",
+    "units_kind",
+    "units",
+    "raw_usage_json",
+    "wall_ms",
+    "active_ms",
+    "dedupe_key",
+    "source"
+  ],
+  "$defs": {
+    "unknown_or_uint": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "unknown_or_number": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "unknown_or_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    }
+  }
+}

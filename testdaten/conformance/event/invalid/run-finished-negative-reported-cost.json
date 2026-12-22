@@ -1,0 +1,20 @@
+{
+  "reason": "reported_cost_micro_usd must never be negative",
+  "expect_error": "reported_cost_micro_usd",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 6,
+    "ts": "2026-11-08T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "completed",
+      "exit_code": 0,
+      "signal": null,
+      "detail": "completed",
+      "reported_cost_micro_usd": -1
+    },
+    "prev_hash": "d10ec8233ff89c2a23ecdd28ddf721739c7fc48213a797768951f5c84a6e8712"
+  }
+}

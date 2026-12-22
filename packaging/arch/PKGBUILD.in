@@ -1,0 +1,57 @@
+# Local Arch package. build.fish pins the workspace version, build number
+# and SHA-256 of the accompanying source archive before invoking makepkg.
+pkgname=kalnor
+pkgver=@VERSION@
+pkgrel=1.@REVISION@
+pkgdesc='AI harness with terminal chat, web workspace and desktop integration'
+arch=('x86_64')
+license=('AGPL-3.0-or-later')
+install=kalnor.install
+depends=('glibc' 'libgcc' 'libpipewire' 'bubblewrap' 'git' 'electron44' 'xdg-utils' 'pipewire-audio' 'whisper-cpp')
+makedepends=('cargo' 'rust>=1.95' 'clang' 'pkgconf')
+checkdepends=('desktop-file-utils')
+# GCC LTO bytecode in bundled SQLite cannot be linked by rust-lld.
+options=('!lto')
+optdepends=('wl-clipboard: paste images into the chat on Wayland'
+            'xclip: paste images into the chat on X11'
+            'xdg-desktop-portal: screen capture and interaction via desktop MCP')
+source=("kalnor-${pkgver}-${pkgrel}.tar" "@MODELL_URL@")
+noextract=('ggml-base-q5_1.bin')
+sha256sums=('@SHA256@' '@MODELL_SHA256@')
+
+prepare() {
+    cd "$srcdir/kalnor"
+    cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+    cd "$srcdir/kalnor"
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$srcdir/target}"
+    export GIT_CEILING_DIRECTORIES="$srcdir"
+    export KALNOR_PAKET_ELECTRON=/usr/lib/electron44/electron
+    cargo build --frozen --release -p kalnor --bin kalnor
+    cargo build --frozen --release -p kalnor-desktop --bin kalnor-desktop-mcp
+}
+
+check() {
+    "${CARGO_TARGET_DIR:-$srcdir/target}/release/kalnor" --version
+    desktop-file-validate "$srcdir/kalnor/packaging/arch/kalnor.desktop"
+}
+
+package() {
+    cd "$srcdir/kalnor"
+    local release="${CARGO_TARGET_DIR:-$srcdir/target}/release"
+    install -Dm755 -t "$pkgdir/usr/bin" "$release/kalnor" "$release/kalnor-desktop-mcp"
+    install -Dm644 -t "$pkgdir/usr/share/kalnor/desktop-shell" desktop-shell/*
+    install -Dm644 -t "$pkgdir/usr/share/kalnor/voice" "$srcdir/ggml-base-q5_1.bin" packaging/voice/modell.json
+    install -Dm644 -t "$pkgdir/usr/share/licenses/kalnor" packaging/voice/whisper-model-LICENSE
+    local units="$pkgdir/usr/lib/systemd/user"
+    install -Dm644 -t "$units" packaging/arch/kalnor-tray{,-login}.service
+    install -d "$units/kalnor-web.service.wants" "$units/graphical-session.target.wants"
+    ln -s ../kalnor-tray.service "$units/kalnor-web.service.wants/kalnor-tray.service"
+    ln -s ../kalnor-tray-login.service "$units/graphical-session.target.wants/kalnor-tray-login.service"
+    install -Dm644 packaging/arch/kalnor.desktop "$pkgdir/usr/share/applications/kalnor.desktop"
+    install -Dm644 desktop-shell/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/kalnor.svg"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/kalnor" LICENSE docs/lizenzen.md crates/kalnor/src/web/schrift/OFL.txt
+    install -Dm644 crates/kalnor/src/web/vendor/xterm/LICENSE "$pkgdir/usr/share/licenses/kalnor/xterm-LICENSE"
+}

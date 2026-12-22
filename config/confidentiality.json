@@ -1,0 +1,11 @@
+{
+  "comment": "Beispiel, keine echten Projekte. Klasse setzt Nutzer je Projekt oder Auftrag; fehlt der Eintrag, wird nachgefragt.",
+  "projects": {
+    "beispiel-oeffentlich": "external",
+    "beispiel-intern": "subscription",
+    "beispiel-privat": "local"
+  },
+  "tasks": {
+    "beispiel-auftrag-1": "local"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "reason": "prioritaet must be an integer",
+  "expect_error": "prioritaet",
+  "document": {
+    "schema_version": 0,
+    "titel": "Vertraege v0",
+    "ziel": "Vertraege als JSON Schema",
+    "annahmen": [
+      "ajv ist erlaubt"
+    ],
+    "tickets": [
+      {
+        "id": "T1",
+        "titel": "Schema bauen",
+        "ziel": "JSON Schema fuer Events",
+        "kriterien": [
+          "Tests gruen"
+        ],
+        "prioritaet": "2",
+        "abhaengig_von": [],
+        "source_ref": null,
+        "evidence_requirements": [
+          {
+            "kind": "executed_check",
+            "source_paths": [
+              "test/conformance/event.test.ts"
+            ]
+          }
+        ],
+        "execution": {
+          "kind": "code_change",
+          "write_paths": [
+            "schemas/event.schema.json"
+          ],
+          "existing_work_item_id": null
+        }
+      }
+    ]
+  }
+}

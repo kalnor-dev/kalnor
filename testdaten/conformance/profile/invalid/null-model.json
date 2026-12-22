@@ -1,0 +1,29 @@
+{
+  "reason": "model null instead of \"unknown\"",
+  "expect_error": "model",
+  "document": {
+    "schema_version": 0,
+    "id": "claude-abo-impl",
+    "revision": 3,
+    "backend": "claude",
+    "model": null,
+    "effort": "medium",
+    "rights": [
+      "read",
+      "write"
+    ],
+    "max_confidentiality": "abo-cli",
+    "capabilities": {
+      "tools": true,
+      "mcp": true,
+      "skills": true,
+      "resume": true,
+      "structured_output": true,
+      "vision": true,
+      "compaction": true,
+      "sandbox": false,
+      "context_length": 200000
+    },
+    "sha": "fc933bb0ed2d2df67ea08598ada752efe410fe3deecbe97c22de2f41e0d6d5af"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "reason": "chain wait bad class",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "chain_wait",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "plan",
+      "attempt": 1,
+      "backend": "deepseek",
+      "class": "nope",
+      "until": "2026-11-14T10:01:00.000Z"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "expect_error": "class"
+}

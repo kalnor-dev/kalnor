@@ -1,0 +1,219 @@
+//! Statische Frontend-Assets (`/css/{file}` und `/app/{*file}`).
+//!
+//! Ausschliesslich feste, zur Kompilierzeit ueber `include_str!` eingebundene
+//! Dateien (explizite Allowlist). Kein Dateisystemzugriff, 404 bei unbekannten
+//! Namen; laeuft hinter der bestehenden `schutz`-Middleware und Sicherheitsheadern.
+
+use axum::Router;
+use axum::extract::Path as AxumPfad;
+use axum::http::StatusCode;
+use axum::response::Response;
+use axum::routing::get;
+
+use super::{AppState, json_fehler, text_antwort};
+
+/// Modulare CSS-Schichten in verbindlicher `@layer`-Reihenfolge.
+pub(crate) const CSS_DATEIEN: &[(&str, &str)] = &[
+    ("tokens.css", include_str!("css/tokens.css")),
+    ("themes.css", include_str!("css/themes.css")),
+    ("base.css", include_str!("css/base.css")),
+    ("layout.css", include_str!("css/layout.css")),
+    ("components.css", include_str!("css/components.css")),
+    (
+        "views.css",
+        concat!(
+            include_str!("css/views.css"),
+            "\n",
+            include_str!("css/themes-manager.css")
+        ),
+    ),
+];
+
+/// Modulare ES-Module unter `/app/*` (UI-Strangler).
+pub(crate) const APP_JS_DATEIEN: &[(&str, &str)] = &[
+    ("main.js", include_str!("app/main.js")),
+    ("themes.js", include_str!("app/themes.js")),
+    ("theme-bootstrap.js", include_str!("app/theme-bootstrap.js")),
+    ("cockpit.js", include_str!("app/cockpit.js")),
+    ("sprache.js", include_str!("app/sprache.js")),
+    ("sprache-pcm.js", include_str!("app/sprache-pcm.js")),
+    ("dom.js", include_str!("app/dom.js")),
+    ("palette.js", include_str!("app/palette.js")),
+    ("diff_select.js", include_str!("app/diff_select.js")),
+    ("plan_gate.js", include_str!("app/plan_gate.js")),
+    ("branches.js", include_str!("app/branches.js")),
+    ("inbox.js", include_str!("app/inbox.js")),
+    ("project_context.js", include_str!("app/project_context.js")),
+    ("hardware.js", include_str!("app/hardware.js")),
+];
+
+/// Eingebettete i18n-Sprachdateien unter `/i18n/{file}`.
+pub(crate) const I18N_DATEIEN: &[(&str, &str)] = &[
+    ("de.json", include_str!("i18n/de.json")),
+    ("en.json", include_str!("i18n/en.json")),
+];
+
+/// Eingebettete Benutzerhandbuecher unter `/i18n/guide/{lang}`.
+pub(crate) const GUIDE_DATEIEN: &[(&str, &str)] = &[
+    ("de", include_str!("../../../../docs/benutzerhandbuch.md")),
+    ("en", include_str!("../../../../docs/user-guide.md")),
+];
+
+pub(super) fn routen() -> Router<AppState> {
+    Router::new()
+        .route("/css/{file}", get(css_datei))
+        .route("/app/{*file}", get(app_js_datei))
+        .route("/i18n/{file}", get(i18n_datei))
+        .route("/i18n/guide/{lang}", get(guide_datei))
+}
+
+fn finde_asset(liste: &[(&'static str, &'static str)], name: &str) -> Option<&'static str> {
+    liste
+        .iter()
+        .find(|(eintrag, _)| *eintrag == name)
+        .map(|(_, inhalt)| *inhalt)
+}
+
+async fn css_datei(AxumPfad(file): AxumPfad<String>) -> Response {
+    let Some(inhalt) = finde_asset(CSS_DATEIEN, &file) else {
+        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+    };
+    text_antwort("text/css; charset=utf-8", inhalt)
+}
+
+async fn app_js_datei(AxumPfad(file): AxumPfad<String>) -> Response {
+    let Some(inhalt) = finde_asset(APP_JS_DATEIEN, &file) else {
+        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+    };
+    text_antwort("text/javascript; charset=utf-8", inhalt)
+}
+
+async fn i18n_datei(AxumPfad(file): AxumPfad<String>) -> Response {
+    let Some(inhalt) = finde_asset(I18N_DATEIEN, &file) else {
+        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+    };
+    text_antwort("application/json; charset=utf-8", inhalt)
+}
+
+async fn guide_datei(AxumPfad(lang): AxumPfad<String>) -> Response {
+    let Some(inhalt) = finde_asset(GUIDE_DATEIEN, &lang) else {
+        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+    };
+    text_antwort("text/markdown; charset=utf-8", inhalt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowlist_liefert_bekannte_css_und_js_dateien() {
+        for name in [
+            "tokens.css",
+            "themes.css",
+            "base.css",
+            "layout.css",
+            "components.css",
+            "views.css",
+        ] {
+            assert!(
+                finde_asset(CSS_DATEIEN, name).is_some(),
+                "CSS-Datei fehlt in Allowlist: {name}"
+            );
+        }
+        for name in [
+            "main.js",
+            "cockpit.js",
+            "dom.js",
+            "palette.js",
+            "diff_select.js",
+            "plan_gate.js",
+            "branches.js",
+            "inbox.js",
+            "project_context.js",
+            "hardware.js",
+        ] {
+            assert!(
+                finde_asset(APP_JS_DATEIEN, name).is_some(),
+                "JS-Datei fehlt in Allowlist: {name}"
+            );
+        }
+        for name in ["de.json", "en.json"] {
+            assert!(
+                finde_asset(I18N_DATEIEN, name).is_some(),
+                "i18n-Datei fehlt in Allowlist: {name}"
+            );
+        }
+        for lang in ["de", "en"] {
+            let text = finde_asset(GUIDE_DATEIEN, lang)
+                .unwrap_or_else(|| panic!("Benutzerhandbuch fehlt fuer {lang}"));
+            assert!(!text.trim().is_empty(), "Handbuch fuer {lang} ist leer");
+        }
+    }
+
+    #[test]
+    fn i18n_kataloge_haben_identische_schluessel_und_gueltige_werte() {
+        use std::collections::BTreeMap;
+
+        let de_raw = finde_asset(I18N_DATEIEN, "de.json").expect("de.json");
+        let en_raw = finde_asset(I18N_DATEIEN, "en.json").expect("en.json");
+        let de: BTreeMap<String, String> = serde_json::from_str(de_raw).expect("de.json gueltig");
+        let en: BTreeMap<String, String> = serde_json::from_str(en_raw).expect("en.json gueltig");
+
+        for (k, v) in &de {
+            assert!(!v.trim().is_empty(), "de.json hat leeren Wert fuer {k}");
+            assert!(en.contains_key(k), "Schluessel {k} fehlt in en.json");
+            for verboten in ["Ledger", "Rohdaten", "Workcopy", "State-Hash"] {
+                assert!(
+                    !v.contains(verboten),
+                    "de.json enthaelt verbotenen Begriff {verboten} in {k}"
+                );
+            }
+        }
+        for (k, v) in &en {
+            assert!(!v.trim().is_empty(), "en.json hat leeren Wert fuer {k}");
+            assert!(de.contains_key(k), "Schluessel {k} fehlt in de.json");
+        }
+
+        let html = include_str!("index.html");
+        for attr in [
+            "data-i18n=\"",
+            "data-i18n-placeholder=\"",
+            "data-i18n-title=\"",
+            "data-i18n-aria-label=\"",
+        ] {
+            let mut rest = html;
+            while let Some(pos) = rest.find(attr) {
+                rest = &rest[pos + attr.len()..];
+                let ende = rest.find('"').expect("schliessendes Anfuehrungszeichen");
+                let key = &rest[..ende];
+                assert!(
+                    de.contains_key(key),
+                    "index.html nutzt unbekannten i18n-Schluessel {key}"
+                );
+                rest = &rest[ende + 1..];
+            }
+        }
+    }
+
+    #[test]
+    fn unbekannte_und_traversal_pfade_werden_abgelehnt() {
+        for ungueltig in [
+            "",
+            "unbekannt.css",
+            "../mod.rs",
+            "tokens.css/extra",
+            "/tokens.css",
+            "..%2Fmod.rs",
+        ] {
+            assert!(
+                finde_asset(CSS_DATEIEN, ungueltig).is_none(),
+                "CSS-Allowlist muss {ungueltig:?} ablehnen"
+            );
+            assert!(
+                finde_asset(APP_JS_DATEIEN, ungueltig).is_none(),
+                "JS-Allowlist muss {ungueltig:?} ablehnen"
+            );
+        }
+    }
+}

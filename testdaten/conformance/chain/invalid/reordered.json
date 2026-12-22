@@ -1,0 +1,122 @@
+{
+  "document": [
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "backend": "claude",
+        "cwd": "/work/repo",
+        "model": "claude-sonnet-5-5",
+        "session_id": "7f0c1c1e-2d0e-4a53-9b0e-3d1f0b8f2a11"
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 0,
+      "ts": "2026-11-08T10:00:00.000Z",
+      "type": "run_started"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "call_id": "toolu_01A",
+        "input": {
+          "command": "cat README.md"
+        },
+        "name": "Bash"
+      },
+      "prev_hash": "534b83e812c78ecf5c3f1accb7ff0ef897c8734ded731a3dc8937bf3a7a6f26f",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 2,
+      "ts": "2026-11-08T10:00:02.000Z",
+      "type": "tool_call"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "text": "Ich lese zuerst die README."
+      },
+      "prev_hash": "a0d6ccfb13266d5b03543ce8e69a137732cbbd673ce442c7153aa47255d38466",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 1,
+      "ts": "2026-11-08T10:00:01.000Z",
+      "type": "assistant_text"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "call_id": "toolu_01A",
+        "exit_code": "unknown",
+        "is_error": false,
+        "output": "# repo"
+      },
+      "prev_hash": "f8f15038aa957169b1438bf257ea21de9be802c0dd1515793d9dfd84b0044b64",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 3,
+      "ts": "2026-11-08T10:00:03.000Z",
+      "type": "tool_result"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "resets_at": 1794141600,
+        "status": "allowed_warning",
+        "utilization": 820,
+        "window": "five_hour"
+      },
+      "prev_hash": "286f0d109850e9d7e09e665047fb77e518e9352a71800583e3ba6c1cf7230ebd",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 4,
+      "ts": "2026-11-08T10:00:04.000Z",
+      "type": "rate_limit"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "cache_read_tokens": 65000,
+        "cache_write_tokens": 42000,
+        "cost_micro_usd": 41200,
+        "input_tokens": 12,
+        "models": [
+          "claude-sonnet-5-5"
+        ],
+        "output_tokens": 340,
+        "provider": "anthropic",
+        "provider_request_id": "msg_1",
+        "raw": {
+          "cache_creation_input_tokens": 42000,
+          "cache_read_input_tokens": 65000,
+          "input_tokens": 12,
+          "output_tokens": 340
+        },
+        "reasoning_tokens": "unknown"
+      },
+      "prev_hash": "ba452910854be3ecdc6b26243cddbedb188f02a27e141f4f54249f45297f2d9d",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 5,
+      "ts": "2026-11-08T10:00:05.000Z",
+      "type": "usage"
+    },
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "detail": "completed",
+        "exit_code": 0,
+        "signal": null,
+        "status": "completed"
+      },
+      "prev_hash": "066ad836ff7c981a5f9f706a943317deecbfbe465462800d582d5b195d85a9d0",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 6,
+      "ts": "2026-11-08T10:00:06.000Z",
+      "type": "run_finished"
+    }
+  ],
+  "expect_error": "seq",
+  "reason": "events 1 and 2 swapped"
+}

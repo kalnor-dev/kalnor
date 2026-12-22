@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:providers:v1",
+  "$comment": "Anbieter-Registry (docs/entwuerfe/anbieter-konfig-und-ausweichen-entwurf.md, Abschnitt 3). Das Schema prueft die Struktur; additionalProperties ist ueberall false, damit es kein Feld gibt, in dem ein Schluesselwert stehen koennte. Die Regeln R1 bis R12 und S1 bis S3 (Eindeutigkeit, URL, Schluesselvariable je Host, Preisfenster, Kreuzfeld-Regeln) prueft der Code in crates/kalnor/src/anbieter.rs. Schluessel stehen nie in der Datei, nur der Name der Umgebungsvariable.",
+  "title": "providers",
+  "description": "Anbieter-Registry: OpenAI-kompatible und Anthropic-Messages-Endpunkte mit Herkunft des Schluessels (Name einer Umgebungsvariable), Dialekt, Fehlercodes, Modellen und Preisen.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "note": {
+      "$ref": "#/$defs/text"
+    },
+    "providers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/anbieter"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "providers"
+  ],
+  "$defs": {
+    "text": {
+      "description": "Druckbarer Text ohne Steuerzeichen.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+    },
+    "anbieter_id": {
+      "description": "Kleinbuchstaben, Ziffern, Bindestrich; kein ':' und kein '@' (Rollenformat BACKEND:MODELL@EFFORT). Die reservierten Namen prueft der Code.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$"
+    },
+    "familie": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$"
+    },
+    "umgebungsvariable": {
+      "description": "Name einer Umgebungsvariable, nie ihr Wert; muss auf _API_KEY enden. KALNOR_* und die Abo-CLI-Variablen prueft der Code.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{0,55}_API_KEY$"
+    },
+    "ganzzahl_oder_unknown": {
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 9007199254740992 },
+        { "const": "unknown" }
+      ]
+    },
+    "preis_wert": {
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 9007199254740992 },
+        { "const": "unknown" }
+      ]
+    },
+    "statusliste": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 100, "maximum": 599 }
+    },
+    "codeliste": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$" }
+    },
+    "preis": {
+      "description": "Inline-Preis eines Modells (genau ein Fenster ohne Zeit- oder Promptlaengen-Stufen) mit Quelle und Abrufdatum.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "$ref": "#/$defs/text" },
+        "windows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "input_uncached_micro_usd_per_mtok": { "$ref": "#/$defs/preis_wert" },
+              "cache_read_micro_usd_per_mtok": { "$ref": "#/$defs/preis_wert" },
+              "cache_write_micro_usd_per_mtok": { "$ref": "#/$defs/preis_wert" },
+              "output_micro_usd_per_mtok": { "$ref": "#/$defs/preis_wert" },
+              "reasoning_micro_usd_per_mtok": { "$ref": "#/$defs/preis_wert" }
+            },
+            "required": [
+              "name",
+              "input_uncached_micro_usd_per_mtok",
+              "cache_read_micro_usd_per_mtok",
+              "cache_write_micro_usd_per_mtok",
+              "output_micro_usd_per_mtok",
+              "reasoning_micro_usd_per_mtok"
+            ]
+          }
+        }
+      },
+      "required": ["source", "windows"]
+    },
+    "reasoning": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "param": { "type": "string", "pattern": "^[a-z][a-z_.]{1,63}$" },
+            "levels": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "uniqueItems": true,
+              "items": { "enum": ["low", "medium", "high", "xhigh", "max"] }
+            }
+          },
+          "required": ["param", "levels"]
+        }
+      ]
+    },
+    "modell": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Modellname wie beim Anbieter; ':' und '/' sind erlaubt (qwen/qwen3-coder, x/y:free), '@' nicht (Effort-Trenner).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/+-]{0,127}$"
+        },
+        "default": { "type": "boolean" },
+        "family": { "$ref": "#/$defs/familie" },
+        "tools": { "type": "boolean" },
+        "vision": { "type": "boolean" },
+        "context_tokens": { "$ref": "#/$defs/ganzzahl_oder_unknown" },
+        "max_output_tokens": { "$ref": "#/$defs/ganzzahl_oder_unknown" },
+        "reasoning": { "$ref": "#/$defs/reasoning" },
+        "price": { "$ref": "#/$defs/preis" }
+      },
+      "required": ["id", "family", "tools", "context_tokens"]
+    },
+    "dialekt": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reasoning_replay": { "enum": ["reasoning_content", "message_verbatim", "drop"] },
+        "tool_message": { "enum": ["tool_call_id", "tool_call_id_and_name"] },
+        "max_tokens_field": { "enum": ["max_tokens", "max_completion_tokens", null] },
+        "usage": { "enum": ["openai", "deepseek", "kimi", "anthropic"] },
+        "extra_headers": {
+          "description": "Hoechstens 8 Kopfzeilen aus einer Erlaubtliste; nie Authentifizierung.",
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "enum": ["X-Title", "HTTP-Referer", "anthropic-beta"]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[\\u0020-\\u007e]+$"
+          }
+        },
+        "anthropic_version": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "cache_ttl": { "enum": ["5m", "1h"] },
+        "stream": { "type": "boolean" }
+      },
+      "required": ["usage"]
+    },
+    "fehlercodes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "billing_status": { "$ref": "#/$defs/statusliste" },
+        "billing_codes": { "$ref": "#/$defs/codeliste" },
+        "overload_codes": { "$ref": "#/$defs/codeliste" },
+        "rate_limit_codes": { "$ref": "#/$defs/codeliste" },
+        "quota_window_codes": { "$ref": "#/$defs/codeliste" },
+        "context_codes": { "$ref": "#/$defs/codeliste" },
+        "policy_codes": { "$ref": "#/$defs/codeliste" }
+      }
+    },
+    "anbieter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/anbieter_id" },
+        "display_name": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+        "data_note": { "type": ["string", "null"], "minLength": 1, "maxLength": 200, "pattern": "^[^\\u0000-\\u001f\\u007f]+$" },
+        "protocol": { "enum": ["openai_chat", "anthropic_messages"] },
+        "base_url": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["bearer", "x_api_key", "none"] },
+            "key_source": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "env": { "$ref": "#/$defs/umgebungsvariable" }
+              },
+              "required": ["env"]
+            }
+          },
+          "required": ["kind"]
+        },
+        "class": { "enum": ["external"] },
+        "billing_mode": { "enum": ["api_metered", "self_hosted"] },
+        "price_provider": {
+          "oneOf": [
+            { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+            { "type": "null" }
+          ]
+        },
+        "allow_unlisted_models": { "type": "boolean" },
+        "dialect": { "$ref": "#/$defs/dialekt" },
+        "errors": { "$ref": "#/$defs/fehlercodes" },
+        "retry": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "attempts": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "max_retry_after_ms": { "type": "integer", "minimum": 0, "maximum": 300000 }
+          }
+        },
+        "balance": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "enum": ["deepseek", "kimi"] }
+              },
+              "required": ["kind"]
+            }
+          ]
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 256,
+          "items": { "$ref": "#/$defs/modell" }
+        }
+      },
+      "required": [
+        "id",
+        "display_name",
+        "protocol",
+        "base_url",
+        "auth",
+        "class",
+        "billing_mode",
+        "price_provider",
+        "allow_unlisted_models",
+        "dialect",
+        "models"
+      ]
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "reason": "new_revision skips a number",
+  "expect_error": "semantisch",
+  "document": {
+    "schema_version": 0,
+    "entity": "profile",
+    "entity_id": "claude-abo-impl",
+    "expected_revision": 2,
+    "new_revision": 5,
+    "previous_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "new_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}

@@ -1,0 +1,1 @@
+Beim Crate `bereiche` stimmt etwas nicht: `parse_bereiche("1-3")` liefert `[1, 2]`, laut Doku-Kommentar sollen Bereiche aber beide Grenzen einschließen, also `[1, 2, 3]`. Auch `"5-5"` sollte `[5]` ergeben. Bitte fixen.

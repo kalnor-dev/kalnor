@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:standards:v1",
+  "$comment": "Konfigurierbare Entwicklungsstandards global (~/.config/kalnor/standards.v1.json) oder pro Projekt (.kalnor/standards.json).",
+  "title": "standards",
+  "description": "Globale und projektbezogene Vorgaben fuer Code-Qualitaet, Git-Workflow, Versionierung, Sicherheit, Tests und UI-Voreinstellung.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "clean_code",
+    "commit_style",
+    "versioning",
+    "changelog",
+    "branching",
+    "security_baseline",
+    "test_discipline",
+    "adr",
+    "ui_default_preset",
+    "ui_default_address"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "clean_code": {
+      "type": "boolean"
+    },
+    "commit_style": {
+      "type": "string",
+      "enum": ["conventional", "off"]
+    },
+    "versioning": {
+      "type": "string",
+      "enum": ["semver", "calver", "off"]
+    },
+    "changelog": {
+      "type": "string",
+      "enum": ["keep_a_changelog", "off"]
+    },
+    "branching": {
+      "type": "string",
+      "enum": ["task_branch", "pr_required", "trunk_based", "off"]
+    },
+    "security_baseline": {
+      "type": "boolean"
+    },
+    "test_discipline": {
+      "type": "boolean"
+    },
+    "adr": {
+      "type": "boolean"
+    },
+    "ui_default_preset": {
+      "type": "string",
+      "enum": ["tool-dense", "business-clean", "game-diegetic"]
+    },
+    "ui_default_address": {
+      "type": "string",
+      "enum": ["du", "sie", "none"]
+    }
+  }
+}

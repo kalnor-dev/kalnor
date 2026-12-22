@@ -1,0 +1,19 @@
+{
+  "reason": "accepted plan with hash",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_plan_accepted",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "plan_sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+      "plan": {
+        "schema_version": 0,
+        "titel": "t"
+      }
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

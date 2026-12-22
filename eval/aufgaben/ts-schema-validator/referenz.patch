@@ -1,0 +1,63 @@
+diff --git a/src/validate.ts b/src/validate.ts
+index e2ed9ed..bc6b7f4 100644
+--- a/src/validate.ts
++++ b/src/validate.ts
+@@ -20,6 +20,56 @@ export interface Fehler {
+   code: string;
+ }
+ 
+-export function validate(schema: Schema, wert: unknown): Fehler[] {
+-  throw new Error("nicht implementiert");
++export function validate(schema: Schema, wert: unknown, pfad = "$"): Fehler[] {
++  if (wert === null && schema.nullable) return [];
++  const fehler: Fehler[] = [];
++  const melde = (code: string, p = pfad): void => {
++    fehler.push({ pfad: p, code });
++  };
++  const typFehler = (): Fehler[] => [{ pfad, code: "type" }];
++  switch (schema.type) {
++    case "string": {
++      if (typeof wert !== "string") return typFehler();
++      if (schema.minLength !== undefined && wert.length < schema.minLength) melde("minLength");
++      if (schema.maxLength !== undefined && wert.length > schema.maxLength) melde("maxLength");
++      if (schema.pattern !== undefined && !new RegExp(schema.pattern).test(wert)) melde("pattern");
++      break;
++    }
++    case "number": {
++      if (typeof wert !== "number" || Number.isNaN(wert)) return typFehler();
++      if (schema.min !== undefined && wert < schema.min) melde("min");
++      if (schema.max !== undefined && wert > schema.max) melde("max");
++      if (schema.integer && !Number.isInteger(wert)) melde("integer");
++      break;
++    }
++    case "boolean": {
++      if (typeof wert !== "boolean") return typFehler();
++      break;
++    }
++    case "array": {
++      if (!Array.isArray(wert)) return typFehler();
++      if (schema.minItems !== undefined && wert.length < schema.minItems) melde("minItems");
++      if (schema.items) {
++        wert.forEach((el, i) => fehler.push(...validate(schema.items!, el, `${pfad}[${i}]`)));
++      }
++      break;
++    }
++    case "object": {
++      if (typeof wert !== "object" || wert === null || Array.isArray(wert)) return typFehler();
++      const obj = wert as Record<string, unknown>;
++      const da = (k: string): boolean => Object.hasOwn(obj, k) && obj[k] !== undefined;
++      for (const k of schema.required ?? []) if (!da(k)) melde("required", `${pfad}.${k}`);
++      for (const [k, s] of Object.entries(schema.properties ?? {})) {
++        if (da(k)) fehler.push(...validate(s, obj[k], `${pfad}.${k}`));
++      }
++      if (schema.additionalProperties === false) {
++        for (const k of Object.keys(obj)) {
++          if (!Object.hasOwn(schema.properties ?? {}, k)) melde("additional", `${pfad}.${k}`);
++        }
++      }
++      break;
++    }
++  }
++  if (schema.enum && !schema.enum.some((e) => e === wert)) melde("enum");
++  return fehler;
+ }

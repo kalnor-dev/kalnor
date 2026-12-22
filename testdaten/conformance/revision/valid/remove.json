@@ -1,0 +1,12 @@
+{
+  "reason": "removal: new_sha256 null (entity removed, e.g. config file restored to missing)",
+  "document": {
+    "schema_version": 0,
+    "entity": "config_file",
+    "entity_id": "local-servers.json",
+    "expected_revision": 3,
+    "new_revision": 4,
+    "previous_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "new_sha256": null
+  }
+}

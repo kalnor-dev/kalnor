@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "domain": "tool-dense",
+  "language": "de",
+  "address_form": "du",
+  "design": {
+    "token_files": [
+      "crates/kalnor/src/web/css/tokens.css",
+      "crates/kalnor/src/web/css/themes.css"
+    ],
+    "style_files": [
+      "crates/kalnor/src/web/index.html",
+      "crates/kalnor/src/web/css/tokens.css",
+      "crates/kalnor/src/web/css/themes.css",
+      "crates/kalnor/src/web/css/base.css",
+      "crates/kalnor/src/web/css/layout.css",
+      "crates/kalnor/src/web/css/components.css",
+      "crates/kalnor/src/web/css/views.css"
+    ],
+    "banned_fonts": [
+      "Inter",
+      "Roboto",
+      "Arial",
+      "Helvetica"
+    ],
+    "ban_generic_gradients": true,
+    "ban_inline_styles": true,
+    "control_height_tolerance_px": 4,
+    "alignment_tolerance_px": 2,
+    "min_contrast_percent": 450,
+    "layout_mode": "workspace-full",
+    "min_desktop_width_usage_percent": 75,
+    "max_prose_chars_per_line": 90
+  },
+  "copy": {
+    "source_files": [
+      "crates/kalnor/src/web/index.html"
+    ],
+    "max_button_chars": 36,
+    "max_button_words": 5,
+    "ban_emojis_in_controls": true,
+    "ban_ai_cliches": true,
+    "ban_dev_leakage": true,
+    "allow_terms": [
+      "API",
+      "CLI",
+      "JSON",
+      "MCP",
+      "HTTP",
+      "Backend",
+      "Cache",
+      "Token",
+      "Tokens",
+      "Proxy",
+      "Sandbox",
+      "Terminal",
+      "Git",
+      "Desktop"
+    ],
+    "forbidden_terms": [
+      "R18",
+      "R20",
+      "R21",
+      "R23",
+      "Phase 1",
+      "Phase 2",
+      "Paket 1",
+      "Paket 2",
+      "Ledger",
+      "Rohdaten",
+      "Rohablage",
+      "Workcopy",
+      "State-Hash",
+      "Predecessor",
+      "Grabstein",
+      "OverlayFS"
+    ]
+  }
+}

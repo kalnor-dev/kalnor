@@ -1,0 +1,81 @@
+{
+  "name": "kalnor-desktop",
+  "version": "0.1.0",
+  "description": "Kalnor Desktop-Client",
+  "license": "AGPL-3.0-or-later",
+  "main": "main.js",
+  "private": true,
+  "dependencies": {},
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "dist:mac:zip": "electron-builder --mac zip --x64 --arm64 --publish never"
+  },
+  "build": {
+    "appId": "dev.kalnor.desktop",
+    "productName": "Kalnor",
+    "files": [
+      "main.js",
+      "verbindung.js",
+      "tray.js",
+      "tray.ico",
+      "trayTemplate.png",
+      "trayTemplate@2x.png",
+      "icon.png",
+      "preload-chrome.js",
+      "preload-workspace.js",
+      "chrome.html",
+      "chrome.css",
+      "chrome.js",
+      "package.json"
+    ],
+    "linux": {
+      "category": "Development;Utility",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icon.svg",
+      "artifactName": "Kalnor-Setup-${version}-windows-${arch}.${ext}",
+      "signExecutable": false
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ],
+      "identity": "-",
+      "notarize": false,
+      "entitlements": "packaging/entitlements.mac.plist",
+      "entitlementsInherit": "packaging/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Kalnor nimmt beim Diktieren Sprache für das gewählte Auftragsfeld auf."
+      },
+      "icon": "icon.svg",
+      "artifactName": "Kalnor-${version}-macos-${arch}.${ext}"
+    },
+    "directories": {
+      "output": "../target/desktop-installers"
+    },
+    "nsis": {
+      "perMachine": false,
+      "runAfterFinish": false,
+      "differentialPackage": false,
+      "deleteAppDataOnUninstall": false,
+      "include": "packaging/installer.nsh"
+    },
+    "afterPack": "./packaging/after-pack.cjs"
+  },
+  "devDependencies": {
+    "electron": "44.11.2",
+    "electron-builder": "26.18.0",
+    "@electron/asar": "3.4.1"
+  }
+}

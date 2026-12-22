@@ -1,0 +1,20 @@
+[package]
+name = "kalnor-lebenszyklus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kalnor-protokoll.workspace = true
+kalnor-ledger.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+kalnor-ledger = { workspace = true, features = ["test-fixture"] }

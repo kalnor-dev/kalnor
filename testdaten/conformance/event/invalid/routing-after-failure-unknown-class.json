@@ -1,0 +1,41 @@
+{
+  "reason": "unknown failure class",
+  "expect_error": "class",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "routing_decision",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "review",
+      "task_type": "review.hard",
+      "candidates": [
+        "codex:gpt-6.1-sol@high",
+        "claude:claude-opus-5-5",
+        "claude:claude-fable-5-1"
+      ],
+      "filtered_out": [
+        {
+          "candidate": "claude:claude-opus-5-5",
+          "reason": "same_backend_as_builder"
+        },
+        {
+          "candidate": "claude:claude-fable-5-1",
+          "reason": "not_auto"
+        }
+      ],
+      "chosen": "codex:gpt-6.1-sol@high",
+      "scores": {},
+      "basis": "unmeasured_start_order",
+      "policy_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reason": "sidestep",
+      "after_failure": {
+        "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "class": "timeout"
+      }
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

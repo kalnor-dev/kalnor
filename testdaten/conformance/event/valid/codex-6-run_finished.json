@@ -1,0 +1,18 @@
+{
+  "reason": "realistic codex-6-run_finished",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 6,
+    "ts": "2026-11-08T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "codex-runner",
+    "payload": {
+      "status": "completed",
+      "exit_code": 0,
+      "signal": null,
+      "detail": "unknown"
+    },
+    "prev_hash": "7d0b5beaeb1e00596f859cc12feb8104ce65ca7e8454b9ec2692ad81de8db7a6"
+  }
+}

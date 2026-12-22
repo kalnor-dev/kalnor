@@ -1,0 +1,39 @@
+post_install() {
+    cat <<'EOF'
+==> Kalnor wurde installiert.
+    Prüfe bei vorhandenen Daten die Kompatibilität und wähle Übernehmen oder Backup:
+      kalnor setup
+EOF
+}
+
+post_upgrade() {
+    local neu="$1"
+    local alt="$2"
+    if [ "$(vercmp "$neu" "$alt")" -lt 0 ]; then
+        cat <<EOF
+==> WARNUNG: Downgrade von $alt auf $neu erkannt!
+    Prüfe die Datenkompatibilität vor dem Start mit:
+      kalnor setup
+EOF
+    else
+        cat <<EOF
+==> Kalnor aktualisiert ($alt -> $neu).
+    Daten- und Versionsstand prüfen mit: kalnor setup --check-only
+EOF
+    fi
+}
+
+post_remove() {
+    cat <<'EOF'
+==> Kalnor wurde entfernt.
+    Hinweis: Benutzerdienste und lokale Benutzerdaten im Home-Verzeichnis bleiben
+    beim Systempaket-Entfernen unberührt. Falls du sie ebenfalls aufräumen willst:
+      systemctl --user stop kalnor-web.service kalnor-tray.service kalnor-tray-login.service 2>/dev/null || true
+      systemctl --user disable kalnor-web.service kalnor-tray.service kalnor-tray-login.service 2>/dev/null || true
+      rm -f ~/.config/systemd/user/kalnor-web.service ~/.config/systemd/user/kalnor-tray.service ~/.config/systemd/user/kalnor-tray-login.service
+      systemctl --user daemon-reload 2>/dev/null || true
+      rm -rf ~/.cache/kalnor ~/.config/Kalnor
+    Optional (löscht lokale Daten bzw. Konfiguration/Schlüssel; Wissens-Repo bleibt unangetastet):
+      rm -rf ~/.local/share/kalnor ~/.config/kalnor
+EOF
+}

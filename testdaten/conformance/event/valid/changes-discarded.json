@@ -1,0 +1,16 @@
+{
+  "reason": "changes_discarded records the discarded working-copy changes",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "seq": 3,
+    "ts": "2026-11-12T10:00:03.000Z",
+    "type": "changes_discarded",
+    "actor_id": "cli",
+    "payload": {
+      "session_id": "session_0123456789abcdef0123456789abcdef",
+      "files": 5
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

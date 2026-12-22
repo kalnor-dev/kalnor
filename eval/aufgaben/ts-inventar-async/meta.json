@@ -1,0 +1,7 @@
+{
+  "id": "ts-inventar-async",
+  "sprache": "typescript",
+  "art": "refactoring",
+  "stufe": 3,
+  "erwartete_dauer": "5-10 min"
+}

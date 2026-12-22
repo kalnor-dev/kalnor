@@ -1,0 +1,19 @@
+{
+  "reason": "run_id must be run_ plus 32 hex chars",
+  "expect_error": "run_id",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run-claude-0001",
+    "seq": 0,
+    "ts": "2026-11-08T10:00:00.000Z",
+    "type": "run_started",
+    "actor_id": "claude-runner",
+    "payload": {
+      "backend": "claude",
+      "session_id": "s",
+      "model": "m",
+      "cwd": "/"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

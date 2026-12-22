@@ -1,0 +1,29 @@
+{
+  "reason": "valid hex but not the sha256 of the canonical content (effort changed after hashing)",
+  "expect_error": "semantisch: sha",
+  "document": {
+    "schema_version": 0,
+    "id": "claude-abo-impl",
+    "revision": 3,
+    "backend": "claude",
+    "model": "claude-sonnet-5-5",
+    "effort": "high",
+    "rights": [
+      "read",
+      "write"
+    ],
+    "max_confidentiality": "abo-cli",
+    "capabilities": {
+      "tools": true,
+      "mcp": true,
+      "skills": true,
+      "resume": true,
+      "structured_output": true,
+      "vision": true,
+      "compaction": true,
+      "sandbox": false,
+      "context_length": 200000
+    },
+    "sha": "fc933bb0ed2d2df67ea08598ada752efe410fe3deecbe97c22de2f41e0d6d5af"
+  }
+}

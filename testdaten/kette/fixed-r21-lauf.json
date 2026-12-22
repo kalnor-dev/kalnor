@@ -1,0 +1,540 @@
+{
+  "events": [
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "access": "write",
+        "prompt": "Lege src/neu.rs an."
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 0,
+      "ts": "<var>",
+      "type": "task_submitted"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "backend": "chain",
+        "cwd": "<welt>/projekt",
+        "model": "unknown",
+        "session_id": "unknown",
+        "workcopy_id": "<wc>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 1,
+      "ts": "<var>",
+      "type": "run_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "base_tree_sha256": "baf471000d7041092600d50c10071148cb0aa82f4229a6e47cc9f8fdec3e59b4",
+        "budget_micro_usd": null,
+        "check_set_sha256": "246d77f6b277b5b1224afa4b2fa6a6347430f34881ba579ef8682933632fb101",
+        "class": "external",
+        "max_repairs": 1,
+        "roles": {
+          "implement": {
+            "backend": "deepseek",
+            "effort": null,
+            "model": "deepseek-flash"
+          },
+          "plan": {
+            "backend": "deepseek",
+            "effort": null,
+            "model": "deepseek-flash"
+          },
+          "review": {
+            "backend": "deepseek",
+            "effort": null,
+            "model": "deepseek-pro"
+          }
+        },
+        "workcopy_id": "<wc>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 2,
+      "ts": "<var>",
+      "type": "chain_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "grant_sha256": "<var>",
+        "step": "plan",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 3,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "candidate_sha256": null,
+        "grant_sha256": "<var>",
+        "outcome": "ok",
+        "step": "plan",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 4,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "plan": {
+          "annahmen": [],
+          "schema_version": 0,
+          "tickets": [
+            {
+              "abhaengig_von": [],
+              "evidence_requirements": [
+                {
+                  "kind": "source",
+                  "source_paths": [
+                    "src/neu.rs"
+                  ]
+                }
+              ],
+              "execution": {
+                "existing_work_item_id": null,
+                "kind": "code_change",
+                "write_paths": [
+                  "src"
+                ]
+              },
+              "id": "T1",
+              "kriterien": [
+                "src/neu.rs existiert"
+              ],
+              "prioritaet": 1,
+              "source_ref": null,
+              "titel": "Datei",
+              "ziel": "Die Datei anlegen"
+            }
+          ],
+          "titel": "Testplan",
+          "ziel": "Datei anlegen"
+        },
+        "plan_sha256": "2094d221b835afaa5923693eb6a674df683db193ba7575d8d40e83c16a47ee03"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 5,
+      "ts": "<var>",
+      "type": "chain_plan_accepted"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "grant_sha256": "<var>",
+        "step": "implement",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 6,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "candidate_sha256": "fcc4ca87addca2602a055947015326a5abfd210ddb966442581df4293ebaa34a",
+        "grant_sha256": "<var>",
+        "outcome": "ok",
+        "step": "implement",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 7,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "grant_sha256": null,
+        "step": "check",
+        "step_run_id": null
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 8,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "argv_sha256": "22879919ed8cb94b7d54fe0c70f42e7c285930cbbcc647c40aa038a1afd9b6ea",
+        "candidate_sha256": "fcc4ca87addca2602a055947015326a5abfd210ddb966442581df4293ebaa34a",
+        "duration_ms": 0,
+        "exit_code": 1,
+        "label": "test -f src/neu2.rs",
+        "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signal": null,
+        "timed_out": false,
+        "truncated": false
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 9,
+      "ts": "<var>",
+      "type": "check_result"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "candidate_sha256": "fcc4ca87addca2602a055947015326a5abfd210ddb966442581df4293ebaa34a",
+        "grant_sha256": null,
+        "outcome": "check_failed",
+        "step": "check",
+        "step_run_id": null
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 10,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "grant_sha256": "<var>",
+        "step": "review",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 11,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "candidate_sha256": "fcc4ca87addca2602a055947015326a5abfd210ddb966442581df4293ebaa34a",
+        "grant_sha256": "<var>",
+        "outcome": "ok",
+        "step": "review",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 12,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "review": {
+          "builder": {
+            "backend": "deepseek",
+            "model": "deepseek-flash",
+            "profile_id": "deepseek:deepseek-flash",
+            "step_run_id": "<run>"
+          },
+          "candidate_sha256": "fcc4ca87addca2602a055947015326a5abfd210ddb966442581df4293ebaa34a",
+          "chain_run_id": "<run>",
+          "check_results": [
+            {
+              "argv_sha256": "22879919ed8cb94b7d54fe0c70f42e7c285930cbbcc647c40aa038a1afd9b6ea",
+              "green": false,
+              "label": "test -f src/neu2.rs",
+              "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          ],
+          "criteria": [
+            {
+              "index": 0,
+              "reason": "geprueft",
+              "ticket_id": "T1",
+              "verdict": "satisfied"
+            }
+          ],
+          "findings": [],
+          "host_findings": [
+            {
+              "detail": "Prüfung test -f src/neu2.rs ist rot",
+              "kind": "check_failed"
+            }
+          ],
+          "plan_covers_request": true,
+          "plan_sha256": "2094d221b835afaa5923693eb6a674df683db193ba7575d8d40e83c16a47ee03",
+          "prev_review_sha256": null,
+          "reviewer": {
+            "backend": "deepseek",
+            "model": "deepseek-pro",
+            "profile_id": "deepseek:deepseek-pro",
+            "step_run_id": "<run>"
+          },
+          "round": 1,
+          "schema_version": 0,
+          "verdict": "repair"
+        }
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 13,
+      "ts": "<var>",
+      "type": "review_recorded"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "grant_sha256": "<var>",
+        "step": "repair",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 14,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "candidate_sha256": "91dc1ae4bbf0fc236fb72e966b2dad1c416fc096248e53cdfc483adff5915930",
+        "grant_sha256": "<var>",
+        "outcome": "ok",
+        "step": "repair",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 15,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 2,
+        "grant_sha256": null,
+        "step": "check",
+        "step_run_id": null
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 16,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "argv_sha256": "22879919ed8cb94b7d54fe0c70f42e7c285930cbbcc647c40aa038a1afd9b6ea",
+        "candidate_sha256": "91dc1ae4bbf0fc236fb72e966b2dad1c416fc096248e53cdfc483adff5915930",
+        "duration_ms": 0,
+        "exit_code": 0,
+        "label": "test -f src/neu2.rs",
+        "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "signal": null,
+        "timed_out": false,
+        "truncated": false
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 17,
+      "ts": "<var>",
+      "type": "check_result"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 2,
+        "candidate_sha256": "91dc1ae4bbf0fc236fb72e966b2dad1c416fc096248e53cdfc483adff5915930",
+        "grant_sha256": null,
+        "outcome": "ok",
+        "step": "check",
+        "step_run_id": null
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 18,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "grant_sha256": "<var>",
+        "step": "review",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 19,
+      "ts": "<var>",
+      "type": "chain_step_started"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "attempt": 1,
+        "candidate_sha256": "91dc1ae4bbf0fc236fb72e966b2dad1c416fc096248e53cdfc483adff5915930",
+        "grant_sha256": "<var>",
+        "outcome": "ok",
+        "step": "review",
+        "step_run_id": "<run>"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 20,
+      "ts": "<var>",
+      "type": "chain_step_finished"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "review": {
+          "builder": {
+            "backend": "deepseek",
+            "model": "deepseek-flash",
+            "profile_id": "deepseek:deepseek-flash",
+            "step_run_id": "<run>"
+          },
+          "candidate_sha256": "91dc1ae4bbf0fc236fb72e966b2dad1c416fc096248e53cdfc483adff5915930",
+          "chain_run_id": "<run>",
+          "check_results": [
+            {
+              "argv_sha256": "22879919ed8cb94b7d54fe0c70f42e7c285930cbbcc647c40aa038a1afd9b6ea",
+              "green": true,
+              "label": "test -f src/neu2.rs",
+              "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          ],
+          "criteria": [
+            {
+              "index": 0,
+              "reason": "geprueft",
+              "ticket_id": "T1",
+              "verdict": "satisfied"
+            }
+          ],
+          "findings": [],
+          "host_findings": [],
+          "plan_covers_request": true,
+          "plan_sha256": "2094d221b835afaa5923693eb6a674df683db193ba7575d8d40e83c16a47ee03",
+          "prev_review_sha256": "<var>",
+          "reviewer": {
+            "backend": "deepseek",
+            "model": "deepseek-pro",
+            "profile_id": "deepseek:deepseek-pro",
+            "step_run_id": "<run>"
+          },
+          "round": 2,
+          "schema_version": 0,
+          "verdict": "pass"
+        }
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 21,
+      "ts": "<var>",
+      "type": "review_recorded"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "candidate_sha256": "91dc1ae4bbf0fc236fb72e966b2dad1c416fc096248e53cdfc483adff5915930",
+        "changed_paths": [
+          "src/neu.rs",
+          "src/neu2.rs"
+        ],
+        "repairs": 1,
+        "verdict": "pass"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 22,
+      "ts": "<var>",
+      "type": "chain_ready"
+    },
+    {
+      "actor_id": "<var>",
+      "payload": {
+        "detail": "chain_ready: pass",
+        "exit_code": 0,
+        "signal": null,
+        "status": "completed"
+      },
+      "prev_hash": "<var>",
+      "run_id": "<run>",
+      "schema_version": 0,
+      "seq": 23,
+      "ts": "<var>",
+      "type": "run_finished"
+    }
+  ],
+  "exit": 0,
+  "stderr": [
+    "run: <run>",
+    "chain: Rollen: plan deepseek:deepseek-flash, implement deepseek:deepseek-flash, review deepseek:deepseek-pro; 1 Prüfbefehl(e)",
+    "chain: plan (Versuch 1) mit deepseek:deepseek-flash ...",
+    "chain: implement (Versuch 1) mit deepseek:deepseek-flash ...",
+    "chain: check (Runde 1) ...",
+    "chain: check: test -f src/neu2.rs",
+    "chain: review (Versuch 1) mit deepseek:deepseek-pro ...",
+    "chain: Review Runde 1: repair",
+    "chain: repair (Versuch 1) mit deepseek:deepseek-flash ...",
+    "chain: check (Runde 2) ...",
+    "chain: check: test -f src/neu2.rs",
+    "chain: review (Versuch 1) mit deepseek:deepseek-pro ...",
+    "chain: Review Runde 2: pass"
+  ],
+  "stdout": [
+    "run: <run>",
+    "status: completed",
+    "verdict: pass",
+    "changed: 2",
+    "next: kalnor changes <run> | kalnor apply <run> | kalnor discard <run>"
+  ]
+}

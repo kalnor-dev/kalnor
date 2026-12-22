@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:receipt:v0",
+  "$comment": "contract version 0.1.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "receipt",
+  "description": "Candidate receipt (immutable provenance + git inventory, no tokens/prompts; plan 4.2 fields plus legacy receipt v1 provenance). exit_code replaces legacy process_exit_code (plan wins); it is null only when the CLI process ended by signal. model/effort: \"unknown\" if not reported.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "source_kind": {
+      "enum": [
+        "cli_candidate",
+        "native"
+      ]
+    },
+    "source_run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "start_binding_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "harness": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Backend that produced the candidate (claude, codex, an API or local backend); all backends are equal (plan 1, 4.3)."
+    },
+    "model": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "effort": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "cli_binary_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "adapter_policy_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "base_oid": {
+      "$ref": "#/$defs/oid"
+    },
+    "commit_oid": {
+      "$ref": "#/$defs/oid"
+    },
+    "tree_oid": {
+      "$ref": "#/$defs/oid"
+    },
+    "changed_paths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 240,
+        "pattern": "^(?!/)(?![A-Za-z]:)(?!(?:.*/)?\\.{1,2}(?:/|$))[\\x21-\\x5b\\x5d-\\x7e]+(/[\\x21-\\x5b\\x5d-\\x7e]+)*$",
+        "description": "repo-relative, forward slashes, ASCII"
+      }
+    },
+    "inventory_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "ignored_artifacts_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "process_output_sha256": {
+      "$ref": "#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_kind",
+    "source_run_id",
+    "start_binding_sha256",
+    "harness",
+    "model",
+    "effort",
+    "cli_binary_sha256",
+    "adapter_policy_sha256",
+    "base_oid",
+    "commit_oid",
+    "tree_oid",
+    "changed_paths",
+    "inventory_sha256",
+    "ignored_artifacts_sha256",
+    "exit_code",
+    "process_output_sha256"
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "oid": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "unknown_or_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    }
+  }
+}

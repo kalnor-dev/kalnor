@@ -1,0 +1,19 @@
+{
+  "reason": "ts matches the pattern but is not a real calendar date",
+  "expect_error": "ts",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-13-40T25:61:61Z",
+    "type": "run_started",
+    "actor_id": "claude-runner",
+    "payload": {
+      "backend": "claude",
+      "session_id": "s",
+      "model": "m",
+      "cwd": "/"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

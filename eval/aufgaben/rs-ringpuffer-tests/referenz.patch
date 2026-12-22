@@ -1,0 +1,82 @@
+diff --git a/tests/ringpuffer.rs b/tests/ringpuffer.rs
+new file mode 100644
+index 0000000..c1c554f
+--- /dev/null
++++ b/tests/ringpuffer.rs
+@@ -0,0 +1,76 @@
++use ringpuffer::RingBuffer;
++
++#[test]
++fn leer() {
++    let mut r: RingBuffer<i32> = RingBuffer::new(2);
++    assert!(r.is_empty());
++    assert_eq!(r.len(), 0);
++    assert_eq!(r.pop(), None);
++    assert_eq!(r.neuester(), None);
++}
++
++#[test]
++fn push_ohne_verdraengen() {
++    let mut r = RingBuffer::new(3);
++    assert_eq!(r.push(1), None);
++    assert_eq!(r.push(2), None);
++    assert_eq!(r.len(), 2);
++    assert!(!r.is_full());
++    assert_eq!(r.push(3), None);
++    assert!(r.is_full());
++}
++
++#[test]
++fn verdraengt_aeltesten() {
++    let mut r = RingBuffer::new(2);
++    r.push("a");
++    r.push("b");
++    assert_eq!(r.push("c"), Some("a"));
++    assert_eq!(r.len(), 2);
++    assert_eq!(r.neuester(), Some(&"c"));
++    assert_eq!(r.pop(), Some("b"));
++}
++
++#[test]
++fn pop_fifo() {
++    let mut r = RingBuffer::new(3);
++    r.push(1);
++    r.push(2);
++    assert_eq!(r.pop(), Some(1));
++    assert_eq!(r.pop(), Some(2));
++    assert_eq!(r.pop(), None);
++}
++
++#[test]
++fn iter_reihenfolge() {
++    let mut r = RingBuffer::new(3);
++    for i in 1..=5 {
++        r.push(i);
++    }
++    assert_eq!(r.iter().copied().collect::<Vec<_>>(), vec![3, 4, 5]);
++}
++
++#[test]
++fn neuester() {
++    let mut r = RingBuffer::new(2);
++    r.push(1);
++    r.push(2);
++    assert_eq!(r.neuester(), Some(&2));
++    assert_eq!(r.len(), 2);
++}
++
++#[test]
++#[should_panic]
++fn kapazitaet_null() {
++    let _ = RingBuffer::<u8>::new(0);
++}
++
++#[test]
++fn kapazitaet_eins() {
++    let mut r = RingBuffer::new(1);
++    assert_eq!(r.push(1), None);
++    assert!(r.is_full());
++    assert_eq!(r.push(2), Some(1));
++    assert_eq!(r.pop(), Some(2));
++    assert!(r.is_empty());
++}

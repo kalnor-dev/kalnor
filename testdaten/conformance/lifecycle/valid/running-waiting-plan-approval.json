@@ -1,0 +1,9 @@
+{
+  "reason": "chain pauses after plan for operator approval",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "running",
+    "to": "waiting_plan_approval"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "reason": "task_submitted may carry the access level of the run",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_cccccccccccccccccccccccccccccccc",
+    "seq": 1,
+    "ts": "2026-11-12T10:00:01.000Z",
+    "type": "task_submitted",
+    "actor_id": "cli",
+    "payload": {
+      "prompt": "Schreibe eine Datei",
+      "access": "write"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

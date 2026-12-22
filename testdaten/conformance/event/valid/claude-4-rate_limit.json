@@ -1,0 +1,18 @@
+{
+  "reason": "realistic claude-4-rate_limit",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 4,
+    "ts": "2026-11-08T10:00:04.000Z",
+    "type": "rate_limit",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "allowed_warning",
+      "window": "five_hour",
+        "utilization": 820,
+      "resets_at": 1794141600
+    },
+    "prev_hash": "c81c4a3ad8a62e114f03cb8f7185d8182dff3fb9ab6447f4d4f235d1139fd92f"
+  }
+}

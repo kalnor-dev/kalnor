@@ -1,0 +1,31 @@
+{
+  "reason": "chosen is not among candidates",
+  "expect_error": "semantisch: routing",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "routing_decision",
+    "actor_id": "claude-runner",
+    "payload": {
+      "step": "implement",
+      "task_type": "code_change",
+      "candidates": [
+        "a",
+        "b"
+      ],
+      "filtered_out": [
+        {
+          "candidate": "b",
+          "reason": "budget"
+        }
+      ],
+      "chosen": "z",
+      "scores": {},
+      "basis": "measured",
+      "policy_version": "v"
+    },
+    "prev_hash": "e7a0550eb54ccc46e17e319daf37a9b45932cf1560f5452bfb69f12a86af20b2"
+  }
+}

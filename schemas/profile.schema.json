@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:profile:v0",
+  "$comment": "contract version 0.1.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "profile",
+  "description": "Profile snapshot (plan 4.2; legacy cli_provider_design.md: ID+revision+sha, full snapshot bound at plan/start time). sha = sha256 over the canonical JSON (kette.ts canonicalJson) of this document without the sha field. model/effort are the REQUESTED values; \"unknown\" if the backend has none.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sha": {
+      "$ref": "#/$defs/sha256"
+    },
+    "backend": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "effort": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "rights": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "max_confidentiality": {
+      "enum": [
+        "local-only",
+        "abo-cli",
+        "api-extern"
+      ]
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tools",
+        "mcp",
+        "skills",
+        "resume",
+        "structured_output",
+        "vision",
+        "compaction",
+        "sandbox",
+        "context_length"
+      ],
+      "properties": {
+        "tools": {
+          "type": "boolean"
+        },
+        "mcp": {
+          "type": "boolean"
+        },
+        "skills": {
+          "type": "boolean"
+        },
+        "resume": {
+          "type": "boolean"
+        },
+        "structured_output": {
+          "type": "boolean"
+        },
+        "vision": {
+          "type": "boolean"
+        },
+        "compaction": {
+          "type": "boolean"
+        },
+        "sandbox": {
+          "type": "boolean"
+        },
+        "context_length": {
+          "$ref": "#/$defs/unknown_or_uint"
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "sha",
+    "backend",
+    "model",
+    "effort",
+    "rights",
+    "max_confidentiality",
+    "capabilities"
+  ],
+  "$defs": {
+    "unknown_or_uint": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "unknown_or_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  }
+}

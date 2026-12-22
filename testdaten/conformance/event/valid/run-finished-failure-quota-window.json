@@ -1,0 +1,27 @@
+{
+  "reason": "run_finished with failure quota_window and a known reset (claude)",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 6,
+    "ts": "2026-11-14T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "rate_limited",
+      "exit_code": 1,
+      "signal": null,
+      "detail": "completed",
+      "failure": {
+        "class": "quota_window",
+        "provider": "claude",
+        "model": "unknown",
+        "http_status": "unknown",
+        "code": "unknown",
+        "retry_after_ms": "unknown",
+        "resets_at": 1794141600
+      }
+    },
+    "prev_hash": "d10ec8233ff89c2a23ecdd28ddf721739c7fc48213a797768951f5c84a6e8712"
+  }
+}

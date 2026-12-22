@@ -1,0 +1,49 @@
+# Secrets & environment files
+.env
+.env.*
+*.env
+secrets/
+*.pem
+*.key
+*.p12
+
+# Local knowledge scopes
+/private/
+/work/
+/public/
+
+# Local databases & logs
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.log
+npm-debug.log*
+
+# Build & packaging outputs
+/target/
+dist/
+*.pkg.tar.zst
+*.deb
+*.exe
+*.dmg
+*.AppImage
+
+# Eval results stay local
+/eval/ergebnisse/*
+!/eval/ergebnisse/.gitkeep
+
+# Python & Node
+__pycache__/
+*.pyc
+.pytest_cache/
+/node_modules/
+/desktop-shell/node_modules/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~

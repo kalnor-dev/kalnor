@@ -1,0 +1,20 @@
+{
+  "reason": "changes_applied records the applied working-copy changes",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_dddddddddddddddddddddddddddddddd",
+    "seq": 3,
+    "ts": "2026-11-12T10:00:03.000Z",
+    "type": "changes_applied",
+    "actor_id": "cli",
+    "payload": {
+      "session_id": "session_0123456789abcdef0123456789abcdef",
+      "files_new": 2,
+      "files_changed": 1,
+      "files_deleted": 0,
+      "bytes": 1234,
+      "conflicts_overridden": 0
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

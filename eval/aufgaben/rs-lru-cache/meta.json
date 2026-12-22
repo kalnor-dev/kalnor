@@ -1,0 +1,7 @@
+{
+  "id": "rs-lru-cache",
+  "sprache": "rust",
+  "art": "feature",
+  "stufe": 3,
+  "erwartete_dauer": "5-10 min"
+}

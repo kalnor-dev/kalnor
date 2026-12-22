@@ -1,0 +1,23 @@
+{
+  "reason": "check result of a timeout has neither exit code nor signal",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "check_result",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "label": "Tests",
+      "argv_sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "exit_code": null,
+      "signal": null,
+      "timed_out": true,
+      "output_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "truncated": true,
+      "duration_ms": 600000,
+      "candidate_sha256": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

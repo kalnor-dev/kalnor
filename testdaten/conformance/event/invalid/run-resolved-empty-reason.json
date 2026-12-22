@@ -1,0 +1,17 @@
+{
+  "reason": "run_resolved reason must not be empty",
+  "expect_error": "reason",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 2,
+    "ts": "2026-11-08T10:00:02.000Z",
+    "type": "run_resolved",
+    "actor_id": "recovery",
+    "payload": {
+      "state": "tombstoned",
+      "reason": ""
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

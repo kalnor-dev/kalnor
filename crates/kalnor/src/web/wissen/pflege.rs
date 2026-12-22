@@ -1,0 +1,1966 @@
+//! Wissen (Stufe B): Bearbeiten, Festhalten, Bestaetigen, Widerspruch klaeren, Verwerfen und
+//! Rueckgaengig. Alles Schreibende laeuft ueber `durchfuehren`: Pruefsumme der gelesenen
+//! Fassung, Geheimnispruefung, atomares Schreiben, Zeile in `<scope>/pflege-log.md`, INDEX neu
+//! (nativ ueber `crate::wissen`), ein Commit je Handlung auf `main`. Nie ein Push.
+//!
+//! Das Wissens-Repo wird nur angefasst, wenn es auf `main` steht und in den betroffenen Dateien
+//! nichts Fremdes offen ist; sonst lehnt der Server mit einer klaren Meldung ab.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+
+use axum::Json;
+use axum::extract::State;
+use axum::extract::rejection::JsonRejection;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::durchsicht::{self, Zustand};
+use super::git::Git;
+use super::kopf;
+use super::{
+    AppState, MAX_NOTIZ, Notiz, SCOPES, WissenFehler, Wurzeln, aufloesen, datei_lesen,
+    kennung_pruefen, notiz_bauen, wurzeln,
+};
+use crate::konfig;
+
+const BESTAETIGT_DATEI: &str = "bestaetigt.v1.json";
+const MAX_TITEL: usize = 160;
+const MAX_TEXT: usize = (MAX_NOTIZ as usize) - 8 * 1024;
+/// Groesster Anfragekoerper der Schreibrouten (1 MiB Text, JSON-maskiert).
+pub(in crate::web) const SCHREIB_LIMIT: usize = 1536 * 1024;
+const TRAILER: &str = "Kalnor-Werkbuch: Handlung durch Nutzer";
+const RING: usize = 20;
+const MAX_BATCH: usize = 50;
+
+// ---------- Fehler ----------
+
+#[derive(Debug)]
+pub(in crate::web) enum Fehler {
+    Ungueltig(String),
+    NichtGefunden,
+    Verweigert(String),
+    Geheimnis,
+    /// Wissens-Repo gerade nicht beschreibbar (Zweig, offene Aenderungen, laufender Vorgang).
+    Repo(&'static str, String),
+    /// Pruefsumme passt nicht mehr: aktuelle Fassung der Notiz.
+    Geaendert(Value),
+    /// Rueckgaengig nicht moeglich, weil sich seither etwas geaendert hat.
+    Seither(String),
+    NichtEingerichtet,
+    Intern(String),
+}
+
+impl From<WissenFehler> for Fehler {
+    fn from(f: WissenFehler) -> Self {
+        match f {
+            WissenFehler::NichtEingerichtet => Fehler::NichtEingerichtet,
+            WissenFehler::Ungueltig(t) => Fehler::Ungueltig(t),
+            WissenFehler::NichtGefunden => Fehler::NichtGefunden,
+            WissenFehler::Verweigert => Fehler::Verweigert(
+                "Dieses Wissen ist auf diesem Rechner nicht für Änderungen freigegeben.".into(),
+            ),
+            WissenFehler::ZuGross => Fehler::Ungueltig("Notiz zu groß zum Bearbeiten".into()),
+            WissenFehler::Intern(t) => Fehler::Intern(t),
+        }
+    }
+}
+
+fn fehler_code(f: &Fehler) -> &'static str {
+    match f {
+        Fehler::Ungueltig(_) => "invalid",
+        Fehler::NichtGefunden => "not_found",
+        Fehler::Verweigert(_) => "denied",
+        Fehler::Geheimnis => "secret",
+        Fehler::Repo(code, _) => code,
+        Fehler::Geaendert(_) | Fehler::Seither(_) => "changed",
+        Fehler::NichtEingerichtet => "not_configured",
+        Fehler::Intern(_) => "failed",
+    }
+}
+
+pub(in crate::web) fn antwort(zustand: &AppState, aktion: &str, f: Fehler) -> Response {
+    use super::super::{audit_json, json_fehler_code};
+    let code = fehler_code(&f);
+    let (status, koerper) = match &f {
+        Fehler::Ungueltig(t) => (StatusCode::BAD_REQUEST, json!({"error": t, "code": code})),
+        Fehler::NichtGefunden => (
+            StatusCode::NOT_FOUND,
+            json!({"error": "Diese Notiz gibt es nicht mehr.", "code": code}),
+        ),
+        Fehler::Verweigert(t) => (StatusCode::FORBIDDEN, json!({"error": t, "code": code})),
+        Fehler::Geheimnis => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({
+                "error": "Der Text enthält etwas, das wie ein Schlüssel oder Zugangsdaten aussieht. Nichts wurde gespeichert. Entferne es und versuche es erneut.",
+                "code": code,
+            }),
+        ),
+        Fehler::Repo(_, t) => (StatusCode::LOCKED, json!({"error": t, "code": code})),
+        Fehler::Geaendert(aktuell) => (
+            StatusCode::CONFLICT,
+            json!({"error": "Inzwischen geändert", "code": code, "current": aktuell}),
+        ),
+        Fehler::Seither(t) => (StatusCode::CONFLICT, json!({"error": t, "code": code})),
+        Fehler::NichtEingerichtet => (
+            StatusCode::CONFLICT,
+            json!({"error": super::MELDUNG_FEHLT, "configured": false, "code": code}),
+        ),
+        Fehler::Intern(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error": "Schreiben fehlgeschlagen. Es wurde nichts geändert.", "code": code}),
+        ),
+    };
+    let ergebnis = if status == StatusCode::INTERNAL_SERVER_ERROR {
+        "failed"
+    } else {
+        "rejected"
+    };
+    audit_json(
+        zustand,
+        json!({"ts": konfig::jetzt_ts(), "action": aktion, "result": ergebnis, "code": code}),
+    );
+    if let Fehler::Intern(detail) = &f {
+        super::super::audit_fehler(zustand, "knowledge", detail, None);
+    }
+    json_fehler_code(status, koerper)
+}
+
+/// Fuehrt eine schreibende Handlung im Hintergrund aus und schreibt die Audit-Zeile (ohne Pfade
+/// und Texte).
+pub(in crate::web) async fn mutieren<F>(
+    zustand: &AppState,
+    aktion: &'static str,
+    arbeit: F,
+) -> Response
+where
+    F: FnOnce() -> Result<Value, Fehler> + Send + 'static,
+{
+    match tokio::task::spawn_blocking(arbeit).await {
+        Ok(Ok(wert)) => {
+            super::super::audit_json(
+                zustand,
+                json!({"ts": konfig::jetzt_ts(), "action": aktion, "result": "ok"}),
+            );
+            let mut a = Json(wert).into_response();
+            super::super::setze_sicherheits_header(a.headers_mut());
+            a
+        }
+        Ok(Err(f)) => antwort(zustand, aktion, f),
+        Err(e) => antwort(zustand, aktion, Fehler::Intern(e.to_string())),
+    }
+}
+
+// ---------- Sperre und Hilfen ----------
+
+static SPERRE: Mutex<()> = Mutex::new(());
+static ZAEHLER: AtomicU64 = AtomicU64::new(0);
+
+/// Serialisiert alle Schreibhandlungen dieses Servers.
+pub(super) fn sperre() -> MutexGuard<'static, ()> {
+    SPERRE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn heute() -> String {
+    durchsicht::heute()
+}
+
+pub(super) fn daten_wissen() -> Option<PathBuf> {
+    konfig::daten_verzeichnis_lesend()
+        .ok()
+        .map(|d| d.join("wissen"))
+}
+
+pub(super) fn ordner_anlegen(pfad: &Path) -> Result<(), String> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(pfad)
+        .map_err(|e| e.to_string())
+}
+
+fn sha(bytes: &[u8]) -> String {
+    kalnor_protokoll::kanonisch::sha256_hex(bytes)
+}
+
+/// Ersetzt `|` und Zeilenumbrueche, damit eine Protokollzeile eine Zeile bleibt.
+fn log_sauber(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c == '|' {
+                '/'
+            } else if c.is_control() {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+fn kuerzen(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_owned();
+    }
+    let mut k: String = text.chars().take(max.saturating_sub(1)).collect();
+    k.push('…');
+    k
+}
+
+/// ASCII-Kennung fuer Dateinamen und Commit-Titel.
+fn ascii_slug(text: &str, max: usize) -> String {
+    let mut aus = String::new();
+    let mut strich = true;
+    for c in text.chars() {
+        let ersatz = match c {
+            'ä' | 'Ä' => "ae",
+            'ö' | 'Ö' => "oe",
+            'ü' | 'Ü' => "ue",
+            'ß' => "ss",
+            _ => "",
+        };
+        if !ersatz.is_empty() {
+            aus.push_str(ersatz);
+            strich = false;
+            continue;
+        }
+        let k = c.to_ascii_lowercase();
+        if k.is_ascii_alphanumeric() {
+            aus.push(k);
+            strich = false;
+        } else if !strich {
+            aus.push('-');
+            strich = true;
+        }
+    }
+    let mut aus = aus.trim_matches('-').to_owned();
+    aus.truncate(max);
+    aus.trim_matches('-').to_owned()
+}
+
+fn stamm(id: &str) -> String {
+    let name = id.rsplit('/').next().unwrap_or(id);
+    let name = name.strip_suffix(".md").unwrap_or(name);
+    let s: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    s.chars().take(60).collect()
+}
+
+/// Text fuer die Datei: LF-Eingabe, Endzeile, Zeilenende der Datei.
+fn normalisieren(roh: &str, eol: &str) -> String {
+    let mut t = roh.replace("\r\n", "\n").replace('\r', "\n");
+    if !t.is_empty() && !t.ends_with('\n') {
+        t.push('\n');
+    }
+    if eol == "\r\n" {
+        t.replace('\n', "\r\n")
+    } else {
+        t
+    }
+}
+
+fn geheimnis_in(text: &str) -> bool {
+    kalnor_geheimnis::filtern(text) != text
+}
+
+fn text_pruefen(text: &str) -> Result<(), Fehler> {
+    if text.len() > MAX_TEXT {
+        return Err(Fehler::Ungueltig("Text zu groß".into()));
+    }
+    if text.contains('\0') {
+        return Err(Fehler::Ungueltig(
+            "Text enthält ein unzulässiges Zeichen".into(),
+        ));
+    }
+    if geheimnis_in(text) {
+        return Err(Fehler::Geheimnis);
+    }
+    Ok(())
+}
+
+fn projekt_pruefen(roh: &str) -> Result<Option<String>, Fehler> {
+    let p = roh.trim().to_lowercase();
+    if p.is_empty() {
+        return Ok(None);
+    }
+    if p.len() > 64
+        || !p
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err(Fehler::Ungueltig(
+            "Projektname: nur a-z, Ziffern, Punkt, Binde- und Unterstrich".into(),
+        ));
+    }
+    Ok(Some(p))
+}
+
+// ---------- Bestaetigungen und Zusatzdaten ----------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Bestaetigung {
+    pub sha256: String,
+    pub datum: Option<String>,
+}
+
+pub(super) fn bestaetigungen_laden() -> BTreeMap<String, Bestaetigung> {
+    let mut aus = BTreeMap::new();
+    let Some(text) =
+        daten_wissen().and_then(|d| std::fs::read_to_string(d.join(BESTAETIGT_DATEI)).ok())
+    else {
+        return aus;
+    };
+    let Some(m) = serde_json::from_str::<Value>(&text)
+        .ok()
+        .and_then(|w| w.get("eintraege").and_then(Value::as_object).cloned())
+    else {
+        return aus;
+    };
+    for (id, e) in m {
+        if let Some(s) = e.get("sha256").and_then(Value::as_str) {
+            aus.insert(
+                id,
+                Bestaetigung {
+                    sha256: s.to_owned(),
+                    datum: e.get("datum").and_then(Value::as_str).map(str::to_owned),
+                },
+            );
+        }
+    }
+    aus
+}
+
+fn bestaetigungen_speichern(m: &BTreeMap<String, Bestaetigung>) -> Result<(), String> {
+    let ordner = daten_wissen().ok_or("Datenordner unbekannt")?;
+    ordner_anlegen(&ordner)?;
+    let eintraege: serde_json::Map<String, Value> = m
+        .iter()
+        .map(|(id, e)| (id.clone(), json!({"sha256": e.sha256, "datum": e.datum})))
+        .collect();
+    let text = serde_json::to_string_pretty(&json!({"version": 1, "eintraege": eintraege}))
+        .map_err(|e| e.to_string())?;
+    crate::kette::dateien::atomar_schreiben(&ordner.join(BESTAETIGT_DATEI), text.as_bytes())
+        .map_err(|e| e.to_string())
+}
+
+/// Bestaetigungseintraege und Durchsicht-Stand fuer die Anzeige.
+pub(super) struct Zusatz {
+    bestaetigt: BTreeMap<String, Bestaetigung>,
+    pub durchsicht: Zustand,
+    heute: String,
+}
+
+impl Zusatz {
+    pub fn laden() -> Zusatz {
+        Zusatz {
+            bestaetigt: bestaetigungen_laden(),
+            durchsicht: Zustand::laden(),
+            heute: heute(),
+        }
+    }
+
+    pub fn bestaetigt_am(&self, n: &Notiz) -> Option<String> {
+        self.bestaetigt.get(&n.id).and_then(|e| e.datum.clone())
+    }
+
+    /// Bestaetigt, aber seit der Bestaetigung hat sich die Datei geaendert.
+    pub fn seit_bestaetigung_geaendert(&self, n: &Notiz) -> bool {
+        !n.entwurf
+            && !n.zu_gross
+            && self
+                .bestaetigt
+                .get(&n.id)
+                .is_some_and(|e| e.sha256 != n.sha256)
+    }
+
+    pub fn zurueckgestellt(&self, n: &Notiz) -> bool {
+        self.durchsicht
+            .spaeter
+            .get(&n.id)
+            .is_some_and(|d| d.as_str() > self.heute.as_str())
+    }
+
+    pub fn anreichern(&self, n: &Notiz, z: &mut Value) {
+        let e = self.bestaetigt.get(&n.id);
+        z["confirmed_on"] = json!(e.and_then(|e| e.datum.clone()));
+        z["confirmed_known"] = json!(e.is_some());
+        z["changed_since_confirmation"] = json!(self.seit_bestaetigung_geaendert(n));
+        z["later_until"] = json!(
+            self.durchsicht
+                .spaeter
+                .get(&n.id)
+                .filter(|d| d.as_str() > self.heute.as_str())
+        );
+    }
+}
+
+// ---------- Git-Vorpruefung und Schreiben ----------
+
+fn git_fuer(w: &Wurzeln, scope: usize) -> Result<Git, Fehler> {
+    let ordner = SCOPES[scope].0;
+    w.lesbar
+        .iter()
+        .find(|(o, _, _)| *o == ordner)
+        .map(|(_, _, wurzel)| Git::neu(wurzel))
+        .ok_or_else(|| Fehler::Verweigert("Dieses Wissen ist nicht freigegeben.".into()))
+}
+
+fn log_pfad(scope: usize) -> String {
+    format!("{}/pflege-log.md", SCOPES[scope].0)
+}
+
+fn index_pfade(scope: usize) -> Vec<String> {
+    vec![
+        "INDEX.md".to_owned(),
+        format!("{}/INDEX.md", SCOPES[scope].0),
+    ]
+}
+
+fn offen_text(namen: &[String], note_pfade: &[String]) -> String {
+    let mut teile: Vec<String> = Vec::new();
+    for n in namen {
+        let t = if note_pfade.contains(n)
+            && !n.ends_with("pflege-log.md")
+            && !n.ends_with("INDEX.md")
+        {
+            "dieser Notiz".to_owned()
+        } else {
+            n.rsplit('/').next().unwrap_or(n).to_owned()
+        };
+        if !teile.contains(&t) {
+            teile.push(t);
+        }
+    }
+    teile.join(", ")
+}
+
+/// Repo-Regel fuer Wissensnotizen: direkt auf `main`, aber nur, wenn das Repo ein eigenes Git-Repo
+/// ist, nichts mitten im Vorgang steckt und die betroffenen Dateien keine fremden offenen
+/// Aenderungen haben. Sonst Ablehnung mit klarer Meldung.
+fn vorpruefung(git: &Git, pfade: &[String]) -> Result<(), Fehler> {
+    let kanonisch = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let oberste = git.text(&["rev-parse", "--show-toplevel"]);
+    if oberste.as_deref().map(|o| kanonisch(Path::new(o))) != Some(kanonisch(&git.wurzel)) {
+        return Err(Fehler::Repo(
+            "repo_missing",
+            "Das Wissens-Repo ist kein eigenes Git-Repository. Nichts wurde geschrieben.".into(),
+        ));
+    }
+    match git.zweig() {
+        Some(z) if z == "main" => {}
+        Some(z) => {
+            return Err(Fehler::Repo(
+                "repo_branch",
+                format!(
+                    "Das Wissens-Repo ist gerade auf Zweig „{z}“. Geschrieben wird nur auf main. Bitte später erneut."
+                ),
+            ));
+        }
+        None => {
+            return Err(Fehler::Repo(
+                "repo_branch",
+                "Das Wissens-Repo steht gerade auf keinem Zweig (losgelöster Stand). Bitte später erneut.".into(),
+            ));
+        }
+    }
+    if git.mitten_in_vorgang() {
+        return Err(Fehler::Repo(
+            "repo_busy",
+            "Im Wissens-Repo läuft gerade ein Git-Vorgang (Merge, Rebase …) oder git sperrt. Bitte später erneut.".into(),
+        ));
+    }
+    let offen = git
+        .offen(pfade)
+        .map_err(|e| Fehler::Intern(format!("git status: {e}")))?;
+    if !offen.is_empty() {
+        return Err(Fehler::Repo(
+            "repo_dirty",
+            format!(
+                "Das Wissens-Repo hat offene Änderungen in {}. Bitte später erneut.",
+                offen_text(&offen, pfade)
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Schreibt atomar: Tempdatei im selben Ordner, fsync, rename, Ordner-fsync; behaelt die Rechte
+/// einer vorhandenen Datei (sonst 0644).
+fn atomar(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
+    let ordner = pfad
+        .parent()
+        .ok_or_else(|| std::io::Error::other("Pfad ohne Ordner"))?;
+    let name = pfad
+        .file_name()
+        .ok_or_else(|| std::io::Error::other("Pfad ohne Name"))?
+        .to_string_lossy();
+    let modus = std::fs::metadata(pfad).map_or(0o644, |m| m.permissions().mode() & 0o777);
+    let tmp = ordner.join(format!(
+        ".{name}.kalnor.{}.{}",
+        std::process::id(),
+        ZAEHLER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let ergebnis = (|| {
+        let mut datei = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(modus)
+            .open(&tmp)?;
+        datei.write_all(inhalt)?;
+        datei.sync_all()?;
+        std::fs::rename(&tmp, pfad)
+    })();
+    if ergebnis.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return ergebnis;
+    }
+    std::fs::File::open(ordner)?.sync_all()
+}
+
+struct Datei {
+    rel: String,
+    neu: Option<Vec<u8>>,
+}
+
+struct Handlung {
+    scope: usize,
+    git: Git,
+    dateien: Vec<Datei>,
+    log_zeile: String,
+    betreff: String,
+    index: bool,
+    /// Neue Bestaetigungseintraege (None: Eintrag entfaellt) je Notizkennung.
+    bestaetigung: Vec<(String, Option<Bestaetigung>)>,
+}
+
+struct Ausgang {
+    commit: String,
+    warnungen: Vec<String>,
+}
+
+type Schnappschuss = Vec<(String, Option<Vec<u8>>)>;
+
+fn schnappschuss(wurzel: &Path, pfade: &[String]) -> Schnappschuss {
+    pfade
+        .iter()
+        .map(|p| (p.clone(), std::fs::read(wurzel.join(p)).ok()))
+        .collect()
+}
+
+fn wiederherstellen(wurzel: &Path, s: &Schnappschuss) {
+    for (rel, inhalt) in s {
+        let pfad = wurzel.join(rel);
+        match inhalt {
+            Some(b) => {
+                if let Some(o) = pfad.parent() {
+                    let _ = std::fs::create_dir_all(o);
+                }
+                let _ = atomar(&pfad, b);
+            }
+            None => {
+                let _ = std::fs::remove_file(&pfad);
+            }
+        }
+    }
+}
+
+fn log_anhaengen(vorher: Option<&[u8]>, zeile: &str, scope: usize) -> Vec<u8> {
+    let mut aus: Vec<u8> = match vorher {
+        Some(b) => b.to_vec(),
+        None => format!(
+            "# Pflegeprotokoll ({})\n\nAppend-only.\n\n",
+            SCOPES[scope].0
+        )
+        .into_bytes(),
+    };
+    if !aus.is_empty() && !aus.ends_with(b"\n") {
+        aus.push(b'\n');
+    }
+    aus.extend_from_slice(zeile.as_bytes());
+    aus
+}
+
+fn commit_args(betreff: &str, pfade: &[String]) -> Vec<String> {
+    let mut a: Vec<String> = ["commit", "-m", betreff, "-m", TRAILER, "--"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    a.extend(pfade.iter().cloned());
+    a
+}
+
+fn lauf_ok(git: &Git, args: &[String], was: &str) -> Result<(), Fehler> {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let e = git
+        .lauf(&refs)
+        .map_err(|e| Fehler::Intern(format!("{was}: {e}")))?;
+    if e.ok {
+        Ok(())
+    } else {
+        Err(Fehler::Intern(format!("{was}: {}", e.fehler.trim())))
+    }
+}
+
+/// INDEX nativ neu erzeugen; bei Fehler nur eine Warnung (INDEX ist abgeleitet).
+fn index_erzeugen(wurzel: &Path) -> Option<String> {
+    crate::wissen::index_erzeugen_fuer_pflege(wurzel)
+        .err()
+        .map(|e| format!("INDEX nicht neu erzeugt ({e})."))
+}
+
+fn durchfuehren(h: Handlung) -> Result<Ausgang, Fehler> {
+    let wurzel = h.git.wurzel.clone();
+    let log_rel = log_pfad(h.scope);
+    let mut rels: Vec<String> = h.dateien.iter().map(|d| d.rel.clone()).collect();
+    rels.push(log_rel.clone());
+    let index_kandidaten = if h.index {
+        index_pfade(h.scope)
+    } else {
+        Vec::new()
+    };
+    let mut alle = rels.clone();
+    alle.extend(index_kandidaten.iter().cloned());
+    let vorher = schnappschuss(&wurzel, &alle);
+    let store_vorher = bestaetigungen_laden();
+    let mut warnungen: Vec<String> = Vec::new();
+
+    let mut schreiben = || -> Result<(), Fehler> {
+        for d in &h.dateien {
+            let pfad = wurzel.join(&d.rel);
+            match &d.neu {
+                Some(b) => {
+                    if let Some(o) = pfad.parent() {
+                        std::fs::create_dir_all(o)
+                            .map_err(|e| Fehler::Intern(format!("Ordner: {e}")))?;
+                    }
+                    atomar(&pfad, b).map_err(|e| Fehler::Intern(format!("Schreiben: {e}")))?;
+                }
+                None => std::fs::remove_file(&pfad)
+                    .map_err(|e| Fehler::Intern(format!("Entfernen: {e}")))?,
+            }
+        }
+        let alt_log = vorher
+            .iter()
+            .find(|(p, _)| *p == log_rel)
+            .and_then(|(_, b)| b.as_deref());
+        atomar(
+            &wurzel.join(&log_rel),
+            &log_anhaengen(alt_log, &h.log_zeile, h.scope),
+        )
+        .map_err(|e| Fehler::Intern(format!("Protokoll: {e}")))?;
+        let mut pfade = rels.clone();
+        if h.index {
+            if let Some(w) = index_erzeugen(&wurzel) {
+                warnungen.push(w);
+            }
+            for p in &index_kandidaten {
+                let jetzt = std::fs::read(wurzel.join(p)).ok();
+                let davor = vorher
+                    .iter()
+                    .find(|(q, _)| q == p)
+                    .and_then(|(_, b)| b.clone());
+                if jetzt != davor {
+                    pfade.push(p.clone());
+                }
+            }
+        }
+        let mut add: Vec<String> = ["add", "-A", "--"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        add.extend(pfade.iter().cloned());
+        lauf_ok(&h.git, &add, "git add")?;
+        lauf_ok(&h.git, &commit_args(&h.betreff, &pfade), "git commit")
+    };
+    if let Err(f) = schreiben() {
+        let mut reset: Vec<String> = ["reset", "--"].iter().map(|s| (*s).to_owned()).collect();
+        reset.extend(alle.iter().cloned());
+        let _ = lauf_ok(&h.git, &reset, "git reset");
+        wiederherstellen(&wurzel, &vorher);
+        return Err(f);
+    }
+    let commit = h
+        .git
+        .text(&["rev-parse", "HEAD"])
+        .ok_or_else(|| Fehler::Intern("HEAD unbekannt".into()))?;
+
+    // Bestaetigungseintraege erst nach dem Commit; fehlt das Schreiben, bleibt eine Warnung.
+    let mut neu = store_vorher.clone();
+    for (id, e) in &h.bestaetigung {
+        match e {
+            Some(e) => {
+                neu.insert(id.clone(), e.clone());
+            }
+            None => {
+                neu.remove(id);
+            }
+        }
+    }
+    if neu != store_vorher && bestaetigungen_speichern(&neu).is_err() {
+        warnungen.push("Der Bestätigungsvermerk konnte nicht gespeichert werden.".into());
+    }
+    ring_merken(UndoEintrag {
+        commit: commit.clone(),
+        store_vorher: h
+            .bestaetigung
+            .iter()
+            .map(|(id, _)| (id.clone(), store_vorher.get(id).cloned()))
+            .collect(),
+    });
+    Ok(Ausgang { commit, warnungen })
+}
+
+// ---------- Rueckgaengig-Ring ----------
+
+#[derive(Clone)]
+struct UndoEintrag {
+    commit: String,
+    store_vorher: Vec<(String, Option<Bestaetigung>)>,
+}
+
+static UNDO: Mutex<Vec<UndoEintrag>> = Mutex::new(Vec::new());
+
+fn ring_merken(e: UndoEintrag) {
+    let mut r = UNDO
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    r.push(e);
+    if r.len() > RING {
+        r.remove(0);
+    }
+}
+
+fn ring_finden(commit: &str) -> Option<UndoEintrag> {
+    UNDO.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .rev()
+        .find(|e| e.commit == commit)
+        .cloned()
+}
+
+// ---------- Lesen einer Notiz zum Schreiben ----------
+
+struct Gelesen {
+    id: String,
+    sha: String,
+    z: kopf::Zerlegt,
+    n: Notiz,
+}
+
+fn gelesen(w: &Wurzeln, id: &str) -> Result<Gelesen, Fehler> {
+    let (scope, teile, pfad) = aufloesen(w, id, true)?;
+    let bytes = match datei_lesen(&pfad, MAX_NOTIZ) {
+        Ok(Some(b)) => b,
+        Ok(None) => return Err(Fehler::Ungueltig("Notiz zu groß zum Bearbeiten".into())),
+        Err(_) => return Err(Fehler::NichtGefunden),
+    };
+    let text = String::from_utf8(bytes.clone()).map_err(|_| {
+        Fehler::Ungueltig("Die Notiz ist nicht UTF-8 und wird nicht angefasst.".into())
+    })?;
+    let teile_ref: Vec<&str> = teile.iter().map(String::as_str).collect();
+    let n = notiz_bauen(scope, &teile_ref, Some(bytes.clone()), &heute());
+    Ok(Gelesen {
+        id: id.to_owned(),
+        sha: sha(&bytes),
+        z: kopf::zerlegen(&text),
+        n,
+    })
+}
+
+fn sha_pruefen(g: &Gelesen, erwartet: &str) -> Result<(), Fehler> {
+    if g.sha == erwartet {
+        return Ok(());
+    }
+    Err(Fehler::Geaendert(json!({
+        "sha256": g.sha,
+        "text": g.n.text,
+        "updated": g.n.stand,
+    })))
+}
+
+/// Bleibt eine Bestaetigung bei einer eigenen Aenderung erhalten? Ja, wenn die Notiz
+/// bestaetigt war und die gelesene Fassung genau der bestaetigten entspricht (oder fuer eine
+/// aeltere Bestaetigung kein Vermerk existiert).
+fn bestaetigung_bleibt(g: &Gelesen, store: &BTreeMap<String, Bestaetigung>) -> (bool, bool) {
+    let war = !g.n.entwurf;
+    let bleibt = war
+        && match store.get(&g.id) {
+            Some(e) => e.sha256 == g.sha,
+            None => true,
+        };
+    (war, bleibt)
+}
+
+/// Kopfdaten nach einer eigenen Aenderung: `updated`, bei fremder Aenderung entfaellt
+/// `verified`. Ohne Kopf bleibt die Datei, wie sie ist. Liefert den neuen Vermerk.
+fn eigene_aenderung(
+    z: &mut kopf::Zerlegt,
+    g: &Gelesen,
+    store: &BTreeMap<String, Bestaetigung>,
+) -> Option<Bestaetigung> {
+    let (war, bleibt) = bestaetigung_bleibt(g, store);
+    if let Some(k) = z.kopf.as_mut() {
+        kopf::setze(k, "updated", &heute());
+        if war && !bleibt {
+            kopf::setze(k, "verified", "false");
+        }
+    }
+    // Der Vermerk wird nach dem Zusammensetzen mit der Pruefsumme der neuen Fassung belegt.
+    bleibt.then(|| Bestaetigung {
+        sha256: String::new(),
+        datum: store.get(&g.id).and_then(|e| e.datum.clone()),
+    })
+}
+
+fn vermerk_belegen(
+    id: &str,
+    vermerk: Option<Bestaetigung>,
+    bytes: &[u8],
+    war_bestaetigt: bool,
+) -> Vec<(String, Option<Bestaetigung>)> {
+    match vermerk {
+        Some(mut v) => {
+            v.sha256 = sha(bytes);
+            vec![(id.to_owned(), Some(v))]
+        }
+        None if war_bestaetigt => vec![(id.to_owned(), None)],
+        None => Vec::new(),
+    }
+}
+
+fn zeilen_aenderung(alt: &str, neu: &str) -> (usize, usize) {
+    let a: Vec<&str> = alt.lines().collect();
+    let n: Vec<&str> = neu.lines().collect();
+    let mut anfang = 0;
+    while anfang < a.len() && anfang < n.len() && a[anfang] == n[anfang] {
+        anfang += 1;
+    }
+    let mut ende = 0;
+    while ende < a.len() - anfang
+        && ende < n.len() - anfang
+        && a[a.len() - 1 - ende] == n[n.len() - 1 - ende]
+    {
+        ende += 1;
+    }
+    (n.len() - anfang - ende, a.len() - anfang - ende)
+}
+
+fn ohne_scope(id: &str) -> String {
+    id.split_once('/').map_or(id, |(_, r)| r).to_owned()
+}
+
+fn log_zeile(id: &str, was: &str, warum: &str) -> String {
+    format!(
+        "{} | {} | {} | {}\n",
+        heute(),
+        log_sauber(&ohne_scope(id)),
+        log_sauber(was),
+        log_sauber(warum)
+    )
+}
+
+fn antwort_ok(id: &str, bytes: &[u8], a: &Ausgang, extra: Value) -> Value {
+    let mut w = json!({
+        "ok": true,
+        "id": id,
+        "sha256": sha(bytes),
+        "commit": a.commit,
+        "warnings": a.warnungen,
+    });
+    if let Some(o) = extra.as_object() {
+        for (k, v) in o {
+            w[k] = v.clone();
+        }
+    }
+    w
+}
+
+fn bereit(w_id: &str) -> Result<(Wurzeln, usize, Git), Fehler> {
+    let w = wurzeln()?;
+    let (scope, _) = kennung_pruefen(w_id)?;
+    let git = git_fuer(&w, scope)?;
+    Ok((w, scope, git))
+}
+
+fn kommentar_betreff(verb: &str, id: &str) -> String {
+    format!("docs(wissen): {verb} {}", stamm(id))
+}
+
+// ---------- Speichern ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct SpeichernAnfrage {
+    id: String,
+    sha256: String,
+    text: String,
+}
+
+fn op_speichern(a: SpeichernAnfrage) -> Result<Value, Fehler> {
+    text_pruefen(&a.text)?;
+    let _s = sperre();
+    let (w, scope, git) = bereit(&a.id)?;
+    vorpruefung(&git, &[a.id.clone(), log_pfad(scope)])?;
+    let g = gelesen(&w, &a.id)?;
+    sha_pruefen(&g, &a.sha256)?;
+    let neu_text = normalisieren(&a.text, g.z.eol);
+    if neu_text == normalisieren(&g.z.text, g.z.eol) {
+        return Ok(json!({"ok": true, "unchanged": true, "id": a.id, "sha256": g.sha}));
+    }
+    let store = bestaetigungen_laden();
+    let mut z = g.z.clone();
+    z.text = neu_text;
+    let vermerk = eigene_aenderung(&mut z, &g, &store);
+    let war = !g.n.entwurf;
+    let behalten = vermerk.is_some();
+    let bytes = kopf::zusammen(&z).into_bytes();
+    let (plus, minus) = zeilen_aenderung(&g.n.text, &z.text);
+    let was = if war && !behalten {
+        format!("Text korrigiert (+{plus} -{minus} Zeilen), Bestätigung entfällt (fremde Änderung)")
+    } else {
+        format!("Text korrigiert (+{plus} -{minus} Zeilen)")
+    };
+    let h = Handlung {
+        scope,
+        git,
+        dateien: vec![Datei {
+            rel: a.id.clone(),
+            neu: Some(bytes.clone()),
+        }],
+        log_zeile: log_zeile(&a.id, &was, "Korrektur durch Nutzer im Kalnor-Werkbuch"),
+        betreff: kommentar_betreff("korrigiere", &a.id),
+        index: false,
+        bestaetigung: vermerk_belegen(&a.id, vermerk, &bytes, war),
+    };
+    let aus = durchfuehren(h)?;
+    Ok(antwort_ok(
+        &a.id,
+        &bytes,
+        &aus,
+        json!({"confirmed": behalten}),
+    ))
+}
+
+pub(in crate::web) async fn speichern(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<SpeichernAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_save",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_save", move || op_speichern(a)).await
+}
+
+// ---------- Bestaetigen ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct EntscheidungAnfrage {
+    id: String,
+    sha256: String,
+    #[serde(default)]
+    review: bool,
+}
+
+fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
+    let _s = sperre();
+    let (w, scope, git) = bereit(&a.id)?;
+    vorpruefung(&git, &[a.id.clone(), log_pfad(scope)])?;
+    let g = gelesen(&w, &a.id)?;
+    sha_pruefen(&g, &a.sha256)?;
+    if g.n.widerspruch {
+        return Err(Fehler::Ungueltig(
+            "Bestätigen geht erst, wenn der Widerspruch geklärt ist.".into(),
+        ));
+    }
+    let store = bestaetigungen_laden();
+    let schon = !g.n.entwurf && store.get(&g.id).is_some_and(|e| e.sha256 == g.sha);
+    if schon || g.z.kopf.is_none() {
+        return Ok(json!({"ok": true, "unchanged": true, "id": a.id, "sha256": g.sha}));
+    }
+    let mut z = g.z.clone();
+    if let Some(k) = z.kopf.as_mut() {
+        kopf::setze(k, "verified", "true");
+        if kopf::wert(k, "status").as_deref() == Some("draft") {
+            kopf::setze(k, "status", "active");
+        }
+        kopf::setze(k, "updated", &heute());
+    }
+    let bytes = kopf::zusammen(&z).into_bytes();
+    let h = Handlung {
+        scope,
+        git,
+        dateien: vec![Datei {
+            rel: a.id.clone(),
+            neu: Some(bytes.clone()),
+        }],
+        log_zeile: log_zeile(
+            &a.id,
+            "Notiz bestätigt",
+            "Bestätigung durch Nutzer im Kalnor-Werkbuch",
+        ),
+        betreff: kommentar_betreff("bestaetige", &a.id),
+        index: false,
+        bestaetigung: vec![(
+            a.id.clone(),
+            Some(Bestaetigung {
+                sha256: sha(&bytes),
+                datum: Some(heute()),
+            }),
+        )],
+    };
+    let aus = durchfuehren(h)?;
+    if a.review {
+        durchsicht::entscheidung_zaehlen();
+    }
+    Ok(antwort_ok(&a.id, &bytes, &aus, json!({})))
+}
+
+pub(in crate::web) async fn bestaetigen(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<EntscheidungAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_confirm",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_confirm", move || op_bestaetigen(a)).await
+}
+
+// ---------- Verwerfen (archivieren) ----------
+
+struct VerwerfenVorbereitet {
+    id: String,
+    ziel: String,
+    bytes: Vec<u8>,
+    log: String,
+}
+
+fn verwerfen_vorbereiten(
+    g: &Gelesen,
+    scope: usize,
+    wurzel: &Path,
+    vergebene_ziele: &mut BTreeSet<String>,
+) -> Result<VerwerfenVorbereitet, Fehler> {
+    let ordner = SCOPES[scope].0;
+    let name = g.id.rsplit('/').next().unwrap_or("notiz.md").to_owned();
+    let basis = name.strip_suffix(".md").unwrap_or(&name).to_owned();
+    let mut ziel = format!("{ordner}/archiv/{name}");
+    let mut n = 2;
+    while wurzel.join(&ziel).symlink_metadata().is_ok() || vergebene_ziele.contains(&ziel) {
+        ziel = format!("{ordner}/archiv/{basis}-{n}.md");
+        n += 1;
+        if n > 99 {
+            return Err(Fehler::Intern("Archivname nicht vergeben".into()));
+        }
+    }
+    vergebene_ziele.insert(ziel.clone());
+    let mut z = g.z.clone();
+    if let Some(k) = z.kopf.as_mut() {
+        kopf::setze(k, "status", "deprecated");
+        kopf::setze(k, "updated", &heute());
+    }
+    let bytes = kopf::zusammen(&z).into_bytes();
+    let log = log_zeile(
+        &g.id,
+        &format!("Notiz verworfen, archiviert nach {}", ohne_scope(&ziel)),
+        "Verworfen durch Nutzer im Kalnor-Werkbuch; nichts gelöscht",
+    );
+    Ok(VerwerfenVorbereitet {
+        id: g.id.clone(),
+        ziel,
+        bytes,
+        log,
+    })
+}
+
+fn op_verwerfen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
+    let _s = sperre();
+    let (w, scope, git) = bereit(&a.id)?;
+    let g = gelesen(&w, &a.id)?;
+    let mut vergebene = BTreeSet::new();
+    let vorb = verwerfen_vorbereiten(&g, scope, &git.wurzel, &mut vergebene)?;
+    let mut pfade = vec![a.id.clone(), log_pfad(scope), vorb.ziel.clone()];
+    pfade.extend(index_pfade(scope));
+    vorpruefung(&git, &pfade)?;
+    sha_pruefen(&g, &a.sha256)?;
+    let h = Handlung {
+        scope,
+        git,
+        dateien: vec![
+            Datei {
+                rel: vorb.ziel.clone(),
+                neu: Some(vorb.bytes.clone()),
+            },
+            Datei {
+                rel: a.id.clone(),
+                neu: None,
+            },
+        ],
+        log_zeile: vorb.log,
+        betreff: kommentar_betreff("archiviere", &a.id),
+        index: true,
+        bestaetigung: vec![(a.id.clone(), None)],
+    };
+    let aus = durchfuehren(h)?;
+    if a.review {
+        durchsicht::entscheidung_zaehlen();
+    }
+    Ok(antwort_ok(
+        &vorb.ziel,
+        &vorb.bytes,
+        &aus,
+        json!({"archived_id": vorb.ziel}),
+    ))
+}
+
+pub(in crate::web) async fn verwerfen(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<EntscheidungAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_discard",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_discard", move || op_verwerfen(a)).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct BatchEintrag {
+    id: String,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct VerwerfenBatchAnfrage {
+    items: Vec<BatchEintrag>,
+    #[serde(default)]
+    review: bool,
+}
+
+fn op_verwerfen_batch(a: VerwerfenBatchAnfrage) -> Result<Value, Fehler> {
+    if a.items.is_empty() {
+        return Err(Fehler::Ungueltig("Keine Notiz angegeben.".into()));
+    }
+    if a.items.len() > MAX_BATCH {
+        return Err(Fehler::Ungueltig(format!(
+            "Höchstens {MAX_BATCH} Notizen auf einmal."
+        )));
+    }
+    let mut gesehen = BTreeSet::new();
+    for item in &a.items {
+        if !gesehen.insert(item.id.as_str()) {
+            return Err(Fehler::Ungueltig("Doppelte Notizkennung.".into()));
+        }
+    }
+    let _s = sperre();
+    let w = wurzeln()?;
+    let mut vergebene = BTreeSet::new();
+    let mut gruppen: BTreeMap<usize, (Git, Vec<VerwerfenVorbereitet>)> = BTreeMap::new();
+    for item in &a.items {
+        let (scope, _) = kennung_pruefen(&item.id)?;
+        let git = git_fuer(&w, scope)?;
+        let g = gelesen(&w, &item.id)?;
+        sha_pruefen(&g, &item.sha256)?;
+        let vorb = verwerfen_vorbereiten(&g, scope, &git.wurzel, &mut vergebene)?;
+        gruppen
+            .entry(scope)
+            .or_insert_with(|| (git, Vec::new()))
+            .1
+            .push(vorb);
+    }
+    for (scope, (git, liste)) in &gruppen {
+        let mut pfade = vec![log_pfad(*scope)];
+        pfade.extend(index_pfade(*scope));
+        for it in liste {
+            pfade.push(it.id.clone());
+            pfade.push(it.ziel.clone());
+        }
+        vorpruefung(git, &pfade)?;
+    }
+    let count = a.items.len();
+    let mut commits = Vec::with_capacity(gruppen.len());
+    let mut archived_ids = Vec::with_capacity(count);
+    let mut warnungen = Vec::new();
+    for (scope, (git, liste)) in gruppen {
+        let mut dateien = Vec::with_capacity(liste.len() * 2);
+        let mut log_gesamt = String::new();
+        let mut bestaetigung = Vec::with_capacity(liste.len());
+        let betreff = if liste.len() == 1 {
+            kommentar_betreff("archiviere", &liste[0].id)
+        } else {
+            format!(
+                "docs(wissen): archiviere {} Notizen in {}",
+                liste.len(),
+                SCOPES[scope].0
+            )
+        };
+        for it in liste {
+            archived_ids.push(it.ziel.clone());
+            dateien.push(Datei {
+                rel: it.ziel,
+                neu: Some(it.bytes),
+            });
+            dateien.push(Datei {
+                rel: it.id.clone(),
+                neu: None,
+            });
+            log_gesamt.push_str(&it.log);
+            bestaetigung.push((it.id, None));
+        }
+        let aus = durchfuehren(Handlung {
+            scope,
+            git,
+            dateien,
+            log_zeile: log_gesamt,
+            betreff,
+            index: true,
+            bestaetigung,
+        })?;
+        commits.push(aus.commit);
+        warnungen.extend(aus.warnungen);
+    }
+    if a.review {
+        for _ in 0..count {
+            durchsicht::entscheidung_zaehlen();
+        }
+    }
+    Ok(json!({
+        "ok": true,
+        "commits": commits,
+        "count": count,
+        "archived_ids": archived_ids,
+        "warnings": warnungen,
+    }))
+}
+
+pub(in crate::web) async fn verwerfen_batch(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<VerwerfenBatchAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_discard_batch",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_discard_batch", move || {
+        op_verwerfen_batch(a)
+    })
+    .await
+}
+
+// ---------- Widerspruch klaeren ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct KlaerenAnfrage {
+    id: String,
+    sha256: String,
+    block: usize,
+    choice: String,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+fn op_klaeren(a: KlaerenAnfrage) -> Result<Value, Fehler> {
+    if let Some(t) = &a.text {
+        text_pruefen(t)?;
+    }
+    let _s = sperre();
+    let (w, scope, git) = bereit(&a.id)?;
+    vorpruefung(&git, &[a.id.clone(), log_pfad(scope)])?;
+    let g = gelesen(&w, &a.id)?;
+    sha_pruefen(&g, &a.sha256)?;
+    let bloecke = kopf::widersprueche(&g.z.text);
+    let Some(block) = bloecke.get(a.block) else {
+        return Err(Fehler::Ungueltig(
+            "Dieser Widerspruch ist nicht mehr da.".into(),
+        ));
+    };
+    let (ersatz, verworfen, was) = match a.choice.as_str() {
+        "a" | "b" => {
+            let (gilt, andere) = if a.choice == "a" {
+                (&block.a, &block.b)
+            } else {
+                (&block.b, &block.a)
+            };
+            let Some(gilt) = gilt else {
+                return Err(Fehler::Ungueltig(
+                    "Diese Aussage lässt sich nicht lesen. Bitte neu formulieren.".into(),
+                ));
+            };
+            (
+                kopf::aussage_text(gilt),
+                andere.as_ref().map(|x| x.text.clone()).unwrap_or_default(),
+                format!("Widerspruch geklärt: {} gilt", a.choice.to_uppercase()),
+            )
+        }
+        "neu" => {
+            let t = a.text.clone().unwrap_or_default();
+            if t.trim().is_empty() {
+                return Err(Fehler::Ungueltig(
+                    "Neu formulieren braucht einen Text.".into(),
+                ));
+            }
+            (
+                t.trim().to_owned(),
+                block.zeilen.join(" / "),
+                "Widerspruch geklärt: neu formuliert".to_owned(),
+            )
+        }
+        _ => return Err(Fehler::Ungueltig("Auswahl ungültig".into())),
+    };
+    let ersatz = normalisieren(&ersatz, "\n");
+    let ersatz = ersatz.trim_end_matches('\n');
+    let mut z = g.z.clone();
+    let eol_text = g.z.text.replace("\r\n", "\n");
+    let neu_lf = kopf::zeilen_ersetzen(&eol_text, block.von, block.bis, ersatz);
+    z.text = normalisieren(&neu_lf, g.z.eol);
+    let store = bestaetigungen_laden();
+    let vermerk = eigene_aenderung(&mut z, &g, &store);
+    let war = !g.n.entwurf;
+    let bytes = kopf::zusammen(&z).into_bytes();
+    let warum = format!(
+        "Geklärt durch Nutzer im Kalnor-Werkbuch; verworfene Aussage: {}",
+        kuerzen(&verworfen, 300)
+    );
+    let h = Handlung {
+        scope,
+        git,
+        dateien: vec![Datei {
+            rel: a.id.clone(),
+            neu: Some(bytes.clone()),
+        }],
+        log_zeile: log_zeile(&a.id, &was, &warum),
+        betreff: kommentar_betreff("klaere widerspruch in", &a.id),
+        index: false,
+        bestaetigung: vermerk_belegen(&a.id, vermerk, &bytes, war),
+    };
+    let aus = durchfuehren(h)?;
+    Ok(antwort_ok(
+        &a.id,
+        &bytes,
+        &aus,
+        json!({"rejected": verworfen}),
+    ))
+}
+
+pub(in crate::web) async fn klaeren(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<KlaerenAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_resolve",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_resolve", move || op_klaeren(a)).await
+}
+
+// ---------- Gehoert zu ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct ZuordnungAnfrage {
+    id: String,
+    sha256: String,
+    project: String,
+}
+
+fn op_zuordnen(a: ZuordnungAnfrage) -> Result<Value, Fehler> {
+    let projekt = projekt_pruefen(&a.project)?;
+    let _s = sperre();
+    let (w, scope, git) = bereit(&a.id)?;
+    vorpruefung(&git, &[a.id.clone(), log_pfad(scope)])?;
+    let g = gelesen(&w, &a.id)?;
+    sha_pruefen(&g, &a.sha256)?;
+    if g.z.kopf.is_none() {
+        return Err(Fehler::Ungueltig(
+            "Diese Notiz hat keine Kopfdaten; die Zuordnung bleibt abgeleitet.".into(),
+        ));
+    }
+    let alt_projekt = g.z.kopf.as_deref().and_then(|k| kopf::wert(k, "projekt"));
+    if alt_projekt.as_deref().map(str::to_lowercase) == projekt {
+        return Ok(json!({"ok": true, "unchanged": true, "id": a.id, "sha256": g.sha}));
+    }
+    let store = bestaetigungen_laden();
+    let mut z = g.z.clone();
+    let vermerk = eigene_aenderung(&mut z, &g, &store);
+    if let Some(k) = z.kopf.as_mut() {
+        match &projekt {
+            Some(p) => kopf::setze(k, "projekt", p),
+            None => kopf::entferne(k, "projekt"),
+        }
+    }
+    let war = !g.n.entwurf;
+    let bytes = kopf::zusammen(&z).into_bytes();
+    let was = match &projekt {
+        Some(p) => format!("Zuordnung gesetzt: gehört zu {p}"),
+        None => "Zuordnung entfernt (wieder abgeleitet)".to_owned(),
+    };
+    let h = Handlung {
+        scope,
+        git,
+        dateien: vec![Datei {
+            rel: a.id.clone(),
+            neu: Some(bytes.clone()),
+        }],
+        log_zeile: log_zeile(&a.id, &was, "Zuordnung durch Nutzer im Kalnor-Werkbuch"),
+        betreff: kommentar_betreff("ordne zu", &a.id),
+        index: false,
+        bestaetigung: vermerk_belegen(&a.id, vermerk, &bytes, war),
+    };
+    let aus = durchfuehren(h)?;
+    Ok(antwort_ok(&a.id, &bytes, &aus, json!({"project": projekt})))
+}
+
+pub(in crate::web) async fn gehoert_zu(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<ZuordnungAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_project",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_project", move || op_zuordnen(a)).await
+}
+
+// ---------- Festhalten (neue Notiz) ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct FesthaltenAnfrage {
+    title: String,
+    text: String,
+    visibility: String,
+    #[serde(default)]
+    project: String,
+    #[serde(default)]
+    confirm: bool,
+    #[serde(default)]
+    expanded: bool,
+    #[serde(default)]
+    origin: String,
+}
+
+fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
+    let titel: String = a.title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let titel = titel.replace('"', "'");
+    if titel.is_empty() || titel.chars().count() > MAX_TITEL || titel.chars().any(char::is_control)
+    {
+        return Err(Fehler::Ungueltig(
+            "Der Titel fehlt oder ist zu lang.".into(),
+        ));
+    }
+    if a.text.trim().is_empty() {
+        return Err(Fehler::Ungueltig("Der Text fehlt.".into()));
+    }
+    text_pruefen(&a.text)?;
+    text_pruefen(&titel)?;
+    let herkunft: String = a
+        .origin
+        .chars()
+        .filter(|c| !c.is_control() && *c != '"')
+        .take(120)
+        .collect();
+    text_pruefen(&herkunft)?;
+    let (scope, sichtbar) = match a.visibility.as_str() {
+        "privat" => (2, false),
+        "firma" => (1, true),
+        "oeffentlich" => (0, true),
+        _ => {
+            return Err(Fehler::Ungueltig(
+                "Sichtbarkeit: privat, Firma oder öffentlich".into(),
+            ));
+        }
+    };
+    if sichtbar && !a.expanded {
+        return Err(Fehler::Ungueltig(
+            "Breitere Sichtbarkeit braucht deine ausdrückliche Bestätigung.".into(),
+        ));
+    }
+    let projekt = projekt_pruefen(&a.project)?;
+    let _s = sperre();
+    let w = wurzeln()?;
+    let ordner = SCOPES[scope].0;
+    if !w.schreiben.contains(&ordner) {
+        return Err(Fehler::Verweigert(
+            "In dieses Wissen darf auf diesem Rechner nicht geschrieben werden.".into(),
+        ));
+    }
+    let git = git_fuer(&w, scope)?;
+    let wurzel = git.wurzel.clone();
+    // Ablage: <scope>/inbox/ (Repo-Regel: im Zweifel inbox, Triage nur auf Zuruf).
+    let inbox = wurzel.join(ordner).join("inbox");
+    if let Ok(m) = std::fs::symlink_metadata(&inbox)
+        && (m.file_type().is_symlink() || !m.is_dir())
+    {
+        return Err(Fehler::Intern("inbox ist kein Ordner".into()));
+    }
+    let slug = {
+        let s = ascii_slug(&titel, 60);
+        if s.is_empty() { "notiz".to_owned() } else { s }
+    };
+    let mut rel = format!("{ordner}/inbox/{slug}.md");
+    let mut n = 2;
+    while wurzel.join(&rel).symlink_metadata().is_ok() {
+        rel = format!("{ordner}/inbox/{slug}-{n}.md");
+        n += 1;
+        if n > 99 {
+            return Err(Fehler::Intern("Dateiname nicht vergeben".into()));
+        }
+    }
+    let mut pfade = vec![rel.clone(), log_pfad(scope)];
+    pfade.extend(index_pfade(scope));
+    vorpruefung(&git, &pfade)?;
+    let heute = heute();
+    let mut k: Vec<String> = vec![
+        format!("title: {}", kopf::zitiert(&titel)),
+        "type: inbox".to_owned(),
+        format!("status: {}", if a.confirm { "active" } else { "draft" }),
+        format!("created: {heute}"),
+        format!("updated: {heute}"),
+        format!("verified: {}", a.confirm),
+    ];
+    if let Some(p) = &projekt {
+        k.push(format!("projekt: {p}"));
+    }
+    let mut quellen = format!("sources: [\"kalnor-werkbuch:{heute}\"");
+    if !herkunft.trim().is_empty() {
+        quellen.push_str(&format!(", \"{}\"", herkunft.trim()));
+    }
+    quellen.push(']');
+    k.push(quellen);
+    let fehler = kopf::validieren(Some(&k));
+    if !fehler.is_empty() {
+        return Err(Fehler::Intern(format!(
+            "Kopfdaten ungültig: {}",
+            fehler.join("; ")
+        )));
+    }
+    let z = kopf::Zerlegt {
+        bom: false,
+        eol: "\n",
+        kopf: Some(k),
+        ende: "---\n".to_owned(),
+        text: normalisieren(&a.text, "\n"),
+    };
+    let bytes = kopf::zusammen(&z).into_bytes();
+    let was = if a.confirm {
+        "Neue Notiz festgehalten und bestätigt"
+    } else {
+        "Neue Notiz festgehalten (Entwurf)"
+    };
+    let h = Handlung {
+        scope,
+        git,
+        dateien: vec![Datei {
+            rel: rel.clone(),
+            neu: Some(bytes.clone()),
+        }],
+        log_zeile: log_zeile(&rel, was, "Festgehalten durch Nutzer im Kalnor-Werkbuch"),
+        betreff: kommentar_betreff("halte fest", &rel),
+        index: true,
+        bestaetigung: if a.confirm {
+            vec![(
+                rel.clone(),
+                Some(Bestaetigung {
+                    sha256: sha(&bytes),
+                    datum: Some(heute.clone()),
+                }),
+            )]
+        } else {
+            Vec::new()
+        },
+    };
+    let aus = durchfuehren(h)?;
+    Ok(antwort_ok(
+        &rel,
+        &bytes,
+        &aus,
+        json!({"confirmed": a.confirm}),
+    ))
+}
+
+pub(in crate::web) async fn festhalten(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<FesthaltenAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_create",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_create", move || op_festhalten(a)).await
+}
+
+// ---------- Rueckgaengig ----------
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::web) struct RueckgaengigAnfrage {
+    commit: String,
+}
+
+fn ist_buchhaltung(p: &str) -> bool {
+    p.ends_with("pflege-log.md") || p.ends_with("INDEX.md")
+}
+
+fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
+    if a.commit.len() != 40 || !a.commit.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(Fehler::Ungueltig("Commit ungültig".into()));
+    }
+    let seither = |t: &str| {
+        Fehler::Seither(format!(
+            "Rückgängig nicht möglich: {t} Nichts wurde überschrieben."
+        ))
+    };
+    let _s = sperre();
+    let w = wurzeln()?;
+    // Das Repo suchen, das den Commit kennt (je Scope eine Wurzel, bei getrennten Repos mehrere).
+    let mut gefunden: Option<(usize, Git)> = None;
+    for (scope, (ordner, _)) in SCOPES.iter().enumerate() {
+        if !w.schreiben.contains(ordner) {
+            continue;
+        }
+        let git = git_fuer(&w, scope)?;
+        if gefunden
+            .as_ref()
+            .is_some_and(|(_, g)| g.wurzel == git.wurzel)
+        {
+            continue;
+        }
+        let rev = format!("{}^{{commit}}", a.commit);
+        if git.lauf(&["cat-file", "-e", &rev]).is_ok_and(|e| e.ok) {
+            gefunden = Some((scope, git));
+            break;
+        }
+    }
+    let Some((_, git)) = gefunden else {
+        return Err(Fehler::Ungueltig(
+            "Diese Handlung ist nicht mehr auffindbar.".into(),
+        ));
+    };
+    let nachricht = git
+        .text(&["log", "-1", "--format=%B", &a.commit])
+        .unwrap_or_default();
+    if !nachricht.contains(TRAILER) || !nachricht.starts_with("docs(wissen):") {
+        return Err(Fehler::Ungueltig(
+            "Das war keine Handlung aus dem Werkbuch.".into(),
+        ));
+    }
+    if !git
+        .lauf(&["merge-base", "--is-ancestor", &a.commit, "HEAD"])
+        .is_ok_and(|e| e.ok)
+    {
+        return Err(seither(
+            "Die Handlung gehört nicht mehr zum aktuellen Stand.",
+        ));
+    }
+    let e = git
+        .lauf(&[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            "--no-renames",
+            "-z",
+            "--root",
+            &a.commit,
+        ])
+        .map_err(|e| Fehler::Intern(format!("diff-tree: {e}")))?;
+    let pfade: Vec<String> = e
+        .aus
+        .split(|b| *b == 0)
+        .filter(|t| !t.is_empty())
+        .map(|t| String::from_utf8_lossy(t).into_owned())
+        .collect();
+    if pfade.is_empty() {
+        return Err(Fehler::Ungueltig(
+            "Die Handlung hat nichts geändert.".into(),
+        ));
+    }
+    // Scope aus den Pfaden der Handlung (bei einem gemeinsamen Repo teilen sich alle Scopes
+    // dieselbe Wurzel, der Fundort sagt dann nichts).
+    let Some(scope) = pfade.iter().find_map(|p| {
+        SCOPES
+            .iter()
+            .position(|(o, _)| p.starts_with(&format!("{o}/")))
+    }) else {
+        return Err(Fehler::Ungueltig(
+            "Das war keine Handlung aus dem Werkbuch.".into(),
+        ));
+    };
+    vorpruefung(&git, &pfade)?;
+    let notiz_pfade: Vec<String> = pfade
+        .iter()
+        .filter(|p| !ist_buchhaltung(p))
+        .cloned()
+        .collect();
+    let bereich = format!("{}..HEAD", a.commit);
+    let mut args: Vec<&str> = vec!["log", "--format=%H", &bereich, "--"];
+    args.extend(notiz_pfade.iter().map(String::as_str));
+    let spaeter = git
+        .text(&args)
+        .ok_or_else(|| Fehler::Intern("git log".into()))?;
+    if !spaeter.is_empty() {
+        return Err(seither("Seither wurde diese Notiz geändert."));
+    }
+    let wurzel = git.wurzel.clone();
+    let vorher = schnappschuss(&wurzel, &pfade);
+    let zuruecksetzen = |git: &Git| {
+        let mut reset: Vec<String> = ["reset", "--"].iter().map(|s| (*s).to_owned()).collect();
+        reset.extend(pfade.iter().cloned());
+        let _ = lauf_ok(git, &reset, "git reset");
+        let _ = git.lauf(&["revert", "--quit"]);
+        wiederherstellen(&wurzel, &vorher);
+    };
+    let rev = git
+        .lauf(&["revert", "--no-commit", &a.commit])
+        .map_err(|e| Fehler::Intern(format!("git revert: {e}")))?;
+    if !rev.ok {
+        // Nur Buchhaltungsdateien (Protokoll, INDEX) duerfen kollidieren: dort gilt der
+        // aktuelle Stand; die Notiz selbst nie.
+        let st = git
+            .lauf(&["status", "--porcelain=v1", "-z"])
+            .map_err(|e| Fehler::Intern(format!("git status: {e}")))?;
+        let unmerged: Vec<String> = st
+            .aus
+            .split(|b| *b == 0)
+            .filter(|t| {
+                t.len() > 3
+                    && (t[0] == b'U'
+                        || t[1] == b'U'
+                        || (t[0] == b'A' && t[1] == b'A')
+                        || (t[0] == b'D' && t[1] == b'D'))
+            })
+            .map(|t| String::from_utf8_lossy(&t[3..]).into_owned())
+            .collect();
+        if unmerged.is_empty() || unmerged.iter().any(|p| !ist_buchhaltung(p)) {
+            zuruecksetzen(&git);
+            return Err(seither("Die Notiz lässt sich nicht sauber zurücksetzen."));
+        }
+        for p in &unmerged {
+            let r = lauf_ok(
+                &git,
+                &["checkout".into(), "HEAD".into(), "--".into(), p.clone()],
+                "git checkout",
+            );
+            if let Err(f) = r {
+                zuruecksetzen(&git);
+                return Err(f);
+            }
+        }
+    }
+    let fertig = || -> Result<(), Fehler> {
+        // Protokoll bleibt append-only: Stand von HEAD plus eine Zeile.
+        let log_rel = log_pfad(scope);
+        let alt_log = git
+            .lauf(&["show", &format!("HEAD:{log_rel}")])
+            .ok()
+            .filter(|e| e.ok)
+            .map(|e| e.aus);
+        if pfade.contains(&log_rel) {
+            let id = notiz_pfade.first().cloned().unwrap_or_default();
+            let zeile = log_zeile(
+                &id,
+                "Handlung zurückgenommen",
+                "Rückgängig durch Nutzer im Kalnor-Werkbuch",
+            );
+            atomar(
+                &wurzel.join(&log_rel),
+                &log_anhaengen(alt_log.as_deref(), &zeile, scope),
+            )
+            .map_err(|e| Fehler::Intern(format!("Protokoll: {e}")))?;
+        }
+        let mut commit_pfade = pfade.clone();
+        let index_war = pfade.iter().any(|p| p.ends_with("INDEX.md"));
+        if index_war {
+            for p in pfade.iter().filter(|p| p.ends_with("INDEX.md")) {
+                lauf_ok(
+                    &git,
+                    &["checkout".into(), "HEAD".into(), "--".into(), p.clone()],
+                    "git checkout",
+                )?;
+            }
+            let _ = index_erzeugen(&w.repo);
+            for p in index_pfade(scope) {
+                if !commit_pfade.contains(&p) && wurzel.join(&p).exists() {
+                    let geaendert = git
+                        .offen(std::slice::from_ref(&p))
+                        .is_ok_and(|o| !o.is_empty());
+                    if geaendert {
+                        commit_pfade.push(p);
+                    }
+                }
+            }
+        }
+        // `revert --no-commit` hat die Notizen schon vorgemerkt; nur vorhandene Dateien
+        // (Protokoll, INDEX) werden neu hinzugefuegt.
+        let mut add: Vec<String> = ["add", "-A", "--"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        add.extend(
+            commit_pfade
+                .iter()
+                .filter(|p| wurzel.join(p).exists())
+                .cloned(),
+        );
+        lauf_ok(&git, &add, "git add")?;
+        let betreff = format!(
+            "docs(wissen): nimm Aenderung an {} zurueck",
+            notiz_pfade.first().map(|p| stamm(p)).unwrap_or_default()
+        );
+        let mut c: Vec<String> = [
+            "commit",
+            "-m",
+            &betreff,
+            "-m",
+            &format!("{TRAILER} (rueckgaengig)"),
+            "--",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        c.extend(commit_pfade.iter().cloned());
+        lauf_ok(&git, &c, "git commit")
+    };
+    if let Err(f) = fertig() {
+        zuruecksetzen(&git);
+        return Err(f);
+    }
+    // Bestaetigungsvermerke: der Stand vor der Handlung, soweit bekannt.
+    let mut store = bestaetigungen_laden();
+    match ring_finden(&a.commit) {
+        Some(e) => {
+            for (id, alt) in e.store_vorher {
+                match alt {
+                    Some(v) => {
+                        store.insert(id, v);
+                    }
+                    None => {
+                        store.remove(&id);
+                    }
+                }
+            }
+        }
+        None => {
+            for p in &notiz_pfade {
+                let id = p.clone();
+                let aktuell = std::fs::read(wurzel.join(p)).ok().map(|b| sha(&b));
+                if store.get(&id).map(|e| &e.sha256) != aktuell.as_ref() {
+                    store.remove(&id);
+                }
+            }
+        }
+    }
+    let mut warnungen: Vec<String> = Vec::new();
+    if bestaetigungen_speichern(&store).is_err() {
+        warnungen.push("Der Bestätigungsvermerk konnte nicht zurückgesetzt werden.".into());
+    }
+    let neu = git.text(&["rev-parse", "HEAD"]).unwrap_or_default();
+    Ok(
+        json!({"ok": true, "commit": neu, "reverted": a.commit, "ids": notiz_pfade, "warnings": warnungen}),
+    )
+}
+
+pub(in crate::web) async fn rueckgaengig(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<RueckgaengigAnfrage>, JsonRejection>,
+) -> Response {
+    let Ok(Json(a)) = koerper else {
+        return antwort(
+            &zustand,
+            "knowledge_undo",
+            Fehler::Ungueltig("Eingabe ungültig".into()),
+        );
+    };
+    mutieren(&zustand, "knowledge_undo", move || op_rueckgaengig(a)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slug_ist_ascii() {
+        assert_eq!(
+            ascii_slug("Größe: Über Äpfel & Öl!", 60),
+            "groesse-ueber-aepfel-oel"
+        );
+        assert_eq!(ascii_slug("  --  ", 60), "");
+        assert_eq!(ascii_slug(&"a".repeat(100), 10), "aaaaaaaaaa");
+    }
+
+    #[test]
+    fn normalisieren_haengt_zeilenende_an() {
+        assert_eq!(normalisieren("a\r\nb", "\n"), "a\nb\n");
+        assert_eq!(normalisieren("a\nb\n", "\r\n"), "a\r\nb\r\n");
+        assert_eq!(normalisieren("", "\n"), "");
+    }
+
+    #[test]
+    fn protokollzeile_bleibt_eine_zeile() {
+        let z = log_zeile("private/inbox/x.md", "a | b\nc", "d");
+        assert_eq!(z.matches('\n').count(), 1);
+        assert!(z.contains("| inbox/x.md | a / b c | d"));
+    }
+
+    #[test]
+    fn zeilenaenderung_zaehlt_mitte() {
+        assert_eq!(zeilen_aenderung("a\nb\nc\n", "a\nX\nY\nc\n"), (2, 1));
+        assert_eq!(zeilen_aenderung("a\n", "a\n"), (0, 0));
+    }
+
+    #[test]
+    fn projektname_wird_geprueft() {
+        assert_eq!(
+            projekt_pruefen(" Homelab ").unwrap().as_deref(),
+            Some("homelab")
+        );
+        assert!(projekt_pruefen("").unwrap().is_none());
+        assert!(projekt_pruefen("a b").is_err());
+        assert!(projekt_pruefen("../x").is_err());
+    }
+}

@@ -1,0 +1,59 @@
+[package]
+name = "kalnor-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "kalnor-desktop-mcp"
+path = "src/bin/kalnor-desktop-mcp.rs"
+
+[features]
+# Linux-Pixelweg: Portal (ashpd) und PipeWire nur fuer den Server; kalnor nutzt nur Konfig, Sperre,
+# Fenster, KWin. Auf Windows und macOS ohne Wirkung (dort gibt es nur den Hintergrund-Weg).
+default = ["portal"]
+portal = ["dep:ashpd", "dep:pipewire"]
+
+[dependencies]
+base64.workspace = true
+png = "0.18.1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "fs", "sync"] }
+
+# Linux: KWin-Fenster, AT-SPI (zbus), Pixelweg (Portal, PipeWire).
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14.3", default-features = false, features = ["tokio", "remote_desktop", "screencast"], optional = true }
+zbus.workspace = true
+pipewire = { version = "0.10.1", optional = true }
+
+# Windows: UI Automation ueber die offizielle Microsoft-Crate (MIT OR Apache-2.0).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Com",
+    "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# macOS: Accessibility-API (AXUIElement) ueber accessibility-sys (MIT/Apache-2.0) und core-foundation;
+# laufende Apps ueber objc2 (NSWorkspace). Info.plist der installierten Apps ueber plist.
+[target.'cfg(target_os = "macos")'.dependencies]
+accessibility-sys = "0.2"
+core-foundation = "0.10"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray"] }
+plist = "1"
+
+[dev-dependencies]
+plist = "1"
+tempfile.workspace = true

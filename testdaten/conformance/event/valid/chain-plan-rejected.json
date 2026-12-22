@@ -1,0 +1,15 @@
+{
+  "reason": "rejected plan with short reason",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_plan_rejected",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "reason": "Zyklus in abhaengig_von"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}
