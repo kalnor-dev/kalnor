@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   rust:
     name: Rust fmt, clippy & tests
@@ -103,7 +107,7 @@ jobs:
           sudo install -d -m 0555 /var/empty
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
-          sudo apparmor_parser -R /etc/apparmor.d/bwrap 2>/dev/null || true
+          sudo aa-teardown || for p in /etc/apparmor.d/*bwrap* /etc/apparmor.d/unprivileged_userns; do [ -f "$p" ] && sudo apparmor_parser -R "$p" || true; done
       - name: Sandbox, provider and web tests
         env:
           KALNOR_BWRAP_PFLICHT: "1"
