@@ -2,7 +2,7 @@
 
 [Website](https://kalnor.dev) · [License: AGPL-3.0-or-later](LICENSE) · [User Guide](docs/user-guide.md) · [Benutzerhandbuch](docs/benutzerhandbuch.md)
 
-A local-first Rust AI harness with a deterministic event ledger, sandboxed execution, multi-backend routing (CLI tools, API providers, and local models), a web workspace, and a cross-platform desktop client.
+A local Rust AI harness with a deterministic event ledger, sandboxed execution, multi-backend routing (local models, API providers, and CLI agents), a web workspace, and a cross-platform desktop client.
 
 > **Deutsch:** Das vollständige deutschsprachige Handbuch findest du unter [docs/benutzerhandbuch.md](docs/benutzerhandbuch.md).
 
