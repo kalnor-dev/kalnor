@@ -55,10 +55,7 @@ const GRENZE_DATEIEN: u64 = 1024;
 const EXIT_FRIST: i64 = 124;
 /// Obergrenze fuer die Suche innerhalb einer einzelnen Datei.
 const SUCHE_DATEI_GRENZE: u64 = 4 * 1024 * 1024;
-/// Standard-Zeilenanzahl fuer `read_file` ohne explizites `limit`.
-pub const STANDARD_LESE_ZEILEN: u64 = 250;
-/// Hoechstzahl Zeilen pro `read_file`-Aufruf.
-pub const MAX_LESE_ZEILEN: u64 = 2000;
+pub use crate::werkzeug::{MAX_LESE_ZEILEN, STANDARD_LESE_ZEILEN};
 /// Hoechstzahl angezeigter Treffer fuer `search`.
 pub const MAX_SUCH_TREFFER: usize = 100;
 /// Hoechstzahl angezeigter Pfade fuer `find_files`.

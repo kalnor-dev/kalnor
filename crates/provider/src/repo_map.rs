@@ -232,7 +232,7 @@ fn sicherer_startpfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> {
         return Err("Pfad enthält unzulässige NUL-Bytes".to_owned());
     }
     let pfad = Path::new(relativ);
-    if pfad.is_absolute() {
+    if pfad.is_absolute() || pfad.has_root() {
         return Err("Pfad muss relativ zum Arbeitsverzeichnis sein".to_owned());
     }
     if pfad.components().any(|k| k == Component::ParentDir) {
@@ -950,6 +950,7 @@ fn extrahiere_go(zeilen: &[&str]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     #[test]
@@ -1082,23 +1083,28 @@ mod tests {
     #[test]
     fn repo_map_verhindert_traversal_und_symlink_ausbruch() {
         let dir = tempfile::tempdir().unwrap();
-        let aussen = tempfile::tempdir().unwrap();
         let basis = dir.path().canonicalize().unwrap();
-
-        fs::write(aussen.path().join("fremd.rs"), "pub fn fremd() {}").unwrap();
-        symlink(aussen.path(), basis.join("link_aussen")).unwrap();
-        symlink(
-            aussen.path().join("fremd.rs"),
-            basis.join("datei_aussen.rs"),
-        )
-        .unwrap();
-        symlink(&basis, basis.join("zyklus")).unwrap();
         fs::write(basis.join("innen.rs"), "pub fn innen() {}").unwrap();
+
+        #[cfg(unix)]
+        {
+            let aussen = tempfile::tempdir().unwrap();
+            fs::write(aussen.path().join("fremd.rs"), "pub fn fremd() {}").unwrap();
+            symlink(aussen.path(), basis.join("link_aussen")).unwrap();
+            symlink(
+                aussen.path().join("fremd.rs"),
+                basis.join("datei_aussen.rs"),
+            )
+            .unwrap();
+            symlink(&basis, basis.join("zyklus")).unwrap();
+            assert!(repo_map_erzeugen(&basis, "link_aussen", RepoMapOptionen::default()).is_err());
+            assert!(
+                repo_map_erzeugen(&basis, "datei_aussen.rs", RepoMapOptionen::default()).is_err()
+            );
+        }
 
         assert!(repo_map_erzeugen(&basis, "../", RepoMapOptionen::default()).is_err());
         assert!(repo_map_erzeugen(&basis, "/etc", RepoMapOptionen::default()).is_err());
-        assert!(repo_map_erzeugen(&basis, "link_aussen", RepoMapOptionen::default()).is_err());
-        assert!(repo_map_erzeugen(&basis, "datei_aussen.rs", RepoMapOptionen::default()).is_err());
 
         let (karte, _) = repo_map_erzeugen(&basis, ".", RepoMapOptionen::default()).unwrap();
         assert!(karte.contains("innen.rs"), "{karte}");

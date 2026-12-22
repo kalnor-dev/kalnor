@@ -37,7 +37,6 @@ pub mod fehler;
 pub mod fehlerklasse;
 #[cfg(target_os = "linux")]
 pub mod freigabe;
-#[cfg(target_os = "linux")]
 pub mod geheimnisdatei;
 #[cfg(target_os = "linux")]
 pub mod groesse;
@@ -48,6 +47,7 @@ pub mod kontext;
 pub use kalnor_runner::live;
 pub mod profil;
 pub mod repo_map;
+#[cfg(target_os = "linux")]
 pub mod rohstrom;
 #[cfg(target_os = "linux")]
 pub mod schleife;
