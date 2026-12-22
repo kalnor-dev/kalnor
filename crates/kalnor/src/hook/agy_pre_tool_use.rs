@@ -20,12 +20,18 @@ fn claude_payload(data: &Value) -> Result<Option<Value>, &'static str> {
             .as_str()
             .filter(|text| !text.trim().is_empty())
             .ok_or("toolCall.args.CommandLine fehlt oder ist ungueltig")?;
-        // Der Hook-Prozess und die Konversation koennen ein anderes Cwd
-        // haben. Nur das native absolute Verzeichnis des Toolaufrufs gilt.
-        let cwd = args["Cwd"]
+        // Wenn der Toolaufruf ein explizites Cwd uebergibt, gilt nur dieses
+        // (bei ungueltigem Wert fail-closed, kein Rueckfall). Fehlt der
+        // Schluessel Cwd im Tool-Schema (z. B. Antigravity run_command), gilt
+        // das absolute Sitzungsverzeichnis `data["cwd"]`.
+        let rohes_cwd = match args.as_object().and_then(|obj| obj.get("Cwd")) {
+            Some(wert) => wert,
+            None => &data["cwd"],
+        };
+        let cwd = rohes_cwd
             .as_str()
             .filter(ist_absoluter_pfad)
-            .ok_or("toolCall.args.Cwd fehlt oder ist kein absoluter Pfad")?;
+            .ok_or("toolCall.args.Cwd bzw. cwd fehlt oder ist kein absoluter Pfad")?;
         return Ok(Some(json!({
             "hook_event_name": "PreToolUse",
             "cwd": cwd,
@@ -158,15 +164,38 @@ mod tests {
             assert_eq!(antwort["decision"], "deny");
             assert!(!antwort.to_string().contains("DO_NOT_ECHO"));
         }
+        for sitzungs_cwd in [
+            Value::Null,
+            json!("relativ"),
+            json!(format!("{}\nDO_NOT_ECHO", absoluter_testpfad())),
+        ] {
+            let mut ereignis = cmd(Value::Null);
+            ereignis["cwd"] = sitzungs_cwd;
+            ereignis["toolCall"]["args"]
+                .as_object_mut()
+                .unwrap()
+                .remove("Cwd");
+            let antwort = entscheidung(&ereignis, |_| panic!("Guard darf nicht aufgerufen werden"));
+            assert_eq!(antwort["decision"], "deny");
+            assert!(!antwort.to_string().contains("DO_NOT_ECHO"));
+        }
+    }
+
+    #[test]
+    fn ohne_tool_cwd_greift_absolutes_sitzungs_cwd() {
+        let ausfuehrung = absoluter_testpfad();
         let mut ereignis = cmd(Value::Null);
+        ereignis["cwd"] = json!(ausfuehrung);
         ereignis["toolCall"]["args"]
             .as_object_mut()
             .unwrap()
             .remove("Cwd");
-        assert_eq!(
-            entscheidung(&ereignis, |_| panic!("Guard darf nicht aufgerufen werden"))["decision"],
-            "deny"
-        );
+        let antwort = entscheidung(&ereignis, |payload| {
+            assert_eq!(payload["cwd"], ausfuehrung);
+            assert_eq!(payload["tool_input"]["command"], "git status");
+            Ok(())
+        });
+        assert_eq!(antwort, json!({"decision": "ask"}));
     }
 
     #[test]
