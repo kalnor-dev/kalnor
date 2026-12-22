@@ -112,7 +112,9 @@ function render(state) {
 
   const dot = $("status-dot");
   dot.dataset.connected = state.kalnorConnected ? "1" : "0";
-  $("status-text").textContent = state.statusText || (state.kalnorConnected ? "Verbunden" : "Getrennt");
+  const statusLabel = state.statusText || (state.kalnorConnected ? "Verbunden" : "Getrennt");
+  $("status-text").textContent = statusLabel;
+  $("status-text").title = statusLabel;
   $("reconnect-btn").hidden = Boolean(state.kalnorConnected);
 
   $("browser-tabs-wrap").hidden = !state.browserOpen;

@@ -139,7 +139,12 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+body.browser-open .left-group {
+  flex: 0 1 auto;
 }
 
 .brand-badge {
@@ -166,10 +171,15 @@ body {
 .status-text {
   color: var(--text-2);
   font-size: 12px;
-  max-width: 240px;
+  max-width: none;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+body.browser-open .status-text {
+  max-width: 320px;
 }
 
 .tabs-wrap {
