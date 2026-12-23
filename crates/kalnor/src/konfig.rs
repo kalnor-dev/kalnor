@@ -21,6 +21,10 @@ const PROVIDERS_EINGEBETTET: &str = include_str!("../../../config/providers.v1.j
 /// Datenverzeichnis aus `KALNOR_DATA` oder `~/.local/state/kalnor`. Migriert dabei alte
 /// Unterordner (`sitzungen`, `arbeitskopien`); rein lesende Befehle nutzen
 /// `daten_verzeichnis_lesend`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `HOME` fehlt oder die Migration des Datenordners fehlschlägt.
 pub fn daten_verzeichnis() -> Result<PathBuf, Fehler> {
     let pfad = daten_verzeichnis_lesend()?;
     migriere_datenordner(&pfad)?;
@@ -28,6 +32,10 @@ pub fn daten_verzeichnis() -> Result<PathBuf, Fehler> {
 }
 
 /// Wie `daten_verzeichnis`, aber ohne Migration: aendert nichts im Datenordner.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn weder `KALNOR_DATA` noch `HOME` gesetzt ist.
 pub fn daten_verzeichnis_lesend() -> Result<PathBuf, Fehler> {
     if let Some(pfad) = std::env::var_os("KALNOR_DATA")
         && !pfad.is_empty()
@@ -175,11 +183,19 @@ fn pfade_ueberschneiden(a: &Path, b: &Path) -> bool {
 /// Geschuetzte Pfade: Datenordner (Ledger, Freigaben), Konfigurationsordner, Repo der
 /// Registry (mit `secrets/`) sowie `~/.ssh` und `~/.gnupg`. Weder schreibbar noch
 /// lesbar fuer das Modell; sie duerfen in keine Huelle und in kein Schreibverzeichnis.
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`daten_verzeichnis`] oder [`geschuetzte_pfade_mit`] zurück.
 pub fn geschuetzte_pfade() -> Result<Vec<(String, PathBuf)>, Fehler> {
     geschuetzte_pfade_mit(daten_verzeichnis()?)
 }
 
 /// Wie [`geschuetzte_pfade`] mit ausdruecklich genanntem Datenordner.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn eine eingerichtete `catalog.v1.json` ungültig oder unlesbar ist.
 pub fn geschuetzte_pfade_mit(daten: PathBuf) -> Result<Vec<(String, PathBuf)>, Fehler> {
     let mut g: Vec<(String, PathBuf)> = vec![("Datenordner (KALNOR_DATA)".to_owned(), daten)];
     if let Some(k) = konfig_verzeichnis() {
@@ -244,6 +260,10 @@ pub fn geschuetzte_pfade_mit(daten: PathBuf) -> Result<Vec<(String, PathBuf)>, F
 
 /// Prueft, dass sich keiner der Pfade mit etwas Geschuetztem ueberschneidet (kanonisch,
 /// in beide Richtungen: gleich, darin oder darueber).
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn sich ein Pfad mit einem geschützten Pfad überschneidet.
 pub fn ueberschneidung_pruefen(
     pfade: &[(String, PathBuf)],
     geschuetzt: &[(String, PathBuf)],
@@ -335,6 +355,11 @@ fn hardlinks_pruefen(
 /// Mit `home_ausschliessen` wird zusaetzlich eine Quelle abgelehnt, die `$HOME` selbst
 /// oder einen Vorfahren davon darstellt: Home wird in der Huelle verdeckt, der Bind der Quelle
 /// kaeme aber danach und machte alles darin sichtbar, was nicht ausdruecklich geschuetzt ist.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn eine Quelle in einem geschützten Pfad liegt
+/// oder (bei `home_ausschliessen`) `$HOME` umfasst.
 pub fn bindquellen_pruefen(
     quellen: &[(String, PathBuf)],
     geschuetzt: &[(String, PathBuf)],
@@ -403,6 +428,11 @@ pub fn bindquellen_pruefen(
 ///
 /// Das Arbeitsverzeichnis darf Geschuetztes enthalten (die Huelle blendet es aus, es ist nie
 /// schreibbar), aber nicht darin liegen. Die Temp-Ordner gelten weiter in beide Richtungen.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn geschützte Pfade nicht ermittelt werden können oder
+/// eine Schreibwurzel gegen die Schutzregeln verstößt.
 pub fn schreibwurzeln_pruefen(cwd: &Path) -> Result<(), Fehler> {
     let geschuetzt = geschuetzte_pfade()?;
     bindquellen_pruefen(
@@ -446,6 +476,10 @@ pub fn preise() -> String {
 /// Geladene Preistabelle der Konfiguration, ergaenzt um die Inline-Preise eigener Anbieter
 /// aus `providers.v1.json` (Anbieter P4). Alle Kosten-, Gate- und Berichtspfade laden die
 /// Tabelle hierueber, damit Preise eigener Anbieter ueberall gelten.
+///
+/// # Errors
+///
+/// Gibt [`kalnor_ledger::preise::PreisFehler`] zurück, wenn die Preistabelle ungültig ist.
 pub fn preise_geladen()
 -> Result<kalnor_ledger::preise::PreisTabelle, kalnor_ledger::preise::PreisFehler> {
     let mut tabelle = kalnor_ledger::preise::laden(&preise())?;
@@ -462,6 +496,10 @@ pub fn ketten_eingebettet() -> &'static str {
 /// Liest eine Datei aus dem Konfigurationsverzeichnis; `None`, wenn sie fehlt.
 /// Anders als die uebrigen Konfigurationen faellt ein vorhandener, aber nicht
 /// lesbarer Override nicht still auf den Standard zurueck.
+///
+/// # Errors
+///
+/// Gibt I/O-Fehler außer `NotFound` beim Lesen von `chains.v1.json` zurück.
 pub fn ketten_override() -> Result<Option<String>, std::io::Error> {
     let Some(ordner) = konfig_verzeichnis_fuer_geheimnisse() else {
         return Ok(None);
@@ -482,6 +520,10 @@ pub fn router_eingebettet() -> &'static str {
 /// Liest `router.v1.json` aus dem Konfigurationsverzeichnis; `None`, wenn sie fehlt.
 /// Wie [`ketten_override`] faellt ein vorhandener, aber nicht lesbarer Override
 /// nicht still auf den Standard zurueck.
+///
+/// # Errors
+///
+/// Gibt I/O-Fehler außer `NotFound` beim Lesen von `router.v1.json` zurück.
 pub fn router_override() -> Result<Option<String>, std::io::Error> {
     router_override_in(konfig_verzeichnis_fuer_geheimnisse().as_deref())
 }
@@ -506,6 +548,10 @@ pub fn providers_eingebettet() -> &'static str {
 /// Liest `providers.v1.json` aus dem Konfigurationsordner; `None`, wenn sie fehlt. Die Datei
 /// ergaenzt die eingebettete Registry je `id`. Ein vorhandener, aber nicht lesbarer Override
 /// faellt nicht still auf den Standard zurueck.
+///
+/// # Errors
+///
+/// Gibt I/O-Fehler außer `NotFound` zurück, wenn die Datei unsicher, zu groß oder unlesbar ist.
 pub fn providers_override() -> Result<Option<String>, std::io::Error> {
     let Some(ordner) = konfig_verzeichnis_fuer_geheimnisse() else {
         return Ok(None);
@@ -584,6 +630,11 @@ pub fn sandbox_konfiguration() -> String {
 
 /// Parst die Toolchain-Pfade aus `sandbox.v1.json`, kanonisiert sie, verwirft
 /// nicht vorhandene und lehnt Geheimnis-Orte sowie Home selbst/Vorfahren ab.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `sandbox.v1.json` ungültig ist, `HOME` fehlt oder
+/// ein Toolchain-Pfad gegen die Schutzregeln verstößt.
 pub fn toolchain_pfade() -> Result<Vec<PathBuf>, Fehler> {
     let text = sandbox_konfiguration();
     let wert: serde_json::Value = serde_json::from_str(&text)?;
@@ -612,6 +663,11 @@ pub fn toolchain_pfade() -> Result<Vec<PathBuf>, Fehler> {
 /// Prueft Skill-Ordner wie Toolchain-Pfade (kein Home, keine Geheimnis-Orte,
 /// keine Kollision mit `KALNOR_DATA`) und liefert die kanonischen Pfade der
 /// vorhandenen, die nicht ohnehin im Arbeitsverzeichnis liegen.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `HOME` fehlt oder ein Skill-Pfad gegen die
+/// Schutzregeln verstößt.
 pub fn skill_pfade_pruefen(ordner: &[PathBuf], cwd: &Path) -> Result<Vec<PathBuf>, Fehler> {
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
@@ -800,6 +856,8 @@ fn konfig_pfad_in(ordner: &Path, neu: &str, alt: &str) -> PathBuf {
     }
 }
 
+/// Liest eine Konfigurationsdatei mit Übergangs-Rückfall auf einen veralteten Dateinamen
+/// und normalisiert dabei bekannte alte Schlüsselnamen.
 pub fn lies_konfig_mit_rueckfall(neu: &str, alt: &str) -> Option<String> {
     let pfad = konfig_pfad_mit_rueckfall(neu, alt)?;
     let text = std::fs::read_to_string(&pfad).ok()?;
@@ -874,6 +932,10 @@ pub fn jetzt_ts() -> String {
 }
 
 /// Lease-Owner des CLI-Prozesses: `cli-<pid>-<starttime>`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn die Prozess-Startzeit nicht gelesen werden kann.
 pub fn lease_owner() -> Result<String, Fehler> {
     let pid = std::process::id();
     let startzeit = ProzessStat::lesen(pid)?.startzeit;
@@ -898,6 +960,10 @@ pub fn komma_liste(wert: Option<&str>) -> Vec<String> {
 }
 
 /// Parst eine Vertraulichkeitsklasse aus ihrem CLI-Namen.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn `wert` keiner bekannten Klasse entspricht.
 pub fn klasse_parsen(wert: &str) -> Result<Vertraulichkeitsklasse, Fehler> {
     match wert {
         "local" => Ok(Vertraulichkeitsklasse::LocalOnly),
@@ -931,6 +997,10 @@ pub struct ProjektVertraulichkeit {
 /// Bestimmt die verbindliche Mindestklasse und optionale Standardklasse fuer `cwd_kanonisch`.
 /// Prueft zuerst `confidentiality.json` (Auftrag, `<parent>/<name>`, Projektname inkl. Vorfahren),
 /// danach die Wissens-Scopes aus `sources.json`.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn die Vertraulichkeitskonfiguration ungültig ist.
 pub fn projekt_vertraulichkeit(cwd_kanonisch: &Path) -> Result<ProjektVertraulichkeit, Fehler> {
     let konfiguration = kalnor_sandbox::Konfiguration::laden(&vertraulichkeit())
         .map_err(|fehler| Fehler::Bedienung(format!("Vertraulichkeitsdatei kaputt: {fehler}")))?;
@@ -945,6 +1015,10 @@ pub fn projekt_vertraulichkeit(cwd_kanonisch: &Path) -> Result<ProjektVertraulic
 }
 
 /// Parst einen RFC-3339-Zeitstempel.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `wert` kein gültiger RFC-3339-Zeitstempel ist.
 pub fn parse_ts(wert: &str) -> Result<OffsetDateTime, Fehler> {
     OffsetDateTime::parse(wert, &Rfc3339).map_err(Fehler::from)
 }

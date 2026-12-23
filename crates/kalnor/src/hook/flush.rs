@@ -129,6 +129,11 @@ fn beitraege_aus_objekt(obj: &serde_json::Map<String, Value>) -> Vec<(&'static s
 }
 
 /// Parst Transkriptzeilen (Claude Code, Codex, agy) ab `offset` bis optional `end`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn das Transkript nicht geöffnet, positioniert oder
+/// gelesen werden kann.
 pub fn read_since(path: &Path, offset: u64, end: Option<u64>) -> Result<String, String> {
     let mut f = File::open(path).map_err(|e| format!("Transkript oeffnen: {e}"))?;
     f.seek(SeekFrom::Start(offset))
@@ -686,26 +691,22 @@ fn run_worker(auftrag: &WorkerAuftrag<'_>) {
     }
 }
 
-/// Verarbeitet ein Flush-Payload (`SessionEnd`, `PreCompact`, `Stop-agy`).
-pub fn verarbeite_payload(data: &Value) {
-    if std::env::var_os("AIOS_FLUSH").is_some_and(|v| v == "1") {
-        return;
-    }
+fn ermittle_flush_ziel() -> Option<PathBuf> {
     let profil = match profil_lesen() {
         Ok(p) => p,
         Err(_) => {
             log_msg("keine freigegebene Flush-Quelle - Flush aus");
-            return;
+            return None;
         }
     };
     if profil == "server" {
-        return;
+        return None;
     }
     let quellen = match quellen_laden() {
         Ok(q) => q,
         Err(_) => {
             log_msg("keine freigegebene Flush-Quelle - Flush aus");
-            return;
+            return None;
         }
     };
     let heute = OffsetDateTime::now_utc().date();
@@ -719,13 +720,73 @@ pub fn verarbeite_payload(data: &Value) {
         Some(r) => r.join("private").join(&tag_name),
         None => {
             log_msg("keine freigegebene Flush-Quelle - Flush aus");
-            return;
+            return None;
         }
     };
     if pruefe_flush_ziel(&target, &quellen, &profil).is_err() {
         log_msg("keine freigegebene Flush-Quelle - Flush aus");
+        return None;
+    }
+    Some(target)
+}
+
+fn starte_flush_worker(
+    transcript: &str,
+    target: &Path,
+    header: &str,
+    statefile: &Path,
+    r: &Reservierung,
+) {
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => {
+            let _ = restore_offset_locked(
+                statefile,
+                r.reserved,
+                &r.token,
+                r.offset,
+                r.previous_token.as_deref(),
+            );
+            log_msg(&format!("Worker nicht gestartet: {e}"));
+            return;
+        }
+    };
+    let mut cmd = Command::new(exe);
+    cmd.args(["hook", "flush", "--worker"])
+        .arg(transcript)
+        .arg(r.offset.to_string())
+        .arg(target.to_string_lossy().as_ref())
+        .arg(header)
+        .arg(statefile.to_string_lossy().as_ref())
+        .arg(r.reserved.to_string())
+        .arg(&r.token)
+        .arg(r.previous_token.as_deref().unwrap_or("NONE"))
+        .env("AIOS_FLUSH", "1")
+        .env_remove("AIOS_FLUSH_SYNC")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    if let Err(e) = cmd.spawn() {
+        let _ = restore_offset_locked(
+            statefile,
+            r.reserved,
+            &r.token,
+            r.offset,
+            r.previous_token.as_deref(),
+        );
+        log_msg(&format!("Worker nicht gestartet: {e}"));
+    }
+}
+
+/// Verarbeitet ein Flush-Payload (`SessionEnd`, `PreCompact`, `Stop-agy`).
+pub fn verarbeite_payload(data: &Value) {
+    if std::env::var_os("AIOS_FLUSH").is_some_and(|v| v == "1") {
         return;
     }
+    let Some(target) = ermittle_flush_ziel() else {
+        return;
+    };
 
     let Some(transcript) = data
         .get("transcript_path")
@@ -768,64 +829,23 @@ pub fn verarbeite_payload(data: &Value) {
         let header = format!("{:02}:{:02} {event} {sid8} ({cwd})", t.hour(), t.minute());
 
         if !sync {
-            let exe = match std::env::current_exe() {
-                Ok(e) => e,
-                Err(e) => {
-                    let _ = restore_offset_locked(
-                        &statefile,
-                        r.reserved,
-                        &r.token,
-                        r.offset,
-                        r.previous_token.as_deref(),
-                    );
-                    log_msg(&format!("Worker nicht gestartet: {e}"));
-                    return;
-                }
-            };
-            let mut cmd = Command::new(exe);
-            cmd.args(["hook", "flush", "--worker"])
-                .arg(transcript)
-                .arg(r.offset.to_string())
-                .arg(target.to_string_lossy().as_ref())
-                .arg(&header)
-                .arg(statefile.to_string_lossy().as_ref())
-                .arg(r.reserved.to_string())
-                .arg(&r.token)
-                .arg(r.previous_token.as_deref().unwrap_or("NONE"))
-                .env("AIOS_FLUSH", "1")
-                .env_remove("AIOS_FLUSH_SYNC")
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .process_group(0);
-            if let Err(e) = cmd.spawn() {
-                let _ = restore_offset_locked(
-                    &statefile,
-                    r.reserved,
-                    &r.token,
-                    r.offset,
-                    r.previous_token.as_deref(),
-                );
-                log_msg(&format!("Worker nicht gestartet: {e}"));
-                return;
-            }
+            starte_flush_worker(transcript, &target, &header, &statefile, &r);
+            return;
         }
         (r, header)
     };
 
-    if sync {
-        let (r, header) = res;
-        run_worker(&WorkerAuftrag {
-            transcript: Path::new(transcript),
-            offset: r.offset,
-            target: &target,
-            header: &header,
-            statefile: &statefile,
-            reserved: r.reserved,
-            token: &r.token,
-            previous_token: r.previous_token.as_deref(),
-        });
-    }
+    let (r, header) = res;
+    run_worker(&WorkerAuftrag {
+        transcript: Path::new(transcript),
+        offset: r.offset,
+        target: &target,
+        header: &header,
+        statefile: &statefile,
+        reserved: r.reserved,
+        token: &r.token,
+        previous_token: r.previous_token.as_deref(),
+    });
 }
 
 /// CLI-Einstieg fuer `kalnor hook flush`.

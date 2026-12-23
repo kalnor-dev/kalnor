@@ -38,6 +38,10 @@ pub struct SetupArgs {
 }
 
 /// Führt `kalnor setup` aus und liefert den Exitcode.
+///
+/// # Errors
+///
+/// Gibt Fehler beim Prüfen, Sichern oder Speichern des Installationsstands zurück.
 pub fn ausfuehren(args: SetupArgs) -> Result<i32, Fehler> {
     let (cfg, data) = standard_konfig_und_daten_dir();
     let mut stdin = io::stdin().lock();
@@ -51,6 +55,48 @@ pub fn ausfuehren(args: SetupArgs) -> Result<i32, Fehler> {
         &mut stdin,
         &mut stdout,
     )
+}
+
+fn vorhandene_version_und_code<'a>(
+    kombat: &'a Kompatibilitaet,
+    current_app: &str,
+    current_schema: u32,
+    ausgabe: &mut dyn Write,
+) -> Option<(&'a str, i32)> {
+    match kombat {
+        Kompatibilitaet::Neu => None,
+        Kompatibilitaet::Kompatibel { state } => {
+            let _ = writeln!(
+                ausgabe,
+                "Vorhandene Daten gefunden: Version {} (Schema {}) – kompatibel mit {current_app}.",
+                state.app_version, state.schema_version
+            );
+            Some((&state.app_version, 0))
+        }
+        Kompatibilitaet::Upgrade { state } => {
+            let _ = writeln!(
+                ausgabe,
+                "Vorhandene Daten gefunden: Version {} (Schema {}) – Upgrade auf {current_app} (Schema {current_schema}).",
+                state.app_version, state.schema_version
+            );
+            Some((&state.app_version, 0))
+        }
+        Kompatibilitaet::LegacyUnversioniert => {
+            let _ = writeln!(
+                ausgabe,
+                "Vorhandene unversionierte Bestandsdaten gefunden (ohne install-state.json)."
+            );
+            Some(("legacy", 4))
+        }
+        Kompatibilitaet::InkompatibelNeuer { state } => {
+            let _ = writeln!(
+                ausgabe,
+                "WARNUNG: Vorhandene Daten stammen von einer neueren Version ({}, Schema {}) als diese Installation ({current_app}, Schema {current_schema}).",
+                state.app_version, state.schema_version
+            );
+            Some((&state.app_version, 3))
+        }
+    }
 }
 
 fn ausfuehren_mit(
@@ -71,100 +117,38 @@ fn ausfuehren_mit(
     }
 
     let kombat = pruefe_kompatibilitaet(config_dir, data_dir, current_app, current_schema)?;
-    match &kombat {
-        Kompatibilitaet::Neu => {
-            let _ = writeln!(
-                ausgabe,
-                "Status: Neuinstallation (Version {current_app}, Schema {current_schema})."
-            );
-            if args.check_only {
-                return Ok(0);
-            }
-            let state = neuer_state(current_app, current_schema);
-            speichere_install_state(config_dir, &state)?;
-            let _ = writeln!(
-                ausgabe,
-                "Installationsstand gespeichert: {}",
-                config_dir.join("install-state.json").display()
-            );
-            Ok(0)
-        }
-        Kompatibilitaet::Kompatibel { state } => {
-            let _ = writeln!(
-                ausgabe,
-                "Vorhandene Daten gefunden: Version {} (Schema {}) – kompatibel mit {current_app}.",
-                state.app_version, state.schema_version
-            );
-            handle_existing(
-                args,
-                &kombat,
-                &state.app_version,
-                config_dir,
-                data_dir,
-                current_app,
-                current_schema,
-                0,
-                eingabe,
-                ausgabe,
-            )
-        }
-        Kompatibilitaet::Upgrade { state } => {
-            let _ = writeln!(
-                ausgabe,
-                "Vorhandene Daten gefunden: Version {} (Schema {}) – Upgrade auf {current_app} (Schema {current_schema}).",
-                state.app_version, state.schema_version
-            );
-            handle_existing(
-                args,
-                &kombat,
-                &state.app_version,
-                config_dir,
-                data_dir,
-                current_app,
-                current_schema,
-                0,
-                eingabe,
-                ausgabe,
-            )
-        }
-        Kompatibilitaet::LegacyUnversioniert => {
-            let _ = writeln!(
-                ausgabe,
-                "Vorhandene unversionierte Bestandsdaten gefunden (ohne install-state.json)."
-            );
-            handle_existing(
-                args,
-                &kombat,
-                "legacy",
-                config_dir,
-                data_dir,
-                current_app,
-                current_schema,
-                4,
-                eingabe,
-                ausgabe,
-            )
-        }
-        Kompatibilitaet::InkompatibelNeuer { state } => {
-            let _ = writeln!(
-                ausgabe,
-                "WARNUNG: Vorhandene Daten stammen von einer neueren Version ({}, Schema {}) als diese Installation ({current_app}, Schema {current_schema}).",
-                state.app_version, state.schema_version
-            );
-            handle_existing(
-                args,
-                &kombat,
-                &state.app_version,
-                config_dir,
-                data_dir,
-                current_app,
-                current_schema,
-                3,
-                eingabe,
-                ausgabe,
-            )
-        }
+    if let Some((version, check_code)) =
+        vorhandene_version_und_code(&kombat, current_app, current_schema, ausgabe)
+    {
+        return handle_existing(
+            args,
+            &kombat,
+            version,
+            config_dir,
+            data_dir,
+            current_app,
+            current_schema,
+            check_code,
+            eingabe,
+            ausgabe,
+        );
     }
+
+    let _ = writeln!(
+        ausgabe,
+        "Status: Neuinstallation (Version {current_app}, Schema {current_schema})."
+    );
+    if args.check_only {
+        return Ok(0);
+    }
+    let state = neuer_state(current_app, current_schema);
+    speichere_install_state(config_dir, &state)?;
+    let _ = writeln!(
+        ausgabe,
+        "Installationsstand gespeichert: {}",
+        config_dir.join("install-state.json").display()
+    );
+    Ok(0)
 }
 
 #[allow(clippy::too_many_arguments)]

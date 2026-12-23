@@ -182,13 +182,43 @@ pub fn tabelle(backend: Backend) -> Vec<StufenZeile> {
         .collect()
 }
 
+type ZeilenWerte = (&'static str, Vec<&'static str>, Option<bool>, &'static str);
+
+fn werte_agy(stufe: Stufe) -> ZeilenWerte {
+    match stufe {
+        Stufe::Lesen => (
+            "Lesen",
+            AGY_LESEN_WERKZEUGE.to_vec(),
+            None,
+            "Dateien lesen und suchen, nur lesend.",
+        ),
+        Stufe::Schreiben => {
+            let mut werkzeuge = AGY_LESEN_WERKZEUGE.to_vec();
+            werkzeuge.extend(AGY_SCHREIBEN_WERKZEUGE);
+            (
+                "Schreiben",
+                werkzeuge,
+                None,
+                "Zusätzlich Dateien ändern, nur in der Arbeitskopie.",
+            )
+        }
+        Stufe::Ausfuehren => {
+            let mut werkzeuge = AGY_LESEN_WERKZEUGE.to_vec();
+            werkzeuge.extend(AGY_SCHREIBEN_WERKZEUGE);
+            werkzeuge.extend(AGY_AUSFUEHREN_WERKZEUGE);
+            (
+                "Ausführen",
+                werkzeuge,
+                Some(false),
+                "Zusätzlich Befehle in der Terminal-Sandbox, Befehle ohne Netz.",
+            )
+        }
+        Stufe::Kein => unreachable!("Stufe::Kein wird vorher behandelt"),
+    }
+}
+
 fn zeile_ohne_sperre(backend: Backend, stufe: Stufe) -> StufenZeile {
-    let (label, werkzeuge, befehle_netz, hinweis): (
-        &'static str,
-        Vec<&'static str>,
-        Option<bool>,
-        &'static str,
-    ) = match (backend, stufe) {
+    let (label, werkzeuge, befehle_netz, hinweis): ZeilenWerte = match (backend, stufe) {
         (_, Stufe::Kein) => (
             "Kein Zugriff",
             vec![],
@@ -232,33 +262,7 @@ fn zeile_ohne_sperre(backend: Backend, stufe: Stufe) -> StufenZeile {
             Some(false),
             "Wie Schreiben: Befehle in der Sandbox ohne Netz (Befehlsnetz nur mit --allow-command-net).",
         ),
-        (Backend::Agy, Stufe::Lesen) => (
-            "Lesen",
-            AGY_LESEN_WERKZEUGE.to_vec(),
-            None,
-            "Dateien lesen und suchen, nur lesend.",
-        ),
-        (Backend::Agy, Stufe::Schreiben) => {
-            let mut werkzeuge = AGY_LESEN_WERKZEUGE.to_vec();
-            werkzeuge.extend(AGY_SCHREIBEN_WERKZEUGE);
-            (
-                "Schreiben",
-                werkzeuge,
-                None,
-                "Zusätzlich Dateien ändern, nur in der Arbeitskopie.",
-            )
-        }
-        (Backend::Agy, Stufe::Ausfuehren) => {
-            let mut werkzeuge = AGY_LESEN_WERKZEUGE.to_vec();
-            werkzeuge.extend(AGY_SCHREIBEN_WERKZEUGE);
-            werkzeuge.extend(AGY_AUSFUEHREN_WERKZEUGE);
-            (
-                "Ausführen",
-                werkzeuge,
-                Some(false),
-                "Zusätzlich Befehle in der Terminal-Sandbox, Befehle ohne Netz.",
-            )
-        }
+        (Backend::Agy, s) => werte_agy(s),
         (_, Stufe::Lesen) => (
             "Lesen",
             PROVIDER_LESEN_WERKZEUGE.to_vec(),

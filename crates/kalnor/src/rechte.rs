@@ -50,6 +50,7 @@ const EINTRAEGE_MAX: usize = 200_000;
 /// Ergebnis einer Reparatur: Anzahl angepasster Eintraege.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reparatur {
+    /// Anzahl der auf Nur-Besitzer gesetzten Einträge.
     pub angepasst: usize,
 }
 
@@ -172,6 +173,11 @@ impl Lauf {
 
 /// Sichert einen Ordner ab. `Ok(None)`: Ordner fehlt, ist kein Ordner oder
 /// nicht oeffenbar. Fehler nur bei fremdem Besitz der Wurzel.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn der Wurzelordner nicht dem aktuellen
+/// Benutzer gehört.
 pub fn ordner_absichern(ordner: &Path, umfang_konfig: bool) -> Result<Option<Reparatur>, Fehler> {
     let Ok(fd) = oeffnen_ordner(ordner) else {
         return Ok(None);
@@ -228,6 +234,10 @@ pub fn ordner_absichern(ordner: &Path, umfang_konfig: bool) -> Result<Option<Rep
 }
 
 /// Startpruefung beider Ordner; gibt bei einer Reparatur eine Hinweiszeile aus.
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`ordner_absichern`] zurück, wenn einer der Ordner fremdem Besitz gehört.
 pub fn start_pruefung() -> Result<(), Fehler> {
     let mut ordner = Vec::new();
     if let Ok(daten) = konfig::daten_verzeichnis_lesend() {

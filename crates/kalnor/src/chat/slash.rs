@@ -3,26 +3,40 @@
 /// Ein erkannter Slash-Befehl.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Slash {
+    /// Zeigt die Hilfe zu den verfügbaren Slash-Befehlen.
     Help,
+    /// Fügt ein Bild aus der Zwischenablage an den nächsten Auftrag an.
     Image,
     /// Vorbelegte Folgeaufträge oder eine leere interaktive Sammlung.
     Queue(Vec<String>),
+    /// Startet eine neue Unterhaltung.
     New,
+    /// Zeigt die letzten Läufe (optional gefiltert nach Anzahl oder Suchbegriff).
     Runs(Option<String>),
+    /// Zeigt den aktuellen Status der Unterhaltung und Sitzung.
     Status,
+    /// Zeigt die bisher angefallenen Kosten.
     Cost,
+    /// Beendet den interaktiven Chat.
     Quit,
+    /// Wählt ein Modell oder listet verfügbare Modelle auf.
     Model(Option<String>),
+    /// Wählt ein Backend oder listet verfügbare Backends auf.
     Backend(Option<String>),
+    /// Wählt die Zugriffsstufe oder zeigt die aktuelle Stufe.
     Access(Option<String>),
     /// `None` zeigt die Stufe, `Some("off")` schaltet sie ab.
     Reasoning(Option<String>),
+    /// Zeigt die ausstehenden Änderungen der Arbeitskopie.
     Changes,
     /// Mit `yes` entfaellt die Rueckfrage.
     Apply {
+        /// Überspringt die interaktive Bestätigungsfrage.
         ja: bool,
     },
+    /// Verwirft ausstehende Änderungen der Arbeitskopie.
     Discard {
+        /// Überspringt die interaktive Bestätigungsfrage.
         ja: bool,
     },
     /// Ohne Argument: Liste und Auswahl; sonst `NAMEN`, `none` oder `write NAMEN|none`.
@@ -112,6 +126,7 @@ pub(super) fn argumentwerte(
 pub enum Analyse {
     /// Normaler Auftrag (auch `//text` fuer einen Auftrag mit fuehrendem `/`).
     Auftrag(String),
+    /// Erkannter Slash-Befehl.
     Befehl(Slash),
     /// Fehlerhafter Slash-Befehl mit Meldung fuer den Menschen.
     Fehler(String),

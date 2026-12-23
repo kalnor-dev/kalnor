@@ -57,6 +57,10 @@ pub fn agy_stufe(stufe: Stufe) -> AgyStufe {
 /// Ablage der `agy`-Sitzungen (`~/.gemini/antigravity-cli/conversations` in der Huelle):
 /// ein eigener Ordner je Projekt im Datenordner (Schluessel: SHA-256 des kanonischen Pfads),
 /// nie der echte `~/.gemini/antigravity-cli`-Ordner.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Io`] zurück, wenn der Sitzungsordner nicht angelegt werden kann.
 pub fn agy_sitzungsablage(daten_wurzel: &Path, cwd: &Path) -> Result<PathBuf, Fehler> {
     use sha2::{Digest as _, Sha256};
     let kanonisch = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
@@ -87,6 +91,11 @@ impl AgyLaufLaufzeit {
     /// Legt den `0o700`-Runtime-Ordner unter `crate::broker::runtime_basis()` an, schreibt
     /// `settings.json` und `mcp_config.json` (`0o600`, `create_new`, `O_NOFOLLOW`) und bindet
     /// einen bereits gestarteten `GeheimnisProxy`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die Runtime-Basis nicht ermittelt oder der Ordner
+    /// bzw. die Konfigurationsdateien nicht sicher angelegt werden können.
     pub fn anlegen_mit_proxy(
         run_id: &RunId,
         stufe: AgyStufe,
@@ -98,6 +107,11 @@ impl AgyLaufLaufzeit {
     }
 
     /// Wie [`Self::anlegen_mit_proxy`], aber mit explizitem Basisordner.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`Fehler::Bedienung`] zurück, wenn `basis` hinter einem Symlink liegt, oder
+    /// [`Fehler::Io`] bei Ordner- bzw. Dateifehlern.
     pub fn anlegen_in(
         basis: &Path,
         run_id: &RunId,
@@ -289,6 +303,11 @@ fn home_verzeichnis() -> Result<PathBuf, Fehler> {
 
 /// Baut die `agy`-Huelle samt `AgyProfil` und `AgyLaufLaufzeit` (mit Host-Keyring-Preflight im
 /// Produktivbetrieb, bzw. synthetischem leerem Store in Unit-Tests).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn der Geheimnis-Proxy, die Laufzeitdateien oder die
+/// `bwrap`-Hülle nicht erstellt werden können.
 #[allow(clippy::too_many_arguments)]
 pub fn huelle_fuer_lauf(
     run_id: &RunId,
@@ -415,12 +434,19 @@ const AGY_MODELLE_TTL: Duration = Duration::from_secs(60);
 /// Gruppiertes `agy`-Modell (Basis-ID samt optionaler Effort-Varianten `(stufe, slug)`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgyModellGruppe {
+    /// Basis-Modell-ID ohne Effort-Suffix.
     pub id: String,
+    /// Anzeigename des Modells.
     pub name: String,
+    /// Ob es sich um das Standardmodell handelt.
     pub standard: bool,
+    /// Ob das Modell Bildeingaben unterstützt.
     pub vision: bool,
+    /// Verfügbare Effort-Stufen dieser Modellgruppe.
     pub effort_levels: Vec<String>,
+    /// Optionale voreingestellte Effort-Stufe.
     pub effort_default: Option<String>,
+    /// Zugeordnete Varianten als `(stufe, slug)`-Paare.
     pub varianten: Vec<(String, String)>,
 }
 

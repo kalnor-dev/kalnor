@@ -26,8 +26,11 @@ use crate::verbrauch_archiv::{ArchivGruppe, ArchivUeberlappung};
 pub struct BerichtAntwort {
     /// Gewaehlte Herkunft: `all`, `kalnor` oder `external`.
     pub origin: String,
+    /// Gesamtsumme über alle enthaltenen Quellen.
     pub total: ModellBericht,
+    /// Aufschlüsselung je Backend.
     pub by_backend: BTreeMap<String, ModellBericht>,
+    /// Aufschlüsselung je Modell.
     pub by_model: Vec<ModellBericht>,
     /// Verlauf je UTC-Monat und Backend ueber alle Herkuenfte; folgt dem Zeitraum.
     pub by_month: Vec<MonatsZeile>,
@@ -47,10 +50,14 @@ pub struct BerichtAntwort {
 /// Summe einer Maschine im Bericht.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MaschinenZeile {
+    /// Maschinenkennung (`usage_sync` bzw. Archiv).
     pub machine: String,
+    /// Anzahl der enthaltenen Anfragen.
     #[serde(rename = "request_count")]
     pub anzahl_requests: u64,
+    /// Aufsummierte Token-Zahlen.
     pub tokens: TokenSummen,
+    /// Aufsummierte Kosten.
     #[serde(rename = "cost")]
     pub kosten: KostenSummen,
 }
@@ -58,11 +65,16 @@ pub struct MaschinenZeile {
 /// Summe eines Backends in einem UTC-Monat (`month` = `YYYY-MM`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MonatsZeile {
+    /// UTC-Monat (`YYYY-MM`).
     pub month: String,
+    /// Backend-Name.
     pub backend: String,
+    /// Anzahl der enthaltenen Anfragen.
     #[serde(rename = "request_count")]
     pub anzahl_requests: u64,
+    /// Aufsummierte Token-Zahlen.
     pub tokens: TokenSummen,
+    /// Aufsummierte Kosten.
     #[serde(rename = "cost")]
     pub kosten: KostenSummen,
 }
@@ -75,8 +87,10 @@ pub struct Abdeckung {
     /// Maschine eines Archivs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
+    /// Frühester abgedeckter UTC-Tag (`YYYY-MM-DD`).
     #[serde(rename = "from")]
     pub von: String,
+    /// Spätester abgedeckter UTC-Tag (`YYYY-MM-DD`).
     #[serde(rename = "to")]
     pub bis: String,
 }
@@ -115,12 +129,16 @@ fn monatszeilen(paare: &[(String, ModellBericht)]) -> Vec<MonatsZeile> {
 /// Herkunft des Verbrauchs im Bericht.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Herkunft {
+    /// Alle Quellen (Kalnor-Ledger und externe Sitzungen/Archive).
     Alle,
+    /// Nur Läufe aus dem lokalen Kalnor-Ledger.
     Kalnor,
+    /// Nur externe Sitzungen und Archive.
     Extern,
 }
 
 impl Herkunft {
+    /// Stabiler CLI-/JSON-Name der Herkunft (`all`, `kalnor` oder `external`).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -132,6 +150,10 @@ impl Herkunft {
 }
 
 /// Parst die Herkunft; fehlende Auswahl bedeutet `all`.
+///
+/// # Errors
+///
+/// Gibt [`crate::fehler::Fehler::Bedienung`] zurück, wenn `auswahl` unbekannt ist.
 pub fn herkunft(auswahl: Option<&str>) -> Result<Herkunft, crate::fehler::Fehler> {
     match auswahl.unwrap_or("all") {
         "all" => Ok(Herkunft::Alle),
@@ -155,8 +177,11 @@ pub enum ImportModus {
 /// Wo der Import externer Sitzungen liest und seinen Index fuehrt.
 #[derive(Debug, Clone)]
 pub struct ExternKonfig {
+    /// Pfad zur SQLite-Indexdatei `extern-usage.sqlite`.
     pub index: PathBuf,
+    /// Wurzelordner der zu lesenden externen Sitzungsdateien.
     pub wurzeln: Wurzeln,
+    /// Ausführungsmodus des externen Imports (synchron oder Hintergrund).
     pub modus: ImportModus,
     /// Hostname dieses Rechners; Archive dieser Maschine werden gegen den
     /// Live-Index entdoppelt.
@@ -186,6 +211,10 @@ impl ExternKonfig {
 }
 
 /// Parst den CLI- und Web-Zeitraum; fehlende Auswahl bedeutet `all`.
+///
+/// # Errors
+///
+/// Gibt [`crate::fehler::Fehler::Bedienung`] zurück, wenn `auswahl` unbekannt ist.
 pub fn zeitraum(auswahl: Option<&str>) -> Result<Berichtszeitraum, crate::fehler::Fehler> {
     match auswahl.unwrap_or("all") {
         "today" => Ok(Berichtszeitraum::Heute),
@@ -202,6 +231,11 @@ pub fn zeitraum(auswahl: Option<&str>) -> Result<Berichtszeitraum, crate::fehler
 /// gelten fuer einzelne Usage-Zeitstempel, damit ein Lauf ueber eine UTC-
 /// Tagesgrenze korrekt geteilt wird. Externer Verbrauch kennt keinen Lauf und
 /// entfaellt bei `run`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn Lauf-IDs oder Ereignisse nicht aus dem Ledger
+/// gelesen werden können.
 pub fn laden(
     ledger: Option<&SqliteLedger>,
     preise: &PreisTabelle,
@@ -224,6 +258,11 @@ pub fn laden(
 }
 
 /// Wie [`laden`], aber fuer eine Menge von Laeufen (etwa eine Kette samt Schrittlaeufen).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn Lauf-IDs oder Ereignisse nicht aus dem Ledger
+/// gelesen werden können.
 pub fn laden_fuer(
     ledger: Option<&SqliteLedger>,
     preise: &PreisTabelle,
@@ -233,47 +272,9 @@ pub fn laden_fuer(
     herkunft: Herkunft,
     extern_konfig: Option<&ExternKonfig>,
 ) -> Result<BerichtAntwort, String> {
-    let run = laeufe;
-    let mut input = Vec::new();
-    let mut kalnor_sitzungen: HashSet<String> = HashSet::new();
+    let (input, kalnor_sitzungen, ledger_tage) =
+        sammle_ledger_eingaben(ledger, preise, laeufe, herkunft)?;
     let mut abdeckung: Vec<Abdeckung> = Vec::new();
-    let mut ledger_tage: Option<(String, String)> = None;
-    if let Some(ledger) = ledger {
-        for run_id in ledger.lauf_ids().map_err(|fehler| fehler.to_string())? {
-            let ereignisse = ledger
-                .ereignisse(&run_id)
-                .map_err(|fehler| fehler.to_string())?;
-            for ereignis in &ereignisse {
-                if let Payload::RunStarted(gestartet) = &ereignis.payload
-                    && let Wert::Bekannt(sitzung) = &gestartet.session_id
-                {
-                    kalnor_sitzungen.insert(sitzung.clone());
-                }
-            }
-            if herkunft != Herkunft::Extern
-                && let Some((von, bis)) = usage_tage(std::slice::from_ref(&ereignisse))
-            {
-                ledger_tage = Some(match ledger_tage {
-                    Some((v, b)) => (v.min(von), b.max(bis)),
-                    None => (von, bis),
-                });
-            }
-            if herkunft == Herkunft::Extern
-                || run.is_some_and(|menge| !menge.contains(run_id.as_str()))
-                || ereignisse.is_empty()
-            {
-                continue;
-            }
-            let projektion = projiziere(
-                &ereignisse,
-                Quelle::Live,
-                billing_modus(&ereignisse),
-                preise,
-                &BillingEingaben::default(),
-            );
-            input.push((ereignisse, projektion));
-        }
-    }
     let mut by_model = if herkunft == Herkunft::Extern {
         Vec::new()
     } else {
@@ -303,7 +304,7 @@ pub fn laden_fuer(
     let mut import = None;
     let mut archiv_ueberlappung = None;
     if herkunft != Herkunft::Kalnor
-        && run.is_none()
+        && laeufe.is_none()
         && let Some(konfig) = extern_konfig
     {
         let (ergebnis, status) =
@@ -325,6 +326,76 @@ pub fn laden_fuer(
         archiv_ueberlappung = ergebnis.archiv_ueberlappung;
         import = Some(status);
     }
+    let by_machine = baue_maschinenzeilen(by_machine_map);
+    let (total, by_backend) = falte_backends(&by_model);
+    Ok(BerichtAntwort {
+        origin: herkunft.name().to_owned(),
+        total,
+        by_backend,
+        by_model,
+        by_month: monatszeilen(&by_month_roh),
+        coverage: abdeckung,
+        external_import: import,
+        by_machine,
+        archive_overlap: archiv_ueberlappung,
+    })
+}
+
+type LedgerEingaben = (
+    Vec<(Vec<kalnor_protocol::Ereignis>, kalnor_ledger::Projektion)>,
+    HashSet<String>,
+    Option<(String, String)>,
+);
+
+fn sammle_ledger_eingaben(
+    ledger: Option<&SqliteLedger>,
+    preise: &PreisTabelle,
+    laeufe: Option<&HashSet<String>>,
+    herkunft: Herkunft,
+) -> Result<LedgerEingaben, String> {
+    let mut input = Vec::new();
+    let mut kalnor_sitzungen: HashSet<String> = HashSet::new();
+    let mut ledger_tage: Option<(String, String)> = None;
+    if let Some(ledger) = ledger {
+        for run_id in ledger.lauf_ids().map_err(|fehler| fehler.to_string())? {
+            let ereignisse = ledger
+                .ereignisse(&run_id)
+                .map_err(|fehler| fehler.to_string())?;
+            for ereignis in &ereignisse {
+                if let Payload::RunStarted(gestartet) = &ereignis.payload
+                    && let Wert::Bekannt(sitzung) = &gestartet.session_id
+                {
+                    kalnor_sitzungen.insert(sitzung.clone());
+                }
+            }
+            if herkunft != Herkunft::Extern
+                && let Some((von, bis)) = usage_tage(std::slice::from_ref(&ereignisse))
+            {
+                ledger_tage = Some(match ledger_tage {
+                    Some((v, b)) => (v.min(von), b.max(bis)),
+                    None => (von, bis),
+                });
+            }
+            if herkunft == Herkunft::Extern
+                || laeufe.is_some_and(|menge| !menge.contains(run_id.as_str()))
+                || ereignisse.is_empty()
+            {
+                continue;
+            }
+            let projektion = projiziere(
+                &ereignisse,
+                Quelle::Live,
+                billing_modus(&ereignisse),
+                preise,
+                &BillingEingaben::default(),
+            );
+            input.push((ereignisse, projektion));
+        }
+    }
+    Ok((input, kalnor_sitzungen, ledger_tage))
+}
+
+fn baue_maschinenzeilen(by_machine_map: BTreeMap<String, ModellBericht>) -> Vec<MaschinenZeile> {
     let mut by_machine: Vec<MaschinenZeile> = by_machine_map
         .into_iter()
         .filter(|(_, z)| z.anzahl_requests > 0)
@@ -347,18 +418,20 @@ pub fn laden_fuer(
             .cmp(&tok_sum(&a.tokens))
             .then_with(|| a.machine.cmp(&b.machine))
     });
+    by_machine
+}
+
+fn falte_backends(by_model: &[ModellBericht]) -> (ModellBericht, BTreeMap<String, ModellBericht>) {
     let mut by_backend: BTreeMap<String, ModellBericht> = BTreeMap::new();
     let mut total = leer("all", "all");
-    for zeile in &by_model {
+    let mut runs_by_backend: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut runs_total = BTreeSet::new();
+    for zeile in by_model {
         addiere(&mut total, zeile);
         let backend = by_backend
             .entry(zeile.backend.clone())
             .or_insert_with(|| leer(&zeile.backend, "all"));
         addiere(backend, zeile);
-    }
-    let mut runs_by_backend: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut runs_total = BTreeSet::new();
-    for zeile in &by_model {
         for run_id in &zeile.run_ids {
             runs_total.insert(run_id.clone());
             runs_by_backend
@@ -377,17 +450,59 @@ pub fn laden_fuer(
     for zeile in by_backend.values_mut() {
         setze_tokens_pro_sekunde(zeile);
     }
-    Ok(BerichtAntwort {
-        origin: herkunft.name().to_owned(),
-        total,
-        by_backend,
-        by_model,
-        by_month: monatszeilen(&by_month_roh),
-        coverage: abdeckung,
-        external_import: import,
-        by_machine,
-        archive_overlap: archiv_ueberlappung,
-    })
+    (total, by_backend)
+}
+
+fn extern_archiv_laden(
+    index: &ExternIndex,
+    ab_tag: Option<&str>,
+    host: Option<&str>,
+    preise: &PreisTabelle,
+    ergebnis: &mut ExternErgebnis,
+) -> Option<String> {
+    match index.archiv_bericht(ab_tag, host) {
+        Ok(archiv) => {
+            ergebnis.zeilen.extend(
+                archiv
+                    .gruppen
+                    .iter()
+                    .map(|gruppe| archiv_zeile(gruppe, preise)),
+            );
+            ergebnis.monate.extend(
+                archiv
+                    .monate
+                    .iter()
+                    .map(|(monat, gruppe)| (monat.clone(), archiv_zeile(gruppe, preise))),
+            );
+            ergebnis.maschinen.extend(
+                archiv
+                    .maschinen
+                    .iter()
+                    .map(|(maschine, gruppe)| (maschine.clone(), archiv_zeile(gruppe, preise))),
+            );
+            ergebnis.archiv_ueberlappung = archiv.ueberlappung;
+        }
+        Err(e) => return Some(format!("Archiv: {e}")),
+    }
+    match index.archiv_liste() {
+        Ok(liste) => {
+            ergebnis
+                .abdeckung
+                .extend(
+                    liste
+                        .into_iter()
+                        .filter(|m| !m.from.is_empty())
+                        .map(|m| Abdeckung {
+                            source: "archive".to_owned(),
+                            machine: Some(m.machine),
+                            von: m.from,
+                            bis: m.to,
+                        }),
+                )
+        }
+        Err(e) => return Some(format!("Archiv: {e}")),
+    }
+    None
 }
 
 /// Importiert Neues und liefert die externen Zeilen. Fehler machen den Bericht
@@ -456,50 +571,13 @@ fn extern_zeilen(
         Err(e) => fehler = fehler.or(Some(e)),
     }
     if fehler.is_none() {
-        match index.archiv_bericht(ab_tag.as_deref(), konfig.host.as_deref()) {
-            Ok(archiv) => {
-                ergebnis.zeilen.extend(
-                    archiv
-                        .gruppen
-                        .iter()
-                        .map(|gruppe| archiv_zeile(gruppe, preise)),
-                );
-                ergebnis.monate.extend(
-                    archiv
-                        .monate
-                        .iter()
-                        .map(|(monat, gruppe)| (monat.clone(), archiv_zeile(gruppe, preise))),
-                );
-                ergebnis.maschinen.extend(
-                    archiv
-                        .maschinen
-                        .iter()
-                        .map(|(maschine, gruppe)| (maschine.clone(), archiv_zeile(gruppe, preise))),
-                );
-                ergebnis.archiv_ueberlappung = archiv.ueberlappung;
-            }
-            Err(e) => fehler = Some(format!("Archiv: {e}")),
-        }
-    }
-    if fehler.is_none() {
-        match index.archiv_liste() {
-            Ok(liste) => {
-                ergebnis
-                    .abdeckung
-                    .extend(
-                        liste
-                            .into_iter()
-                            .filter(|m| !m.from.is_empty())
-                            .map(|m| Abdeckung {
-                                source: "archive".to_owned(),
-                                machine: Some(m.machine),
-                                von: m.from,
-                                bis: m.to,
-                            }),
-                    )
-            }
-            Err(e) => fehler = fehler.or(Some(format!("Archiv: {e}"))),
-        }
+        fehler = extern_archiv_laden(
+            &index,
+            ab_tag.as_deref(),
+            konfig.host.as_deref(),
+            preise,
+            &mut ergebnis,
+        );
     }
     let status = match fehler {
         Some(fehler) => ImportStatus {

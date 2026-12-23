@@ -30,46 +30,72 @@ const MAX_SYNC_ZEILEN: usize = 1_000_000;
 /// Optionale Konfiguration fuer `usage_sync` in `sources.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageSyncKonfig {
+    /// Lokaler Verzeichnis- oder Git-Repo-Pfad für den Verbrauchsaustausch.
     pub pfad: PathBuf,
+    /// Stabile Kennung dieser Maschine.
     pub machine_id: String,
+    /// Ob vor/nach dem Sync automatisch `git pull`/`git push` ausgeführt wird.
     pub git_sync: bool,
 }
 
 /// Eine einzelne konfliktfreie JSONL-Zeile je (Maschine, Tag, Backend, Modell).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UsageSyncZeile {
+    /// Formatversion der JSONL-Zeile.
     pub v: u8,
+    /// Kennung der erzeugenden Maschine.
     pub machine: String,
+    /// UTC-Tag (`YYYY-MM-DD`).
     pub day: String,
+    /// Backend-Name.
     pub backend: String,
+    /// Modellname.
     pub model: String,
+    /// Nicht gecachte Eingabetokens.
     pub inp: u64,
+    /// Aus dem Cache gelesene Tokens.
     pub cr: u64,
+    /// In den Cache geschriebene Tokens.
     pub cw: u64,
+    /// Ausgabetokens.
     pub out: u64,
+    /// Anzahl der zusammengefassten Anfragen.
     pub requests: u64,
 }
 
 /// Zusammenfassung eines `usage sync`-Laufs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct SyncBericht {
+    /// Kennung der lokalen Maschine.
     pub machine: String,
+    /// Verwendeter Sync-Ordnerpfad.
     pub path: String,
+    /// Anzahl exportierter Tageszeilen.
     pub exported_rows: usize,
+    /// Anzahl geschriebener JSONL-Dateien.
     pub exported_files: usize,
+    /// Importierte fremde Maschinenkennungen.
     pub imported_machines: Vec<String>,
+    /// Gesamtzahl importierter Zeilen.
     pub imported_rows: u64,
+    /// Ob vorher ein `git pull` ausgeführt wurde.
     pub git_pulled: bool,
+    /// Ob anschließend ein `git push` ausgeführt wurde.
     pub git_pushed: bool,
 }
 
 /// Zusammenfassung eines `usage import-ledger`-Laufs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LedgerImportBericht {
+    /// Ziel-Maschinenkennung im Archiv.
     pub machine: String,
+    /// Anzahl gespeicherter Tageszeilen.
     pub stored_rows: u64,
+    /// Summe der importierten Anfragen.
     pub requests: u64,
+    /// Frühester enthaltener UTC-Tag.
     pub from: String,
+    /// Spätester enthaltener UTC-Tag.
     pub to: String,
 }
 
@@ -127,6 +153,11 @@ fn expandiere_pfad(roh: &str) -> PathBuf {
 
 /// Laedt den optionalen `usage_sync`-Block aus `KALNOR_CONFIG/sources.json`
 /// bzw. `~/.config/kalnor/sources.json`. Fehlt die Datei oder `usage_sync`, gibt es `Ok(None)`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `sources.json` unlesbar, ungültiges JSON oder der
+/// `usage_sync`-Block fehlerhaft konfiguriert ist.
 pub fn konfig_laden() -> Result<Option<UsageSyncKonfig>, String> {
     let konfig_dir = konfig::konfig_verzeichnis();
     konfig_laden_aus(konfig_dir.as_deref())
@@ -207,6 +238,11 @@ fn tag_aus_ts(ts: &str) -> Option<String> {
 
 /// Liest alle `Usage`-Anfragen eines Ledgers als Tageszeilen je `(Tag, Backend, Modell)`
 /// plus alle darin vorkommenden `session_id`s (fuer die Entdoppelung gegen `extern-usage`).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn das Ledger nicht geöffnet oder Ereignisse nicht
+/// gelesen werden können.
 pub fn sammle_ledger_tageszeilen(
     ledger_pfad: &Path,
     preise: &PreisTabelle,
@@ -298,6 +334,11 @@ pub fn sammle_ledger_tageszeilen(
 /// Uebernimmt die historischen `Usage`-Anfragen eines (Backup-)Ledgers direkt als
 /// Archiv-Maschine in `extern-usage.sqlite`, damit Altwerte auch nach einem Reset
 /// vollstaendig im Bericht erscheinen.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `machine_id` ungültig ist, das Ledger fehlt oder
+/// Lesen bzw. Speichern im Archiv fehlschlägt.
 pub fn import_ledger_in_archiv(
     index_pfad: &Path,
     ledger_pfad: &Path,
@@ -599,6 +640,11 @@ fn git_abschliessen(sync_pfad: &Path, machine_id: &str) -> Result<bool, String> 
 }
 
 /// Fuehrt Export der eigenen Verbrauchsdaten und Import fremder Maschinen durch.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn Git-Sync, lokaler Export oder der Import fremder
+/// Maschinendaten fehlschlägt.
 pub fn sync_ausfuehren(
     daten_dir: &Path,
     konfig: &UsageSyncKonfig,

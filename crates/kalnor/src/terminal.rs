@@ -71,6 +71,10 @@ pub fn meldung_sicher(text: &str) -> String {
 
 /// Schreibt eine Zeile auf `stdout` ohne Panic bei geschlossenem Pipe-Leser (`EPIPE`).
 /// Liefert `Ok(false)`, wenn die Gegenseite geschlossen hat (`BrokenPipe`), sonst `Ok(true)`.
+///
+/// # Errors
+///
+/// Gibt I/O-Fehler beim Schreiben auf `stdout` zurück, außer `BrokenPipe`.
 pub fn stdout_zeile(zeile: impl std::fmt::Display) -> std::io::Result<bool> {
     use std::io::Write as _;
     let mut out = std::io::stdout().lock();
@@ -83,6 +87,10 @@ pub fn stdout_zeile(zeile: impl std::fmt::Display) -> std::io::Result<bool> {
 
 /// Schreibt einen Textblock auf `stdout` ohne Panic bei geschlossenem Pipe-Leser (`EPIPE`).
 /// Liefert `Ok(false)`, wenn die Gegenseite geschlossen hat (`BrokenPipe`), sonst `Ok(true)`.
+///
+/// # Errors
+///
+/// Gibt I/O-Fehler beim Schreiben auf `stdout` zurück, außer `BrokenPipe`.
 pub fn stdout_text(text: &str) -> std::io::Result<bool> {
     use std::io::Write as _;
     let mut out = std::io::stdout().lock();

@@ -26,16 +26,22 @@ pub const ORDNER: &str = "bilder";
 pub struct Bild {
     /// Nummer im Lauf (ab 1).
     pub nr: u32,
+    /// Geprüfter MIME-Typ (`image/png`, `image/jpeg`, `image/webp` oder `image/gif`).
     pub mime: &'static str,
+    /// Bereinigte Bildbytes.
     pub daten: Vec<u8>,
 }
 
 /// Ein abgelegtes Eingabebild eines Auftrags (`<daten>/bilder/<run_id>/input_<nr>.<ext>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EingabeBild {
+    /// Laufende Bildnummer (ab 1).
     pub nr: usize,
+    /// Geprüfter MIME-Typ des Eingabebilds.
     pub mime: &'static str,
+    /// Dateiendung passend zum MIME-Typ.
     pub ext: &'static str,
+    /// Absoluter Pfad zur abgelegten Bilddatei.
     pub pfad: PathBuf,
 }
 
@@ -71,6 +77,11 @@ pub fn mime_aus_inhalt(daten: &[u8]) -> Option<&'static str> {
 /// erlaubt nur PNG, JPEG, WebP und GIF; verwirft Metadaten (EXIF, XMP, IPTC,
 /// PNG-Text/Zeit, JPEG-APP1..15/COM, GIF-Kommentare) und lehnt abgeschnittene
 /// oder ungueltige Container ab.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn die Datei leer oder zu groß ist, ein nicht
+/// unterstütztes Format vorliegt oder der Bildcontainer beschädigt ist.
 pub fn bereinigen(bytes: &[u8]) -> Result<(Vec<u8>, &'static str, &'static str), String> {
     if bytes.is_empty() {
         return Err("Die Bilddatei ist leer.".to_owned());
@@ -472,6 +483,11 @@ fn ordner_vorbereiten(ordner: &Path) -> Result<(), String> {
 
 /// Legt ein Bild ab (0600 in einem 0700-Ordner, `create_new`: nichts wird ueberschrieben,
 /// kein Symlink gefolgt) und liefert den Verweis fuer das Ledger.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn der Medientyp nicht erlaubt ist, der Ordner nicht
+/// vorbereitet oder die Bilddatei nicht angelegt bzw. geschrieben werden kann.
 pub fn ablegen(daten: &Path, run_id: &RunId, bild: &Bild) -> Result<BildVerweis, String> {
     let Some((_, ext)) = endung(bild.mime) else {
         return Err(format!("Medientyp {} nicht erlaubt", bild.mime));
@@ -505,6 +521,11 @@ pub fn ablegen(daten: &Path, run_id: &RunId, bild: &Bild) -> Result<BildVerweis,
 
 /// Legt ein Eingabebild eines Auftrags ab (`<daten>/bilder/<run_id>/input_<nr>.<ext>`,
 /// `0o700`/`0o600`, `create_new`, `O_NOFOLLOW`) und prueft den Inhalt ueber Magic-Bytes.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `run_id`, `nr`, Dateigröße oder Bildformat ungültig
+/// sind oder der Ordner bzw. die Datei nicht sicher angelegt werden kann.
 pub fn ablegen_eingabe(
     daten: &Path,
     run_id: &str,
@@ -598,6 +619,10 @@ pub fn eingabe_liste(daten: &Path, run_id: &str) -> Vec<(usize, &'static str)> {
 }
 
 /// Liest Eingabebild `nr` eines Laufs (`input_<nr>.<ext>`) mit `O_NOFOLLOW` und Magic-Pruefung.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `run_id` ungültig ist.
 pub fn eingabe_lesen(
     daten: &Path,
     run_id: &str,

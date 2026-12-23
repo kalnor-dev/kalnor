@@ -148,6 +148,10 @@ fn index_pfade(quellen: &Quellen) -> Vec<String> {
 }
 
 /// Erzeugt den kompakten SessionStart-Kontext aus den freigegebenen Wissensquellen.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn die Themenkarte der Wissensquellen nicht erstellt werden kann.
 pub fn kontext_mit(quellen: &Quellen) -> Result<String, String> {
     let (karte, gesamt) = themenkarte(quellen)?;
     let pfade = index_pfade(quellen);
@@ -185,6 +189,10 @@ pub fn kontext_mit(quellen: &Quellen) -> Result<String, String> {
 }
 
 /// Laedt `sources.json` und rendert den kompakten SessionStart-Kontext.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `sources.json` nicht geladen oder die Themenkarte nicht erstellt werden kann.
 pub fn kontext_text() -> Result<String, String> {
     let quellen = quellen_laden()?;
     kontext_mit(&quellen)

@@ -91,12 +91,21 @@ pub fn stufen_fuer_modell(backend: Backend, modell: Option<&str>) -> Vec<&'stati
 
 /// Prueft eine Stufe fuer ein Backend und liefert sie unveraendert zurueck.
 /// Ob ein lokaler Server `reasoning_effort` kennt, prueft `run` zusaetzlich.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn die Stufe ungültig ist oder vom Backend nicht unterstützt wird.
 pub fn pruefen(backend: Backend, stufe: &str) -> Result<(), Fehler> {
     pruefen_modell(backend, None, stufe)
 }
 
 /// Wie [`pruefen`] mit dem gewaehlten Modell (`run --model`): bei einem Registry-Anbieter
 /// gelten die Stufen dieses Modells.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn `stufe` unbekannt ist, das Backend keinen
+/// Effort unterstützt oder das Modell diese Stufe nicht anbietet.
 pub fn pruefen_modell(backend: Backend, modell: Option<&str>, stufe: &str) -> Result<(), Fehler> {
     if !STUFEN.contains(&stufe) {
         return Err(Fehler::Bedienung(format!(
@@ -123,6 +132,11 @@ pub fn pruefen_modell(backend: Backend, modell: Option<&str>, stufe: &str) -> Re
 
 /// Fuehrt `--effort` und das Alias `--reasoning` zusammen. Beide gesetzt und
 /// verschieden ist ein Fehler; `--reasoning off` bleibt `--reasoning` allein.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn `--effort` und `--reasoning` beide gesetzt
+/// sind und sich widersprechen (außer `--reasoning off`).
 pub fn zusammenfuehren(
     effort: Option<&str>,
     reasoning: Option<&str>,

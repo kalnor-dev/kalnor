@@ -82,6 +82,10 @@ pub struct Gruppe {
 
 impl Gruppe {
     /// Startet `befehl` (siehe [`befehl`]) mit einer eindeutigen Marke in der Umgebung.
+    ///
+    /// # Errors
+    ///
+    /// Gibt I/O-Fehler zurück, wenn der Hilfsprozess nicht gestartet werden kann.
     pub fn starten(befehl: &mut Command) -> std::io::Result<Self> {
         static ZAEHLER: AtomicU64 = AtomicU64::new(0);
         let nanos = std::time::SystemTime::now()
@@ -100,6 +104,7 @@ impl Gruppe {
         })
     }
 
+    /// Gibt einen veränderlichen Zugriff auf den gestarteten Kindprozess zurück.
     pub fn kind(&mut self) -> &mut Child {
         &mut self.kind
     }
@@ -213,6 +218,10 @@ impl Drop for Gruppe {
 }
 
 /// Stellt einen Lesekanal auf nicht blockierend um.
+///
+/// # Errors
+///
+/// Gibt I/O-Fehler zurück, wenn `ioctl(FIONBIO)` auf dem Kanal fehlschlägt.
 pub fn nicht_blockierend(kanal: &impl AsFd) -> std::io::Result<()> {
     rustix::io::ioctl_fionbio(kanal, true).map_err(std::io::Error::from)
 }

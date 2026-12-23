@@ -24,14 +24,23 @@ static BELEGT: AtomicBool = AtomicBool::new(false);
 /// Fehler ohne Aufnahmeinhalt, Modellpfad oder Prozessausgabe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sprachfehler {
+    /// Die Eingabedatei entspricht nicht 16-kHz-Mono-PCM16-WAV.
     Format,
+    /// Die Aufnahme überschreitet die 60-Sekunden- oder Dateigrößengrenze.
     ZuGross,
+    /// Eine andere Aufnahme wird gerade transkribiert.
     Belegt,
+    /// Das lokale Sprachmodell wurde nicht gefunden.
     ModellFehlt,
+    /// Das lokale Spracherkennungsprogramm wurde nicht gefunden.
     ProgrammFehlt,
+    /// Die Spracherkennung hat das Zeitlimit überschritten.
     Frist,
+    /// Die Spracheingabe wurde abgebrochen.
     Abbruch,
+    /// Es wurde keine Sprache erkannt.
     KeineSprache,
+    /// Die lokale Verarbeitung der Aufnahme ist fehlgeschlagen.
     Verarbeitung,
 }
 

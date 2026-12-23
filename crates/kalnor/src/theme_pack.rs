@@ -387,7 +387,9 @@ pub enum ThemeError {
     Icons,
     /// A role pair does not reach the unrounded minimum contrast.
     Contrast {
+        /// Foreground role name that failed the contrast check.
         foreground: &'static str,
+        /// Background role name that failed the contrast check.
         background: &'static str,
     },
     /// The registry is internally inconsistent (e.g. duplicate or unknown hidden IDs).

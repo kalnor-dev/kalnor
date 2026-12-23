@@ -56,7 +56,9 @@ impl ProbeKategorie {
 /// Ergebnis einer Schluesselprobe. Enthaelt nie Rohantwort, Header oder Schluessel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProbeErgebnis {
+    /// Name des geprüften Backends.
     pub backend: String,
+    /// Klassifiziertes Ergebnis der Probe.
     pub kategorie: ProbeKategorie,
     /// HTTP-Status, soweit eine Antwort kam.
     pub http_status: Option<u16>,
@@ -187,6 +189,12 @@ pub(super) fn probe_beobachtung(
 /// Schluessel- bzw. Verbindungsprobe fuer ein Backend (`deepseek`, `kimi`, `codex`, `claude`,
 /// `agy`, `local`). Schreibt die Beobachtung ins Ledger; Basis-URL-Ueberschreibungen verweigern
 /// externe API-Proben (E7).
+///
+/// # Errors
+///
+/// Gibt [`ProbeAblehnung`] zurück, wenn das Backend keine Probe unterstützt, eine
+/// Basis-URL-Überschreibung aktiv ist, der Schlüssel fehlt oder die Beobachtung nicht
+/// gespeichert werden kann.
 pub fn pruefen(daten: &Path, backend: &str) -> Result<ProbeErgebnis, ProbeAblehnung> {
     match backend {
         "codex" => return pruefen_codex(daten),

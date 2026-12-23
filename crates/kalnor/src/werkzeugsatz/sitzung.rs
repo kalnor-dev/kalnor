@@ -14,15 +14,25 @@ use super::{DESKTOP_SERVER, DESKTOP_STOPP_DATEI, TARGET_STOPP_DATEI};
 /// `--target-minutes`. Andere Ziele oder Werkzeuge ohne Zielargument fallen auf `ASK` zurueck.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ZielSitzung {
+    /// Name des freigegebenen MCP-Servers.
     pub server: String,
+    /// Exaktes freigegebenes Ziel (z. B. Hostname, IP oder ID).
     pub ziel: String,
+    /// Gültigkeitsdauer der Freigabe in Minuten.
     pub minuten: u32,
+    /// Ablaufzeitpunkt als Sekunden seit Unix-Epoche.
     pub ende_epoch_s: u64,
+    /// Pfad zur Not-Aus-Datei des Laufs.
     pub stopp_datei: PathBuf,
 }
 
 impl ZielSitzung {
     /// Prueft einen MCP-Servernamen fuer eine zielgebundene Sitzungsfreigabe.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn der Server `desktop` heißt oder ungültige
+    /// Zeichen bzw. Länge hat.
     pub fn server_pruefen(server: &str) -> Result<(), String> {
         let sauber = server.trim();
         if sauber.eq_ignore_ascii_case(DESKTOP_SERVER) {
@@ -44,6 +54,11 @@ impl ZielSitzung {
     }
 
     /// Prueft ein Ziel-Identifier (Hostname, IP, VMID, Serial) — streng ohne Wildcards/Pfade.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn das Ziel leer, zu lang, mit `-` beginnend
+    /// oder außerhalb von `A-Za-z0-9._:-` ist.
     pub fn ziel_pruefen(ziel: &str) -> Result<(), String> {
         let sauber = ziel.trim();
         if sauber.is_empty()
@@ -62,6 +77,11 @@ impl ZielSitzung {
     }
 
     /// Parst `<SERVER>:<TARGET>` am ersten Doppelpunkt.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn der Doppelpunkt fehlt oder Server bzw. Ziel
+    /// ungültig sind.
     pub fn parsen(spec: &str) -> Result<(String, String), String> {
         let Some((srv, ziel)) = spec.split_once(':') else {
             return Err(
@@ -117,6 +137,7 @@ pub fn ziel_passt(erwartetes_ziel: &str, argumente: &Value) -> bool {
 pub struct DesktopSitzung {
     /// Kleingeschriebene App-ID.
     pub app_id: String,
+    /// Gültigkeitsdauer der Zustimmung in Minuten.
     pub minuten: u32,
     /// Ende der Zustimmung, Sekunden seit Epoche (Wanduhr).
     pub ende_epoch_s: u64,
@@ -126,6 +147,11 @@ pub struct DesktopSitzung {
 
 impl DesktopSitzung {
     /// Nur Zeichen einer App-ID; kein Muster, kein Pfad.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die App-ID leer, zu lang oder außerhalb von
+    /// `A-Za-z0-9._-` ist.
     pub fn app_pruefen(app: &str) -> Result<(), String> {
         if app.is_empty()
             || app.len() > 128
@@ -141,6 +167,10 @@ impl DesktopSitzung {
     /// Zentrale Sperrpruefung der App (`kalnor_desktop::sperre`, beide Modi). Gilt die
     /// Datei `desktop.v1.json` als lesbar und gueltig, zaehlen alle Stufen und der Modus;
     /// sonst nur die feste Sperre (der Server selbst startet dann ohnehin nicht).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die App durch die Desktop-Sperrliste blockiert ist.
     pub fn sperre_pruefen(app: &str) -> Result<(), String> {
         use kalnor_desktop::konfig::Konfig;
         let geladen = crate::konfig::konfig_verzeichnis()

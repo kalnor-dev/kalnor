@@ -356,18 +356,38 @@ impl LaufStarter<'_> {
                     .map_or("?".to_owned(), |code| code.to_string())
             ));
         };
-        self.live_zeigen(&run_id, &mut strom);
-        self.ereignisse_zeigen(&run_id, &mut strom, frager);
-        self.live_abschliessen(&mut strom);
+        self.lauf_abschliessen(
+            &run_id,
+            status.success(),
+            start,
+            frager,
+            &mut ergebnis,
+            &mut strom,
+        );
+        Ok(ergebnis)
+    }
+
+    fn lauf_abschliessen(
+        &self,
+        run_id: &RunId,
+        status_ok: bool,
+        start: Instant,
+        frager: &mut dyn FreigabeFrager,
+        ergebnis: &mut LaufErgebnis,
+        strom: &mut Strom,
+    ) {
+        self.live_zeigen(run_id, strom);
+        self.ereignisse_zeigen(run_id, strom, frager);
+        self.live_abschliessen(strom);
         for (name, ziel, _) in strom.offen.values() {
             self.anzeige.werkzeug(name, ziel, "ohne Ergebnis", false);
         }
         ergebnis.zustand = self
             .ledger
-            .zustand(&run_id)
+            .zustand(run_id)
             .map_or_else(|_| "unbekannt".to_owned(), |zustand| zustand.zustand);
-        ergebnis.erfolg = ergebnis.zustand == "succeeded" && status.success();
-        if let Ok(ereignisse) = self.ledger.ereignisse(&run_id) {
+        ergebnis.erfolg = ergebnis.zustand == "succeeded" && status_ok;
+        if let Ok(ereignisse) = self.ledger.ereignisse(run_id) {
             ergebnis.wochenrest = super::statuszeile::woche(&ereignisse);
             for ereignis in &ereignisse {
                 if let Payload::RunStarted(gestartet) = &ereignis.payload {
@@ -403,7 +423,6 @@ impl LaufStarter<'_> {
             }
             self.fusszeile(&ereignisse, start.elapsed());
         }
-        Ok(ergebnis)
     }
 
     /// Zeigt einen von einer anderen Oberfläche gestarteten Lauf mit derselben

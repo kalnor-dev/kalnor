@@ -23,9 +23,13 @@ pub const AGY_ATTR_USERNAME: &str = "antigravity";
 /// Ein Eintrag fuer den In-Memory-Store des Secret-Service-Proxys.
 #[derive(Clone, PartialEq, Eq)]
 pub struct GeheimnisEintrag {
+    /// Anzeigename des Secret-Service-Eintrags.
     pub label: String,
+    /// Suchattribute des Eintrags (z. B. `service`, `username`).
     pub attributes: BTreeMap<String, String>,
+    /// Roher Geheimniswert (wird in `Debug` geschwärzt).
     pub secret: Vec<u8>,
+    /// MIME-Inhaltstyp des Geheimniswerts.
     pub content_type: String,
 }
 
@@ -638,12 +642,22 @@ mod linux {
 
     impl GeheimnisProxy {
         /// Startet den Proxy mit einem synthetischen In-Memory-Store (ohne Host-Keyring-Zugriff).
+        ///
+        /// # Errors
+        ///
+        /// Gibt einen Fehler zurück, wenn die Runtime-Basis nicht ermittelt oder der Proxy
+        /// nicht gestartet werden kann.
         pub fn starten_mit_store(store: Vec<GeheimnisEintrag>) -> Result<Self, Fehler> {
             let basis = crate::broker::runtime_basis()?;
             Self::starten_mit_store_in(&basis, store)
         }
 
         /// Startet den Proxy mit einem In-Memory-Store unterhalb eines angegebenen Basisordners.
+        ///
+        /// # Errors
+        ///
+        /// Gibt einen Fehler zurück, wenn Socket-Ordner, `dbus-daemon` oder D-Bus-Export
+        /// fehlschlagen.
         pub fn starten_mit_store_in(
             basis: &Path,
             store: Vec<GeheimnisEintrag>,
@@ -654,6 +668,11 @@ mod linux {
         /// Liest einmalig die allowlisteten Antigravity-Geheimnisse vom Host-Session-Bus
         /// (falls vorhanden und entsperrt), merkt sie im zentralen Geheimnisfilter und
         /// startet den isolierten Proxy.
+        ///
+        /// # Errors
+        ///
+        /// Gibt einen Fehler zurück, wenn die Runtime-Basis nicht ermittelt, der Host-Preflight
+        /// oder der Start des isolierten Proxys fehlschlägt.
         pub fn starten_fuer_agy() -> Result<Self, Fehler> {
             let basis = crate::broker::runtime_basis()?;
             let eintraege = lese_host_agy_geheimnisse()?;
@@ -913,6 +932,52 @@ mod linux {
         }
     }
 
+    struct BusThreadHandle {
+        bus_thread: JoinHandle<()>,
+        stopp_tx: tokio::sync::oneshot::Sender<()>,
+        bereit_rx: std::sync::mpsc::Receiver<Result<(), String>>,
+    }
+
+    fn starte_bus_thread(
+        adresse: String,
+        zustand: Arc<Mutex<ProxyZustand>>,
+    ) -> Result<BusThreadHandle, Fehler> {
+        let (bereit_tx, bereit_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
+        let (stopp_tx, stopp_rx) = tokio::sync::oneshot::channel::<()>();
+        let bus_thread = std::thread::Builder::new()
+            .name("kalnor-security-proxy".to_owned())
+            .spawn(move || {
+                let rt = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(rt) => rt,
+                    Err(e) => {
+                        let _ = bereit_tx.send(Err(format!("tokio runtime: {e}")));
+                        return;
+                    }
+                };
+                rt.block_on(async move {
+                    match verbinde_und_exportiere(&adresse, zustand).await {
+                        Ok(conn) => {
+                            let _ = bereit_tx.send(Ok(()));
+                            let _ = stopp_rx.await;
+                            drop(conn);
+                        }
+                        Err(e) => {
+                            let _ = bereit_tx.send(Err(e));
+                        }
+                    }
+                });
+            })
+            .map_err(|f| proxy_fehler("Proxy-Faden", f))?;
+        Ok(BusThreadHandle {
+            bus_thread,
+            stopp_tx,
+            bereit_rx,
+        })
+    }
+
     fn starten_intern(
         basis: &Path,
         store: Vec<GeheimnisEintrag>,
@@ -967,38 +1032,13 @@ mod linux {
             warte_auf_socket(&socket_pfad, daemon)?;
         }
 
-        let (bereit_tx, bereit_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
-        let (stopp_tx, stopp_rx) = tokio::sync::oneshot::channel::<()>();
         let adresse = format!("unix:path={}", socket_pfad.display());
         let zustand = Arc::new(Mutex::new(ProxyZustand::aus_eintraegen(store)));
-
-        let bus_thread = std::thread::Builder::new()
-            .name("kalnor-security-proxy".to_owned())
-            .spawn(move || {
-                let rt = match tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                {
-                    Ok(rt) => rt,
-                    Err(e) => {
-                        let _ = bereit_tx.send(Err(format!("tokio runtime: {e}")));
-                        return;
-                    }
-                };
-                rt.block_on(async move {
-                    match verbinde_und_exportiere(&adresse, zustand).await {
-                        Ok(conn) => {
-                            let _ = bereit_tx.send(Ok(()));
-                            let _ = stopp_rx.await;
-                            drop(conn);
-                        }
-                        Err(e) => {
-                            let _ = bereit_tx.send(Err(e));
-                        }
-                    }
-                });
-            })
-            .map_err(|f| proxy_fehler("Proxy-Faden", f))?;
+        let BusThreadHandle {
+            bus_thread,
+            stopp_tx,
+            bereit_rx,
+        } = starte_bus_thread(adresse, zustand)?;
 
         let (socket_dir_fd, control_dir_fd, daemon) = aufraeumer.entwaffnen()?;
         let mut proxy = GeheimnisProxy {
@@ -1087,6 +1127,40 @@ mod linux {
         rt.block_on(lese_host_agy_geheimnisse_async())
     }
 
+    async fn suche_agy_item_pfade(
+        conn: &Connection,
+        service: &zbus::Proxy<'_>,
+        attrs: &HashMap<String, String>,
+    ) -> Vec<OwnedObjectPath> {
+        let mut unlocked_pfade: Vec<OwnedObjectPath> = match service
+            .call::<_, _, (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>)>("SearchItems", &(attrs,))
+            .await
+        {
+            Ok((unlocked, _locked)) => unlocked,
+            Err(_) => return Vec::new(),
+        };
+
+        if unlocked_pfade.is_empty()
+            && let Ok(alias_pfad) = service
+                .call::<_, _, OwnedObjectPath>("ReadAlias", &("default",))
+                .await
+            && alias_pfad.as_str() != "/"
+            && let Ok(coll) = zbus::Proxy::new(
+                conn,
+                BUS_NAME,
+                alias_pfad.as_ref(),
+                "org.freedesktop.Secret.Collection",
+            )
+            .await
+            && let Ok(gefundene) = coll
+                .call::<_, _, Vec<OwnedObjectPath>>("SearchItems", &(attrs,))
+                .await
+        {
+            unlocked_pfade = gefundene;
+        }
+        unlocked_pfade
+    }
+
     async fn lese_host_agy_geheimnisse_async() -> Result<Vec<GeheimnisEintrag>, Fehler> {
         let Ok(conn) = Connection::session().await else {
             return Ok(Vec::new());
@@ -1107,33 +1181,7 @@ mod linux {
             ("username".to_owned(), AGY_ATTR_USERNAME.to_owned()),
         ]);
 
-        let mut unlocked_pfade: Vec<OwnedObjectPath> = match service
-            .call::<_, _, (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>)>("SearchItems", &(&attrs,))
-            .await
-        {
-            Ok((unlocked, _locked)) => unlocked,
-            Err(_) => return Ok(Vec::new()),
-        };
-
-        if unlocked_pfade.is_empty()
-            && let Ok(alias_pfad) = service
-                .call::<_, _, OwnedObjectPath>("ReadAlias", &("default",))
-                .await
-            && alias_pfad.as_str() != "/"
-            && let Ok(coll) = zbus::Proxy::new(
-                &conn,
-                BUS_NAME,
-                alias_pfad.as_ref(),
-                "org.freedesktop.Secret.Collection",
-            )
-            .await
-            && let Ok(gefundene) = coll
-                .call::<_, _, Vec<OwnedObjectPath>>("SearchItems", &(&attrs,))
-                .await
-        {
-            unlocked_pfade = gefundene;
-        }
-
+        let unlocked_pfade = suche_agy_item_pfade(&conn, &service, &attrs).await;
         if unlocked_pfade.is_empty() {
             return Ok(Vec::new());
         }

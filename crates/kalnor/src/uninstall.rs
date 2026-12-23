@@ -69,6 +69,11 @@ struct BereinigungsPlan {
 }
 
 /// Führt `kalnor uninstall` aus und liefert den Exitcode.
+///
+/// # Errors
+///
+/// Gibt Fehler beim Prüfen der Kompatibilität oder beim Entfernen von Dateien und
+/// Verzeichnissen zurück.
 pub fn ausfuehren(args: UninstallArgs) -> Result<i32, Fehler> {
     let pfade = ermittle_zielpfade();
     let mut stdin = io::stdin().lock();
@@ -76,14 +81,8 @@ pub fn ausfuehren(args: UninstallArgs) -> Result<i32, Fehler> {
     ausfuehren_mit(&args, &pfade, &mut stdin, &mut stdout)
 }
 
-fn ausfuehren_mit(
-    args: &UninstallArgs,
-    pfade: &ZielPfade,
-    eingabe: &mut dyn BufRead,
-    ausgabe: &mut dyn Write,
-) -> Result<i32, Fehler> {
-    let kombat = pruefe_uninstall_kompatibilitaet(pfade)?;
-    match &kombat {
+fn zeige_kompatibilitaet(kombat: &Kompatibilitaet, ausgabe: &mut dyn Write) {
+    match kombat {
         Kompatibilitaet::Neu => {
             let _ = writeln!(
                 ausgabe,
@@ -118,6 +117,16 @@ fn ausfuehren_mit(
             );
         }
     }
+}
+
+fn ausfuehren_mit(
+    args: &UninstallArgs,
+    pfade: &ZielPfade,
+    eingabe: &mut dyn BufRead,
+    ausgabe: &mut dyn Write,
+) -> Result<i32, Fehler> {
+    let kombat = pruefe_uninstall_kompatibilitaet(pfade)?;
+    zeige_kompatibilitaet(&kombat, ausgabe);
 
     let plan = match bestimme_plan(args, eingabe, ausgabe) {
         Ok(Some(p)) => p,
@@ -156,26 +165,14 @@ fn ausfuehren_mit(
     #[cfg(target_os = "linux")]
     bereinige_systemd_dienste(pfade, args.dry_run, ausgabe);
 
-    for dir in &pfade.cache_dirs {
-        entferne_verzeichnis_sicher(dir, pfade.home.as_deref(), "Cache", args.dry_run, ausgabe)?;
-    }
-    for dir in &pfade.electron_dirs {
-        entferne_verzeichnis_sicher(
-            dir,
-            pfade.home.as_deref(),
-            "Desktop-Profil",
-            args.dry_run,
-            ausgabe,
-        )?;
-    }
-    for dir in &pfade.runtime_dirs {
-        entferne_verzeichnis_sicher(
-            dir,
-            pfade.home.as_deref(),
-            "Laufzeitordner",
-            args.dry_run,
-            ausgabe,
-        )?;
+    for (dirs, label) in [
+        (&pfade.cache_dirs, "Cache"),
+        (&pfade.electron_dirs, "Desktop-Profil"),
+        (&pfade.runtime_dirs, "Laufzeitordner"),
+    ] {
+        for dir in dirs {
+            entferne_verzeichnis_sicher(dir, pfade.home.as_deref(), label, args.dry_run, ausgabe)?;
+        }
     }
 
     if plan.entferne_daten {

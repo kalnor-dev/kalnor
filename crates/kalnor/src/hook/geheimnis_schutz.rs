@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+/// Zeitlimit für interne `git`-Aufrufe bei der Secrets-Guard-Prüfung.
 pub const TIMEOUT: Duration = Duration::from_secs(3);
+/// Exit-Code, mit dem der Hook einen unzulässigen Staging- oder Commit-Versuch blockiert.
 pub const BLOCK: i32 = 2;
 
 const ENV_TEMPLATES: [&str; 4] = [".env.example", ".env.sample", ".env.template", ".env.dist"];
@@ -32,6 +34,7 @@ const HARMLOSE_GIT_SUBS: [&str; 15] = [
     "branch",
 ];
 
+/// Fehlertext eines fehlgeschlagenen Secrets-Guard-Prüfschritts (fail-closed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardError(pub String);
 
@@ -686,6 +689,53 @@ fn ist_wissens_worktree(prefix: &[String], cwd: &Path) -> Result<bool, GuardErro
     Ok(root.join("_meta/frontmatter-schema.md").is_file())
 }
 
+fn inspect_powershell(
+    payload: &Value,
+    cwd_path: &Path,
+) -> Result<(bool, Vec<String>, bool), GuardError> {
+    let command = payload
+        .get("tool_input")
+        .and_then(|v| v.get("command"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    for segment in segments(command) {
+        let trimmed = segment.trim_start();
+        let after_amp = trimmed
+            .strip_prefix('&')
+            .map(str::trim_start)
+            .unwrap_or(trimmed);
+        let low = after_amp.to_lowercase();
+        let rest = if low.starts_with("git.exe") {
+            &after_amp[7..]
+        } else if low.starts_with("git") {
+            &after_amp[3..]
+        } else {
+            continue;
+        };
+        if !rest.chars().next().is_some_and(char::is_whitespace) {
+            continue;
+        }
+        let rest = rest.trim_start();
+        if rest.starts_with('-') {
+            return Err(GuardError(
+                "PowerShell-Git-Optionen verlangen Bash".to_owned(),
+            ));
+        }
+        let sub = rest
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_matches(['\'', '"', '`'])
+            .to_lowercase();
+        if matches!(sub.as_str(), "add" | "stage" | "commit") || !known_builtin(&sub, cwd_path)? {
+            return Err(GuardError(
+                "PowerShell-Git-Befehl muss ueber Bash laufen".to_owned(),
+            ));
+        }
+    }
+    Ok((false, Vec::new(), true))
+}
+
 fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
     let tool = payload
         .get("tool_name")
@@ -705,48 +755,7 @@ fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
     let cwd_path = Path::new(&cwd);
 
     if tool == "PowerShell" {
-        let command = payload
-            .get("tool_input")
-            .and_then(|v| v.get("command"))
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        for segment in segments(command) {
-            let trimmed = segment.trim_start();
-            let after_amp = trimmed
-                .strip_prefix('&')
-                .map(str::trim_start)
-                .unwrap_or(trimmed);
-            let low = after_amp.to_lowercase();
-            let rest = if low.starts_with("git.exe") {
-                &after_amp[7..]
-            } else if low.starts_with("git") {
-                &after_amp[3..]
-            } else {
-                continue;
-            };
-            if !rest.chars().next().is_some_and(char::is_whitespace) {
-                continue;
-            }
-            let rest = rest.trim_start();
-            if rest.starts_with('-') {
-                return Err(GuardError(
-                    "PowerShell-Git-Optionen verlangen Bash".to_owned(),
-                ));
-            }
-            let sub = rest
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .trim_matches(['\'', '"', '`'])
-                .to_lowercase();
-            if matches!(sub.as_str(), "add" | "stage" | "commit") || !known_builtin(&sub, cwd_path)?
-            {
-                return Err(GuardError(
-                    "PowerShell-Git-Befehl muss ueber Bash laufen".to_owned(),
-                ));
-            }
-        }
-        return Ok((false, Vec::new(), true));
+        return inspect_powershell(payload, cwd_path);
     }
 
     if tool != "Bash" {
@@ -832,6 +841,11 @@ fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
 }
 
 /// Prueft ein Hook-Payload; `Err(grund)` bedeutet Blockierung (Exit 2).
+///
+/// # Errors
+///
+/// Gibt die Begründung zurück, wenn die Nutzlast ungültig ist, die Prüfung fehlschlägt
+/// (fail-closed) oder geschützte Pfade gestagt bzw. committet werden sollen.
 pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
     if !payload.is_object() {
         return Err(

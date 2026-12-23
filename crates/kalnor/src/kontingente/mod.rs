@@ -46,10 +46,14 @@ pub const LADEN_OBERGRENZE: Duration = Duration::from_secs(
         + 10,
 );
 
+/// Momentaufnahme der beobachteten Kontingente über alle Backends und Dienste.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct KontingenteSnapshot {
+    /// Zeitpunkt der Abfrage als Unix-Sekunden.
     pub observed_at: u64,
+    /// Kontingentstatus je Backend.
     pub backends: Vec<BackendKontingent>,
+    /// Kontingentstatus optionaler Zusatzdienste.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub services: Vec<BackendKontingent>,
     /// Hinweise zur Abfrage, z. B. wenn eine Beobachtung nicht gespeichert werden konnte. Die
@@ -58,24 +62,37 @@ pub struct KontingenteSnapshot {
     pub hinweise: Vec<String>,
 }
 
+/// Beobachteter Kontingentstand eines einzelnen Backends oder Dienstes.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct BackendKontingent {
+    /// Name des Backends bzw. Dienstes.
     pub backend: String,
+    /// Normalisierter Status (`ok`, `low`, `exhausted` oder `unknown`).
     pub status: String,
+    /// Art des Kontingents (`window`, `balance`, usw.).
     pub kind: String,
+    /// Normalisierte Nutzdaten des Kontingents.
     pub values: Value,
+    /// Quelle der Beobachtung.
     pub source: String,
+    /// Beobachtungszeitpunkt als Unix-Sekunden.
     pub observed_at: Option<u64>,
+    /// Alter der Beobachtung in Sekunden.
     pub age_seconds: Option<u64>,
+    /// Optionale redigierte Fehlerkennung.
     pub error: Option<String>,
 }
 
+/// Fehler beim Laden oder Speichern von Kontingentbeobachtungen.
 #[derive(Debug)]
 pub enum KontingenteFehler {
+    /// Fehler beim Schreiben oder Lesen im Ledger.
     Ledger(kalnor_ledger::EventStoreFehler),
     /// Datenordner oder Ledger liessen sich nicht anlegen oder oeffnen (Grund ohne Geheimnisse).
     Oeffnen(String),
+    /// Fehler beim Erzeugen einer Lauf-ID für die Beobachtung.
     RunId(kalnor_protocol::RunIdFehler),
+    /// Der interne Cache-Mutex ist vergiftet oder nicht verfügbar.
     Mutex,
 }
 
@@ -121,7 +138,15 @@ pub struct Kontingente {
     cache: Mutex<Option<CacheEintrag>>,
 }
 
+struct AgyLedgerStand {
+    latest_by_window: std::collections::BTreeMap<String, (u64, Value, bool)>,
+    latest_at: u64,
+    latest_source: &'static str,
+    latest_buckets: Option<(u64, Value, String)>,
+}
+
 impl Kontingente {
+    /// Erzeugt einen neuen Kontingente-Cache für das angegebene Datenverzeichnis.
     #[must_use]
     pub fn neu(daten: PathBuf) -> Self {
         Self {
@@ -131,6 +156,11 @@ impl Kontingente {
     }
 
     /// Liefert einen Snapshot; `refresh` fordert sofortige Abfragen an, mit einem Zeitlimit von 10 Sekunden je Anbieter.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`KontingenteFehler`] zurück, wenn der Cache-Mutex vergiftet ist, das Ledger
+    /// nicht geöffnet oder keine Beobachtungs-Lauf-ID erzeugt werden kann.
     pub fn laden(&self, refresh: bool) -> Result<KontingenteSnapshot, KontingenteFehler> {
         let mut guard = self.cache.lock().map_err(|_| KontingenteFehler::Mutex)?;
         if !refresh
@@ -368,20 +398,7 @@ impl Kontingente {
         })
     }
 
-    fn agy_snapshot(&self, ledger: &SqliteLedger) -> Result<BackendKontingent, &'static str> {
-        if let Some(values) = agy_usage_live() {
-            let status = agy_status_aus_werten(&values);
-            return Ok(BackendKontingent {
-                backend: "agy".to_owned(),
-                status: status.to_owned(),
-                kind: "window".to_owned(),
-                values,
-                source: "agy_usage".to_owned(),
-                observed_at: Some(unix_now()),
-                age_seconds: None,
-                error: None,
-            });
-        }
+    fn agy_ledger_sammeln(ledger: &SqliteLedger) -> Result<AgyLedgerStand, &'static str> {
         let ids = ledger
             .lauf_ids()
             .map_err(|_| "Agy-Ledger nicht verfuegbar")?;
@@ -453,6 +470,34 @@ impl Kontingente {
                 }
             }
         }
+        Ok(AgyLedgerStand {
+            latest_by_window,
+            latest_at,
+            latest_source,
+            latest_buckets,
+        })
+    }
+
+    fn agy_snapshot(&self, ledger: &SqliteLedger) -> Result<BackendKontingent, &'static str> {
+        if let Some(values) = agy_usage_live() {
+            let status = agy_status_aus_werten(&values);
+            return Ok(BackendKontingent {
+                backend: "agy".to_owned(),
+                status: status.to_owned(),
+                kind: "window".to_owned(),
+                values,
+                source: "agy_usage".to_owned(),
+                observed_at: Some(unix_now()),
+                age_seconds: None,
+                error: None,
+            });
+        }
+        let AgyLedgerStand {
+            latest_by_window,
+            latest_at,
+            latest_source,
+            latest_buckets,
+        } = Self::agy_ledger_sammeln(ledger)?;
         if let Some((observed_at, values, source)) = latest_buckets
             && (latest_by_window.is_empty() || observed_at >= latest_at)
         {
@@ -510,6 +555,91 @@ pub(super) fn agy_usage_live() -> Option<Value> {
     parse_agy_usage_stream(&ausgabe.stdout)
 }
 
+fn parse_agy_usage_group(group: &Value) -> Option<Value> {
+    let group_name = group
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let raw_buckets = group.get("buckets").and_then(Value::as_array)?;
+    let mut primary: Option<Value> = None;
+    let mut secondary: Option<Value> = None;
+    let mut first_id: Option<&str> = None;
+    for b in raw_buckets {
+        let bid = b.get("id").and_then(Value::as_str);
+        if first_id.is_none() {
+            first_id = bid;
+        }
+        let window = b.get("window").and_then(Value::as_str);
+        let role = if window == Some("5h") || bid.is_some_and(|s| s.ends_with("-5h")) {
+            Some(("primary", 300_u64))
+        } else if window == Some("weekly") || bid.is_some_and(|s| s.ends_with("-weekly")) {
+            Some(("secondary", 10080_u64))
+        } else {
+            None
+        };
+        let Some((role_name, window_minutes)) = role else {
+            continue;
+        };
+        let Some(rem) = b.get("remaining_fraction").and_then(Value::as_f64) else {
+            continue;
+        };
+        if !rem.is_finite() {
+            continue;
+        }
+        let used_per_mille = ((1.0 - rem.clamp(0.0, 1.0)) * 1000.0).round() as u64;
+        let mut fenster = serde_json::Map::new();
+        fenster.insert("used_per_mille".to_owned(), json!(used_per_mille));
+        fenster.insert("window_minutes".to_owned(), json!(window_minutes));
+        if let Some(ts) = b
+            .get("reset_time")
+            .and_then(Value::as_str)
+            .and_then(parse_timestamp)
+            .filter(|ts| *ts > 0)
+        {
+            fenster.insert("resets_at".to_owned(), json!(ts));
+        }
+        let slot = Value::Object(fenster);
+        if role_name == "primary" {
+            primary = Some(slot);
+        } else {
+            secondary = Some(slot);
+        }
+    }
+    if primary.is_none() && secondary.is_none() {
+        return None;
+    }
+    let slug = first_id
+        .and_then(|s| s.split('-').next())
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            group_name
+                .unwrap_or("agy")
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() {
+                        c.to_ascii_lowercase()
+                    } else {
+                        '_'
+                    }
+                })
+                .collect::<String>()
+        });
+    let mut topf = serde_json::Map::new();
+    topf.insert("id".to_owned(), json!(slug));
+    if let Some(name) = group_name {
+        topf.insert("name".to_owned(), json!(name));
+    }
+    if let Some(p) = primary {
+        topf.insert("primary".to_owned(), p);
+    }
+    if let Some(s) = secondary {
+        topf.insert("secondary".to_owned(), s);
+    }
+    Some(Value::Object(topf))
+}
+
 /// Parst die JSONL-Ausgabe von `agy -p /usage --output-format stream-json` in das
 /// normalisierte `buckets`-Format ohne Gleitkommazahlen.
 pub(super) fn parse_agy_usage_stream(stdout: &str) -> Option<Value> {
@@ -539,93 +669,7 @@ pub(super) fn parse_agy_usage_stream(stdout: &str) -> Option<Value> {
         let Some(groups) = cmd.pointer("/data/groups").and_then(Value::as_array) else {
             continue;
         };
-        let mut buckets = Vec::new();
-        for group in groups {
-            let group_name = group
-                .get("name")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty());
-            let Some(raw_buckets) = group.get("buckets").and_then(Value::as_array) else {
-                continue;
-            };
-            let mut primary: Option<Value> = None;
-            let mut secondary: Option<Value> = None;
-            let mut first_id: Option<&str> = None;
-            for b in raw_buckets {
-                let bid = b.get("id").and_then(Value::as_str);
-                if first_id.is_none() {
-                    first_id = bid;
-                }
-                let window = b.get("window").and_then(Value::as_str);
-                let role = if window == Some("5h") || bid.is_some_and(|s| s.ends_with("-5h")) {
-                    Some(("primary", 300_u64))
-                } else if window == Some("weekly") || bid.is_some_and(|s| s.ends_with("-weekly")) {
-                    Some(("secondary", 10080_u64))
-                } else {
-                    None
-                };
-                let Some((role_name, window_minutes)) = role else {
-                    continue;
-                };
-                let Some(rem) = b.get("remaining_fraction").and_then(Value::as_f64) else {
-                    continue;
-                };
-                if !rem.is_finite() {
-                    continue;
-                }
-                let used_per_mille = ((1.0 - rem.clamp(0.0, 1.0)) * 1000.0).round() as u64;
-                let mut fenster = serde_json::Map::new();
-                fenster.insert("used_per_mille".to_owned(), json!(used_per_mille));
-                fenster.insert("window_minutes".to_owned(), json!(window_minutes));
-                if let Some(ts) = b
-                    .get("reset_time")
-                    .and_then(Value::as_str)
-                    .and_then(parse_timestamp)
-                    .filter(|ts| *ts > 0)
-                {
-                    fenster.insert("resets_at".to_owned(), json!(ts));
-                }
-                let slot = Value::Object(fenster);
-                if role_name == "primary" {
-                    primary = Some(slot);
-                } else {
-                    secondary = Some(slot);
-                }
-            }
-            if primary.is_none() && secondary.is_none() {
-                continue;
-            }
-            let slug = first_id
-                .and_then(|s| s.split('-').next())
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    group_name
-                        .unwrap_or("agy")
-                        .chars()
-                        .map(|c| {
-                            if c.is_ascii_alphanumeric() {
-                                c.to_ascii_lowercase()
-                            } else {
-                                '_'
-                            }
-                        })
-                        .collect::<String>()
-                });
-            let mut topf = serde_json::Map::new();
-            topf.insert("id".to_owned(), json!(slug));
-            if let Some(name) = group_name {
-                topf.insert("name".to_owned(), json!(name));
-            }
-            if let Some(p) = primary {
-                topf.insert("primary".to_owned(), p);
-            }
-            if let Some(s) = secondary {
-                topf.insert("secondary".to_owned(), s);
-            }
-            buckets.push(Value::Object(topf));
-        }
+        let buckets: Vec<Value> = groups.iter().filter_map(parse_agy_usage_group).collect();
         if !buckets.is_empty() {
             parsed_buckets = Some(buckets);
         }

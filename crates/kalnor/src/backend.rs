@@ -192,6 +192,10 @@ impl Backend {
     /// Provider-Profil des Backends fuer einen Lauf: Basis-URL und Schluesselvariable nach
     /// Herkunft des Eintrags (eingebettet: Ueberschreibungen nach K-C; eigene Datei: nur die
     /// eigene `base_url`, nach den Regeln des Laders).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn der Registry-Eintrag fehlt oder das Profil nicht erstellt werden kann.
     pub fn anbieter_profil(
         self,
         modell: String,
@@ -255,6 +259,10 @@ impl Backend {
     }
 
     /// Parst `--backend`; ohne Angabe gilt claude.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`Fehler::Bedienung`] zurück, wenn ein unbekanntes Backend angegeben wurde.
     pub fn parsen(wert: Option<&str>) -> Result<Backend, Fehler> {
         match wert {
             None | Some("claude") => Ok(Backend::Claude),
@@ -278,6 +286,10 @@ impl Backend {
     /// sonst `default_backend` aus der aktiven `router.v1.json` (Rueckfall `claude`).
     /// In Bibliotheks-Unit-Tests ohne gesetztes `KALNOR_CONFIG` gilt immer die
     /// eingebettete Politik.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`Fehler::Bedienung`] zurück, wenn ein explizit angegebenes Backend unbekannt ist.
     pub fn fuer_aufruf(wert: Option<&str>) -> Result<Backend, Fehler> {
         if wert.is_some() {
             return Self::parsen(wert);
