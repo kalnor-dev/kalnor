@@ -22,6 +22,7 @@ struct U {
     home: PathBuf,
     modell: PathBuf,
     smi: PathBuf,
+    meminfo: PathBuf,
 }
 
 fn umfeld() -> U {
@@ -47,12 +48,19 @@ fn umfeld() -> U {
     fs::set_permissions(&smi, fs::Permissions::from_mode(0o755)).unwrap();
     let modell = w.join("qwen30.gguf");
     gemeinsam::schreibe_moe_modell(&modell, 18);
+    let meminfo = w.join("meminfo");
+    fs::write(
+        &meminfo,
+        "MemTotal:       67108864 kB\nMemAvailable:   58720256 kB\n",
+    )
+    .unwrap();
     U {
         daten: w.join("daten"),
         konfig,
         home,
         modell,
         smi,
+        meminfo,
         _t: t,
     }
 }
@@ -94,6 +102,7 @@ impl U {
             .env("HOME", &self.home)
             .env("KALNOR_CLAUDE_BIN", "/nonexistent/kalnor-kein-claude")
             .env("KALNOR_NVIDIA_SMI", &self.smi)
+            .env("KALNOR_MEMINFO", &self.meminfo)
             .env("KALNOR_LOCAL_BASE_URL", "")
             .env("KALNOR_LOCAL_ERKENNUNG", "none")
             .stdin(Stdio::null());
