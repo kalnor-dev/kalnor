@@ -53,4 +53,5 @@ pub use stand::{
     BasisBaum, BasisDatei, BasisDateien, BasisZahlen, KandidatEintrag, KandidatStand,
     MAX_BASIS_BYTES, MAX_BASIS_DATEIEN, basis_baum, basis_baum_sha256, basis_zaehlen,
 };
+#[cfg(target_os = "linux")]
 pub use uebernehmen::{UebernahmeAuswahl, UebernahmeBericht, UebernahmeDatei};

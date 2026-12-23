@@ -893,6 +893,7 @@ impl Werkzeugsatz {
         if bilder::mime_aus_inhalt(&daten) != Some(mime) {
             return Err("Inhalt passt nicht zum Medientyp".to_owned());
         }
+        #[allow(deprecated)] // MSRV 1.95: try_update erst ab Rust 1.100 stabil.
         let Ok(vorher) = self
             .bild_zaehler
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {

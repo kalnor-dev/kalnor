@@ -221,6 +221,7 @@ struct ExportPlatz;
 impl ExportPlatz {
     fn belegen() -> Option<Self> {
         use std::sync::atomic::Ordering;
+        #[allow(deprecated)] // MSRV 1.95: try_update erst ab Rust 1.100 stabil.
         EXPORTE
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < MAX_GLEICHZEITIG).then_some(n + 1)

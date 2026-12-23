@@ -293,6 +293,7 @@ struct Auswertung;
 impl Auswertung {
     fn nehmen() -> Option<Self> {
         use std::sync::atomic::Ordering::{AcqRel, Acquire};
+        #[allow(deprecated)] // MSRV 1.95: try_update erst ab Rust 1.100 stabil.
         AUSWERTUNGEN
             .fetch_update(AcqRel, Acquire, |n| (n < MAX_AUSWERTUNGEN).then_some(n + 1))
             .ok()
