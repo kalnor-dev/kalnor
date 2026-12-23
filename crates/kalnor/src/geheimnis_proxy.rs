@@ -1398,7 +1398,13 @@ mod linux {
                     .call_method("GetSecret", &(sess_pfad.as_ref(),))
                     .await
                     .unwrap();
-                assert_eq!(msg.body().signature().to_string(), "(oayays)");
+                // zbus <= 6.7 liefert "(oayays)", zbus >= 6.8 unterscheidet eine einzelne
+                // Struktur im Body explizit von flachen Feldern und liefert "((oayays))".
+                let body_sig = msg.body().signature().to_string();
+                assert!(
+                    matches!(body_sig.as_str(), "(oayays)" | "((oayays))"),
+                    "unerwartete Body-Signatur: {body_sig}"
+                );
                 let geh: DbusSecret = msg.body().deserialize().unwrap();
                 assert_eq!(geh.value, b"dummy-test-token-0000");
                 let dbg_geh = format!("{geh:?}");
