@@ -29,11 +29,9 @@ pub fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
         .create(pfad)
 }
 
-/// `n` Zufallsbytes aus `/dev/urandom` als Hex-Text.
+/// `n` Zufallsbytes aus dem OS-CSPRNG als Hex-Text.
 pub fn zufall_hex(n: usize) -> std::io::Result<String> {
-    let mut bytes = vec![0_u8; n];
-    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    kalnor_geheimnis::crypto::random_hex(n)
 }
 
 /// Schreibt eine Datei atomar mit Rechten 0600: Tempodatei (`create_new`),

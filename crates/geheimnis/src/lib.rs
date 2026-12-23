@@ -14,6 +14,9 @@
 //!
 //! Der MCP-Client nutzt dieselben Grundfunktionen (`schwaerzen`,
 //! `schwaerzen_wert`) fuer die Geheimnisse seiner Server.
+pub mod crypto;
+pub mod env_codec;
+
 use serde_json::Value;
 
 /// Kleinste Laenge eines expliziten Werts, der geschwaerzt wird.

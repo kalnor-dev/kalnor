@@ -12,7 +12,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use kalnor_protokoll::kanonisch::sha256_hex;
@@ -303,16 +303,12 @@ pub(crate) fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
 }
 
 fn zufall() -> String {
-    static ZAEHLER: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    format!(
-        "{:x}{:x}{:x}",
-        std::process::id(),
-        nanos,
-        ZAEHLER.fetch_add(1, Ordering::Relaxed)
-    )
+    kalnor_geheimnis::crypto::random_hex(8).unwrap_or_else(|_| {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        format!("{:x}{:x}", std::process::id(), nanos)
+    })
 }
 
 /// Neue Datei (`create_new`, 0600), geschrieben und auf Platte gesichert.
