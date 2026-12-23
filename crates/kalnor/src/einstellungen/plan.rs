@@ -25,18 +25,23 @@ pub const MAX_OFFEN: usize = 20;
 /// Eine Zeile der Vorschau.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Aenderung {
+    /// Laufende Kennung der Aenderungszeile innerhalb des Plans.
     pub id: String,
+    /// Name des betroffenen Servers.
     pub server: String,
     /// Punktpfad im Serverobjekt; `None` fuer einen hinzugefuegten oder entfernten Server.
     pub field: Option<String>,
     /// `add`, `remove` oder `replace`.
     pub op: String,
+    /// Bisheriger Wert (oder `null` bei `add`).
     pub old: Value,
+    /// Neuer Wert (oder `null` bei `remove`).
     pub new: Value,
     /// `rule`, `estimate` oder `measured`.
     pub source: String,
     /// `next_start` oder `immediate`.
     pub effect: String,
+    /// Begruendung fuer den Anwender.
     pub reason: String,
 }
 
@@ -101,20 +106,28 @@ pub fn ohne_pfade_mit(wert: &Value, schluessel: Option<&str>) -> Value {
 /// Hinweis zu einem Plan (`unchanged`, `warnings`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Hinweis {
+    /// Geltungsbereich des Hinweises (z.B. `server:<name>`).
     pub scope: String,
+    /// Maschinenlesbarer Hinweiscode.
     pub code: String,
+    /// Menschenlesbarer Hinweistext.
     pub text: String,
 }
 
 /// Ein abgelegter Plan.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Plan {
+    /// Eindeutige Plankennung (`p-...`).
     pub plan_id: String,
+    /// SHA-256-Pruefsumme ueber den kanonischen Planinhalt.
     pub plan_sha256: String,
     /// `adopt`, `optimize` oder `undo`.
     pub kind: String,
+    /// Zieldateiname (z.B. `local-servers.json`).
     pub file: String,
+    /// SHA-256-Pruefsumme des Ausgangsstands (`None`, falls die Datei fehlte).
     pub base_sha256: Option<String>,
+    /// Revision des Ausgangsstands.
     pub base_revision: u64,
     /// Nur `undo`: Hash der Sicherungsbytes, `None` heisst „Datei fehlt“.
     pub target_sha256: Option<String>,
@@ -122,11 +135,17 @@ pub struct Plan {
     pub backup: Option<String>,
     /// Nur `undo`: die zurueckzunehmende Aenderung.
     pub change_id: Option<String>,
+    /// Erstellungszeitpunkt als Unix-Sekunden.
     pub created: u64,
+    /// Ablaufzeitpunkt als Unix-Sekunden.
     pub expires: u64,
+    /// Liste der geplanten Aenderungszeilen.
     pub changes: Vec<Aenderung>,
+    /// Ergaenzende Statusflags (z.B. `ends_autodetect`, `estimate_only`).
     pub flags: Vec<String>,
+    /// Hinweise zu bewusst unveraenderten Punkten.
     pub unchanged: Vec<Hinweis>,
+    /// Warnhinweise zur Planung.
     pub warnings: Vec<Hinweis>,
     /// Nur `optimize`: Ziel (`speed`, `balanced`, `context`).
     #[serde(default)]
@@ -273,6 +292,10 @@ fn id_gueltig(id: &str) -> bool {
 }
 
 /// Liest einen abgelegten Plan; unbekannt oder unlesbar ist `plan_unknown`.
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] mit `Kat::PlanUnknown` zurueck, wenn die Kennung ungueltig ist, die
+/// Plandatei fehlt oder das JSON nicht lesbar ist.
 pub fn laden(daten: &Path, plan_id: &str) -> Result<Plan, SchreibFehler> {
     if !id_gueltig(plan_id) {
         return Err(fehler(Kat::PlanUnknown, "Plan-Kennung"));
@@ -464,6 +487,10 @@ fn pfad_setzen(wurzel: &mut Value, pfad: &str, wert: Option<&Value>) -> Result<(
 
 /// Wendet die Zeilen eines Plans auf eine Serverliste an. Das Ergebnis wird erst vom Schreiber
 /// geprueft; hier scheitert nur, was nicht anwendbar ist.
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] mit `Kat::RuleViolation` zurueck, wenn ein Server fehlt, doppelt
+/// vorkommt, eine Aenderung unbekannt ist oder ein Feldpfad ungueltig ist.
 pub fn anwenden(liste: &mut Vec<Server>, changes: &[Aenderung]) -> Result<(), SchreibFehler> {
     let verletzt = |t: String| fehler(Kat::RuleViolation, t);
     for c in changes {
@@ -542,6 +569,11 @@ fn port_von(url: &str) -> Option<u16> {
 /// Plan `adopt`: erkannte, noch nicht eingetragene Server eintragen, optional zusammen mit einem
 /// zusaetzlichen Server (`add`, aus `local add` oder dem Formular). Fehlt die Datei, legt nur
 /// dieser Plan sie an (E4). Server auf Ports anderer Benutzer kommen nie hinein (E17).
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] zurueck, wenn die Konfiguration ungueltig oder unsicher ist, der
+/// zusaetzliche Server schon existiert oder seinen Port belegt, nichts zu uebernehmen ist oder
+/// der Plan nicht abgelegt werden kann.
 #[allow(clippy::too_many_lines)]
 pub fn planen_adopt(add: Option<Server>) -> Result<Plan, SchreibFehler> {
     let (daten, konfig_ordner) = schreiber::ordner()?;
@@ -676,6 +708,10 @@ pub fn planen_adopt(add: Option<Server>) -> Result<Plan, SchreibFehler> {
 /// Sicherung wieder her. Ist die Datei ungueltig, gilt die juengste Sicherung, die die
 /// Ladepruefung besteht („Letzte gueltige Fassung wiederherstellen“). Geschrieben werden spaeter
 /// die geprueften Sicherungsbytes unveraendert; der Diff dient nur der Vorschau.
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] zurueck, wenn die Kennung ungueltig ist, die Aenderung unbekannt oder
+/// ihre Sicherung entfernt wurde, oder der Plan nicht abgelegt werden kann.
 #[allow(clippy::too_many_lines)]
 pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
     let (daten, konfig_ordner) = schreiber::ordner()?;
@@ -835,12 +871,17 @@ pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
 pub struct Keine {
     /// `nothing_to_change` oder `not_rated`.
     pub status: &'static str,
+    /// Gewaehltes Optimierungsziel.
     pub goal: String,
+    /// Name des geprueften Servers.
     pub server: String,
     /// Maschinenlesbarer Grund bei `not_rated` (etwa `extra_args_unrated`), sonst `None`.
     pub code: Option<String>,
+    /// Menschenlesbare Zusammenfassung.
     pub text: String,
+    /// Hinweise zu unveraenderten Feldern.
     pub unchanged: Vec<Hinweis>,
+    /// Zusaetzliche Warnhinweise.
     pub warnings: Vec<Hinweis>,
 }
 
@@ -875,7 +916,9 @@ impl Keine {
 /// Ergebnis von [`planen_optimize`].
 #[derive(Debug, Clone)]
 pub enum Optimiert {
+    /// Es gibt mindestens eine empfohlene Aenderung; abgelegter Plan.
     Plan(Box<Plan>),
+    /// Es entsteht kein Plan (schon passend oder nicht bewertbar).
     Keine(Box<Keine>),
 }
 
@@ -905,6 +948,10 @@ fn gguf_lesen(angabe: &str) -> Result<crate::llama::gguf::GgufInfo, String> {
 /// aktueller Einstellung eine Empfehlung fuer das Ziel (O1 bis O8) und legt sie als Plan ab. Der
 /// Plan ist reine Schaetzung (`estimate_only`) und bleibt im VRAM-Budget. Ist nichts zu aendern
 /// oder der Server nicht bewertbar, entsteht kein Plan ([`Optimiert::Keine`]).
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] zurueck, wenn Konfiguration oder Ordner ungueltig/unsicher sind, der
+/// Server unbekannt oder nicht verwaltet ist oder der Plan nicht abgelegt werden kann.
 #[allow(clippy::too_many_lines)]
 pub fn planen_optimize(name: &str, ziel: Ziel) -> Result<Optimiert, SchreibFehler> {
     let (daten, konfig_ordner) = schreiber::ordner()?;

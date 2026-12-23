@@ -93,6 +93,10 @@ fn teil_gueltig(teil: &str) -> bool {
 }
 
 /// Zerlegt `NAME[:TAG]` in (Host, Namespace, Name, Tag).
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn ein Namensbestandteil ungueltig ist oder zu
+/// viele Pfadsegmente vorliegen.
 pub fn name_zerlegen(spec: &str) -> Result<(String, String, String, String), String> {
     let (pfad, tag) = match spec.rsplit_once(':') {
         Some((pfad, tag)) if !tag.contains('/') => (pfad, tag),
@@ -158,6 +162,10 @@ fn ungueltig(text: String) -> ModellFehler {
 }
 
 /// Loest `NAME[:TAG]` (ohne `ollama:`) ueber das Manifest zur Modell-Datei auf.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn Name, Manifest oder Blob ungueltig sind oder das
+/// Blob ausserhalb des Ollama-`blobs`-Ordners liegt.
 pub fn aufloesen(name: &str, wurzel: &Path) -> Result<PathBuf, String> {
     aufloesen_kat(name, wurzel).map_err(|(_, text)| text)
 }
@@ -253,9 +261,13 @@ fn gesperrte_pfade() -> Result<Vec<(String, PathBuf)>, String> {
 /// verglichen (siehe `lauf::huelle_pruefen`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ident {
+    /// Geraetenummer des Dateisystems (`st_dev`).
     pub dev: u64,
+    /// Inode-Nummer der Datei (`st_ino`).
     pub ino: u64,
+    /// Dateigroesse in Bytes (`st_size`).
     pub size: u64,
+    /// Letzte Aenderungszeit in Nanosekunden seit Unix-Epoche.
     pub mtime_ns: i128,
 }
 
@@ -307,6 +319,10 @@ fn ziel_pruefen(angabe: &str, kanonisch: &Path) -> Result<(Ident, std::fs::File)
 }
 
 /// Liest die ersten vier Bytes und verlangt den GGUF-Magic.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die Datei kuerzer als 4 Bytes ist oder nicht mit
+/// `GGUF` beginnt.
 pub fn gguf_magic_pruefen(datei: &mut std::fs::File, angabe: &str) -> Result<(), String> {
     let mut magic = [0u8; 4];
     std::io::Read::read_exact(datei, &mut magic)
@@ -319,6 +335,10 @@ pub fn gguf_magic_pruefen(datei: &mut std::fs::File, angabe: &str) -> Result<(),
 
 /// Loest eine Modellangabe auf: `ollama:NAME:TAG` oder absoluter Pfad zu `.gguf`.
 /// Das Ergebnis ist kanonisch, eine reguläre GGUF-Datei und nicht geschuetzt.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die Angabe nicht aufgeloest werden kann, keine
+/// regulaere GGUF-Datei ist oder in einem geschuetzten Ordner liegt.
 pub fn modell_datei(angabe: &str) -> Result<PathBuf, String> {
     modell_datei_ident(angabe).map(|(pfad, _)| pfad)
 }
@@ -327,17 +347,28 @@ pub fn modell_datei(angabe: &str) -> Result<PathBuf, String> {
 /// geoeffnete Deskriptor, auf dem geprueft wurde (Quelle fuer den Klon in `bindung`).
 #[derive(Debug)]
 pub struct Geprueft {
+    /// Kanonischer Pfad der geprueften Datei.
     pub pfad: PathBuf,
+    /// Identitaet (`dev`, `ino`, Groesse, `mtime_ns`) beim Pruefzeitpunkt.
     pub ident: Ident,
+    /// Offener Dateideskriptor auf die gepruefte Datei.
     pub datei: std::fs::File,
 }
 
 /// Wie [`modell_datei`], mit Identitaet und geoeffnetem Deskriptor der geprueften Datei.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die Datei fehlt, nicht lesbar ist, keine
+/// regulaere GGUF-Datei ist oder in einem geschuetzten Ordner liegt.
 pub fn modell_datei_geprueft(angabe: &str) -> Result<Geprueft, String> {
     modell_datei_kategorisiert(angabe).map_err(|(_, text)| text)
 }
 
 /// Wie [`modell_datei_geprueft`], mit Fehlerkategorie (nicht lesbar oder ungueltig).
+///
+/// # Errors
+/// Gibt [`ModellFehler`] mit passender [`super::Kategorie`] zurueck, wenn Aufloesung,
+/// Zugriffsschutzpruefung oder GGUF-Magic-Pruefung fehlschlagen.
 pub fn modell_datei_kategorisiert(angabe: &str) -> Result<Geprueft, ModellFehler> {
     let pfad = modell_datei_roh(angabe)?;
     let (ident, datei) = ziel_pruefen(angabe, &pfad)?;
@@ -345,6 +376,10 @@ pub fn modell_datei_kategorisiert(angabe: &str) -> Result<Geprueft, ModellFehler
 }
 
 /// Wie [`modell_datei`], mit der Identitaet der geprueften Datei.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die Datei nicht aufgeloest oder geprueft werden
+/// kann.
 pub fn modell_datei_ident(angabe: &str) -> Result<(PathBuf, Ident), String> {
     modell_datei_geprueft(angabe).map(|g| (g.pfad, g.ident))
 }

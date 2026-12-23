@@ -42,11 +42,16 @@ impl Drop for TempOrdner {
     }
 }
 
+/// Aggregiertes Ergebnis eines Headless-Browser-Audits ueber alle Routen und Viewports.
 #[derive(Debug)]
 pub struct BrowserErgebnis {
+    /// Gefundene Layout-, Kontrast-, Stil- und Konsistenzbefunde.
     pub befunde: Vec<Befund>,
+    /// Aus den gerenderten Seiten extrahierte sichtbare Texte.
     pub texte: Vec<SichtbarerText>,
+    /// Pfade der gespeicherten Screenshots.
     pub screenshots: Vec<String>,
+    /// Anzahl der ausgewerteten Seiten-Viewport-Kombinationen.
     pub seiten_geprueft: usize,
 }
 
@@ -103,6 +108,10 @@ struct RoherText {
 }
 
 /// Prueft, dass die Ziel-URL ausschliesslich Loopback HTTP ohne Userinfo ist.
+///
+/// # Errors
+/// Gibt `Fehler::Bedienung` zurueck, wenn die URL nicht parsbar ist, kein `http://`-Schema nutzt
+/// oder auf keinen Loopback-Host zeigt.
 pub fn pruefe_loopback_url(url: &str) -> Result<(), Fehler> {
     let sauber = url.trim();
     let auth = kalnor_security::net::parse_authority(sauber)
@@ -122,6 +131,11 @@ pub fn pruefe_loopback_url(url: &str) -> Result<(), Fehler> {
 }
 
 /// Fuehrt das Headless-Browser-Audit gegen `base_url` aus.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn `base_url` kein Loopback-HTTP ist, `node` oder Chrome fehlt,
+/// temporaere Konfigurationsdateien nicht geschrieben werden koennen, das CDP-Audit fehlschlaegt
+/// oder das Timeout ueberschreitet, oder die Ergebnisdatei nicht lesbar ist.
 pub fn pruefen(
     base_url: &str,
     profil: &UiProfil,
@@ -137,6 +151,27 @@ pub fn pruefen(
         )
     })?;
 
+    let temp = TempOrdner::neu()?;
+    let skript_pfad = temp.path().join("cdp_audit.mjs");
+    let cfg_pfad = temp.path().join("config.json");
+    let result_pfad = temp.path().join("result.json");
+    schreibe_streng(&skript_pfad, CDP_AUDIT_MJS.as_bytes())?;
+    let cfg_bytes = baue_cdp_konfig(base_url, profil, screenshots_dir, &result_pfad)?;
+    schreibe_streng(&cfg_pfad, &cfg_bytes)?;
+
+    fuehre_cdp_skript_aus(&node_bin, &skript_pfad, &chrome_bin, &cfg_pfad)?;
+
+    let cdp_daten = fs::read(&result_pfad).map_err(Fehler::Io)?;
+    let cdp: CdpAusgabe = serde_json::from_slice(&cdp_daten)?;
+    Ok(auswerten(cdp, profil))
+}
+
+fn baue_cdp_konfig(
+    base_url: &str,
+    profil: &UiProfil,
+    screenshots_dir: Option<&Path>,
+    result_pfad: &Path,
+) -> Result<Vec<u8>, Fehler> {
     let browser_cfg = profil.browser.as_ref();
     let viewports = browser_cfg
         .and_then(|b| b.viewports.as_ref())
@@ -160,12 +195,6 @@ pub fn pruefen(
             }]
         });
 
-    let temp = TempOrdner::neu()?;
-    let skript_pfad = temp.path().join("cdp_audit.mjs");
-    let cfg_pfad = temp.path().join("config.json");
-    let result_pfad = temp.path().join("result.json");
-    schreibe_streng(&skript_pfad, CDP_AUDIT_MJS.as_bytes())?;
-
     let cfg_json = json!({
         "baseUrl": base_url,
         "resultPath": result_pfad.display().to_string(),
@@ -183,13 +212,19 @@ pub fn pruefen(
             "waitSelector": r.wait_selector,
         })).collect::<Vec<_>>(),
     });
-    let cfg_bytes = serde_json::to_vec(&cfg_json)?;
-    schreibe_streng(&cfg_pfad, &cfg_bytes)?;
+    serde_json::to_vec(&cfg_json).map_err(Into::into)
+}
 
-    let mut kind = Command::new(&node_bin)
-        .arg(&skript_pfad)
-        .arg(&chrome_bin)
-        .arg(&cfg_pfad)
+fn fuehre_cdp_skript_aus(
+    node_bin: &Path,
+    skript_pfad: &Path,
+    chrome_bin: &Path,
+    cfg_pfad: &Path,
+) -> Result<(), Fehler> {
+    let mut kind = Command::new(node_bin)
+        .arg(skript_pfad)
+        .arg(chrome_bin)
+        .arg(cfg_pfad)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -233,10 +268,7 @@ pub fn pruefen(
             stderr.trim()
         )));
     }
-
-    let cdp_daten = fs::read(&result_pfad).map_err(Fehler::Io)?;
-    let cdp: CdpAusgabe = serde_json::from_slice(&cdp_daten)?;
-    Ok(auswerten(cdp, profil))
+    Ok(())
 }
 
 fn lese_pipe_begrenzt<R: std::io::Read>(pipe: Option<R>, max_bytes: usize) -> Vec<u8> {
@@ -333,8 +365,26 @@ fn auswerten(cdp: CdpAusgabe, profil: &UiProfil) -> BrowserErgebnis {
         }
     }
 
+    pruefe_seiten_konsistenz(
+        kontroll_stichproben,
+        i64::from(profil.design.control_height_tolerance_px),
+        &mut befunde,
+    );
+
+    BrowserErgebnis {
+        befunde,
+        texte,
+        screenshots,
+        seiten_geprueft,
+    }
+}
+
+fn pruefe_seiten_konsistenz(
+    kontroll_stichproben: BTreeMap<String, Vec<(String, i64, String)>>,
+    tol: i64,
+    befunde: &mut Vec<Befund>,
+) {
     // Seitenuebergreifende Look-&-Feel-Konsistenz (Median-Hoehe + Radius)
-    let tol = i64::from(profil.design.control_height_tolerance_px);
     for (kind, liste) in kontroll_stichproben {
         if liste.len() < 2 {
             continue;
@@ -377,13 +427,6 @@ fn auswerten(cdp: CdpAusgabe, profil: &UiProfil) -> BrowserErgebnis {
                 });
             }
         }
-    }
-
-    BrowserErgebnis {
-        befunde,
-        texte,
-        screenshots,
-        seiten_geprueft,
     }
 }
 

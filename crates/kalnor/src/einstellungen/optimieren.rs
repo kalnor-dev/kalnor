@@ -23,8 +23,11 @@ pub const LEITER: [u32; 5] = [65536, 32768, 16384, 8192, 4096];
 /// Optimierungsziel (O1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ziel {
+    /// Kurze Antwortzeiten und hoher Durchsatz (Wunschkontext 16384).
     Speed,
+    /// Ausgleich zwischen Tempo und Kontextlaenge (Wunschkontext 32768).
     Balanced,
+    /// Groesstmoeglicher nutzbarer Kontext innerhalb des Budgets.
     Context,
 }
 
@@ -76,8 +79,11 @@ impl Ziel {
 pub struct Feld {
     /// Punktpfad im Serverobjekt, etwa `managed.ctx`.
     pub field: &'static str,
+    /// Bisheriger Feldwert.
     pub old: Value,
+    /// Empfohlener neuer Feldwert.
     pub new: Value,
+    /// Kurzbeschreibung der Begruendung.
     pub reason: String,
 }
 
@@ -89,15 +95,25 @@ pub enum Ausgang {
     /// Alles passt schon fuer das Ziel (L5: kein leerer Plan).
     Passt,
     /// Der Rechenkern kennt die Einstellung nicht (R2, R3) oder die Hardware ist nicht lesbar.
-    NichtBewertbar { code: &'static str, text: String },
+    NichtBewertbar {
+        /// Stabiler Grundcode fuer CLI und Web.
+        code: &'static str,
+        /// Erklaerungstext fuer den Anwender.
+        text: String,
+    },
     /// Auch mit Auslagerung und kleinstem Kontext zu gross.
-    ZuGross { text: String },
+    ZuGross {
+        /// Erklaerungstext fuer den Anwender.
+        text: String,
+    },
 }
 
 /// Empfehlung mit den Hinweisen unter „Nicht geaendert“.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Empfehlung {
+    /// Eigentlicher Ausgang der Optimierungsrechnung.
     pub ausgang: Ausgang,
+    /// Hinweise zu Feldern, die bewusst unveraendert blieben.
     pub unchanged: Vec<Hinweis>,
 }
 

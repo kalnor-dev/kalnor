@@ -582,7 +582,6 @@ fn anbieter_zeile(
         ));
     }
     let pruefbar_art = eingebettet && a.balance.is_some();
-    let beob = lage.juengste.get(id);
     let gelungen = lage.gelungen.get(id);
     let guthaben = gelungen.filter(|_| pruefbar_art).map(|b| {
         let betraege: Vec<Value> = guthaben_betraege(&b.values)
@@ -592,139 +591,26 @@ fn anbieter_zeile(
         json!({"status": b.status(id), "observed_at": rfc3339(b.observed_at), "amounts": betraege})
     });
 
-    let (zustand, mut text, mut startbar) = if !gesetzt {
-        hints.push(hinweis(
-            "key_missing",
-            "warn",
-            format!(
-                "{} fehlt im Prozess der Arbeitsfläche.",
-                variable
-                    .as_deref()
-                    .map(fremd::bereinigen)
-                    .unwrap_or_default()
-            ),
-            Some(id),
-        ));
-        (
-            "missing_key",
-            format!(
-                "{} fehlt im Prozess der Arbeitsfläche.",
-                variable
-                    .as_deref()
-                    .map(fremd::bereinigen)
-                    .unwrap_or_default()
-            ),
-            false,
-        )
-    } else if variable.is_none() {
-        (
-            "unknown",
-            format!(
-                "Ohne Schlüssel konfiguriert (Host {}); die Erreichbarkeit wird nicht geprüft.",
-                host_anzeige(&a.base_url)
-            ),
-            true,
-        )
-    } else {
-        let var = variable
-            .as_deref()
-            .map(fremd::bereinigen)
-            .unwrap_or_default();
-        // Eine gescheiterte Probe gilt, solange keine gelungene Beobachtung juenger ist.
-        let probe = lage
-            .probe
-            .get(id)
-            .filter(|p| gelungen.is_none_or(|g| p.echt_neuer_als(g)));
-        match probe.and_then(Beobachtung::probe_kategorie) {
-            Some("key_rejected") => {
-                hints.push(hinweis(
-                    "key_rejected",
-                    "warn",
-                    format!(
-                        "Der Anbieter hat den Schlüssel in {var} bei der letzten Prüfung abgelehnt."
-                    ),
-                    Some(id),
-                ));
-                (
-                    "key_rejected",
-                    format!(
-                        "Schlüssel abgelehnt (401 oder 403), geprüft {}.",
-                        vor_text(jetzt.saturating_sub(probe.map_or(jetzt, |b| b.observed_at)))
-                    ),
-                    // Ein abgelehnter Schluessel macht das Backend nicht startbar.
-                    false,
-                )
-            }
-            Some(kategorie) => (
-                "unknown",
-                format!(
-                    "{var} ist gesetzt. Letzte Prüfung: {}.",
-                    kategorie_text(kategorie)
-                ),
-                true,
-            ),
-            None => match beob {
-                Some(b) if b.status(id) != "unknown" => {
-                    ("ready", format!("{var} ist gesetzt."), true)
-                }
-                Some(_) => (
-                    "unknown",
-                    format!("{var} ist gesetzt. Letzte Abfrage fehlgeschlagen."),
-                    true,
-                ),
-                None if pruefbar_art => (
-                    "unknown",
-                    format!("{var} ist gesetzt. Gültigkeit noch nicht geprüft."),
-                    true,
-                ),
-                None => (
-                    "unknown",
-                    format!(
-                        "{var} ist gesetzt; die Gültigkeit lässt sich bei diesem Anbieter nicht prüfen."
-                    ),
-                    true,
-                ),
-            },
-        }
-    };
+    let (zustand, mut text, mut startbar) = anbieter_zustand(
+        id,
+        &a.base_url,
+        variable.as_deref(),
+        gesetzt,
+        pruefbar_art,
+        lage,
+        jetzt,
+        hints,
+    );
     if let Some(g) = &guthaben {
-        let status = g["status"].as_str().unwrap_or("unknown");
-        let betraege: Vec<String> = g["amounts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|b| {
-                Some(format!(
-                    "{} {}",
-                    betrag_text(b["micro"].as_u64()?),
-                    b["currency"].as_str()?
-                ))
-            })
-            .collect();
-        if status == "empty" {
-            text.push_str(" Guthaben leer.");
-            startbar = false;
-        } else if !betraege.is_empty() {
-            let vor = gelungen.map_or(0, |b| jetzt.saturating_sub(b.observed_at));
-            text.push_str(&format!(
-                " Guthaben {} ({}).",
-                betraege.join(", "),
-                vor_text(vor)
-            ));
-            if status == "low" {
-                text.push_str(" Guthaben knapp.");
-            }
-        }
+        guthaben_an_text(
+            g,
+            gelungen.map(|b| b.observed_at),
+            jetzt,
+            &mut text,
+            &mut startbar,
+        );
     }
-    let check = if !pruefbar_art {
-        json!({"available": false, "reason": "check_not_supported"})
-    } else if ueberschreibung.is_some() {
-        json!({"available": false, "reason": "override_active"})
-    } else if !gesetzt {
-        json!({"available": false, "reason": "key_missing"})
-    } else {
-        json!({"available": true, "reason": null})
-    };
+    let check = pruef_status(pruefbar_art, ueberschreibung.is_some(), gesetzt);
     let provider_hinweise: Vec<&str> = ansicht
         .hinweise_von(id)
         .into_iter()
@@ -750,6 +636,148 @@ fn anbieter_zeile(
         "next_step": if zustand == "missing_key" { next_step_hilfe(id) } else { Value::Null },
     });
     Some(ZeileErgebnis { zeile, startbar })
+}
+
+fn guthaben_an_text(
+    g: &Value,
+    observed_at: Option<u64>,
+    jetzt: u64,
+    text: &mut String,
+    startbar: &mut bool,
+) {
+    let status = g["status"].as_str().unwrap_or("unknown");
+    let betraege: Vec<String> = g["amounts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| {
+            Some(format!(
+                "{} {}",
+                betrag_text(b["micro"].as_u64()?),
+                b["currency"].as_str()?
+            ))
+        })
+        .collect();
+    if status == "empty" {
+        text.push_str(" Guthaben leer.");
+        *startbar = false;
+    } else if !betraege.is_empty() {
+        let vor = observed_at.map_or(0, |ts| jetzt.saturating_sub(ts));
+        text.push_str(&format!(
+            " Guthaben {} ({}).",
+            betraege.join(", "),
+            vor_text(vor)
+        ));
+        if status == "low" {
+            text.push_str(" Guthaben knapp.");
+        }
+    }
+}
+
+fn pruef_status(pruefbar_art: bool, ueberschrieben: bool, gesetzt: bool) -> Value {
+    if !pruefbar_art {
+        json!({"available": false, "reason": "check_not_supported"})
+    } else if ueberschrieben {
+        json!({"available": false, "reason": "override_active"})
+    } else if !gesetzt {
+        json!({"available": false, "reason": "key_missing"})
+    } else {
+        json!({"available": true, "reason": null})
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn anbieter_zustand(
+    id: &str,
+    base_url: &str,
+    variable: Option<&str>,
+    gesetzt: bool,
+    pruefbar_art: bool,
+    lage: &LedgerLage,
+    jetzt: u64,
+    hints: &mut Vec<Value>,
+) -> (&'static str, String, bool) {
+    let beob = lage.juengste.get(id);
+    let gelungen = lage.gelungen.get(id);
+    if !gesetzt {
+        let var = variable.map(fremd::bereinigen).unwrap_or_default();
+        hints.push(hinweis(
+            "key_missing",
+            "warn",
+            format!("{var} fehlt im Prozess der Arbeitsfläche."),
+            Some(id),
+        ));
+        return (
+            "missing_key",
+            format!("{var} fehlt im Prozess der Arbeitsfläche."),
+            false,
+        );
+    }
+    let Some(variable) = variable else {
+        return (
+            "unknown",
+            format!(
+                "Ohne Schlüssel konfiguriert (Host {}); die Erreichbarkeit wird nicht geprüft.",
+                host_anzeige(base_url)
+            ),
+            true,
+        );
+    };
+    let var = fremd::bereinigen(variable);
+    // Eine gescheiterte Probe gilt, solange keine gelungene Beobachtung juenger ist.
+    let probe = lage
+        .probe
+        .get(id)
+        .filter(|p| gelungen.is_none_or(|g| p.echt_neuer_als(g)));
+    match probe.and_then(Beobachtung::probe_kategorie) {
+        Some("key_rejected") => {
+            hints.push(hinweis(
+                "key_rejected",
+                "warn",
+                format!(
+                    "Der Anbieter hat den Schlüssel in {var} bei der letzten Prüfung abgelehnt."
+                ),
+                Some(id),
+            ));
+            (
+                "key_rejected",
+                format!(
+                    "Schlüssel abgelehnt (401 oder 403), geprüft {}.",
+                    vor_text(jetzt.saturating_sub(probe.map_or(jetzt, |b| b.observed_at)))
+                ),
+                // Ein abgelehnter Schluessel macht das Backend nicht startbar.
+                false,
+            )
+        }
+        Some(kategorie) => (
+            "unknown",
+            format!(
+                "{var} ist gesetzt. Letzte Prüfung: {}.",
+                kategorie_text(kategorie)
+            ),
+            true,
+        ),
+        None => match beob {
+            Some(b) if b.status(id) != "unknown" => ("ready", format!("{var} ist gesetzt."), true),
+            Some(_) => (
+                "unknown",
+                format!("{var} ist gesetzt. Letzte Abfrage fehlgeschlagen."),
+                true,
+            ),
+            None if pruefbar_art => (
+                "unknown",
+                format!("{var} ist gesetzt. Gültigkeit noch nicht geprüft."),
+                true,
+            ),
+            None => (
+                "unknown",
+                format!(
+                    "{var} ist gesetzt; die Gültigkeit lässt sich bei diesem Anbieter nicht prüfen."
+                ),
+                true,
+            ),
+        },
+    }
 }
 
 fn kategorie_text(kategorie: &str) -> &'static str {

@@ -35,7 +35,9 @@ const SPEICHERWIRKSAM: [&[&str]; 7] = [
 /// KV-Cache-Typ, den der Rechenkern kennt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KvTyp {
+    /// Unkomprimierter 16-Bit-Gleitkomma-Cache.
     F16,
+    /// 8-Bit-quantisierter Cache (`q8_0`).
     Q8_0,
 }
 
@@ -96,9 +98,11 @@ pub struct Eingabe<'a> {
     pub cache_k: Option<&'a str>,
     /// `cache_type_v`; `None` heisst Standard von llama.cpp (f16).
     pub cache_v: Option<&'a str>,
+    /// Ob Flash-Attention aktiviert ist (Voraussetzung fuer quantisierten V-Cache).
     pub flash_attn: bool,
     /// Entwurfsmodell (liegt mit Gewichten und eigenem f16-KV-Cache im VRAM).
     pub entwurf: Option<&'a GgufInfo>,
+    /// Zusaetzliche Startargumente des Servers (werden auf speicherwirksame Flags geprueft).
     pub extra_args: &'a [String],
 }
 
@@ -124,17 +128,20 @@ pub struct NichtBewertbar {
     pub code: &'static str,
     /// Namen der Optionen bzw. Felder, die den Server nicht bewertbar machen.
     pub options: Vec<String>,
+    /// Menschenlesbare Begruendung.
     pub text: String,
 }
 
 /// Ergebnis der Rechnung.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Rechnung {
+    /// Einstufung der Modellpassung auf der vorhandenen Hardware.
     pub fit: Passung,
     /// Wirksamer Kontext (Zielkontext, gekappt auf den Modellkontext).
     pub ctx: u32,
     /// `"auto"` oder die Zahl der Schichten auf der GPU.
     pub gpu_layers: serde_json::Value,
+    /// Anzahl der MoE-Schichten, deren Experten im RAM bleiben.
     pub cpu_moe: u32,
     /// Gewichte des Hauptmodells (Dateigroesse).
     pub weights_mib: u64,
@@ -150,6 +157,7 @@ pub struct Rechnung {
     pub budget_mib: Option<u64>,
     /// Herkunft der Zahlen: immer `estimate`.
     pub basis: &'static str,
+    /// Nachvollziehbare Begruendungszeilen der Rechnung.
     pub reasons: Vec<String>,
 }
 
@@ -214,8 +222,11 @@ fn kv_mib_gesamt(modell: &GgufInfo, k: KvTyp, v: KvTyp, ctx: u32) -> f64 {
     kv_je_token_und_schicht(modell, k, v) * f64::from(ctx) * modell.schichten.max(1) as f64 / MIB
 }
 
-/// Rechnet fuer die wirksame Einstellung. `Err`, wenn der Kern die Einstellung nicht kennt
-/// (speicherwirksame `extra_args`, andere Cache-Typen als f16 und q8_0, quantisierter V-Cache
+/// Rechnet fuer die wirksame Einstellung.
+///
+/// # Errors
+/// Gibt [`NichtBewertbar`] zurueck, wenn der Kern die Einstellung nicht kennt
+/// (speicherwirksame `extra_args`, andere Cache-Typen als `f16` und `q8_0`, quantisierter V-Cache
 /// ohne Flash-Attention).
 pub fn rechnen(
     hw: &Hardware,
@@ -269,6 +280,139 @@ pub(crate) fn rechnen_mit_typen(
     let gewichte = modell.datei_bytes as f64 / MIB;
     let je_schicht = gewichte / (schichten as f64 + 1.0);
     let ist_moe = modell.experten > 1;
+    let (ctx, kv_je_schicht, kv, entwurf_mib) = modell_und_kv_vorbereiten(
+        modell, eingabe, k, v, schichten, gewichte, ist_moe, &mut grund,
+    );
+    let ram_grenze = hw.ram_verfuegbar_mib as f64 * RAM_ANTEIL;
+    // B2: die Passungsgrenze, nicht nur Text. Ohne bekanntes RAM keine Aussage dagegen.
+    let (fit, gpu_layers, cpu_moe, vram, ram, budget) = match budget_mib(hw) {
+        None => {
+            grund.push(
+                "Keine GPU erkannt (nvidia-smi fehlt oder antwortet nicht): alles auf der CPU."
+                    .to_owned(),
+            );
+            let ram = gewichte + kv + entwurf_mib;
+            let reicht = hw.ram_verfuegbar_mib == 0 || ram <= ram_grenze;
+            schreibe_ram_satz(hw, ram, reicht, &mut grund);
+            let fit = if reicht {
+                Passung::CpuOnly
+            } else {
+                Passung::TooLarge
+            };
+            (fit, serde_json::json!(0), 0, 0.0, ram, None)
+        }
+        Some(budget_voll) => {
+            let verfuegbar = vram_budget_pruefen(hw, budget_voll, entwurf_mib, &mut grund);
+            if gewichte + kv <= verfuegbar {
+                // 1. Alles auf der GPU.
+                grund.push(format!(
+                    "Gewichte ({gewichte:.0} MiB) und KV-Cache ({kv:.0} MiB bei Kontext {ctx}) passen vollständig in den VRAM."
+                ));
+                (
+                    Passung::FullGpu,
+                    serde_json::json!("auto"),
+                    0,
+                    gewichte + kv + entwurf_mib,
+                    0.0,
+                    Some(budget_voll),
+                )
+            } else if ist_moe {
+                let (fit, gpu_layers, cpu_moe, vram, ram) = rechne_moe_offload(
+                    hw,
+                    ctx,
+                    schichten,
+                    gewichte,
+                    kv,
+                    kv_je_schicht,
+                    je_schicht,
+                    entwurf_mib,
+                    verfuegbar,
+                    ram_grenze,
+                    &mut grund,
+                );
+                (fit, gpu_layers, cpu_moe, vram, ram, Some(budget_voll))
+            } else {
+                // 3. Dicht: so viele Schichten wie passen (Gewicht plus KV je Schicht).
+                let (fit, n, vram, im_ram) = rechne_dicht_offload(
+                    hw,
+                    modell.schichten,
+                    schichten,
+                    ctx,
+                    gewichte,
+                    kv_je_schicht,
+                    je_schicht,
+                    entwurf_mib,
+                    verfuegbar,
+                    ram_grenze,
+                    &mut grund,
+                );
+                (
+                    fit,
+                    serde_json::json!(n),
+                    0,
+                    vram,
+                    im_ram,
+                    Some(budget_voll),
+                )
+            }
+        }
+    };
+    baue_rechnung(
+        fit,
+        ctx,
+        gpu_layers,
+        cpu_moe,
+        gewichte,
+        kv,
+        entwurf_mib,
+        vram,
+        ram,
+        budget,
+        grund,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn baue_rechnung(
+    fit: Passung,
+    ctx: u32,
+    gpu_layers: serde_json::Value,
+    cpu_moe: u32,
+    gewichte: f64,
+    kv: f64,
+    entwurf_mib: f64,
+    vram: f64,
+    ram: f64,
+    budget_mib: Option<u64>,
+    reasons: Vec<String>,
+) -> Rechnung {
+    Rechnung {
+        fit,
+        ctx,
+        gpu_layers,
+        cpu_moe,
+        weights_mib: gewichte.round() as u64,
+        kv_mib: kv.round() as u64,
+        draft_mib: entwurf_mib.round() as u64,
+        vram_mib: vram.max(0.0).ceil() as u64,
+        ram_mib: ram.max(0.0).ceil() as u64,
+        budget_mib,
+        basis: "estimate",
+        reasons,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn modell_und_kv_vorbereiten(
+    modell: &GgufInfo,
+    eingabe: &Eingabe<'_>,
+    k: KvTyp,
+    v: KvTyp,
+    schichten: u64,
+    gewichte: f64,
+    ist_moe: bool,
+    grund: &mut Vec<String>,
+) -> (u32, f64, f64, f64) {
     grund.push(format!(
         "Modell: {} Schichten, {}{} Quantisierung {}, Datei {} GiB.",
         modell.schichten,
@@ -307,57 +451,15 @@ pub(crate) fn rechnen_mit_typen(
         ));
         gesamt
     });
-    let fertig = |fit: Passung,
-                  gpu_layers: serde_json::Value,
-                  cpu_moe: u32,
-                  vram: f64,
-                  ram: f64,
-                  budget: Option<u64>,
-                  grund: Vec<String>| Rechnung {
-        fit,
-        ctx,
-        gpu_layers,
-        cpu_moe,
-        weights_mib: gewichte.round() as u64,
-        kv_mib: kv.round() as u64,
-        draft_mib: entwurf_mib.round() as u64,
-        vram_mib: vram.max(0.0).ceil() as u64,
-        ram_mib: ram.max(0.0).ceil() as u64,
-        budget_mib: budget,
-        basis: "estimate",
-        reasons: grund,
-    };
-    let ram_grenze = hw.ram_verfuegbar_mib as f64 * RAM_ANTEIL;
-    // B2: die Passungsgrenze, nicht nur Text. Ohne bekanntes RAM keine Aussage dagegen.
-    let ram_reicht = |ram: f64| hw.ram_verfuegbar_mib == 0 || ram <= ram_grenze;
-    let ram_satz = |ram: f64, grund: &mut Vec<String>| {
-        if ram_reicht(ram) {
-            grund.push(format!(
-                "RAM reicht ({} MiB verfügbar, etwa {ram:.0} MiB nötig); {} Threads vorhanden.",
-                hw.ram_verfuegbar_mib, hw.threads
-            ));
-        } else {
-            grund.push(format!(
-                "Warnung: etwa {ram:.0} MiB landen im RAM, verfügbar sind {} MiB (höchstens 80 % davon werden eingeplant).",
-                hw.ram_verfuegbar_mib
-            ));
-        }
-    };
+    (ctx, kv_je_schicht, kv, entwurf_mib)
+}
 
-    let Some(budget_voll) = budget_mib(hw) else {
-        grund.push(
-            "Keine GPU erkannt (nvidia-smi fehlt oder antwortet nicht): alles auf der CPU."
-                .to_owned(),
-        );
-        let ram = gewichte + kv + entwurf_mib;
-        ram_satz(ram, &mut grund);
-        let fit = if ram_reicht(ram) {
-            Passung::CpuOnly
-        } else {
-            Passung::TooLarge
-        };
-        return fertig(fit, serde_json::json!(0), 0, 0.0, ram, None, grund);
-    };
+fn vram_budget_pruefen(
+    hw: &Hardware,
+    budget_voll: u64,
+    entwurf_mib: f64,
+    grund: &mut Vec<String>,
+) -> f64 {
     if let Some(satz) = fremdbelegung_text(hw) {
         grund.push(satz);
     }
@@ -367,7 +469,7 @@ pub(crate) fn rechnen_mit_typen(
         hw.vram_gesamt_mib.unwrap_or(0)
     ));
     let budget = budget_voll as f64;
-    let verfuegbar = if entwurf_mib > budget {
+    if entwurf_mib > budget {
         grund.push(
             "Das Entwurfsmodell allein braucht mehr als das VRAM-Budget; für das Hauptmodell bleibt nichts."
                 .to_owned(),
@@ -375,134 +477,154 @@ pub(crate) fn rechnen_mit_typen(
         0.0
     } else {
         budget - entwurf_mib
-    };
+    }
+}
 
-    // 1. Alles auf der GPU.
-    if gewichte + kv <= verfuegbar {
-        grund.push(format!(
-            "Gewichte ({gewichte:.0} MiB) und KV-Cache ({kv:.0} MiB bei Kontext {ctx}) passen vollständig in den VRAM."
-        ));
-        return fertig(
-            Passung::FullGpu,
-            serde_json::json!("auto"),
-            0,
-            gewichte + kv + entwurf_mib,
-            0.0,
-            Some(budget_voll),
-            grund,
-        );
-    }
-    if ist_moe {
-        // 2. MoE: alle Schichten auf die GPU, Experten der ersten N Schichten im RAM.
-        let experten_je_schicht = je_schicht * EXPERTEN_ANTEIL;
-        let fehlt = gewichte + kv - verfuegbar;
-        let n = (fehlt / experten_je_schicht)
-            .ceil()
-            .max(1.0)
-            .min(schichten as f64) as u32;
-        let im_ram = f64::from(n) * experten_je_schicht;
-        grund.push(format!(
-            "MoE-Modell passt nicht ganz in den VRAM (fehlen {fehlt:.0} MiB bei Kontext {ctx}): \
-             Experten der ersten {n} Schichten (etwa {im_ram:.0} MiB) bleiben im RAM, alle Schichten \
-             auf der GPU (cpu_moe {n})."
-        ));
-        let rest_vram = gewichte + kv - im_ram;
-        let vram_knapp = u64::from(n) >= schichten && rest_vram > verfuegbar;
-        if vram_knapp {
-            // 3. Stufe (3-Tier-MoE-Offload): Alle Experten im RAM reichen im VRAM noch nicht;
-            // verbliebene dichte Schichten + KV-Cache auf GPU und RAM aufteilen.
-            let dicht_je_schicht = je_schicht * (1.0 - EXPERTEN_ANTEIL);
-            let vram_je_schicht = dicht_je_schicht + kv_je_schicht;
-            let gpu_n = ((verfuegbar - je_schicht).max(0.0) / vram_je_schicht)
-                .floor()
-                .max(0.0)
-                .min(schichten as f64) as u64;
-            let gpu_vram = if gpu_n > 0 {
-                je_schicht + gpu_n as f64 * vram_je_schicht
-            } else {
-                0.0
-            };
-            let rest_schichten = schichten - gpu_n;
-            let im_ram_gesamt = im_ram
-                + if gpu_n > 0 {
-                    rest_schichten as f64 * vram_je_schicht
-                } else {
-                    je_schicht + schichten as f64 * vram_je_schicht
-                };
-            if gpu_n >= 1 && ram_reicht(im_ram_gesamt) {
-                grund.push(format!(
-                    "3-Tier-MoE-Aufteilung: Auch mit --n-cpu-moe {n} (alle Experten im RAM) überschreiten \
-                     restliche Schichten und KV-Cache den freien VRAM; lege {gpu_n} von {schichten} Schichten \
-                     auf die GPU und den Rest ins RAM (optional --draft-model oder strata für MoE-Offload)."
-                ));
-                ram_satz(im_ram_gesamt, &mut grund);
-                return fertig(
-                    Passung::Partial,
-                    serde_json::json!(gpu_n),
-                    n,
-                    gpu_vram + entwurf_mib,
-                    im_ram_gesamt,
-                    Some(budget_voll),
-                    grund,
-                );
-            }
-            grund.push(
-                "Auch mit allen Experten und Teil-Schichten im RAM wird der Speicher knapp; Kontext verkleinern."
-                    .to_owned(),
-            );
-            ram_satz(im_ram_gesamt, &mut grund);
-            return fertig(
-                Passung::TooLarge,
-                serde_json::json!(gpu_n),
-                n,
-                gpu_vram + entwurf_mib,
-                im_ram_gesamt,
-                Some(budget_voll),
-                grund,
-            );
-        }
-        ram_satz(im_ram, &mut grund);
-        let fit = if !ram_reicht(im_ram) {
-            Passung::TooLarge
-        } else {
-            Passung::Partial
-        };
-        return fertig(
-            fit,
-            serde_json::json!("auto"),
-            n,
-            rest_vram + entwurf_mib,
-            im_ram,
-            Some(budget_voll),
-            grund,
-        );
-    }
-    // 3. Dicht: so viele Schichten wie passen (Gewicht plus KV je Schicht).
+#[allow(clippy::too_many_arguments)]
+fn rechne_dicht_offload(
+    hw: &Hardware,
+    modell_schichten: u64,
+    schichten: u64,
+    ctx: u32,
+    gewichte: f64,
+    kv_je_schicht: f64,
+    je_schicht: f64,
+    entwurf_mib: f64,
+    verfuegbar: f64,
+    ram_grenze: f64,
+    grund: &mut Vec<String>,
+) -> (Passung, u64, f64, f64) {
     let n = (verfuegbar / (je_schicht + kv_je_schicht))
         .floor()
         .max(0.0)
         .min(schichten as f64) as u64;
     grund.push(format!(
-        "Dichtes Modell passt nicht ganz in den VRAM: {n} von {} Schichten auf die GPU \
+        "Dichtes Modell passt nicht ganz in den VRAM: {n} von {modell_schichten} Schichten auf die GPU \
          (je Schicht etwa {je_schicht:.0} MiB Gewicht plus {kv_je_schicht:.0} MiB KV-Cache bei Kontext {ctx}), \
-         der Rest läuft auf der CPU und ist deutlich langsamer.",
-        modell.schichten
+         der Rest läuft auf der CPU und ist deutlich langsamer."
     ));
     let im_ram = (gewichte - n as f64 * je_schicht) + kv_je_schicht * (schichten - n) as f64;
-    ram_satz(im_ram, &mut grund);
-    let fit = if ram_reicht(im_ram) {
+    let reicht = hw.ram_verfuegbar_mib == 0 || im_ram <= ram_grenze;
+    schreibe_ram_satz(hw, im_ram, reicht, grund);
+    let fit = if reicht {
         Passung::Partial
     } else {
         Passung::TooLarge
     };
-    fertig(
+    (
         fit,
-        serde_json::json!(n),
-        0,
+        n,
         n as f64 * (je_schicht + kv_je_schicht) + entwurf_mib,
         im_ram,
-        Some(budget_voll),
-        grund,
+    )
+}
+
+fn schreibe_ram_satz(hw: &Hardware, ram: f64, reicht: bool, grund: &mut Vec<String>) {
+    if reicht {
+        grund.push(format!(
+            "RAM reicht ({} MiB verfügbar, etwa {ram:.0} MiB nötig); {} Threads vorhanden.",
+            hw.ram_verfuegbar_mib, hw.threads
+        ));
+    } else {
+        grund.push(format!(
+            "Warnung: etwa {ram:.0} MiB landen im RAM, verfügbar sind {} MiB (höchstens 80 % davon werden eingeplant).",
+            hw.ram_verfuegbar_mib
+        ));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rechne_moe_offload(
+    hw: &Hardware,
+    ctx: u32,
+    schichten: u64,
+    gewichte: f64,
+    kv: f64,
+    kv_je_schicht: f64,
+    je_schicht: f64,
+    entwurf_mib: f64,
+    verfuegbar: f64,
+    ram_grenze: f64,
+    grund: &mut Vec<String>,
+) -> (Passung, serde_json::Value, u32, f64, f64) {
+    let ram_reicht = |ram: f64| hw.ram_verfuegbar_mib == 0 || ram <= ram_grenze;
+    // 2. MoE: alle Schichten auf die GPU, Experten der ersten N Schichten im RAM.
+    let experten_je_schicht = je_schicht * EXPERTEN_ANTEIL;
+    let fehlt = gewichte + kv - verfuegbar;
+    let n = (fehlt / experten_je_schicht)
+        .ceil()
+        .max(1.0)
+        .min(schichten as f64) as u32;
+    let im_ram = f64::from(n) * experten_je_schicht;
+    grund.push(format!(
+        "MoE-Modell passt nicht ganz in den VRAM (fehlen {fehlt:.0} MiB bei Kontext {ctx}): \
+         Experten der ersten {n} Schichten (etwa {im_ram:.0} MiB) bleiben im RAM, alle Schichten \
+         auf der GPU (cpu_moe {n})."
+    ));
+    let rest_vram = gewichte + kv - im_ram;
+    let vram_knapp = u64::from(n) >= schichten && rest_vram > verfuegbar;
+    if vram_knapp {
+        // 3. Stufe (3-Tier-MoE-Offload): Alle Experten im RAM reichen im VRAM noch nicht;
+        // verbliebene dichte Schichten + KV-Cache auf GPU und RAM aufteilen.
+        let dicht_je_schicht = je_schicht * (1.0 - EXPERTEN_ANTEIL);
+        let vram_je_schicht = dicht_je_schicht + kv_je_schicht;
+        let gpu_n = ((verfuegbar - je_schicht).max(0.0) / vram_je_schicht)
+            .floor()
+            .max(0.0)
+            .min(schichten as f64) as u64;
+        let gpu_vram = if gpu_n > 0 {
+            je_schicht + gpu_n as f64 * vram_je_schicht
+        } else {
+            0.0
+        };
+        let rest_schichten = schichten - gpu_n;
+        let im_ram_gesamt = im_ram
+            + if gpu_n > 0 {
+                rest_schichten as f64 * vram_je_schicht
+            } else {
+                je_schicht + schichten as f64 * vram_je_schicht
+            };
+        if gpu_n >= 1 && ram_reicht(im_ram_gesamt) {
+            grund.push(format!(
+                "3-Tier-MoE-Aufteilung: Auch mit --n-cpu-moe {n} (alle Experten im RAM) überschreiten \
+                 restliche Schichten und KV-Cache den freien VRAM; lege {gpu_n} von {schichten} Schichten \
+                 auf die GPU und den Rest ins RAM (optional --draft-model oder strata für MoE-Offload)."
+            ));
+            schreibe_ram_satz(hw, im_ram_gesamt, true, grund);
+            return (
+                Passung::Partial,
+                serde_json::json!(gpu_n),
+                n,
+                gpu_vram + entwurf_mib,
+                im_ram_gesamt,
+            );
+        }
+        grund.push(
+            "Auch mit allen Experten und Teil-Schichten im RAM wird der Speicher knapp; Kontext verkleinern."
+                .to_owned(),
+        );
+        schreibe_ram_satz(hw, im_ram_gesamt, ram_reicht(im_ram_gesamt), grund);
+        return (
+            Passung::TooLarge,
+            serde_json::json!(gpu_n),
+            n,
+            gpu_vram + entwurf_mib,
+            im_ram_gesamt,
+        );
+    }
+    let reicht = ram_reicht(im_ram);
+    schreibe_ram_satz(hw, im_ram, reicht, grund);
+    let fit = if !reicht {
+        Passung::TooLarge
+    } else {
+        Passung::Partial
+    };
+    (
+        fit,
+        serde_json::json!("auto"),
+        n,
+        rest_vram + entwurf_mib,
+        im_ram,
     )
 }
 

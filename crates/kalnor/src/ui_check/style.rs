@@ -34,6 +34,10 @@ pub(super) fn ist_generierte_oder_test_datei(rel: &str) -> bool {
 }
 
 /// Prueft alle konfigurierten oder automatisch gefundenen Stil-/UI-Dateien je nach Adapter.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn eine explizit konfigurierte Stildatei ungueltig, ein Symlink
+/// oder zu gross ist oder den Projektordner verlaesst.
 pub fn pruefen(root: &Path, profil: &UiProfil, adapter: UiAdapter) -> Result<Vec<Befund>, Fehler> {
     let token_set: BTreeSet<String> = profil
         .design

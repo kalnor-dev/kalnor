@@ -145,6 +145,9 @@ pub struct VerwaltetArgs {
 
 impl VerwaltetArgs {
     /// Baut die Konfiguration; `None`, wenn kein `--model` gegeben ist.
+    ///
+    /// # Errors
+    /// Gibt `Fehler::Bedienung` zurueck, wenn `--gpu-layers` weder `auto` noch eine Zahl ist.
     pub fn verwaltet(&self) -> Result<Option<Verwaltet>, Fehler> {
         let Some(modell) = &self.model else {
             return Ok(None);
@@ -184,6 +187,9 @@ impl VerwaltetArgs {
 }
 
 /// Erster freier Port ab 8091, den noch kein konfigurierter Server nutzt.
+///
+/// # Errors
+/// Gibt `Fehler::Llama(Kategorie::Belegt, ...)` zurueck, wenn kein Port in `8091..8191` frei ist.
 pub fn freier_port(vorhanden: &[Server]) -> Result<u16, Fehler> {
     let belegt: Vec<u16> = vorhanden
         .iter()
@@ -200,6 +206,9 @@ pub fn freier_port(vorhanden: &[Server]) -> Result<u16, Fehler> {
 }
 
 /// Baut den Eintrag eines verwalteten Servers; ohne Adresse mit dem ersten freien Port.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn keine URL angegeben ist und kein freier Port verfuegbar ist.
 pub fn verwalteten_server(
     name: &str,
     url: Option<String>,
@@ -220,6 +229,10 @@ pub fn verwalteten_server(
 
 /// Legt einen verwalteten Server in der Konfiguration an (Adresse optional). Ein gleichnamiger
 /// Eintrag wird nur mit `ersetzen` ersetzt (E12).
+///
+/// # Errors
+/// Gibt [`lokal::HinzuFehler`] zurueck, wenn die Portwahl, Validierung oder das Speichern
+/// fehlschlaegt oder der Servername ohne `ersetzen` schon existiert.
 pub fn verwalteten_anlegen(
     name: &str,
     url: Option<String>,
@@ -276,10 +289,15 @@ pub fn modell_normalisieren(id: &str) -> String {
 
 /// Ergebnis von `suggest`.
 pub struct Empfehlung {
+    /// Gemessene Hardware-Eckdaten.
     pub hardware: hardware::Hardware,
+    /// Aus der GGUF-Datei gelesene Modell-Metadaten.
     pub modell: gguf::GgufInfo,
+    /// Berechneter Konfigurationsvorschlag.
     pub vorschlag: vorschlag::Vorschlag,
+    /// Aufgeloester Pfad der GGUF-Modelldatei.
     pub modell_datei: std::path::PathBuf,
+    /// Verwendeter KV-Cache-Typ.
     pub cache_type: String,
 }
 
@@ -308,6 +326,10 @@ impl Drop for Auswertung {
 }
 
 /// Liest GGUF-Kopf und Hardware und berechnet die Empfehlung.
+///
+/// # Errors
+/// Gibt `Fehler::Llama` zurueck, wenn das Parallelitaetslimit erreicht ist, die Modell-Datei
+/// nicht aufgeloest werden kann oder der GGUF-Kopf ungueltig ist.
 pub fn empfehlen(
     modell: &str,
     cache_type: &str,
@@ -375,6 +397,10 @@ fn empfehlung_text(e: &Empfehlung) -> String {
 }
 
 /// Fuehrt die neuen `local`-Unterbefehle aus.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der ausgewaehlte Unterbefehl (Start, Stop, Status, Suggest,
+/// Bench usw.) fehlschlaegt.
 pub fn ausfuehren(befehl: crate::cli::LocalBefehl) -> Result<i32, Fehler> {
     use crate::cli::LocalBefehl;
     match befehl {

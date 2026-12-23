@@ -52,8 +52,11 @@ const GPU_MAX: u8 = 15;
 /// Fremde Abo-CLI, deren Version abgefragt wird.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cli {
+    /// Claude Code CLI.
     Claude,
+    /// OpenAI Codex CLI.
     Codex,
+    /// Antigravity (`agy`) CLI.
     Agy,
 }
 
@@ -74,7 +77,10 @@ pub enum Profil {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sondenart {
     /// `nvidia-smi --query-gpu=... --format=csv,noheader,nounits [-i N]`, N 0 bis 15.
-    NvidiaQuery { gpu: Option<u8> },
+    NvidiaQuery {
+        /// Optionaler NVIDIA-GPU-Index (0..=15).
+        gpu: Option<u8>,
+    },
     /// `<programm> --version`.
     CliVersion(Cli),
     /// `llama-server --help`.
@@ -229,6 +235,7 @@ impl fmt::Display for SondeFehler {
 /// Ausgabe einer abgeschlossenen Sonde (beide Strome gueltiges UTF-8 unter der Grenze).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SondenAusgabe {
+    /// Gesammelte Standardausgabe.
     pub stdout: String,
     /// Leer bei Arten, die stderr nicht lesen.
     pub stderr: String,
@@ -313,101 +320,8 @@ fn huelle_bauen_mit(
         .into_iter()
         .map(|(_, pfad)| pfad)
         .collect();
-    let mut authenticated_home: Option<PathBuf> = None;
-    let mut sandbox = match art.profil() {
-        Profil::Isolated => LeseSandbox {
-            home: home.clone(),
-            arbeitsverzeichnis: ARBEIT.into(),
-            arbeitsverzeichnis_schreibbar: false,
-            nur_lesen: datei_des_programms(programm),
-            lesen_schreiben: Vec::new(),
-            verboten,
-            netz: false,
-            arbeitsverzeichnis_leer: false,
-            overlay_oben: None,
-            overlay_arbeit: None,
-            etc_schmal: true,
-            toolchain: Vec::new(),
-            abbildungen: Vec::new(),
-            abbildungen_ro: Vec::new(),
-            arbeitsverzeichnis_quelle: None,
-            arbeitsverzeichnis_ro: Vec::new(),
-            ausblenden: Vec::new(),
-        },
-        Profil::Authenticated => {
-            let codex_home =
-                crate::codex::codex_home(&home, host.get("CODEX_HOME").map(std::ffi::OsStr::new));
-            // Dieselbe Pruefung wie im Lauf: Programmkette, `auth.json` kein Symlink, Kette
-            // des kanonischen Pfads. Gebunden wird der kanonische Ordner.
-            let codex_home = huelle_pfade_pruefen(programm, &codex_home).map_err(|f| match f {
-                PfadFehler::Fehlt => SondeFehler::Start,
-                PfadFehler::Unsicher => SondeFehler::ProbeRefused,
-            })?;
-            let sandbox = crate::codex::lese_sandbox(
-                &home,
-                Path::new(ARBEIT),
-                false,
-                programm,
-                &codex_home,
-                verboten,
-            );
-            authenticated_home = Some(codex_home);
-            sandbox
-        }
-        Profil::AgyAuthenticated => LeseSandbox {
-            home: home.clone(),
-            arbeitsverzeichnis: ARBEIT.into(),
-            arbeitsverzeichnis_schreibbar: false,
-            nur_lesen: datei_des_programms(programm),
-            lesen_schreiben: Vec::new(),
-            verboten,
-            netz: true,
-            arbeitsverzeichnis_leer: false,
-            overlay_oben: None,
-            overlay_arbeit: None,
-            etc_schmal: true,
-            toolchain: Vec::new(),
-            abbildungen: Vec::new(),
-            abbildungen_ro: agy_socket
-                .map(|s| (s.to_path_buf(), PathBuf::from(crate::agy::AGY_BUS_ZIEL)))
-                .into_iter()
-                .collect(),
-            arbeitsverzeichnis_quelle: None,
-            arbeitsverzeichnis_ro: Vec::new(),
-            ausblenden: Vec::new(),
-        },
-        Profil::ClaudeAuthenticated => {
-            let mut nur_lesen = datei_des_programms(programm);
-            let datei = home.join(".claude").join(".credentials.json");
-            if std::fs::symlink_metadata(&datei).is_ok() {
-                if !kette_sicher(&datei) {
-                    return Err(SondeFehler::ProbeRefused);
-                }
-                if datei.is_file() {
-                    nur_lesen.push(datei);
-                }
-            }
-            LeseSandbox {
-                home: home.clone(),
-                arbeitsverzeichnis: ARBEIT.into(),
-                arbeitsverzeichnis_schreibbar: false,
-                nur_lesen,
-                lesen_schreiben: Vec::new(),
-                verboten,
-                netz: false,
-                arbeitsverzeichnis_leer: false,
-                overlay_oben: None,
-                overlay_arbeit: None,
-                etc_schmal: true,
-                toolchain: Vec::new(),
-                abbildungen: Vec::new(),
-                abbildungen_ro: Vec::new(),
-                arbeitsverzeichnis_quelle: None,
-                arbeitsverzeichnis_ro: Vec::new(),
-                ausblenden: Vec::new(),
-            }
-        }
-    };
+    let (mut sandbox, authenticated_home) =
+        sandbox_fuer_profil(art.profil(), programm, &home, host, verboten, agy_socket)?;
     sandbox.arbeitsverzeichnis = ARBEIT.into();
     sandbox.arbeitsverzeichnis_leer = true;
     sandbox.etc_schmal = true;
@@ -448,26 +362,153 @@ fn huelle_bauen_mit(
     // in der Hülle nicht: es sieht keine `KALNOR_*`-Variable.
     a.splice(0..0, ["--unsetenv".into(), OsString::from(MARKE_NAME)]);
     if matches!(art, Sondenart::NvidiaQuery { .. }) {
-        // Geraetedateien direkt hinter `--dev /dev` (danach ist /dev nur noch lesbar). NVML
-        // braucht dazu `/sys` lesend (wie die Huelle der verwalteten Server: Hardware-Angaben,
-        // keine Nutzerdaten); ohne `/sys` scheitert `nvidia-smi` mit "Failed to initialize NVML".
-        let stelle = a
-            .windows(2)
-            .position(|w| w[0] == "--dev" && w[1] == "/dev")
-            .map(|i| i + 2)
-            .ok_or(SondeFehler::Start)?;
-        let geraete: Vec<OsString> = crate::llama::huelle::gpu_geraete()
-            .into_iter()
-            .filter(|g| {
-                g.file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with("nvidia"))
-            })
-            .flat_map(|g| ["--dev-bind".into(), g.clone().into(), g.into()])
-            .collect();
-        a.splice(stelle..stelle, geraete);
+        nvidia_geraete_einfuegen(&mut a)?;
     }
+    let umgebung = umgebung_fuer_profil(art.profil(), &home, host, authenticated_home.as_deref());
+    Ok((a, umgebung))
+}
+
+fn sandbox_fuer_profil(
+    profil: Profil,
+    programm: &Path,
+    home: &Path,
+    host: &BTreeMap<String, String>,
+    verboten: Vec<PathBuf>,
+    agy_socket: Option<&Path>,
+) -> Result<(LeseSandbox, Option<PathBuf>), SondeFehler> {
+    match profil {
+        Profil::Isolated => Ok((
+            LeseSandbox {
+                home: home.to_path_buf(),
+                arbeitsverzeichnis: ARBEIT.into(),
+                arbeitsverzeichnis_schreibbar: false,
+                nur_lesen: datei_des_programms(programm),
+                lesen_schreiben: Vec::new(),
+                verboten,
+                netz: false,
+                arbeitsverzeichnis_leer: false,
+                overlay_oben: None,
+                overlay_arbeit: None,
+                etc_schmal: true,
+                toolchain: Vec::new(),
+                abbildungen: Vec::new(),
+                abbildungen_ro: Vec::new(),
+                arbeitsverzeichnis_quelle: None,
+                arbeitsverzeichnis_ro: Vec::new(),
+                ausblenden: Vec::new(),
+            },
+            None,
+        )),
+        Profil::Authenticated => {
+            let codex_home =
+                crate::codex::codex_home(home, host.get("CODEX_HOME").map(std::ffi::OsStr::new));
+            // Dieselbe Pruefung wie im Lauf: Programmkette, `auth.json` kein Symlink, Kette
+            // des kanonischen Pfads. Gebunden wird der kanonische Ordner.
+            let codex_home = huelle_pfade_pruefen(programm, &codex_home).map_err(|f| match f {
+                PfadFehler::Fehlt => SondeFehler::Start,
+                PfadFehler::Unsicher => SondeFehler::ProbeRefused,
+            })?;
+            let sandbox = crate::codex::lese_sandbox(
+                home,
+                Path::new(ARBEIT),
+                false,
+                programm,
+                &codex_home,
+                verboten,
+            );
+            Ok((sandbox, Some(codex_home)))
+        }
+        Profil::AgyAuthenticated => Ok((
+            LeseSandbox {
+                home: home.to_path_buf(),
+                arbeitsverzeichnis: ARBEIT.into(),
+                arbeitsverzeichnis_schreibbar: false,
+                nur_lesen: datei_des_programms(programm),
+                lesen_schreiben: Vec::new(),
+                verboten,
+                netz: true,
+                arbeitsverzeichnis_leer: false,
+                overlay_oben: None,
+                overlay_arbeit: None,
+                etc_schmal: true,
+                toolchain: Vec::new(),
+                abbildungen: Vec::new(),
+                abbildungen_ro: agy_socket
+                    .map(|s| (s.to_path_buf(), PathBuf::from(crate::agy::AGY_BUS_ZIEL)))
+                    .into_iter()
+                    .collect(),
+                arbeitsverzeichnis_quelle: None,
+                arbeitsverzeichnis_ro: Vec::new(),
+                ausblenden: Vec::new(),
+            },
+            None,
+        )),
+        Profil::ClaudeAuthenticated => {
+            let mut nur_lesen = datei_des_programms(programm);
+            let datei = home.join(".claude").join(".credentials.json");
+            if std::fs::symlink_metadata(&datei).is_ok() {
+                if !kette_sicher(&datei) {
+                    return Err(SondeFehler::ProbeRefused);
+                }
+                if datei.is_file() {
+                    nur_lesen.push(datei);
+                }
+            }
+            Ok((
+                LeseSandbox {
+                    home: home.to_path_buf(),
+                    arbeitsverzeichnis: ARBEIT.into(),
+                    arbeitsverzeichnis_schreibbar: false,
+                    nur_lesen,
+                    lesen_schreiben: Vec::new(),
+                    verboten,
+                    netz: false,
+                    arbeitsverzeichnis_leer: false,
+                    overlay_oben: None,
+                    overlay_arbeit: None,
+                    etc_schmal: true,
+                    toolchain: Vec::new(),
+                    abbildungen: Vec::new(),
+                    abbildungen_ro: Vec::new(),
+                    arbeitsverzeichnis_quelle: None,
+                    arbeitsverzeichnis_ro: Vec::new(),
+                    ausblenden: Vec::new(),
+                },
+                None,
+            ))
+        }
+    }
+}
+
+fn nvidia_geraete_einfuegen(a: &mut Vec<OsString>) -> Result<(), SondeFehler> {
+    // Geraetedateien direkt hinter `--dev /dev` (danach ist /dev nur noch lesbar). NVML
+    // braucht dazu `/sys` lesend (wie die Huelle der verwalteten Server: Hardware-Angaben,
+    // keine Nutzerdaten); ohne `/sys` scheitert `nvidia-smi` mit "Failed to initialize NVML".
+    let stelle = a
+        .windows(2)
+        .position(|w| w[0] == "--dev" && w[1] == "/dev")
+        .map(|i| i + 2)
+        .ok_or(SondeFehler::Start)?;
+    let geraete: Vec<OsString> = crate::llama::huelle::gpu_geraete()
+        .into_iter()
+        .filter(|g| {
+            g.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("nvidia"))
+        })
+        .flat_map(|g| ["--dev-bind".into(), g.clone().into(), g.into()])
+        .collect();
+    a.splice(stelle..stelle, geraete);
+    Ok(())
+}
+
+fn umgebung_fuer_profil(
+    profil: Profil,
+    home: &Path,
+    host: &BTreeMap<String, String>,
+    codex_home: Option<&Path>,
+) -> BTreeMap<String, String> {
     // Umgebung der Huelle: Erlaubtliste, `PATH` fest (innerhalb der Huelle gibt es nur /usr).
-    let mut umgebung: BTreeMap<String, String> = match art.profil() {
+    let mut umgebung: BTreeMap<String, String> = match profil {
         Profil::Isolated | Profil::ClaudeAuthenticated => {
             BTreeMap::from([("HOME".to_owned(), home.display().to_string())])
         }
@@ -480,14 +521,14 @@ fn huelle_bauen_mit(
             ),
         ]),
     };
-    if let Some(codex_home) = authenticated_home {
+    if let Some(codex_home) = codex_home {
         // codex findet `auth.json` am gebundenen (kanonischen) Ort.
         umgebung.insert("CODEX_HOME".to_owned(), codex_home.display().to_string());
     }
     umgebung.insert("PATH".to_owned(), "/usr/bin:/bin".to_owned());
     umgebung.insert("LANG".to_owned(), "C".to_owned());
     umgebung.insert("TMPDIR".to_owned(), "/tmp".to_owned());
-    Ok((a, umgebung))
+    umgebung
 }
 
 /// Eine gestartete Sonde. Beim Verwerfen endet die Huelle samt allen Nachkommen.
@@ -504,6 +545,10 @@ pub struct Sonde {
 impl Sonde {
     /// Startet die Sonde mit der Umgebung des Prozesses (fuer `Authenticated` gilt die
     /// Erlaubtliste des Codex-Laufs).
+    ///
+    /// # Errors
+    /// Gibt [`SondeFehler`] zurueck, wenn die Sondenart ungueltig ist, die Pfadkette unsicher
+    /// ist, `bwrap` fehlt oder der Prozess nicht gestartet werden kann.
     pub fn starten(
         art: Sondenart,
         programm: &Path,
@@ -521,6 +566,10 @@ impl Sonde {
     }
 
     /// Wie [`Sonde::starten`] mit ausdruecklicher Host-Umgebung (`HOME`, `CODEX_HOME`).
+    ///
+    /// # Errors
+    /// Gibt [`SondeFehler`] zurueck, wenn die Sondenart ungueltig ist, die Pfadkette unsicher
+    /// ist, `bwrap` fehlt oder der Prozess nicht gestartet werden kann.
     pub fn starten_mit(
         art: Sondenart,
         programm: &Path,
@@ -707,6 +756,10 @@ impl Sonde {
 /// (etwa auf den Rest einer Startfrist); `abbruch` beendet den Lauf wie ein Fristablauf.
 ///
 /// Fuer `CodexAppServer` gibt es keinen Stapellauf: die Art ist interaktiv ([`Sonde`]).
+///
+/// # Errors
+/// Gibt [`SondeFehler`] zurueck, wenn `art` interaktiv oder ungueltig ist, der Start
+/// scheitert, Frist/Abbruch greifen oder die Ausgabe das Limit/UTF-8 verletzt.
 pub fn ausfuehren(
     art: Sondenart,
     programm: &Path,

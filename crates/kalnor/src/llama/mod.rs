@@ -18,17 +18,29 @@ pub use konfig::Verwaltet;
 /// Kurztext aus; der Volltext (mit Pfaden) bleibt in CLI, stderr und Audit-Log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kategorie {
+    /// Modell-Datei existiert nicht, ist nicht lesbar oder nicht bindbar.
     ModellNichtLesbar,
+    /// Modell-Datei ist keine gepruefte, gueltige GGUF-Datei.
     ModellUngueltig,
+    /// Die Klonsperre wird gerade von einem anderen Start gehalten.
     KlonsperreBelegt,
+    /// Das Dateisystem unterstuetzt keine Reflinks fuer den benoetigten Klon.
     ReflinkFehlt,
+    /// Allgemeiner Dateisystemfehler beim Binden oder Klonen.
     Dateisystem,
+    /// Der verwaltete `llama-server` konnte nicht gestartet werden.
     ServerStartfehler,
+    /// Eine Frist (Start, Sperre oder Anfrage) ist abgelaufen.
     Frist,
+    /// Der Vorgang wurde ausdruecklich abgebrochen.
     Abgebrochen,
+    /// Konfiguration oder Eingabeparameter sind ungueltig.
     KonfigUngueltig,
+    /// Der genannte Server ist unbekannt oder nicht von Kalnor verwaltet.
     ServerUnbekannt,
+    /// Port, GPU oder Auswertungslimit ist bereits belegt.
     Belegt,
+    /// Nicht naeher zugeordneter Fehler.
     Unbekannt,
 }
 

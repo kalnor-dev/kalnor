@@ -7,17 +7,24 @@ use crate::einstellungen::sonde::{self, Sondenart};
 /// Gemessene Hardware.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Hardware {
+    /// Name der ausgewaehlten GPU, falls erkannt.
     pub gpu_name: Option<String>,
+    /// Gesamtes VRAM der GPU in MiB.
     #[serde(rename = "vram_total_mib")]
     pub vram_gesamt_mib: Option<u64>,
+    /// Belegtes VRAM der GPU in MiB.
     #[serde(rename = "vram_used_mib")]
     pub vram_belegt_mib: Option<u64>,
+    /// Freies VRAM der GPU in MiB.
     #[serde(rename = "vram_free_mib")]
     pub vram_frei_mib: Option<u64>,
+    /// Gesamter Arbeitsspeicher in MiB.
     #[serde(rename = "ram_total_mib")]
     pub ram_gesamt_mib: u64,
+    /// Verfuegbarer Arbeitsspeicher in MiB.
     #[serde(rename = "ram_available_mib")]
     pub ram_verfuegbar_mib: u64,
+    /// Anzahl logischer CPU-Threads.
     pub threads: u32,
 }
 
@@ -39,11 +46,17 @@ impl Hardware {
 /// driver_version --format=csv,noheader,nounits`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NvidiaGpu {
+    /// GPU-Index laut `nvidia-smi`.
     pub index: u32,
+    /// Modellname der Grafikkarte.
     pub name: String,
+    /// Gesamtes VRAM in MiB.
     pub gesamt_mib: u64,
+    /// Belegtes VRAM in MiB.
     pub belegt_mib: u64,
+    /// Freies VRAM in MiB.
     pub frei_mib: u64,
+    /// Treiberversion, falls in der Ausgabe enthalten.
     pub treiber: Option<String>,
 }
 
