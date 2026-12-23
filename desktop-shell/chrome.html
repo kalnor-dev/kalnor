@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-theme="dark" data-resolved-theme="dark" data-palette-light="kalnor-lime-light" data-palette-dark="kalnor-lime-dark">
+<html lang="en" data-theme="dark" data-resolved-theme="dark" data-palette-light="kalnor-lime-light" data-palette-dark="kalnor-lime-dark">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:;">
@@ -10,51 +10,52 @@
   <div id="shell-root" class="shell-root">
     <header class="top-bar">
       <div class="left-group">
-        <span id="status-dot" class="status-dot" title="Verbindungsstatus"></span>
-        <span id="status-text" class="status-text">Verbinde …</span>
-        <button id="reconnect-btn" class="btn btn-subtle" type="button" hidden>Neu verbinden</button>
+        <span id="status-dot" class="status-dot" title="Connection status" data-i18n-title="status.title"></span>
+        <span id="status-text" class="status-text" data-i18n="status.connecting_short">Connecting …</span>
+        <button id="reconnect-btn" class="btn btn-subtle" type="button" data-i18n="action.reconnect" hidden>Reconnect</button>
       </div>
 
       <div id="browser-tabs-wrap" class="tabs-wrap" hidden>
-        <div id="tabs-list" class="tabs-list" role="tablist" aria-label="Browser-Tabs"></div>
-        <button id="new-tab-btn" class="btn btn-icon" type="button" title="Neuer Tab" aria-label="Neuer Tab">+</button>
+        <div id="tabs-list" class="tabs-list" role="tablist" aria-label="Browser tabs" data-i18n-aria-label="tabs.aria"></div>
+        <button id="new-tab-btn" class="btn btn-icon" type="button" title="New tab" aria-label="New tab" data-i18n-title="action.new_tab" data-i18n-aria-label="action.new_tab">+</button>
       </div>
     </header>
 
     <section id="verbindung" aria-labelledby="verbindung-titel" hidden>
-      <h1 id="verbindung-titel">Mit Kalnor verbinden</h1>
-      <p>Öffne einen SSH-Tunnel zu dem Rechner, auf dem Kalnor läuft. Ersetze <code>HOST</code> durch deinen SSH-Zielnamen. Verwende auf beiden Seiten den Port deines Webdienstes.</p>
+      <h1 id="verbindung-titel" data-i18n="connect.title">Connect to Kalnor</h1>
+      <p><span data-i18n="connect.tunnel_before">Open an SSH tunnel to the machine running Kalnor. Replace </span><code>HOST</code><span data-i18n="connect.tunnel_after"> with your SSH host. Use the port of your web service on both sides.</span></p>
       <pre>ssh -N -L 127.0.0.1:8741:127.0.0.1:8741 HOST</pre>
-      <p>Erzeuge auf dem Kalnor-Server mit <code>kalnor web login</code> eine neue Anmelde-Adresse. Sie ist zwei Minuten gültig.</p>
+      <p><span data-i18n="connect.login_before">Generate a new login address on the Kalnor server with </span><code>kalnor web login</code><span data-i18n="connect.login_after">. It is valid for two minutes.</span></p>
       <form id="verbindung-form" autocomplete="off">
-        <label for="verbindung-url">Einmalige Anmelde-Adresse</label>
+        <label for="verbindung-url" data-i18n="connect.url_label">One-time login address</label>
         <input id="verbindung-url" type="password" spellcheck="false" autocomplete="off" required maxlength="512">
-        <div><button id="verbindung-submit" class="btn" type="submit">Verbinden</button>
-          <button id="verbindung-zurueck" class="btn btn-subtle" type="button" hidden>Zur Arbeitsfläche</button></div>
+        <div><button id="verbindung-submit" class="btn" type="submit" data-i18n="action.connect">Connect</button>
+          <button id="verbindung-zurueck" class="btn btn-subtle" type="button" data-i18n="action.back_to_workspace" hidden>Back to workspace</button></div>
       </form>
       <p id="verbindung-hinweis" role="status" aria-live="polite"></p>
     </section>
 
     <div id="browser-nav-bar" class="nav-bar" hidden>
       <div class="nav-controls">
-        <button id="nav-back" class="btn btn-icon" type="button" title="Zurück" aria-label="Zurück">&larr;</button>
-        <button id="nav-forward" class="btn btn-icon" type="button" title="Vor" aria-label="Vor">&rarr;</button>
-        <button id="nav-reload" class="btn btn-icon" type="button" title="Neu laden" aria-label="Neu laden">&#8635;</button>
+        <button id="nav-back" class="btn btn-icon" type="button" title="Back" aria-label="Back" data-i18n-title="action.back" data-i18n-aria-label="action.back">&larr;</button>
+        <button id="nav-forward" class="btn btn-icon" type="button" title="Forward" aria-label="Forward" data-i18n-title="action.forward" data-i18n-aria-label="action.forward">&rarr;</button>
+        <button id="nav-reload" class="btn btn-icon" type="button" title="Reload" aria-label="Reload" data-i18n-title="action.reload" data-i18n-aria-label="action.reload">&#8635;</button>
         <form id="url-form" class="url-form">
-          <input id="url-input" class="url-input" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" aria-label="Adresse">
+          <input id="url-input" class="url-input" type="url" placeholder="https://…" autocomplete="off" spellcheck="false" aria-label="Address" data-i18n-aria-label="nav.address_aria">
         </form>
-        <button id="mute-btn" class="btn btn-subtle" type="button" title="Tab stummschalten">Ton</button>
-        <button id="downloads-btn" class="btn btn-subtle" type="button" title="Download-Ordner öffnen">Downloads</button>
+        <button id="mute-btn" class="btn btn-subtle" type="button" title="Mute tab" data-i18n-title="action.mute_title" data-i18n="action.mute">Mute</button>
+        <button id="downloads-btn" class="btn btn-subtle" type="button" title="Open downloads folder" data-i18n-title="action.downloads_title" data-i18n="action.downloads">Downloads</button>
         <div id="agent-banner" class="agent-banner" hidden>
           <span class="agent-dot"></span>
-          <span id="agent-label" class="agent-label">Agent steuert Browser …</span>
-          <button id="stop-agent" class="btn btn-stop" type="button">Stop</button>
+          <span id="agent-label" class="agent-label" data-i18n="agent.controlling">Agent is controlling browser …</span>
+          <button id="stop-agent" class="btn btn-stop" type="button" data-i18n="action.stop">Stop</button>
         </div>
       </div>
     </div>
 
-    <div id="split-handle" class="split-handle" role="separator" aria-orientation="vertical" title="Teilung verschieben" hidden></div>
+    <div id="split-handle" class="split-handle" role="separator" aria-orientation="vertical" title="Resize split view" data-i18n-title="split.title" hidden></div>
   </div>
+  <script src="i18n.js"></script>
   <script src="chrome.js"></script>
 </body>
 </html>

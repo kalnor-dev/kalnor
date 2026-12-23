@@ -18,6 +18,7 @@
     "productName": "Kalnor",
     "files": [
       "main.js",
+      "i18n.js",
       "verbindung.js",
       "tray.js",
       "tray.ico",

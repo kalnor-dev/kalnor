@@ -41,10 +41,10 @@ for (const [platform, expectedIcon] of [["linux", "icon.png"], ["win32", "tray.i
     assert.equal(creations, 0);
     assert.equal(tray.listenerCount("click"), platform === "darwin" ? 0 : 1);
     const click = label => tray.menu.find(item => item.label === label).click();
-    await click("Im Browser öffnen");
+    await click("Open in Browser");
     assert.equal(browser, 1);
     assert.equal(creations, 0);
-    await Promise.all([click("Desktop-App öffnen"), native.showWorkspace()]);
+    await Promise.all([click("Open Desktop App"), native.showWorkspace()]);
     assert.equal(creations, 1);
     assert.equal(win.visible, true);
     assert.equal(restores, focus);
@@ -54,6 +54,10 @@ for (const [platform, expectedIcon] of [["linux", "icon.png"], ["win32", "tray.i
     await native.showWorkspace();
     assert.equal(win.visible, true);
     assert.equal(win.draft, "Testentwurf");
+    native.setLang("de");
+    assert.ok(tray.menu.some(item => item.label === "Desktop-App öffnen"));
+    assert.ok(tray.menu.some(item => item.label === "Im Browser öffnen"));
+    assert.ok(tray.menu.some(item => item.label === "Desktop beenden"));
     click("Desktop beenden");
     native.onClose({ preventDefault() { assert.fail("Quit was intercepted"); } });
     const lastFocus = focus;

@@ -78,6 +78,20 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
+  const { normalizeLang, t } = require("./i18n");
+  const sendWorkspaceLang = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    ipcRenderer.send("workspace:lang-changed", normalizeLang(root.lang));
+  };
+  document.addEventListener("kalnor:lang-changed", sendWorkspaceLang);
+  if (document.documentElement) {
+    new MutationObserver(sendWorkspaceLang).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"]
+    });
+  }
+  sendWorkspaceLang();
   const button = document.getElementById("desktop-browser-knopf");
   if (!button) return;
   const open = await ipcRenderer.invoke("workspace:browser", "status");
@@ -97,8 +111,9 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (!status) return;
     const field = ["folge-prompt", "c-prompt"].map(id => document.getElementById(id))
       .find(el => el && !el.disabled && el.getClientRects().length);
+    const lang = () => normalizeLang(document.documentElement?.lang);
     if (!field) {
-      status.textContent = "Öffne zuerst ein Auftragsfeld.";
+      status.textContent = t(lang(), "workspace.open_prompt_first");
       return;
     }
     const original = field.value;
@@ -107,11 +122,11 @@ window.addEventListener("DOMContentLoaded", async () => {
       const material = await ipcRenderer.invoke("workspace:browser", action, point);
       if (field.value !== original || window.location.href !== location || !field.getClientRects().length) return;
       if (!material) {
-        status.textContent = "Markiere sichtbaren Text im rechten Browser.";
+        status.textContent = t(lang(), "workspace.select_visible_text");
         return;
       }
       if (action === "anchor") {
-        const text = "\n[Browser-Anmerkung] " + JSON.stringify(material) + "\nKommentar: ";
+        const text = `\n[${t(lang(), "workspace.annotation_prefix")}] ${JSON.stringify(material)}\n${t(lang(), "workspace.annotation_comment")}: `;
         field.setRangeText(text, field.selectionStart, field.selectionStart, "end");
         field.dispatchEvent(new Event("input", { bubbles: true }));
       } else {
@@ -124,7 +139,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       status.textContent = "";
       field.focus();
     } catch {
-      status.textContent = "Die Browseransicht konnte nicht übernommen werden.";
+      status.textContent = t(lang(), "workspace.capture_failed");
     }
   }
   ipcRenderer.on("workspace:browser-selection", (_event, action, point) => insert(action, point));

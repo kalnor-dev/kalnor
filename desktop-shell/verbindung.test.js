@@ -141,7 +141,7 @@ async function verbindungPruefen() {
     const chrome = await warten("Lokale Bedienoberfläche", () => webContents.getAllWebContents().find(w => w.getURL() === chromeUrl && !w.isLoading()));
     const sichtbar = () => chrome.executeJavaScript(`(() => {
       const form = document.getElementById("verbindung-form");
-      return Boolean(form?.getClientRects().length && document.body.innerText.includes("Mit Kalnor verbinden"));
+      return Boolean(form?.getClientRects().length && document.body.innerText.includes("Connect to Kalnor"));
     })()`);
     const zustand = () => chrome.executeJavaScript("window.kalnorShell.getState()");
     const hinweis = () => chrome.executeJavaScript('document.getElementById("verbindung-hinweis").innerText');
@@ -157,7 +157,7 @@ async function verbindungPruefen() {
     await warten("Verbindungsdialog bei fehlendem Binary", sichtbar);
     assert.equal((await zustand()).kalnorConnected, false);
     await senden(fremdUrl + `/login?token=${token.gueltig}`);
-    await warten("Sichtbare Rückmeldung zur falschen Adresse", async () => (await hinweis()).includes("vollständige Anmelde-Adresse"));
+    await warten("Sichtbare Rückmeldung zur falschen Adresse", async () => (await hinweis()).includes("full login address"));
     assert.deepEqual(fremdeAnfragen, []);
     assert.deepEqual(anfragen, []);
     for (const wert of [token.abgelaufen, token.umleitung]) {
@@ -166,7 +166,7 @@ async function verbindungPruefen() {
       await warten("Loginversuch am richtigen Port", () => anfragen.includes(anfrage));
       await warten("Dialog nach fehlgeschlagenem Login", async () => {
         const status = await zustand();
-        return !status.kalnorConnected && (await hinweis()).includes("Anmeldung fehlgeschlagen") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
+        return !status.kalnorConnected && (await hinweis()).includes("Login failed") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
       });
       assert.deepEqual(fremdeAnfragen, []);
       assert.equal(angemeldeteAufrufe, 0);
@@ -174,7 +174,7 @@ async function verbindungPruefen() {
     await senden(basis + `/login?token=${token.widerrufen}`);
     await warten("Sitzung zwischen Vorprüfung und Ansicht widerrufen", () => vorWiderruf >= 2);
     await warten("Erneute Anmeldung nach HTTP 401 der Arbeitsfläche", async () => {
-      return !(await zustand()).kalnorConnected && (await hinweis()).includes("Anmeldung fehlgeschlagen") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
+      return !(await zustand()).kalnorConnected && (await hinweis()).includes("Login failed") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
     });
     await senden(basis + `/login?token=${token.gueltig}`);
     await warten("Authentifizierte Startseite", async () => angemeldeteAufrufe >= 2 && (await zustand()).kalnorConnected);
@@ -183,12 +183,12 @@ async function verbindungPruefen() {
     assert.deepEqual(fremdeAnfragen, []);
     const workspace = webContents.getAllWebContents().find(w => w.getURL() === basis + "/");
     await pruefeMikrofon(workspace, basis, warten);
-    const browserEintrag = trayMenu.items.find(eintrag => eintrag.label === "Im Browser öffnen");
+    const browserEintrag = trayMenu.items.find(eintrag => eintrag.label === "Open in Browser");
     assert.ok(browserEintrag);
     browserEintrag.click();
     await warten("Tray öffnet Browser-Anmeldung", async () => (await zustand()).loginMode === "browser" && await sichtbar());
     await senden(fremdUrl + `/login?token=${token.browser}`);
-    await warten("Fremdes Browserziel abgelehnt", async () => (await hinweis()).includes("vollständige Anmelde-Adresse"));
+    await warten("Fremdes Browserziel abgelehnt", async () => (await hinweis()).includes("full login address"));
     assert.deepEqual(browserZiele, []);
     const browserLink = basis + `/login?token=${token.browser}`;
     await senden(browserLink);
