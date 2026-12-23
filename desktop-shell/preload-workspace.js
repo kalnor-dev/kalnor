@@ -78,11 +78,31 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
-  const { normalizeLang, t } = require("./i18n");
+  // Sandboxed Electron preload scripts may only require("electron").
+  const normalizeWorkspaceLang = (raw) => typeof raw === "string" &&
+    (raw.trim().toLowerCase() === "de" || raw.trim().toLowerCase().startsWith("de-") || raw.trim().toLowerCase().startsWith("de_"))
+    ? "de" : "en";
+  const WORKSPACE_TEXT = {
+    en: {
+      open_prompt_first: "Open a prompt field first.",
+      select_visible_text: "Select visible text in the browser on the right.",
+      annotation_prefix: "Browser note",
+      annotation_comment: "Comment",
+      capture_failed: "Could not capture the browser view."
+    },
+    de: {
+      open_prompt_first: "Öffne zuerst ein Auftragsfeld.",
+      select_visible_text: "Markiere sichtbaren Text im rechten Browser.",
+      annotation_prefix: "Browser-Anmerkung",
+      annotation_comment: "Kommentar",
+      capture_failed: "Die Browseransicht konnte nicht übernommen werden."
+    }
+  };
+  const workspaceText = (key) => WORKSPACE_TEXT[normalizeWorkspaceLang(document.documentElement?.lang)][key];
   const sendWorkspaceLang = () => {
     const root = document.documentElement;
     if (!root) return;
-    ipcRenderer.send("workspace:lang-changed", normalizeLang(root.lang));
+    ipcRenderer.send("workspace:lang-changed", normalizeWorkspaceLang(root.lang));
   };
   document.addEventListener("kalnor:lang-changed", sendWorkspaceLang);
   if (document.documentElement) {
@@ -111,9 +131,8 @@ window.addEventListener("DOMContentLoaded", async () => {
     if (!status) return;
     const field = ["folge-prompt", "c-prompt"].map(id => document.getElementById(id))
       .find(el => el && !el.disabled && el.getClientRects().length);
-    const lang = () => normalizeLang(document.documentElement?.lang);
     if (!field) {
-      status.textContent = t(lang(), "workspace.open_prompt_first");
+      status.textContent = workspaceText("open_prompt_first");
       return;
     }
     const original = field.value;
@@ -122,11 +141,11 @@ window.addEventListener("DOMContentLoaded", async () => {
       const material = await ipcRenderer.invoke("workspace:browser", action, point);
       if (field.value !== original || window.location.href !== location || !field.getClientRects().length) return;
       if (!material) {
-        status.textContent = t(lang(), "workspace.select_visible_text");
+        status.textContent = workspaceText("select_visible_text");
         return;
       }
       if (action === "anchor") {
-        const text = `\n[${t(lang(), "workspace.annotation_prefix")}] ${JSON.stringify(material)}\n${t(lang(), "workspace.annotation_comment")}: `;
+        const text = `\n[${workspaceText("annotation_prefix")}] ${JSON.stringify(material)}\n${workspaceText("annotation_comment")}: `;
         field.setRangeText(text, field.selectionStart, field.selectionStart, "end");
         field.dispatchEvent(new Event("input", { bubbles: true }));
       } else {
@@ -139,7 +158,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       status.textContent = "";
       field.focus();
     } catch {
-      status.textContent = t(lang(), "workspace.capture_failed");
+      status.textContent = workspaceText("capture_failed");
     }
   }
   ipcRenderer.on("workspace:browser-selection", (_event, action, point) => insert(action, point));

@@ -507,7 +507,7 @@ function createBrowserTab(initialUrl = "about:blank", activate = true) {
       kalnorView.webContents.send("workspace:browser-selection", action, { tab: id, url, x: params.x, y: params.y });
     };
     Menu.buildFromTemplate([
-      { label: "Im Auftrag anmerken", click: () => request("anchor") },
+      { label: tr("action.annotate_in_task"), click: () => request("anchor") },
       { label: tr("action.attach_screenshot"), click: () => request("screenshot") },
       { type: "separator" },
       { role: "copy", enabled: Boolean(params.selectionText) }

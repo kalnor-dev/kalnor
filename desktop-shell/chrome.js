@@ -4,9 +4,8 @@ const $ = (id) => document.getElementById(id);
 
 let currentState = null;
 let currentLang = "en";
+let appliedLang = "";
 let draggingSplit = false;
-
-let nativeAppearanceRule = null;
 
 function tr(key, params) {
   return window.KalnorDesktopI18n ? window.KalnorDesktopI18n.t(currentLang, key, params) : key;
@@ -14,8 +13,11 @@ function tr(key, params) {
 
 function applyChromeI18n(lang) {
   const i18n = window.KalnorDesktopI18n;
-  currentLang = i18n ? i18n.normalizeLang(lang) : "en";
-  document.documentElement.lang = currentLang;
+  const next = i18n ? i18n.normalizeLang(lang) : "en";
+  currentLang = next;
+  if (appliedLang === next) return;
+  appliedLang = next;
+  document.documentElement.lang = next;
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     node.textContent = tr(node.dataset.i18n);
   });
@@ -29,6 +31,8 @@ function applyChromeI18n(lang) {
     node.placeholder = tr(node.dataset.i18nPlaceholder);
   });
 }
+
+let nativeAppearanceRule = null;
 
 /** Apply only opaque color values to a rule in the existing self-hosted stylesheet.
  * No inline style element, style attribute, selector, layout or resource comes from IPC.

@@ -49,3 +49,24 @@ test("all data-i18n attributes in chrome.html exist in both en and de catalogs",
     assert.ok(Object.hasOwn(CATALOGS.de, key), `missing de key: ${key}`);
   }
 });
+
+test("sandboxed preload scripts only require electron", () => {
+  for (const file of ["preload-workspace.js", "preload-chrome.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, file), "utf8");
+    const matches = Array.from(src.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/g), (m) => m[1]);
+    for (const mod of matches) {
+      assert.equal(mod, "electron", `${file} must not require non-electron module: ${mod}`);
+    }
+  }
+});
+
+test("preload-workspace.js stays in sync with workspace.* catalog entries", () => {
+  const src = fs.readFileSync(path.join(__dirname, "preload-workspace.js"), "utf8");
+  const workspaceKeys = Object.keys(CATALOGS.en).filter((k) => k.startsWith("workspace."));
+  assert.ok(workspaceKeys.length > 0);
+  for (const lang of SUPPORTED) {
+    for (const key of workspaceKeys) {
+      assert.ok(src.includes(JSON.stringify(CATALOGS[lang][key])), `preload-workspace.js missing ${lang}:${key}`);
+    }
+  }
+});

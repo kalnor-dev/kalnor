@@ -57,7 +57,7 @@
       "entitlements": "packaging/entitlements.mac.plist",
       "entitlementsInherit": "packaging/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Kalnor nimmt beim Diktieren Sprache für das gewählte Auftragsfeld auf."
+        "NSMicrophoneUsageDescription": "Kalnor records speech for the selected prompt field during dictation."
       },
       "icon": "icon.svg",
       "artifactName": "Kalnor-${version}-macos-${arch}.${ext}"
