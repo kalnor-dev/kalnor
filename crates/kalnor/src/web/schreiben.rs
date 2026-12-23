@@ -39,7 +39,7 @@ pub(super) fn schreib_antwort(f: &SchreibFehler) -> Response {
     let status = StatusCode::from_u16(f.kat.http()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let mut antwort = (
         status,
-        Json(json!({"error": f.kat.text(), "category": f.kat.name()})),
+        Json(json!({"error": f.kat.text(), "category": f.kat.name(), "code": f.kat.name()})),
     )
         .into_response();
     super::setze_sicherheits_header(antwort.headers_mut());

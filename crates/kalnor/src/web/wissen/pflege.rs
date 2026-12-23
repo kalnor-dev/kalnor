@@ -90,7 +90,7 @@ pub(in crate::web) fn antwort(zustand: &AppState, aktion: &str, f: Fehler) -> Re
         Fehler::Ungueltig(t) => (StatusCode::BAD_REQUEST, json!({"error": t, "code": code})),
         Fehler::NichtGefunden => (
             StatusCode::NOT_FOUND,
-            json!({"error": "Diese Notiz gibt es nicht mehr.", "code": code}),
+            json!({"error": "This note no longer exists.", "code": code}),
         ),
         Fehler::Verweigert(t) => (StatusCode::FORBIDDEN, json!({"error": t, "code": code})),
         Fehler::Geheimnis => (

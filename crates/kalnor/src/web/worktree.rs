@@ -177,13 +177,15 @@ async fn worktree_kind(
             json_fehler(StatusCode::NOT_FOUND, &msg)
         }
         Some(4) => {
-            let body =
-                parsed.unwrap_or_else(|| json!({"error": "Merge blockiert", "reason": "conflict"}));
+            let body = parsed.unwrap_or_else(
+                || json!({"error": "Merge blocked", "reason": "conflict", "code": "conflict"}),
+            );
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
         Some(5) => {
-            let body =
-                parsed.unwrap_or_else(|| json!({"error": "Lauf aktiv", "reason": "run_active"}));
+            let body = parsed.unwrap_or_else(
+                || json!({"error": "Run active", "reason": "run_active", "code": "run_active"}),
+            );
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
         _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),

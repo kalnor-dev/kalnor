@@ -1086,7 +1086,7 @@ fn baue_ketten_befehl(programm: &Path, daten: &Path, plan: &KettenPlan) -> tokio
 
 /// Antwort „Ordner reserviert“ (409).
 fn konflikt(grund: &'static str, text: &str, kette: Option<&str>) -> Response {
-    let mut wert = json!({"error": text, "reason": grund});
+    let mut wert = json!({"error": text, "reason": grund, "code": grund});
     if let Some(kette) = kette {
         wert["chain_run_id"] = json!(kette);
     }

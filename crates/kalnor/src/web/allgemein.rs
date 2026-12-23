@@ -46,9 +46,9 @@ pub(super) fn wurzel(home: &Path, daten: &Path) -> Result<PathBuf, String> {
     let roh = match crate::konfig::konfig_verzeichnis().map(|k| k.join(DATEI)) {
         Some(datei) if datei.exists() => {
             let text = std::fs::read_to_string(&datei)
-                .map_err(|fehler| format!("{DATEI} nicht lesbar: {fehler}"))?;
+                .map_err(|fehler| format!("{DATEI} could not be read: {fehler}"))?;
             let konfig: Konfig = serde_json::from_str(&text)
-                .map_err(|fehler| format!("{DATEI} ungültig: {fehler}"))?;
+                .map_err(|fehler| format!("{DATEI} is invalid: {fehler}"))?;
             konfig.general_dir
         }
         _ => None,
@@ -77,7 +77,7 @@ fn wurzel_pruefen(pfad: &Path, home: &Path, daten: &Path) -> Result<PathBuf, Str
     // Vor dem Anlegen: nichts erzeugen, das Geschuetztes (Datenordner, Konfiguration,
     // Registry, Schluessel) enthaelt oder darin liegt.
     let geschuetzt = crate::konfig::geschuetzte_pfade_mit(daten.to_path_buf())
-        .map_err(|_| "geschützte Pfade nicht bestimmbar".to_owned())?;
+        .map_err(|_| "protected paths could not be determined".to_owned())?;
     crate::konfig::ueberschneidung_pruefen(
         &[("Gesprächsordner".to_owned(), pfad.to_path_buf())],
         &geschuetzt,

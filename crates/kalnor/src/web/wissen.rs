@@ -680,7 +680,7 @@ fn fehler_antwort(zustand: &AppState, pfad: &str, fehler: WissenFehler) -> Respo
     match fehler {
         WissenFehler::NichtEingerichtet => json_fehler_code(
             StatusCode::CONFLICT,
-            json!({"error": MELDUNG_FEHLT, "configured": false}),
+            json!({"error": MELDUNG_FEHLT, "configured": false, "code": "not_configured"}),
         ),
         WissenFehler::Ungueltig(detail) => {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &detail, pfad);

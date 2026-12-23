@@ -2442,8 +2442,35 @@ fn abweisung_haupt(zustand: &AppState, status: StatusCode, text: &str) -> Respon
     antwort
 }
 
+/// Stable English snake_case error code derived from an HTTP status code.
+pub(super) fn status_error_code(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::BAD_REQUEST => "bad_request",
+        StatusCode::UNAUTHORIZED => "unauthorized",
+        StatusCode::FORBIDDEN => "forbidden",
+        StatusCode::NOT_FOUND => "not_found",
+        StatusCode::METHOD_NOT_ALLOWED => "method_not_allowed",
+        StatusCode::CONFLICT => "conflict",
+        StatusCode::PAYLOAD_TOO_LARGE => "payload_too_large",
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => "unsupported_media_type",
+        StatusCode::MISDIRECTED_REQUEST => "misdirected_request",
+        StatusCode::UNPROCESSABLE_ENTITY => "unprocessable_entity",
+        StatusCode::LOCKED => "locked",
+        StatusCode::TOO_MANY_REQUESTS => "too_many_requests",
+        StatusCode::INTERNAL_SERVER_ERROR => "internal_error",
+        StatusCode::BAD_GATEWAY => "bad_gateway",
+        StatusCode::SERVICE_UNAVAILABLE => "service_unavailable",
+        StatusCode::GATEWAY_TIMEOUT => "gateway_timeout",
+        _ => "http_error",
+    }
+}
+
 fn json_fehler(status: StatusCode, text: impl Into<String>) -> Response {
-    let mut antwort = (status, Json(json!({"error": text.into()}))).into_response();
+    let mut antwort = (
+        status,
+        Json(json!({"error": text.into(), "code": status_error_code(status)})),
+    )
+        .into_response();
     setze_sicherheits_header(antwort.headers_mut());
     antwort
 }
@@ -5367,8 +5394,9 @@ async fn starte_lauf_kind_intern(
         return Err((
             StatusCode::CONFLICT,
             Json(json!({
-                "error": "Der Arbeitsordner ist von einer Kette reserviert",
-                "reason": "chain_reserved"
+                "error": "The working directory is reserved by a chain",
+                "reason": "chain_reserved",
+                "code": "chain_reserved"
             })),
         )
             .into_response());
