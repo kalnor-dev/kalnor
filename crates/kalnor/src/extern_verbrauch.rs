@@ -1162,7 +1162,7 @@ mod tests {
         let t = "2026-11-10T09:00:00Z";
         let a = u.claude.join("a.jsonl");
         let b = u.codex.join("rollout-1.jsonl");
-        schreibe(&a, &[claude(t, "s1", "r1", "claude-x", 5)]);
+        schreibe(&a, &[claude(t, "s1-alt", "r1", "claude-lang", 50)]);
         schreibe(
             &b,
             &[

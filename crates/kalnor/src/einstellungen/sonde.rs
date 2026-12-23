@@ -1577,6 +1577,11 @@ mod tests {
         assert!(a.stdout.contains(&name), "{:?} statt {name}", a.stdout);
     }
 
+    /// Loest `/usr/bin/true` kanonisch auf (auf Ubuntu 26.04 ein Symlink auf coreutils).
+    fn system_true() -> PathBuf {
+        std::fs::canonicalize("/usr/bin/true").unwrap()
+    }
+
     /// Regression (Live-Befund 2026-11-14): `authenticated` braucht die Namensaufloesung, sonst
     /// scheitert `codex app-server` mit "error sending request"; `isolated` bekommt sie nicht.
     #[test]
@@ -1584,7 +1589,7 @@ mod tests {
         let heim = tempfile::tempdir().unwrap();
         let host = heim_umgebung(heim.path());
         let bauen = |art| {
-            huelle_bauen(art, Path::new("/usr/bin/true"), &[], &host)
+            huelle_bauen(art, &system_true(), &[], &host)
                 .unwrap()
                 .0
                 .iter()
@@ -1607,7 +1612,7 @@ mod tests {
         let heim = tempfile::tempdir().unwrap();
         let host = heim_umgebung(heim.path());
         let bauen = |art| {
-            huelle_bauen(art, Path::new("/usr/bin/true"), &[], &host)
+            huelle_bauen(art, &system_true(), &[], &host)
                 .unwrap()
                 .0
                 .iter()
@@ -1656,7 +1661,7 @@ mod tests {
         assert!(!kette_sicher(&prog));
         modus(t.path(), 0o700);
         // Systempfad: root-eigene Kette.
-        assert!(kette_sicher(Path::new("/usr/bin/true")));
+        assert!(kette_sicher(&system_true()));
     }
 
     /// Ein Programm direkt in einem Sticky-Ordner wie `/tmp` startet nicht (Pfadkette).
@@ -1731,14 +1736,7 @@ mod tests {
         let codex = heim.path().join(".codex");
         std::fs::create_dir(&codex).unwrap();
         let host = heim_umgebung(heim.path());
-        let bauen = || {
-            huelle_bauen(
-                Sondenart::CodexAppServer,
-                Path::new("/usr/bin/true"),
-                &[],
-                &host,
-            )
-        };
+        let bauen = || huelle_bauen(Sondenart::CodexAppServer, &system_true(), &[], &host);
         // Normal.
         std::fs::write(codex.join("auth.json"), "T").unwrap();
         let (argv, env) = bauen().unwrap();
