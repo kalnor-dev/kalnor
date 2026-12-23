@@ -41,7 +41,8 @@ models, implemented controls, and open residual risks tracked for `v0.1.0`.
   - Symlink-safe rotating `0600` audit log (10 MiB, 5 archives).
   - Stable English `"code"` fields alongside localized `"error"` messages on HTTP error responses.
   - Electron shell (`desktop-shell/main.js`) enforces `isTrustedChrome(event)` on all `shell:*` IPC handlers, blocks `<webview>` globally, and enforces an exact UTF-8 64 KiB body cap (`readJsonBody`).
-- **Known limitation**: Electron fuses (`RunAsNode`, `--inspect`, ASAR integrity validation) and code signing/notarization are not yet enabled for packaged binary installers.
+  - Packaging pipeline (`desktop-shell/packaging/after-pack.cjs` and `fuses.cjs`) flips Electron V1 fuses via `@electron/fuses` before macOS ad-hoc signing: disables `RunAsNode`, `EnableNodeOptionsEnvironmentVariable`, `EnableNodeCliInspectArguments`, and `GrantFileProtocolExtraPrivileges`; enables `EnableCookieEncryption`, `EnableEmbeddedAsarIntegrityValidation`, and `OnlyLoadAppFromAsar`.
+- **Known limitation**: Code signing and notarization are not yet enabled for packaged binary installers.
 
 ### 4. Desktop Automation & MCP (`crates/desktop`, `crates/mcp`)
 
@@ -64,4 +65,4 @@ models, implemented controls, and open residual risks tracked for `v0.1.0`.
 
 1. Defaulting CLI agent runs *without* `--egress-proxy` away from `--share-net`.
 2. Optional/default allowlist-by-default mode for desktop automation.
-3. Electron fuses and code signing/notarization for packaged binary releases.
+3. Code signing and notarization for packaged binary releases (Electron fuses are now flipped in `after-pack.cjs`).
