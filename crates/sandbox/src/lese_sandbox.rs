@@ -284,6 +284,10 @@ fn bind(args: &mut Vec<OsString>, flag: &str, pfad: &Path) {
 impl LeseSandbox {
     /// Baut die `bwrap`-Argumente inklusive `--` und dem Zielprogramm, ohne
     /// zusaetzliche Haertung.
+    ///
+    /// # Errors
+    ///
+    /// Liefert alle Fehler von [`LeseSandbox::bwrap_argumente_mit`].
     pub fn bwrap_argumente(
         &self,
         programm: &Path,
@@ -294,6 +298,16 @@ impl LeseSandbox {
 
     /// Baut die `bwrap`-Argumente inklusive `--` und dem Zielprogramm mit der
     /// gewaehlten Haertung.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LeseSandboxFehler::PlattformNichtUnterstuetzt`] ausserhalb von
+    /// Linux, [`LeseSandboxFehler::ArbeitsverzeichnisWurzel`] oder
+    /// [`LeseSandboxFehler::ArbeitsverzeichnisIstHome`] bei unzulaessigem
+    /// Arbeitsverzeichnis, [`LeseSandboxFehler::VerbotenerPfad`] bei
+    /// Pfadverletzungen, [`LeseSandboxFehler::MaskeInSchreibbarerQuelle`] oder
+    /// [`LeseSandboxFehler::OverlayImArbeitsverzeichnis`] bei unsicheren
+    /// Ueberlappungen sowie Pfadform-Fehler aus der Validierung.
     pub fn bwrap_argumente_mit(
         &self,
         haertung: Haertung,
@@ -303,24 +317,72 @@ impl LeseSandbox {
         if !cfg!(target_os = "linux") {
             return Err(LeseSandboxFehler::PlattformNichtUnterstuetzt);
         }
+        let masken = self.validiere_pfade_und_masken()?;
+        let mut a: Vec<OsString> = vec!["--die-with-parent".into(), "--unshare-all".into()];
+        haertung_anhaengen(&mut a, haertung, self.netz);
+        self.basis_mounts_anhaengen(&mut a);
+        self.arbeitsverzeichnis_anhaengen(&mut a);
+        for (pfad, ist_ordner) in &masken {
+            if *ist_ordner {
+                tmpfs(&mut a, MASKE_GROESSE, pfad);
+                a.push("--remount-ro".into());
+                a.push(pfad.into());
+            } else {
+                a.push("--ro-bind".into());
+                a.push("/dev/null".into());
+                a.push(pfad.into());
+            }
+        }
+        a.push("--chdir".into());
+        a.push(self.arbeitsverzeichnis.clone().into());
+        a.push("--".into());
+        a.push(programm.into());
+        a.extend(argumente.iter().cloned());
+        Ok(a)
+    }
 
+    fn validiere_pfade_und_masken(&self) -> Result<Vec<(PathBuf, bool)>, LeseSandboxFehler> {
         let mut verboten = self.verboten.clone();
         verboten.push(self.home.join(".ssh"));
         verboten.push(self.home.join(".gnupg"));
 
+        self.pruefe_alle_pfadformen(&verboten)?;
+        let arbeit_kanon = kanonisch(&self.arbeitsverzeichnis);
+        if arbeit_kanon == Path::new("/") {
+            return Err(LeseSandboxFehler::ArbeitsverzeichnisWurzel);
+        }
+        if arbeit_kanon == kanonisch(&self.home) {
+            return Err(LeseSandboxFehler::ArbeitsverzeichnisIstHome(
+                self.arbeitsverzeichnis.clone(),
+            ));
+        }
+
+        self.pruefe_quellen_und_abbildungen(&verboten)?;
+        let quellen = self.eingeblendete_quellen(&verboten)?;
+        let alle_geschuetzt: Vec<&PathBuf> = verboten.iter().chain(&self.ausblenden).collect();
+        let masken = masken_berechnen(&quellen, &alle_geschuetzt)?;
+        self.pruefe_schreibbare_masken(&alle_geschuetzt)?;
+        // Lesendes Overlay mit der Arbeitskopie im Arbeitsverzeichnis ueberlappt.
+        if let (Some(oben), None) = (&self.overlay_oben, &self.overlay_arbeit)
+            && !self.arbeitsverzeichnis_leer
+            && kanonisch(oben).starts_with(&arbeit_kanon)
+        {
+            return Err(LeseSandboxFehler::OverlayImArbeitsverzeichnis {
+                oben: oben.clone(),
+                arbeitsverzeichnis: self.arbeitsverzeichnis.clone(),
+            });
+        }
+        Ok(masken)
+    }
+
+    fn pruefe_alle_pfadformen(&self, verboten: &[PathBuf]) -> Result<(), LeseSandboxFehler> {
         pruefe_form(&self.home)?;
         pruefe_form(&self.arbeitsverzeichnis)?;
-        let eingeblendet: Vec<&PathBuf> = self
-            .nur_lesen
-            .iter()
-            .chain(&self.lesen_schreiben)
-            .chain(std::iter::once(&self.arbeitsverzeichnis))
-            .collect();
         for p in self
             .nur_lesen
             .iter()
             .chain(&self.lesen_schreiben)
-            .chain(&verboten)
+            .chain(verboten)
             .chain(self.overlay_oben.iter())
             .chain(self.overlay_arbeit.iter())
             .chain(self.arbeitsverzeichnis_quelle.iter())
@@ -337,21 +399,13 @@ impl LeseSandbox {
             pruefe_form(quelle)?;
             pruefe_form(ziel)?;
         }
+        Ok(())
+    }
 
-        let arbeit_kanon = kanonisch(&self.arbeitsverzeichnis);
-        if arbeit_kanon == Path::new("/") {
-            return Err(LeseSandboxFehler::ArbeitsverzeichnisWurzel);
-        }
-        if arbeit_kanon == kanonisch(&self.home) {
-            return Err(LeseSandboxFehler::ArbeitsverzeichnisIstHome(
-                self.arbeitsverzeichnis.clone(),
-            ));
-        }
-
-        // Host-Quellen von Overlay, beschreibbaren Abbildungen und Worktree-Projektion
-        // (Arbeitskopie, Git-Worktree, `bwrap-gitfile`, Sitzungsablage im Datenordner)
-        // sind in der Huelle nie als Datenpfad sichtbar; fuer sie gelten nur `~/.ssh` und
-        // `~/.gnupg`.
+    fn pruefe_quellen_und_abbildungen(
+        &self,
+        verboten: &[PathBuf],
+    ) -> Result<(), LeseSandboxFehler> {
         let quellen_nur_geheimnisse: Vec<&PathBuf> = self
             .overlay_oben
             .iter()
@@ -371,8 +425,6 @@ impl LeseSandbox {
                 }
             }
         }
-        // Ziele von `arbeitsverzeichnis_ro` muessen echt innerhalb des Arbeitsverzeichnisses
-        // liegen und duerfen keinen verbotenen Pfad beruehren.
         for (_, ziel) in &self.arbeitsverzeichnis_ro {
             if !ziel.starts_with(&self.arbeitsverzeichnis) || ziel == &self.arbeitsverzeichnis {
                 return Err(LeseSandboxFehler::VerbotenerPfad {
@@ -380,7 +432,7 @@ impl LeseSandbox {
                     verboten: self.arbeitsverzeichnis.clone(),
                 });
             }
-            for v in &verboten {
+            for v in verboten {
                 if beruehrt(ziel, v, true) {
                     return Err(LeseSandboxFehler::VerbotenerPfad {
                         pfad: ziel.clone(),
@@ -389,11 +441,8 @@ impl LeseSandbox {
                 }
             }
         }
-        // Quellen von abbildungen_ro duerfen weder ~/.ssh/.gnupg noch irgendeinen verbotenen
-        // Pfad beruehren; ihre Ziele muessen unter `home` oder `/tmp` liegen (nicht `/` oder
-        // ausserhalb der tmpfs-Wurzeln) und duerfen keinen verbotenen Pfad beruehren.
         for (quelle, ziel) in &self.abbildungen_ro {
-            for v in &verboten {
+            for v in verboten {
                 if beruehrt(quelle, v, true) {
                     return Err(LeseSandboxFehler::VerbotenerPfad {
                         pfad: quelle.clone(),
@@ -410,14 +459,13 @@ impl LeseSandbox {
                 });
             }
         }
-        // Ziele von Abbildungen: wie bisher in beide Richtungen gegen alle verbotenen Pfade.
         for pfad in self
             .abbildungen
             .iter()
             .chain(&self.abbildungen_ro)
             .map(|(_, z)| z)
         {
-            for v in &verboten {
+            for v in verboten {
                 if beruehrt(pfad, v, true) {
                     return Err(LeseSandboxFehler::VerbotenerPfad {
                         pfad: pfad.clone(),
@@ -426,14 +474,22 @@ impl LeseSandbox {
                 }
             }
         }
-        // Eingeblendete Quellen: Liegt eine in oder auf einem verbotenen Pfad, ist das ein
-        // Fehler; liegt ein verbotener Pfad in ihr, wird er unten ausgeblendet. Eine Quelle,
-        // die Home enthaelt, bliebe auch nach dem Verdecken von Home sichtbar (der Bind
-        // kommt zuletzt): abgelehnt.
+        Ok(())
+    }
+
+    fn eingeblendete_quellen(
+        &self,
+        verboten: &[PathBuf],
+    ) -> Result<Vec<PathBuf>, LeseSandboxFehler> {
         let home_kanon = kanonisch(&self.home);
-        let mut quellen: Vec<PathBuf> = eingeblendet.iter().map(|p| (*p).clone()).collect();
+        let mut quellen: Vec<PathBuf> = self
+            .nur_lesen
+            .iter()
+            .chain(&self.lesen_schreiben)
+            .chain(std::iter::once(&self.arbeitsverzeichnis))
+            .cloned()
+            .collect();
         if self.arbeitsverzeichnis_leer {
-            // Statt des Projekts liegt dort ein leeres tmpfs: nichts auszublenden.
             quellen.pop();
         }
         quellen.extend(self.toolchain.iter().cloned());
@@ -445,7 +501,7 @@ impl LeseSandbox {
                     verboten: self.home.clone(),
                 });
             }
-            for v in &verboten {
+            for v in verboten {
                 if beruehrt(q, v, false) {
                     return Err(LeseSandboxFehler::VerbotenerPfad {
                         pfad: q.clone(),
@@ -454,8 +510,6 @@ impl LeseSandbox {
                 }
             }
         }
-        // Systembinds: nur ausblenden, nie ablehnen (ein geschuetzter Pfad unter `/usr` oder
-        // `/etc` bleibt so unsichtbar).
         let mut system: Vec<PathBuf> = vec![PathBuf::from("/usr")];
         if !self.etc_schmal {
             system.push(PathBuf::from("/etc"));
@@ -467,11 +521,13 @@ impl LeseSandbox {
             }
         }
         quellen.extend(system);
-        let alle_geschuetzt: Vec<&PathBuf> = verboten.iter().chain(&self.ausblenden).collect();
-        let masken = masken_berechnen(&quellen, &alle_geschuetzt)?;
-        // Fail-closed: Masken in einer schreibbar und direkt gebundenen Quelle (Arbeitsverzeichnis
-        // ohne Overlay, schreibbare Binds) sind umgehbar: der Lauf benennt den Elternordner der
-        // Maske um und legt an seiner Stelle einen eigenen Baum an (etwa gefaelschte Freigaben).
+        Ok(quellen)
+    }
+
+    fn pruefe_schreibbare_masken(
+        &self,
+        alle_geschuetzt: &[&PathBuf],
+    ) -> Result<(), LeseSandboxFehler> {
         let mut schreibbar: Vec<PathBuf> = self.lesen_schreiben.clone();
         if self.arbeitsverzeichnis_schreibbar
             && self.overlay_oben.is_none()
@@ -486,7 +542,7 @@ impl LeseSandbox {
             );
         }
         for q in &schreibbar {
-            if let Some((pfad, _)) = masken_berechnen(std::slice::from_ref(q), &alle_geschuetzt)?
+            if let Some((pfad, _)) = masken_berechnen(std::slice::from_ref(q), alle_geschuetzt)?
                 .into_iter()
                 .next()
             {
@@ -496,80 +552,51 @@ impl LeseSandbox {
                 });
             }
         }
-        // Lesendes Overlay mit der Arbeitskopie im Arbeitsverzeichnis ueberlappt.
-        if let (Some(oben), None) = (&self.overlay_oben, &self.overlay_arbeit)
-            && !self.arbeitsverzeichnis_leer
-            && kanonisch(oben).starts_with(&arbeit_kanon)
-        {
-            return Err(LeseSandboxFehler::OverlayImArbeitsverzeichnis {
-                oben: oben.clone(),
-                arbeitsverzeichnis: self.arbeitsverzeichnis.clone(),
-            });
-        }
+        Ok(())
+    }
 
-        let mut a: Vec<OsString> = vec!["--die-with-parent".into(), "--unshare-all".into()];
-        if haertung.userns_sperren {
-            // --disable-userns verlangt einen eigenen User-Namespace; das
-            // nicht-"try"-Flag macht dessen Fehlen zum Fehler statt zur Luecke.
-            a.push("--unshare-user".into());
-            a.push("--disable-userns".into());
-        }
-        if haertung.neue_sitzung {
-            a.push("--new-session".into());
-        }
-        if let Some(fd) = haertung.seccomp_fd {
-            a.push("--seccomp".into());
-            a.push(fd.to_string().into());
-        }
-        if self.netz {
-            a.push("--share-net".into());
-        }
-        bind(&mut a, "--ro-bind", Path::new("/usr"));
+    fn basis_mounts_anhaengen(&self, a: &mut Vec<OsString>) {
+        bind(a, "--ro-bind", Path::new("/usr"));
         for name in ["bin", "lib", "lib64", "sbin"] {
             let host = PathBuf::from(format!("/{name}"));
             match std::fs::symlink_metadata(&host) {
                 Ok(m) if m.file_type().is_symlink() => {
-                    // Ziel vom Host uebernehmen (Arch: /sbin -> usr/bin).
                     let ziel = std::fs::read_link(&host)
                         .unwrap_or_else(|_| PathBuf::from(format!("usr/{name}")));
                     a.push("--symlink".into());
                     a.push(ziel.into());
                     a.push(host.into());
                 }
-                Ok(_) => bind(&mut a, "--ro-bind", &host),
+                Ok(_) => bind(a, "--ro-bind", &host),
                 Err(_) => {}
             }
         }
         if self.etc_schmal {
-            tmpfs(&mut a, ETC_GROESSE, Path::new("/etc"));
+            tmpfs(a, ETC_GROESSE, Path::new("/etc"));
             for name in ETC_AUSWAHL {
                 let host = PathBuf::from("/etc").join(name);
                 if std::fs::symlink_metadata(&host).is_ok() {
-                    bind(&mut a, "--ro-bind", &host);
+                    bind(a, "--ro-bind", &host);
                 }
             }
         } else {
-            bind(&mut a, "--ro-bind", Path::new("/etc"));
+            bind(a, "--ro-bind", Path::new("/etc"));
         }
         a.extend(["--proc", "/proc", "--dev", "/dev"].map(OsString::from));
-        // `--dev` legt /dev als unbegrenztes tmpfs an (halber Arbeitsspeicher);
-        // /dev/shm bekommt eine eigene Grenze, /dev danach nur noch lesend.
-        tmpfs(&mut a, SHM_GROESSE, Path::new("/dev/shm"));
+        tmpfs(a, SHM_GROESSE, Path::new("/dev/shm"));
         a.push("--remount-ro".into());
         a.push("/dev".into());
-        tmpfs(&mut a, TMP_GROESSE, Path::new("/tmp"));
-        tmpfs(&mut a, HOME_GROESSE, &self.home);
+        tmpfs(a, TMP_GROESSE, Path::new("/tmp"));
+        tmpfs(a, HOME_GROESSE, &self.home);
         for p in &self.nur_lesen {
-            bind(&mut a, "--ro-bind", p);
+            bind(a, "--ro-bind", p);
         }
         for p in &self.toolchain {
-            bind(&mut a, "--ro-bind", p);
+            bind(a, "--ro-bind", p);
         }
         for p in &self.lesen_schreiben {
-            bind(&mut a, "--bind", p);
+            bind(a, "--bind", p);
         }
-        // Emit read-only mounts before writable ones so a parent directory can be
-        // read-only (e.g. git common_dir) while narrowly carving out writable subdirs.
         for (quelle, ziel) in &self.abbildungen_ro {
             a.push("--ro-bind".into());
             a.push(quelle.into());
@@ -580,19 +607,15 @@ impl LeseSandbox {
             a.push(quelle.into());
             a.push(ziel.into());
         }
-        // Der Arbeitsordner kommt zuletzt, also nach dem Verdecken von home
-        // und /tmp: Liegt er darunter (der Normalfall), wuerde ein frueher
-        // Mount vom tmpfs ueberdeckt. bwrap loest die Quellen von Binds und
-        // Overlay-Schichten im Host auf; die Reihenfolge betrifft nur die
-        // Ziele.
+    }
+
+    fn arbeitsverzeichnis_anhaengen(&self, a: &mut Vec<OsString>) {
         match (&self.overlay_oben, &self.overlay_arbeit) {
             _ if self.arbeitsverzeichnis_leer => {
-                tmpfs(&mut a, TMP_GROESSE, &self.arbeitsverzeichnis);
+                tmpfs(a, TMP_GROESSE, &self.arbeitsverzeichnis);
                 a.push("--remount-ro".into());
                 a.push(self.arbeitsverzeichnis.clone().into());
             }
-            // Beschreibbare Projektion: `--overlay-src` nennt die untere
-            // Schicht, `--overlay` die obere (RWSRC) samt Arbeitsverzeichnis.
             (Some(oben), Some(arbeit)) => {
                 a.push("--overlay-src".into());
                 a.push(self.arbeitsverzeichnis.clone().into());
@@ -601,8 +624,6 @@ impl LeseSandbox {
                 a.push(arbeit.clone().into());
                 a.push(self.arbeitsverzeichnis.clone().into());
             }
-            // Nur lesender Blick auf denselben Stand: Die erste Angabe liegt
-            // laut `man bwrap` unten, die letzte oben.
             (Some(oben), None) => {
                 a.push("--overlay-src".into());
                 a.push(self.arbeitsverzeichnis.clone().into());
@@ -611,11 +632,6 @@ impl LeseSandbox {
                 a.push("--ro-overlay".into());
                 a.push(self.arbeitsverzeichnis.clone().into());
             }
-            // Ohne Arbeitskopie nur lesend: ebenfalls per `--ro-overlay` (untere
-            // Schichten: Projekt und leeres `/var/empty`), denn `connect()` auf
-            // Unix-Sockets im Arbeitsordner (`/tmp`, `/run/user/<uid>`) geht
-            // durch `--ro-bind`, durch ein Overlay dagegen nicht (ECONNREFUSED).
-            // Fehlt `/var/empty`, scheitert bwrap geschlossen.
             (_, _) if !self.arbeitsverzeichnis_schreibbar => {
                 let quelle = self
                     .arbeitsverzeichnis_quelle
@@ -634,7 +650,7 @@ impl LeseSandbox {
                     a.push(quelle.into());
                     a.push(self.arbeitsverzeichnis.clone().into());
                 }
-                None => bind(&mut a, "--bind", &self.arbeitsverzeichnis),
+                None => bind(a, "--bind", &self.arbeitsverzeichnis),
             },
         }
         if !self.arbeitsverzeichnis_leer {
@@ -644,24 +660,23 @@ impl LeseSandbox {
                 a.push(ziel.into());
             }
         }
-        // Masken zuletzt: nach jedem Bind und Overlay, sonst ueberdeckte dieser die Maske.
-        for (pfad, ist_ordner) in &masken {
-            if *ist_ordner {
-                tmpfs(&mut a, MASKE_GROESSE, pfad);
-                a.push("--remount-ro".into());
-                a.push(pfad.into());
-            } else {
-                a.push("--ro-bind".into());
-                a.push("/dev/null".into());
-                a.push(pfad.into());
-            }
-        }
-        a.push("--chdir".into());
-        a.push(self.arbeitsverzeichnis.clone().into());
-        a.push("--".into());
-        a.push(programm.into());
-        a.extend(argumente.iter().cloned());
-        Ok(a)
+    }
+}
+
+fn haertung_anhaengen(a: &mut Vec<OsString>, haertung: Haertung, netz: bool) {
+    if haertung.userns_sperren {
+        a.push("--unshare-user".into());
+        a.push("--disable-userns".into());
+    }
+    if haertung.neue_sitzung {
+        a.push("--new-session".into());
+    }
+    if let Some(fd) = haertung.seccomp_fd {
+        a.push("--seccomp".into());
+        a.push(fd.to_string().into());
+    }
+    if netz {
+        a.push("--share-net".into());
     }
 }
 

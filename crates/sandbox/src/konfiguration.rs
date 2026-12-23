@@ -45,6 +45,7 @@ impl From<std::io::Error> for KonfigurationsFehler {
 /// Vertraulichkeits-Konfiguration im Format von `config/confidentiality.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Konfiguration {
+    /// Optionale Standardklasse, wenn kein Projekt- oder Auftragseintrag greift.
     #[serde(
         default,
         rename = "default_class",
@@ -52,8 +53,10 @@ pub struct Konfiguration {
         skip_serializing_if = "Option::is_none"
     )]
     pub standard_klasse: Option<Vertraulichkeitsklasse>,
+    /// Vertraulichkeitsklassen je Projektname oder `<parent>/<name>`.
     #[serde(default, rename = "projects", with = "klassen")]
     pub projekte: BTreeMap<String, Vertraulichkeitsklasse>,
+    /// Vertraulichkeitsklassen je Auftragsname.
     #[serde(default, rename = "tasks", with = "klassen")]
     pub auftraege: BTreeMap<String, Vertraulichkeitsklasse>,
 }
@@ -129,11 +132,21 @@ mod klassen {
 
 impl Konfiguration {
     /// Parst die Konfiguration aus JSON-Text.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`KonfigurationsFehler::Json`], wenn `text` kein gueltiges JSON
+    /// im erwarteten Format ist.
     pub fn laden(text: &str) -> Result<Self, KonfigurationsFehler> {
         serde_json::from_str(text).map_err(|fehler| KonfigurationsFehler::Json(fehler.to_string()))
     }
 
     /// Laedt die Konfiguration aus einer Datei.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`KonfigurationsFehler::Io`], wenn `pfad` nicht gelesen werden
+    /// kann, oder [`KonfigurationsFehler::Json`] bei ungueltigem Inhalt.
     pub fn datei(pfad: &Path) -> Result<Self, KonfigurationsFehler> {
         let text = fs::read_to_string(pfad)?;
         Self::laden(&text)

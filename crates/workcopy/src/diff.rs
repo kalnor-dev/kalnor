@@ -160,6 +160,12 @@ pub fn anwenden(alt: &str, hunks: &[Hunk], neu_endet_mit_umbruch: bool) -> Strin
 /// Prueft Reihenfolge, Ueberlappungsfreiheit und exakte Uebereinstimmung jeder
 /// Kontext- und geloeschten Zeile gegen `alt`. Bei jeder Abweichung wird ein
 /// klarer Konflikttext geliefert und nichts veraendert.
+///
+/// # Errors
+///
+/// Liefert eine Fehlermeldung, wenn ein Hunk eine ungueltige Startzeile, eine
+/// Ueberlappung, eine fehlende Reihenfolge oder eine abweichende Kontext- bzw.
+/// geloeschte Zeile gegenueber `alt` aufweist.
 pub fn anwenden_geprueft(
     alt: &str,
     hunks: &[Hunk],

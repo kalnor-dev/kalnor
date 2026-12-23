@@ -70,6 +70,11 @@ pub fn workcopy_id_gueltig(wert: &str) -> bool {
 }
 
 /// Erzeugt eine neue Arbeitskopie-ID (`wc_` plus 32 Hex-Zeichen aus `/dev/urandom`).
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Io`], wenn `/dev/urandom` nicht geoeffnet
+/// oder gelesen werden kann.
 pub fn workcopy_id_neu() -> Result<String, ArbeitskopieFehler> {
     use std::io::Read as _;
     let mut bytes = [0_u8; HEX_LAENGE / 2];
@@ -120,6 +125,14 @@ impl Arbeitskopie {
     /// `basis` wird kanonisiert und in `meta.json` gespeichert; die Ordner
     /// `oben` und `arbeit` werden mit Rechten 0700, `sperre` und `meta.json`
     /// mit Rechten 0600 angelegt.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Bedienung`] bei ungueltiger ID oder
+    /// nicht kanonisierbarer Basis, [`ArbeitskopieFehler::ExistiertBereits`]
+    /// wenn der Ordner schon existiert, sowie [`ArbeitskopieFehler::Io`] oder
+    /// [`ArbeitskopieFehler::Json`] beim Anlegen von Verzeichnissen und
+    /// `meta.json`.
     pub fn anlegen(
         daten_wurzel: &Path,
         session_id: &str,
@@ -190,6 +203,14 @@ impl Arbeitskopie {
     ///
     /// Weicht die uebergebene `basis` von der gespeicherten ab, bricht das
     /// Oeffnen mit [`ArbeitskopieFehler::BasisWeichtAb`] ab.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Bedienung`] bei ungueltiger oder
+    /// abweichender ID bzw. nicht kanonisierbarer Basis,
+    /// [`ArbeitskopieFehler::Fehlt`] wenn `meta.json` fehlt,
+    /// [`ArbeitskopieFehler::BasisWeichtAb`] bei anderer Basis sowie
+    /// [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Json`] beim Laden.
     pub fn oeffnen(
         daten_wurzel: &Path,
         session_id: &str,
@@ -234,6 +255,14 @@ impl Arbeitskopie {
     /// Benennt die Arbeitskopie auf die endgueltige Session-ID um (claude und
     /// codex kennen ihre ID erst nach dem Start). Nur ausserhalb eines
     /// Mounts aufrufen; die Sperre (offener Deskriptor) bleibt gueltig.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Bedienung`] bei Ketten-IDs oder
+    /// ungueltiger Session-ID, [`ArbeitskopieFehler::ExistiertBereits`] wenn
+    /// das Ziel schon existiert, sowie [`ArbeitskopieFehler::Io`] oder
+    /// [`ArbeitskopieFehler::Json`] beim Umbenennen und Aktualisieren von
+    /// `meta.json`.
     pub fn umbenennen(&mut self, neue_session: &str) -> Result<(), ArbeitskopieFehler> {
         // Ketten-Arbeitskopien behalten ihre ID; eine Umbenennung (von oder auf
         // `wc_`) ist immer ein Fehler.
@@ -352,6 +381,11 @@ impl Arbeitskopie {
     /// Die Sperre gilt fuer die Lebensdauer der zurueckgegebenen Wache; laeuft
     /// bereits ein Lauf (Schreiber oder Leser), scheitert der Aufruf mit
     /// [`ArbeitskopieFehler::Gesperrt`].
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Gesperrt`], wenn die Sperre bereits
+    /// belegt ist, oder [`ArbeitskopieFehler::Io`] bei Dateisystemfehlern.
     pub fn sperren(&self) -> Result<SperrWache, ArbeitskopieFehler> {
         self.sperre_nehmen(FlockOperation::NonBlockingLockExclusive)
     }
@@ -360,6 +394,12 @@ impl Arbeitskopie {
     /// (`read`/`none` mit vorhandener Arbeitskopie). Mehrere Leser sind zugleich
     /// moeglich; ein Schreiber, `apply` oder `discard` (exklusiv) schliesst sie
     /// aus und umgekehrt, damit kein Leser einen halb uebernommenen Stand sieht.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Gesperrt`], wenn bereits eine exklusive
+    /// Sperre gehalten wird, oder [`ArbeitskopieFehler::Io`] bei
+    /// Dateisystemfehlern.
     pub fn sperren_gemeinsam(&self) -> Result<SperrWache, ArbeitskopieFehler> {
         self.sperre_nehmen(FlockOperation::NonBlockingLockShared)
     }
@@ -386,6 +426,12 @@ impl Arbeitskopie {
     /// Die Zusammenfassung zaehlt alle Eintraege. Sind mehr als
     /// [`crate::aenderungen::MAX_EINTRAEGE`] nicht ignorierte Eintraege
     /// vorhanden, ist die Liste `abgeschnitten` und Uebernehmen verweigert.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`], [`ArbeitskopieFehler::Grenze`]
+    /// oder [`ArbeitskopieFehler::Json`] beim Oeffnen, Ermitteln oder Hashen
+    /// des Stands.
     pub fn aenderungen(&self) -> Result<Aenderungen, ArbeitskopieFehler> {
         let oben = oeffne_wurzel(&self.oben, true)?;
         let basis = oeffne_wurzel(self.basis(), false)?;
@@ -407,6 +453,11 @@ impl Arbeitskopie {
     /// sowie die Hunk-Anzahl, mit einer einzigen Ermittlung. Nur uebernehmbare
     /// regulaere Dateien, hoechstens `max` Dateien; Binaer, zu grosse oder nicht
     /// lesbare Dateien fehlen im Ergebnis.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Grenze`]
+    /// beim Oeffnen oder Ermitteln der Aenderungen.
     pub fn diff_statistik(
         &self,
         max: usize,
@@ -452,6 +503,10 @@ impl Arbeitskopie {
     /// Zaehlt je Textdatei die hinzugekommenen und entfernten Zeilen (`+`, `-`), mit einer
     /// einzigen Ermittlung. Nur uebernehmbare reguelaere Dateien, hoechstens `max`
     /// Dateien; Binaer, zu grosse oder nicht lesbare Dateien fehlen im Ergebnis.
+    ///
+    /// # Errors
+    ///
+    /// Liefert die Fehler von [`Arbeitskopie::diff_statistik`].
     pub fn diff_zaehler(
         &self,
         max: usize,
@@ -468,6 +523,13 @@ impl Arbeitskopie {
     /// Die Basisseite wird nie aus einem Pfad gelesen, den der Basis-Baum-Hash
     /// ausschliesst (auch ueber einen Vorfahren): Fehler `Bedienung`, auch wenn der
     /// Kandidatenstand die Datei nicht ignoriert.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Bedienung`] bei `.git`, fehlendem
+    /// Eintrag, Nicht-Dateien oder ignoriertem Basis-Pfad sowie
+    /// [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Grenze`] beim
+    /// Lesen.
     pub fn datei_diff(&self, relativ: &Path) -> Result<DateiDiff, ArbeitskopieFehler> {
         let relativ_text = relative_pfad(relativ)?;
         let komp = relative_komponenten(relativ)?;
@@ -547,6 +609,12 @@ impl Arbeitskopie {
     /// [`Arbeitskopie::datei_diff`] (derselbe Diff, Grenzen und Binaererkennung);
     /// nur lesend, Symlinks werden nie verfolgt, `.git` und Pfade, die in der Basis
     /// keine regulaere Datei sind, sind ein Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Bedienung`] bei `.git`, ignoriertem
+    /// Basis-Pfad oder fehlender regulaerer Datei sowie
+    /// [`ArbeitskopieFehler::Io`] bei Lesefehlern.
     pub fn basis_datei_diff(&self, relativ: &Path) -> Result<DateiDiff, ArbeitskopieFehler> {
         let relativ_text = relative_pfad(relativ)?;
         let komp = relative_komponenten(relativ)?;
@@ -603,6 +671,11 @@ impl Arbeitskopie {
     ///
     /// Symlinks werden nie verfolgt; Pfade mit Punkt-Bestandteil (auch `.git`)
     /// gelten als nicht gefunden.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Bedienung`]
+    /// beim Oeffnen der Wurzeln oder Lesen der Datei.
     pub fn lies_datei(
         &self,
         relativ: &Path,
@@ -614,6 +687,11 @@ impl Arbeitskopie {
     }
 
     /// Groesse einer Datei des Kandidatenstands ohne Inhalt zu lesen.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Bedienung`]
+    /// beim Oeffnen der Wurzeln oder Aufloesen des Pfads.
     pub fn datei_groesse(&self, relativ: &Path) -> Result<Option<u64>, ArbeitskopieFehler> {
         let oben = oeffne_wurzel(&self.oben, true)?;
         let basis = oeffne_wurzel_sicher(self.basis())?;
@@ -621,6 +699,11 @@ impl Arbeitskopie {
     }
 
     /// Listet relative Pfade der `.html`/`.htm`-Dateien im Kandidatenstand.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Grenze`]
+    /// beim Oeffnen oder Durchlaufen der Schichten.
     pub fn liste_html(
         &self,
         max_tiefe: usize,
@@ -632,6 +715,14 @@ impl Arbeitskopie {
     }
 
     /// Uebernimmt die Aenderungen in den echten Arbeitsordner.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Gesperrt`],
+    /// [`ArbeitskopieFehler::Abgeschnitten`],
+    /// [`ArbeitskopieFehler::Konflikte`], [`ArbeitskopieFehler::Bedienung`],
+    /// [`ArbeitskopieFehler::Grenze`], [`ArbeitskopieFehler::Io`] oder
+    /// [`ArbeitskopieFehler::Json`].
     pub fn uebernehmen(
         &mut self,
         trotz_konflikt: bool,
@@ -640,6 +731,11 @@ impl Arbeitskopie {
     }
 
     /// Uebernimmt nur bei unveraenderter Eintragsliste; Pruefung unter Sperre.
+    ///
+    /// # Errors
+    ///
+    /// Wie [`Arbeitskopie::uebernehmen`], zusaetzlich
+    /// [`ArbeitskopieFehler::StandAbweichend`] bei geaendertem Stand.
     pub fn uebernehmen_mit_stand(
         &mut self,
         trotz_konflikt: bool,
@@ -651,6 +747,12 @@ impl Arbeitskopie {
     /// Uebernimmt eine explizite Teilmenge (Dateien und/oder einzelne Text-Hunks),
     /// optional gebunden an einen zuvor gelesenen `state_hash`. Auch bei
     /// bestaetigten Konflikten muessen die gebundenen Hunk-Basen uebereinstimmen.
+    ///
+    /// # Errors
+    ///
+    /// Wie [`Arbeitskopie::uebernehmen_mit_stand`], zusaetzlich
+    /// [`ArbeitskopieFehler::Bedienung`] bei leerer oder unzulaessiger
+    /// Auswahl.
     pub fn uebernehmen_auswahl(
         &mut self,
         trotz_konflikt: bool,
@@ -663,12 +765,23 @@ impl Arbeitskopie {
     /// Verwirft alle Aenderungen: `oben` wird beiseite gelegt (bis zum naechsten
     /// Verwerfen aufbewahrt, siehe [`Arbeitskopie::verwerfen_rueckgaengig`]), `oben` und
     /// `arbeit` sind danach leer.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Gesperrt`],
+    /// [`ArbeitskopieFehler::Grenze`] oder [`ArbeitskopieFehler::Io`].
     pub fn verwerfen(&self) -> Result<usize, ArbeitskopieFehler> {
         verwerfen(self)
     }
 
     /// Holt die zuletzt verworfenen Aenderungen zurueck, solange `oben` leer ist.
     /// Liefert die Zahl der Eintraege beim Verwerfen.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Gesperrt`],
+    /// [`ArbeitskopieFehler::KeinRueckgaengig`] oder
+    /// [`ArbeitskopieFehler::Io`].
     pub fn verwerfen_rueckgaengig(&self) -> Result<usize, ArbeitskopieFehler> {
         verwerfen_rueckgaengig(self)
     }
@@ -677,6 +790,14 @@ impl Arbeitskopie {
     /// gesicherten Vorzustand zurueck und die uebernommene Fassung liegt wieder in
     /// `oben`. Nur, wenn die Dateien seitdem unveraendert sind (Pruefsumme) und in
     /// `oben` keine neuen Aenderungen liegen; sonst Fehler ohne jede Aenderung.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Gesperrt`],
+    /// [`ArbeitskopieFehler::KeinRueckgaengig`],
+    /// [`ArbeitskopieFehler::RueckgaengigKonflikte`],
+    /// [`ArbeitskopieFehler::Json`], [`ArbeitskopieFehler::Grenze`] oder
+    /// [`ArbeitskopieFehler::Io`].
     pub fn uebernahme_rueckgaengig(&mut self) -> Result<RueckgaengigBericht, ArbeitskopieFehler> {
         uebernahme_rueckgaengig(self)
     }

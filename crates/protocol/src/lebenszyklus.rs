@@ -9,12 +9,18 @@ use serde::Deserialize;
 /// Lebenszyklus-Tabelle mit erlaubten Uebergaengen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Lebenszyklus {
+    /// Schemaversion der Lebenszyklus-Tabelle.
     #[serde(rename = "schema_version")]
     pub schema_version: u64,
+    /// Startzustand eines neuen Laufs.
     pub initial: String,
+    /// Alle gueltigen Zustaende.
     pub states: Vec<String>,
+    /// Zustaende, die per Entscheidung statt per Prozessende erreicht werden.
     pub resolution_states: Vec<String>,
+    /// Endzustaende ohne ausgehende Uebergaenge.
     pub terminal: Vec<String>,
+    /// Erlaubte Folge-Zustaende je Ausgangszustand.
     pub transitions: BTreeMap<String, Vec<String>>,
 }
 
@@ -37,6 +43,11 @@ impl std::error::Error for LebenszyklusFehler {}
 
 impl Lebenszyklus {
     /// Eingebettete Tabelle; wird einmalig geparst.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LebenszyklusFehler::Parsen`], wenn das eingebettete
+    /// `schemas/lifecycle.json` nicht geparst werden kann.
     pub fn eingebettet() -> Result<&'static Lebenszyklus, LebenszyklusFehler> {
         static TABELLE: OnceLock<Result<Lebenszyklus, LebenszyklusFehler>> = OnceLock::new();
         TABELLE
@@ -60,6 +71,11 @@ fn parsen() -> Result<Lebenszyklus, LebenszyklusFehler> {
 }
 
 /// Abfrage "Uebergang erlaubt" fuer die eingebettete Tabelle.
+///
+/// # Errors
+///
+/// Liefert [`LebenszyklusFehler::Parsen`], wenn die eingebettete Tabelle nicht
+/// geparst werden kann.
 pub fn uebergang_erlaubt(von: &str, nach: &str) -> Result<bool, LebenszyklusFehler> {
     Ok(Lebenszyklus::eingebettet()?.uebergang_erlaubt(von, nach))
 }

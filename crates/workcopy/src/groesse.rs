@@ -24,6 +24,12 @@ use crate::fehler::ArbeitskopieFehler;
 /// ein Symlink als `wurzel` ist ein Fehler. Ordner ohne Rechte werden ueber
 /// den Deskriptor geoeffnet (wie beim Verwerfen), damit sich darin nichts
 /// verstecken kann.
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Grenze`], wenn mehr als `max_besucht`
+/// Eintraege besucht werden, oder [`ArbeitskopieFehler::Io`] bei
+/// Dateisystemfehlern (einschliesslich Symlink als `wurzel`).
 pub fn ordner_groesse(wurzel: &Path, max_besucht: usize) -> Result<u64, ArbeitskopieFehler> {
     let start = match open(
         wurzel,

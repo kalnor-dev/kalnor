@@ -30,7 +30,9 @@ const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 /// Fehler beim Start oder Konfigurieren des Egress-Proxys.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EgressFehler {
+    /// Der angegebene Hostname ist leer, zu lang oder enthaelt unzulaessige Zeichen.
     UngueltigerHost(String),
+    /// Das Binden des Loopback-TCP- oder Unix-Domain-Sockets schlug fehl.
     Bind(String),
 }
 
@@ -48,10 +50,15 @@ impl std::error::Error for EgressFehler {}
 /// Host-/Port-Allowlist und Verbindungslimits fuer den Egress-Proxy.
 #[derive(Debug, Clone)]
 pub struct EgressPolitik {
+    /// Zugelassene Ziel-Hostnamen in Kleinschreibung.
     pub erlaubte_hosts: BTreeSet<String>,
+    /// Zugelassene Ziel-Ports.
     pub erlaubte_ports: BTreeSet<u16>,
+    /// Erlaubt ausnahmsweise private oder Loopback-Zieladressen.
     pub private_ziele_erlaubt: bool,
+    /// Maximale Anzahl gleichzeitiger Client-Verbindungen.
     pub max_verbindungen: usize,
+    /// Verbindungs- sowie Lese-/Schreib-Timeout je Proxy-Verbindung.
     pub verbindung_timeout: Duration,
 }
 
@@ -106,6 +113,11 @@ impl EgressPolitik {
     }
 
     /// Fuegt einen Host nach Validierung (keine Wildcards, Leerzeichen, Pfade) hinzu.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`EgressFehler::UngueltigerHost`], wenn `host` leer, zu lang,
+    /// mit Wildcard oder mit unzulaessigen Zeichen angegeben ist.
     pub fn host_hinzufuegen(&mut self, host: &str) -> Result<(), EgressFehler> {
         let norm = validiere_host(host)?;
         self.erlaubte_hosts.insert(norm);
@@ -131,28 +143,41 @@ fn validiere_host(host: &str) -> Result<String, EgressFehler> {
 /// Protokolleintrag ueber eine gepruefte Egress-Verbindung.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EgressEreignis {
+    /// HTTP-Methode (z. B. `CONNECT`, `GET`, `POST`).
     pub methode: String,
+    /// Gepruefter Ziel-Host oder Zieltext.
     pub host: String,
+    /// Gepruefter Ziel-Port (`0`, falls vor dem Parsing abgelehnt).
     pub port: u16,
+    /// True, wenn die Verbindung zugelassen wurde.
     pub erlaubt: bool,
+    /// Kurzbeschreibung der Entscheidung.
     pub grund: String,
 }
 
 /// Anfrage an einen im Elternprozess registrierten Credential-Handler (`/upstream/<route>/...`).
 #[derive(Debug, Clone)]
 pub struct ProxyAnfrage {
+    /// HTTP-Methode der Anfrage.
     pub methode: String,
+    /// Origin-Form-Pfad inklusive Query-String.
     pub pfad: String,
+    /// Wert des `Host`-Headers, falls vorhanden.
     pub host: String,
+    /// Bereinigte HTTP-Header ohne Kind-Authentifizierungsheader.
     pub header: Vec<(String, String)>,
+    /// Gelesener Request-Body.
     pub body: Vec<u8>,
 }
 
 /// Antwort eines Credential-Handlers an den Kindprozess.
 #[derive(Debug, Clone)]
 pub struct ProxyAntwort {
+    /// HTTP-Statuscode der Antwort.
     pub status: u16,
+    /// Antwort-Header.
     pub header: Vec<(String, String)>,
+    /// Antwort-Body.
     pub body: Vec<u8>,
 }
 
@@ -614,32 +639,26 @@ fn parse_host_port(autoritaet: &str, default_port: u16) -> Option<(String, u16)>
     Some((trim.to_owned(), default_port))
 }
 
-fn verarbeite_verbindung(
-    mut client: ClientStream,
-    politik: &EgressPolitik,
-    ereignisse: &Mutex<Vec<EgressEreignis>>,
-    handler: Option<&CredentialHandler>,
-) {
-    let _ = client.set_nonblocking(false);
-    let _ = client.set_read_timeout(Some(politik.verbindung_timeout));
-    let _ = client.set_write_timeout(Some(politik.verbindung_timeout));
+struct GeparsteAnfrage {
+    methode: String,
+    ziel: String,
+    header: Vec<(String, String)>,
+    content_length: usize,
+}
 
-    let Ok((kopf_bytes, vorlauf)) = lese_http_kopf(&mut client) else {
-        return;
-    };
-    let kopf_text = String::from_utf8_lossy(&kopf_bytes);
+fn parse_http_anfrage(kopf_bytes: &[u8], client: &mut ClientStream) -> Option<GeparsteAnfrage> {
+    let kopf_text = String::from_utf8_lossy(kopf_bytes);
     let mut lines = kopf_text.split("\r\n");
     let Some(start) = lines.next() else {
-        sende_fehler(&mut client, 400, "Bad Request", "invalid request\n");
-        return;
+        sende_fehler(client, 400, "Bad Request", "invalid request\n");
+        return None;
     };
     let mut teile = start.split_whitespace();
     let (Some(methode), Some(ziel), Some(_proto)) = (teile.next(), teile.next(), teile.next())
     else {
-        sende_fehler(&mut client, 400, "Bad Request", "invalid request line\n");
-        return;
+        sende_fehler(client, 400, "Bad Request", "invalid request line\n");
+        return None;
     };
-
     let mut header = Vec::new();
     let mut content_length: usize = 0;
     for z in lines {
@@ -653,190 +672,274 @@ fn verarbeite_verbindung(
                 content_length = match vn.parse::<usize>() {
                     Ok(n) if n <= MAX_BODY_BYTES => n,
                     _ => {
-                        sende_fehler(&mut client, 413, "Payload Too Large", "body too large\n");
-                        return;
+                        sende_fehler(client, 413, "Payload Too Large", "body too large\n");
+                        return None;
                     }
                 };
             }
             header.push((kn.to_owned(), vn.to_owned()));
         }
     }
+    Some(GeparsteAnfrage {
+        methode: methode.to_owned(),
+        ziel: ziel.to_owned(),
+        header,
+        content_length,
+    })
+}
 
-    if methode.eq_ignore_ascii_case("CONNECT") {
-        let Some((host_roh, port)) = parse_host_port(ziel, 443) else {
-            vermerke(ereignisse, "CONNECT", ziel, 0, false, "invalid_authority");
-            sende_403(&mut client, "invalid_authority");
-            return;
-        };
-        let (host, sock_addr) = match pruefe_und_aufloesen(&host_roh, port, politik) {
-            Ok(v) => v,
-            Err(grund) => {
-                vermerke(ereignisse, "CONNECT", &host_roh, port, false, &grund);
-                sende_403(&mut client, &grund);
-                return;
-            }
-        };
-        let Ok(upstream) = TcpStream::connect_timeout(&sock_addr, politik.verbindung_timeout)
-        else {
-            vermerke(
-                ereignisse,
-                "CONNECT",
-                &host,
-                port,
-                false,
-                "upstream_connect_failed",
-            );
-            sende_fehler(&mut client, 502, "Bad Gateway", "connect failed\n");
-            return;
-        };
-        vermerke(ereignisse, "CONNECT", &host, port, true, "allowed");
-        if client
-            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-            .is_err()
-        {
-            return;
-        }
-        let _ = client.flush();
-        let _ = client.set_read_timeout(None);
-        let _ = client.set_write_timeout(None);
-        let _ = upstream.set_read_timeout(None);
-        let _ = upstream.set_write_timeout(None);
-        tunnel_bidirektional(client, upstream, &vorlauf);
-        return;
-    }
-
-    // Body nachlesen falls Content-Length gesetzt ist (fuer Reverse-Proxy / Plain-HTTP).
+fn lese_http_body(
+    client: &mut ClientStream,
+    vorlauf: &[u8],
+    content_length: usize,
+) -> Option<Vec<u8>> {
     let mut body = Vec::new();
-    if content_length > 0 {
-        let take_vorlauf = content_length.min(vorlauf.len());
-        body.extend_from_slice(&vorlauf[..take_vorlauf]);
-        while body.len() < content_length {
-            let mut rest_buf = [0_u8; 4096];
-            let fehlend = (content_length - body.len()).min(rest_buf.len());
-            match client.read(&mut rest_buf[..fehlend]) {
-                Ok(0) | Err(_) => {
-                    sende_fehler(&mut client, 400, "Bad Request", "incomplete body\n");
-                    return;
-                }
-                Ok(n) => body.extend_from_slice(&rest_buf[..n]),
+    if content_length == 0 {
+        return Some(body);
+    }
+    let take_vorlauf = content_length.min(vorlauf.len());
+    body.extend_from_slice(&vorlauf[..take_vorlauf]);
+    while body.len() < content_length {
+        let mut rest_buf = [0_u8; 4096];
+        let fehlend = (content_length - body.len()).min(rest_buf.len());
+        match client.read(&mut rest_buf[..fehlend]) {
+            Ok(0) | Err(_) => {
+                sende_fehler(client, 400, "Bad Request", "incomplete body\n");
+                return None;
             }
+            Ok(n) => body.extend_from_slice(&rest_buf[..n]),
         }
     }
+    Some(body)
+}
 
-    // Origin-Form `/upstream/<route>/...` -> Parent Credential Injection!
-    if ziel.starts_with("/upstream/") {
-        let Some(h) = handler else {
-            vermerke(ereignisse, methode, "upstream", 0, false, "no_handler");
-            sende_403(&mut client, "credential_proxy_disabled");
+fn verarbeite_connect(
+    mut client: ClientStream,
+    ziel: &str,
+    vorlauf: &[u8],
+    politik: &EgressPolitik,
+    ereignisse: &Mutex<Vec<EgressEreignis>>,
+) {
+    let Some((host_roh, port)) = parse_host_port(ziel, 443) else {
+        vermerke(ereignisse, "CONNECT", ziel, 0, false, "invalid_authority");
+        sende_403(&mut client, "invalid_authority");
+        return;
+    };
+    let (host, sock_addr) = match pruefe_und_aufloesen(&host_roh, port, politik) {
+        Ok(v) => v,
+        Err(grund) => {
+            vermerke(ereignisse, "CONNECT", &host_roh, port, false, &grund);
+            sende_403(&mut client, &grund);
             return;
-        };
-        let saubere_header: Vec<(String, String)> = header
-            .into_iter()
-            .filter(|(k, _)| {
-                !k.eq_ignore_ascii_case("authorization")
-                    && !k.eq_ignore_ascii_case("proxy-authorization")
-                    && !k.eq_ignore_ascii_case("x-api-key")
-                    && !k.eq_ignore_ascii_case("api-key")
-            })
-            .collect();
-        let host_hdr = saubere_header
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("host"))
-            .map(|(_, v)| v.clone())
-            .unwrap_or_default();
-        let anfrage = ProxyAnfrage {
-            methode: methode.to_owned(),
-            pfad: ziel.to_owned(),
-            host: host_hdr,
-            header: saubere_header,
-            body,
-        };
-        match h(anfrage) {
-            Ok(ant) => {
-                vermerke(
-                    ereignisse,
-                    methode,
-                    "upstream",
-                    443,
-                    true,
-                    "credential_injected",
-                );
-                schreibe_proxy_antwort(&mut client, &ant);
-            }
-            Err(err) => {
-                vermerke(ereignisse, methode, "upstream", 443, false, "handler_error");
-                sende_fehler(&mut client, 502, "Bad Gateway", &format!("{err}\n"));
-            }
         }
+    };
+    let Ok(upstream) = TcpStream::connect_timeout(&sock_addr, politik.verbindung_timeout) else {
+        vermerke(
+            ereignisse,
+            "CONNECT",
+            &host,
+            port,
+            false,
+            "upstream_connect_failed",
+        );
+        sende_fehler(&mut client, 502, "Bad Gateway", "connect failed\n");
+        return;
+    };
+    vermerke(ereignisse, "CONNECT", &host, port, true, "allowed");
+    if client
+        .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+        .is_err()
+    {
         return;
     }
+    let _ = client.flush();
+    let _ = client.set_read_timeout(None);
+    let _ = client.set_write_timeout(None);
+    let _ = upstream.set_read_timeout(None);
+    let _ = upstream.set_write_timeout(None);
+    tunnel_bidirektional(client, upstream, vorlauf);
+}
 
-    // Plain-HTTP Forward-Proxy: `http://host[:port]/path`
-    if let Some(rest) = ziel.strip_prefix("http://") {
-        let (autoritaet, pfad) = match rest.find('/') {
-            Some(idx) => (&rest[..idx], &rest[idx..]),
-            None => (rest, "/"),
-        };
-        let Some((host_roh, port)) = parse_host_port(autoritaet, 80) else {
+fn verarbeite_upstream(
+    client: &mut ClientStream,
+    req: GeparsteAnfrage,
+    body: Vec<u8>,
+    ereignisse: &Mutex<Vec<EgressEreignis>>,
+    handler: Option<&CredentialHandler>,
+) {
+    let Some(h) = handler else {
+        vermerke(ereignisse, &req.methode, "upstream", 0, false, "no_handler");
+        sende_403(client, "credential_proxy_disabled");
+        return;
+    };
+    let saubere_header: Vec<(String, String)> = req
+        .header
+        .into_iter()
+        .filter(|(k, _)| {
+            !k.eq_ignore_ascii_case("authorization")
+                && !k.eq_ignore_ascii_case("proxy-authorization")
+                && !k.eq_ignore_ascii_case("x-api-key")
+                && !k.eq_ignore_ascii_case("api-key")
+        })
+        .collect();
+    let host_hdr = saubere_header
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("host"))
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default();
+    let anfrage = ProxyAnfrage {
+        methode: req.methode.clone(),
+        pfad: req.ziel,
+        host: host_hdr,
+        header: saubere_header,
+        body,
+    };
+    match h(anfrage) {
+        Ok(ant) => {
             vermerke(
                 ereignisse,
-                methode,
-                autoritaet,
-                0,
-                false,
-                "invalid_authority",
+                &req.methode,
+                "upstream",
+                443,
+                true,
+                "credential_injected",
             );
-            sende_403(&mut client, "invalid_authority");
-            return;
-        };
-        let (host, sock_addr) = match pruefe_und_aufloesen(&host_roh, port, politik) {
-            Ok(v) => v,
-            Err(grund) => {
-                vermerke(ereignisse, methode, &host_roh, port, false, &grund);
-                sende_403(&mut client, &grund);
-                return;
-            }
-        };
-        let Ok(mut upstream) = TcpStream::connect_timeout(&sock_addr, politik.verbindung_timeout)
-        else {
-            vermerke(
-                ereignisse,
-                methode,
-                &host,
-                port,
-                false,
-                "upstream_connect_failed",
-            );
-            sende_fehler(&mut client, 502, "Bad Gateway", "connect failed\n");
-            return;
-        };
-        vermerke(ereignisse, methode, &host, port, true, "allowed");
-        let _ = upstream.set_read_timeout(Some(politik.verbindung_timeout));
-        let _ = upstream.set_write_timeout(Some(politik.verbindung_timeout));
-
-        let mut req_out = format!("{methode} {pfad} HTTP/1.1\r\nHost: {autoritaet}\r\n");
-        for (k, v) in &header {
-            if k.eq_ignore_ascii_case("host")
-                || k.eq_ignore_ascii_case("proxy-connection")
-                || k.eq_ignore_ascii_case("proxy-authorization")
-                || k.eq_ignore_ascii_case("connection")
-            {
-                continue;
-            }
-            req_out.push_str(&format!("{k}: {v}\r\n"));
+            schreibe_proxy_antwort(client, &ant);
         }
-        req_out.push_str("Connection: close\r\n\r\n");
-        if upstream.write_all(req_out.as_bytes()).is_err()
-            || (!body.is_empty() && upstream.write_all(&body).is_err())
+        Err(err) => {
+            vermerke(
+                ereignisse,
+                &req.methode,
+                "upstream",
+                443,
+                false,
+                "handler_error",
+            );
+            sende_fehler(client, 502, "Bad Gateway", &format!("{err}\n"));
+        }
+    }
+}
+
+fn verarbeite_forward_http(
+    client: &mut ClientStream,
+    methode: &str,
+    rest: &str,
+    header: &[(String, String)],
+    body: &[u8],
+    politik: &EgressPolitik,
+    ereignisse: &Mutex<Vec<EgressEreignis>>,
+) {
+    let (autoritaet, pfad) = match rest.find('/') {
+        Some(idx) => (&rest[..idx], &rest[idx..]),
+        None => (rest, "/"),
+    };
+    let Some((host_roh, port)) = parse_host_port(autoritaet, 80) else {
+        vermerke(
+            ereignisse,
+            methode,
+            autoritaet,
+            0,
+            false,
+            "invalid_authority",
+        );
+        sende_403(client, "invalid_authority");
+        return;
+    };
+    let (host, sock_addr) = match pruefe_und_aufloesen(&host_roh, port, politik) {
+        Ok(v) => v,
+        Err(grund) => {
+            vermerke(ereignisse, methode, &host_roh, port, false, &grund);
+            sende_403(client, &grund);
+            return;
+        }
+    };
+    let Ok(mut upstream) = TcpStream::connect_timeout(&sock_addr, politik.verbindung_timeout)
+    else {
+        vermerke(
+            ereignisse,
+            methode,
+            &host,
+            port,
+            false,
+            "upstream_connect_failed",
+        );
+        sende_fehler(client, 502, "Bad Gateway", "connect failed\n");
+        return;
+    };
+    vermerke(ereignisse, methode, &host, port, true, "allowed");
+    let _ = upstream.set_read_timeout(Some(politik.verbindung_timeout));
+    let _ = upstream.set_write_timeout(Some(politik.verbindung_timeout));
+
+    let mut req_out = format!("{methode} {pfad} HTTP/1.1\r\nHost: {autoritaet}\r\n");
+    for (k, v) in header {
+        if k.eq_ignore_ascii_case("host")
+            || k.eq_ignore_ascii_case("proxy-connection")
+            || k.eq_ignore_ascii_case("proxy-authorization")
+            || k.eq_ignore_ascii_case("connection")
         {
-            return;
+            continue;
         }
-        let _ = upstream.flush();
-        let _ = std::io::copy(&mut upstream, &mut client);
+        req_out.push_str(&format!("{k}: {v}\r\n"));
+    }
+    req_out.push_str("Connection: close\r\n\r\n");
+    if upstream.write_all(req_out.as_bytes()).is_err()
+        || (!body.is_empty() && upstream.write_all(body).is_err())
+    {
         return;
     }
+    let _ = upstream.flush();
+    let _ = std::io::copy(&mut upstream, client);
+}
 
-    vermerke(ereignisse, methode, ziel, 0, false, "unsupported_scheme");
+fn verarbeite_verbindung(
+    mut client: ClientStream,
+    politik: &EgressPolitik,
+    ereignisse: &Mutex<Vec<EgressEreignis>>,
+    handler: Option<&CredentialHandler>,
+) {
+    let _ = client.set_nonblocking(false);
+    let _ = client.set_read_timeout(Some(politik.verbindung_timeout));
+    let _ = client.set_write_timeout(Some(politik.verbindung_timeout));
+
+    let Ok((kopf_bytes, vorlauf)) = lese_http_kopf(&mut client) else {
+        return;
+    };
+    let Some(req) = parse_http_anfrage(&kopf_bytes, &mut client) else {
+        return;
+    };
+    if req.methode.eq_ignore_ascii_case("CONNECT") {
+        verarbeite_connect(client, &req.ziel, &vorlauf, politik, ereignisse);
+        return;
+    }
+    let Some(body) = lese_http_body(&mut client, &vorlauf, req.content_length) else {
+        return;
+    };
+    // Origin-Form `/upstream/<route>/...` -> Parent Credential Injection!
+    if req.ziel.starts_with("/upstream/") {
+        verarbeite_upstream(&mut client, req, body, ereignisse, handler);
+        return;
+    }
+    // Plain-HTTP Forward-Proxy: `http://host[:port]/path`
+    if let Some(rest) = req.ziel.strip_prefix("http://") {
+        verarbeite_forward_http(
+            &mut client,
+            &req.methode,
+            rest,
+            &req.header,
+            &body,
+            politik,
+            ereignisse,
+        );
+        return;
+    }
+    vermerke(
+        ereignisse,
+        &req.methode,
+        &req.ziel,
+        0,
+        false,
+        "unsupported_scheme",
+    );
     sende_403(&mut client, "unsupported_scheme");
 }
 

@@ -369,6 +369,11 @@ pub(crate) fn datei_groesse(
 /// Groesse einer Datei eines einfachen echten Ordners (`None`: es gibt sie
 /// nicht); ohne Symlinks, Sonderdateien und Punkt-Bestandteile,
 /// deskriptorbasiert.
+///
+/// # Errors
+///
+/// Liefert Fehler von [`oeffne_wurzel_sicher`] oder bei ungueltigem relativem
+/// Pfad bzw. I/O-Fehlern waehrend des Aufloesens.
 pub fn ordner_datei_groesse(
     wurzel: &Path,
     relativ: &Path,
@@ -384,6 +389,11 @@ pub fn ordner_datei_groesse(
 /// Arbeitskopie) mit denselben Sicherheitsregeln wie der Kandidatenstand:
 /// deskriptorbasiert, keine Symlinks, nur regulaere Dateien, kein Bestandteil
 /// mit fuehrendem Punkt (also auch kein `.git`), Groessenlimit.
+///
+/// # Errors
+///
+/// Liefert Fehler von [`oeffne_wurzel_sicher`], bei unzulaessigem Pfad oder
+/// bei I/O-Fehlern waehrend des Lesens.
 pub fn ordner_lies_datei(
     wurzel: &Path,
     relativ: &Path,
@@ -404,6 +414,11 @@ pub fn ordner_lies_datei(
 /// `max_tiefe`, hoechstens `max_anzahl`, `index.html` zuerst). Folgt keinen
 /// Symlinks, ueberspringt Punkt-Eintraege und bricht nach einer festen Zahl
 /// besuchter Eintraege ab (Teilergebnis).
+///
+/// # Errors
+///
+/// Liefert Fehler von [`oeffne_wurzel_sicher`] oder bei I/O-Fehlern waehrend
+/// des Durchlaufs.
 pub fn ordner_liste_html(
     wurzel: &Path,
     max_tiefe: usize,

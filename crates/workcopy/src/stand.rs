@@ -92,11 +92,21 @@ pub struct BasisBaum {
 ///
 /// Ordner mit mehr als [`MAX_BASIS_BYTES`] oder [`MAX_BASIS_DATEIEN`] (ohne
 /// Ignoriertes) sind ein Fehler ([`ArbeitskopieFehler::Grenze`]).
+///
+/// # Errors
+///
+/// Liefert Fehler von [`basis_baum`].
 pub fn basis_baum_sha256(ordner: &Path) -> Result<String, ArbeitskopieFehler> {
     basis_baum(ordner).map(|baum| baum.sha256)
 }
 
 /// Wie [`basis_baum_sha256`], dazu die Zaehler desselben Laufs (ohne Mehrkosten).
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Grenze`] bei Ueberschreitung der Datei-,
+/// Byte-, Besuchs- oder Tiefengrenze sowie [`ArbeitskopieFehler::Io`] bei
+/// Dateisystemfehlern.
 pub fn basis_baum(ordner: &Path) -> Result<BasisBaum, ArbeitskopieFehler> {
     let (zahlen, eintraege) = basis_lauf(ordner, true)?;
     Ok(BasisBaum {
@@ -108,6 +118,12 @@ pub fn basis_baum(ordner: &Path) -> Result<BasisBaum, ArbeitskopieFehler> {
 
 /// Reiner Zaehllauf: dieselben Ignorierregeln und Grenzen wie [`basis_baum`], aber
 /// ohne Inhalts-Hash; Dateiinhalte und Link-Ziele werden nicht gelesen.
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Grenze`] bei Ueberschreitung der Datei-,
+/// Byte-, Besuchs- oder Tiefengrenze sowie [`ArbeitskopieFehler::Io`] bei
+/// Dateisystemfehlern.
 pub fn basis_zaehlen(ordner: &Path) -> Result<BasisZahlen, ArbeitskopieFehler> {
     basis_lauf(ordner, false).map(|(zahlen, _)| zahlen)
 }
@@ -459,6 +475,12 @@ fn komponenten(pfad: &str) -> Vec<OsString> {
 impl Arbeitskopie {
     /// Kandidatenstand: Aenderungsliste ohne Kuerzung, je Datei mit Inhalts-Hash.
     /// Ignorierte Eintraege stehen nur in `ignored`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Grenze`]
+    /// beim Oeffnen, Ermitteln der Aenderungen oder Berechnen der
+    /// Inhaltshashes.
     pub fn kandidat_stand(&self) -> Result<KandidatStand, ArbeitskopieFehler> {
         let oben = oeffne_wurzel(self.oben(), true)?;
         let basis = oeffne_wurzel(self.basis(), false)?;
@@ -505,6 +527,11 @@ impl Arbeitskopie {
     /// deren Pfade (sortiert). Der Aufrufer haelt die exklusive Sperre
     /// ([`Arbeitskopie::sperren`]) und es ist kein Mount aktiv; so kann kein
     /// Pruefergebnis auf Dateien beruhen, die beim Uebernehmen fehlen wuerden.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Grenze`]
+    /// beim Ermitteln oder Entfernen ignorierter Eintraege.
     pub fn ignorierte_entfernen(
         &self,
         _sperre: &SperrWache,
@@ -532,6 +559,11 @@ impl Arbeitskopie {
     /// zurueckgenommene Eintraege samt allen Nachfahren geloeschter oder durch
     /// eine Datei ersetzter Ordner der Basis. Eine nicht vollstaendig
     /// ermittelbare Menge (Grenzen) ist ein Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Io`] oder [`ArbeitskopieFehler::Grenze`]
+    /// beim Ermitteln des aktuellen Kandidatenstands oder der Nachfahren.
     pub fn unterschied_pfade(
         &self,
         vorher: &KandidatStand,
@@ -583,6 +615,13 @@ impl Arbeitskopie {
     /// im Kandidatenstand. Fehlt der Ordner, ist die Liste leer; die Besuchs- und
     /// Tiefengrenzen der Aenderungsermittlung gelten
     /// ([`ArbeitskopieFehler::Grenze`]).
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`ArbeitskopieFehler::Bedienung`] bei ungueltigem Pfad oder
+    /// `.git`, [`ArbeitskopieFehler::Grenze`] bei Ueberschreitung der
+    /// Durchlaufgrenzen sowie [`ArbeitskopieFehler::Io`] bei
+    /// Dateisystemfehlern.
     pub fn basis_dateien(
         &self,
         relativ: &Path,

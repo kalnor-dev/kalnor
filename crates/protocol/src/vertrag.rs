@@ -54,6 +54,14 @@ impl fmt::Display for VertragsFehler {
 impl std::error::Error for VertragsFehler {}
 
 /// Prueft ein Dokument gegen den benannten Vertrag.
+///
+/// # Errors
+///
+/// Liefert [`VertragsFehler::Aufbau`], wenn die eingebetteten Schemas nicht
+/// gebaut werden koennen, [`VertragsFehler::UnbekannterVertrag`] bei einem
+/// unbekannten Vertragsnamen, [`VertragsFehler::Schema`] bei einer
+/// Schemaverletzung sowie [`VertragsFehler::Semantisch`] bei einer verletzten
+/// Zusatzregel.
 pub fn pruefe_vertrag(name: &str, wert: &Value) -> Result<(), VertragsFehler> {
     validierer(name)?.validate(wert).map_err(|fehler| {
         VertragsFehler::Schema(format!(
@@ -382,6 +390,12 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
 
 /// Prueft nur den Modell-Teil eines Reviews (`plan_covers_request`, `criteria`,
 /// `findings`) gegen `#/$defs/model_output` von `chain_review`.
+///
+/// # Errors
+///
+/// Liefert [`VertragsFehler::Aufbau`], wenn der Teil-Validator nicht gebaut
+/// werden kann, oder [`VertragsFehler::Schema`], wenn `wert` dem Schema nicht
+/// entspricht.
 pub fn pruefe_chain_review_modell(wert: &Value) -> Result<(), VertragsFehler> {
     static CACHE: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
     let ergebnis = CACHE.get_or_init(|| {
@@ -508,6 +522,11 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
 ///
 /// `prev_review_hash` muss der kanonische Hash des Vorgaengers sein und
 /// `round` muss genau eins groesser als die Vorgaengerrunde sein.
+///
+/// # Errors
+///
+/// Liefert [`VertragsFehler::Semantisch`], wenn `round` oder
+/// `prev_review_hash` fehlt, ueberlaeuft oder nicht zum Vorgaenger passt.
 pub fn pruefe_review_kette(review: &Value, vorgaenger: &Value) -> Result<(), VertragsFehler> {
     let round = review
         .get("round")
