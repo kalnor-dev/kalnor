@@ -535,7 +535,7 @@ fn verwaltung_struktur_menue_dialoge_symbole() {
         assert!(!stelle.contains(" style="), "{dialog}: style=");
     }
     // Symbole des Servers sind Icons im Sprite und im Template der Client-Icons
-    let server_symbole = include_str!("../../src/web/verwaltung.rs")
+    let server_symbole = include_str!("../../src/web/verwaltung/mod.rs")
         .split("pub(super) const SYMBOLE: &[&str] = &[")
         .nth(1)
         .and_then(|t| t.split("];").next())
