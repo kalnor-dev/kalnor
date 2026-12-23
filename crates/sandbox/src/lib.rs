@@ -2,6 +2,7 @@
 //! Laden der Vertraulichkeits-Konfiguration.
 
 pub mod appcontainer;
+pub mod egress_bridge;
 pub mod egress_proxy;
 pub mod klasse;
 pub mod konfiguration;
@@ -15,6 +16,9 @@ pub use appcontainer::{
     AclEintrag, AclZugriff, AppContainerFehler, AppContainerNetz, AppContainerPlan, JobGrenzen,
     MAX_PROFIL_NAME_LEN, PROFIL_NAME_PRAEFIX,
 };
+pub use egress_bridge::{EGRESS_BRIDGE_MARKER, EGRESS_BRIDGE_ZIEL, EGRESS_SOCKET_ZIEL};
+#[cfg(unix)]
+pub use egress_bridge::{EgressBridge, egress_bridge_ausfuehren};
 pub use egress_proxy::{
     CredentialHandler, EgressEreignis, EgressFehler, EgressPolitik, EgressProxy, ProxyAnfrage,
     ProxyAntwort, ist_privates_ziel,

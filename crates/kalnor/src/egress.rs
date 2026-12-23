@@ -64,6 +64,42 @@ pub fn starte_runner_egress(
     EgressProxy::starten(politik).map_err(|e| Fehler::Bedienung(e.to_string()))
 }
 
+/// Starts the host-side egress proxy on a Unix domain socket (`0o600`) inside a dedicated `0o700`
+/// runtime directory outside `KALNOR_DATA`, for use with `--unshare-net` Linux sandboxes.
+///
+/// # Errors
+/// Returns [`Fehler::Bedienung`] or [`Fehler::Io`] if the backend/hosts are invalid, the runtime
+/// directory cannot be created, or the Unix socket cannot be bound.
+#[cfg(target_os = "linux")]
+pub fn starte_runner_egress_unix(
+    backend: Backend,
+    extra_hosts: &[String],
+    run_id: &kalnor_protocol::RunId,
+) -> Result<EgressProxy, Fehler> {
+    use std::os::unix::fs::DirBuilderExt as _;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let politik = politik_fuer_backend(backend, extra_hosts)?;
+    let basis = crate::broker::runtime_basis()?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&basis)
+        .map_err(Fehler::Io)?;
+    let basis_kanon = std::fs::canonicalize(&basis).map_err(Fehler::Io)?;
+    let dir = basis_kanon.join(format!("egress_{}", run_id.as_str()));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&dir)
+        .map_err(Fehler::Io)?;
+    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    let sock = dir.join("egress.sock");
+    EgressProxy::starten_unix(politik, sock, Some(dir)).map_err(|e| {
+        let _ = std::fs::remove_dir(basis_kanon.join(format!("egress_{}", run_id.as_str())));
+        Fehler::Bedienung(e.to_string())
+    })
+}
+
 /// Baut einen `CredentialHandler` auf `ureq`-Basis, der `/upstream/<route>/<rest>` mit dem
 /// Geheimnis aus `konfig::anbieter_schluessel` an den Ziel-Upstream weiterleitet.
 #[must_use]

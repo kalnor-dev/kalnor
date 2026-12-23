@@ -31,6 +31,6 @@ We will acknowledge receipt and work on a fix before public disclosure.
 
 ## Known Limitations (Tracked for v0.1.0)
 
-- **Egress proxy allowlist is not yet namespace-enforced:** CLI agent shells currently run with `--share-net` and rely on `HTTP(S)_PROXY` / `ALL_PROXY` environment variables. Processes that ignore proxy variables can bypass the allowlist and reach host loopback services. Enforced `--unshare-net` proxy forwarding is planned before `v0.1.0`.
+- **Egress proxy allowlist:** On Linux, `kalnor run --egress-proxy` now runs inside `--unshare-net` (no `--share-net`), forwarding traffic exclusively through a read-only bind-mounted Unix domain socket and in-sandbox loopback bridge (`__kalnor_egress_bridge__`). Processes ignoring proxy environment variables cannot reach host loopback, LAN, or external addresses. Runs *without* `--egress-proxy` still use `--share-net` by default.
 - **Desktop automation defaults to blocklist mode:** Embedded terminal accessibility roles (`ATSPI_ROLE_TERMINAL` / `"terminal"` role names) are now blocked and redacted across Linux, Windows, and macOS backends, and major IDEs with integrated terminals are default-blocked under `VORGABE_*`. Unlisted editors or file managers remain permitted unless allowlist mode is enabled. Switching to allowlist-by-default is tracked for `v0.1.0`.
 - **Packaged desktop installers:** Electron fuses (`RunAsNode`, `--inspect`, ASAR integrity validation) and code signing/notarization are not yet enabled for binary installers and will be completed before public binary releases.

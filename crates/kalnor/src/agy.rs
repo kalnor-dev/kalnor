@@ -12,7 +12,7 @@ use kalnor_runner::{
 };
 use kalnor_sandbox::LeseSandbox;
 
-use crate::codex::{BWRAP, huelle_bauen, huelle_quellen_pruefen, verbotene_pfade};
+use crate::codex::{BWRAP, huelle_quellen_pruefen, verbotene_pfade};
 pub use crate::codex::{kette_sicher, programm_aufloesen};
 use crate::einstellungen::{fremd, sonde, uebersicht};
 use crate::fehler::Fehler;
@@ -305,6 +305,7 @@ pub fn huelle_fuer_lauf(
     projektion: &Projektion,
     daten_wurzel: &Path,
     bild_ordner: Option<&Path>,
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
 ) -> Result<(Huelle, AgyProfil, AgyLaufLaufzeit), Fehler> {
     let proxy = if cfg!(test) {
         GeheimnisProxy::starten_mit_store(Vec::new())?
@@ -326,6 +327,7 @@ pub fn huelle_fuer_lauf(
         projektion,
         daten_wurzel,
         bild_ordner,
+        egress_bridge,
         proxy,
     )
 }
@@ -346,6 +348,7 @@ fn huelle_fuer_lauf_mit_proxy(
     projektion: &Projektion,
     daten_wurzel: &Path,
     bild_ordner: Option<&Path>,
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
     proxy: GeheimnisProxy,
 ) -> Result<(Huelle, AgyProfil, AgyLaufLaufzeit), Fehler> {
     if !Path::new(BWRAP).is_file() {
@@ -385,6 +388,7 @@ fn huelle_fuer_lauf_mit_proxy(
     }
     crate::huelle::gateway_einblenden(&mut sandbox, gateway);
     projektion.anwenden(&mut sandbox);
+    crate::huelle::egress_bridge_anwenden(&mut sandbox, egress_bridge);
     huelle_quellen_pruefen(&mut sandbox)?;
     let profil = AgyProfil {
         stufe: agy_stufe(stufe),
@@ -398,7 +402,8 @@ fn huelle_fuer_lauf_mit_proxy(
         gateway: gateway.cloned(),
     };
     let argumente = agy_args(&profil, prompt)?;
-    let huelle = huelle_bauen(&sandbox, programm, &argumente)?;
+    let huelle =
+        crate::huelle::huelle_bauen_mit_egress(&sandbox, programm, &argumente, egress_bridge)?;
     Ok((huelle, profil, laufzeit))
 }
 

@@ -18,9 +18,9 @@ models, implemented controls, and open residual risks tracked for `v0.1.0`.
 - **Data flow**: Agent runner spawns CLI tools inside a `bubblewrap` sandbox mounted on a task worktree with optional read-only system binds.
 - **Controls**:
   - Mount/filesystem isolation via `bubblewrap` and syscall filtering via `seccomp`.
-  - Egress proxy allowlist configured via `HTTP(S)_PROXY` / `ALL_PROXY`.
+  - Egress proxy allowlist (`EgressProxy`). On Linux, `kalnor run --egress-proxy` runs with kernel-enforced `--unshare-net` (no `--share-net`), bind-mounting a `0o600` Unix domain socket read-only at `/tmp/kalnor-egress.sock` and the `kalnor` executable at `/tmp/kalnor-bridge`. The in-sandbox bridge (`__kalnor_egress_bridge__`) binds an isolated loopback TCP listener, forwards streams over the Unix socket to the host proxy, and sets `HTTP(S)_PROXY`/`ALL_PROXY` for the target CLI. Processes ignoring proxy environment variables cannot reach host loopback, LAN, or external addresses.
   - Task edits are isolated in dedicated git worktrees (`crates/workcopy`).
-- **Known limitation**: CLI agent shells currently run with `--share-net`. Processes that ignore proxy environment variables can bypass the egress allowlist and reach host loopback services. Enforced `--unshare-net` proxy forwarding is tracked for `v0.1.0`.
+- **Known limitation**: Runs started *without* `--egress-proxy` still use `--share-net` by default.
 
 ### 2. Secrets & Vault (`crates/security`)
 
@@ -62,6 +62,6 @@ models, implemented controls, and open residual risks tracked for `v0.1.0`.
 
 ## Residual Risks Tracked for v0.1.0
 
-1. Namespace-enforced `--unshare-net` egress proxy forwarding (replacing `--share-net` proxy-env reliance).
+1. Defaulting CLI agent runs *without* `--egress-proxy` away from `--share-net`.
 2. Optional/default allowlist-by-default mode for desktop automation.
 3. Electron fuses and code signing/notarization for packaged binary releases.

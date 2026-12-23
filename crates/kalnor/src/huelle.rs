@@ -5,6 +5,7 @@
 //! Home ist verdeckt, sichtbar sind nur die noetigen CLI-Pfade. Datenordner,
 //! Konfiguration, Registry/secrets, `.ssh` und `.gnupg` sind nie sichtbar.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use kalnor_protocol::RunId;
@@ -648,8 +649,63 @@ pub fn claude_sandbox(
     }
 }
 
+/// Host-side paths required to enforce `--unshare-net` via the in-sandbox TCP-to-UDS egress bridge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EgressBridgeSpec {
+    /// Host Unix domain socket where the parent [`kalnor_sandbox::EgressProxy`] listens.
+    pub host_socket: PathBuf,
+    /// Path to the `kalnor` executable mounted read-only at
+    /// [`kalnor_sandbox::EGRESS_BRIDGE_ZIEL`].
+    pub bridge_exe: PathBuf,
+}
+
+/// Disables `--share-net` and bind-mounts the egress proxy socket and bridge executable read-only
+/// into the sandbox when `bridge` is `Some`.
+pub fn egress_bridge_anwenden(sandbox: &mut LeseSandbox, bridge: Option<&EgressBridgeSpec>) {
+    if let Some(spec) = bridge {
+        sandbox.netz = false;
+        sandbox.abbildungen_ro.push((
+            spec.host_socket.clone(),
+            PathBuf::from(kalnor_sandbox::EGRESS_SOCKET_ZIEL),
+        ));
+        sandbox.abbildungen_ro.push((
+            spec.bridge_exe.clone(),
+            PathBuf::from(kalnor_sandbox::EGRESS_BRIDGE_ZIEL),
+        ));
+    }
+}
+
+/// Builds the sandbox [`Huelle`], wrapping `programm` with the in-sandbox egress bridge when
+/// `bridge` is `Some`.
+///
+/// # Errors
+/// Returns [`Fehler`] if `bwrap` arguments cannot be constructed from `sandbox`.
+pub fn huelle_bauen_mit_egress(
+    sandbox: &LeseSandbox,
+    programm: &Path,
+    argumente: &[OsString],
+    bridge: Option<&EgressBridgeSpec>,
+) -> Result<Huelle, Fehler> {
+    if bridge.is_some() {
+        let mut wrapped = Vec::with_capacity(argumente.len() + 4);
+        wrapped.push(OsString::from(kalnor_sandbox::EGRESS_BRIDGE_MARKER));
+        wrapped.push(OsString::from(kalnor_sandbox::EGRESS_SOCKET_ZIEL));
+        wrapped.push(OsString::from("--"));
+        wrapped.push(programm.as_os_str().to_os_string());
+        wrapped.extend_from_slice(argumente);
+        huelle_bauen(
+            sandbox,
+            Path::new(kalnor_sandbox::EGRESS_BRIDGE_ZIEL),
+            &wrapped,
+        )
+    } else {
+        huelle_bauen(sandbox, programm, argumente)
+    }
+}
+
 /// Baut die Huelle fuer claude: [`claude_sandbox`], Projekt als Projektion,
 /// gepruefte Bindquellen.
+#[allow(clippy::too_many_arguments)]
 pub fn claude_huelle(
     profil: &ClaudeProfil,
     prompt: &str,
@@ -657,6 +713,7 @@ pub fn claude_huelle(
     programm: &Path,
     projektion: &Projektion,
     daten_wurzel: &Path,
+    egress_bridge: Option<&EgressBridgeSpec>,
 ) -> Result<Huelle, Fehler> {
     if !Path::new(BWRAP).is_file() {
         return Err(Fehler::Bedienung(format!(
@@ -676,9 +733,10 @@ pub fn claude_huelle(
     }
     gateway_einblenden(&mut sandbox, profil.gateway.as_ref());
     projektion.anwenden(&mut sandbox);
+    egress_bridge_anwenden(&mut sandbox, egress_bridge);
     huelle_quellen_pruefen(&mut sandbox)?;
     let argumente = claude_args(profil, prompt)?;
-    huelle_bauen(&sandbox, programm, &argumente)
+    huelle_bauen_mit_egress(&sandbox, programm, &argumente, egress_bridge)
 }
 
 #[cfg(test)]
@@ -705,6 +763,51 @@ mod tests {
             arbeitsverzeichnis_ro: vec![],
             ausblenden: vec![],
         }
+    }
+
+    #[test]
+    fn egress_bridge_disables_share_net_and_wraps_target() {
+        let mut s = sandbox();
+        assert!(s.netz);
+        let spec = EgressBridgeSpec {
+            host_socket: PathBuf::from("/run/user/1000/kalnor/egress.sock"),
+            bridge_exe: PathBuf::from("/usr/local/bin/kalnor"),
+        };
+        egress_bridge_anwenden(&mut s, Some(&spec));
+        assert!(!s.netz);
+        let h = huelle_bauen_mit_egress(
+            &s,
+            Path::new("/usr/bin/claude"),
+            &[OsString::from("--version")],
+            Some(&spec),
+        )
+        .unwrap();
+        let args: Vec<String> = h
+            .argumente
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(!args.contains(&"--share-net".to_owned()), "{args:?}");
+        assert!(
+            args.contains(&kalnor_sandbox::EGRESS_SOCKET_ZIEL.to_owned()),
+            "{args:?}"
+        );
+        assert!(
+            args.contains(&kalnor_sandbox::EGRESS_BRIDGE_ZIEL.to_owned()),
+            "{args:?}"
+        );
+        let sep = args.iter().position(|a| a == "--").unwrap();
+        assert_eq!(
+            &args[sep + 1..],
+            &[
+                kalnor_sandbox::EGRESS_BRIDGE_ZIEL,
+                kalnor_sandbox::EGRESS_BRIDGE_MARKER,
+                kalnor_sandbox::EGRESS_SOCKET_ZIEL,
+                "--",
+                "/usr/bin/claude",
+                "--version"
+            ]
+        );
     }
 
     #[test]
