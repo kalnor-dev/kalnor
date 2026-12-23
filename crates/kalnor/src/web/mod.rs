@@ -219,6 +219,8 @@ impl From<std::io::Error> for WebFehler {
 pub(super) struct AppState {
     token_pfad: PathBuf,
     anmeldungs_sperre: Arc<Mutex<()>>,
+    login_throttle: Arc<Mutex<auth::LoginThrottle>>,
+    audit_sperre: Arc<Mutex<()>>,
     sitzungen: Sitzungen,
     kinder: LaufendeKinder,
     abweisungs_drossel: AbweisungsDrossel,
@@ -246,6 +248,7 @@ struct Sitzungen {
     innere: Arc<Mutex<Vec<Sitzung>>>,
     pfad: PathBuf,
     port: u16,
+    idle_timeout_secs: u64,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -255,32 +258,47 @@ struct Sitzung {
     ablauf: u64,
     #[serde(rename = "max_expires_at", default)]
     max_ablauf: u64,
+    #[serde(default)]
+    last_seen: u64,
     port: u16,
 }
 
 impl Sitzung {
     fn normalisiere_altbestand(&mut self, jetzt: u64) -> bool {
+        let mut changed = false;
         if self.max_ablauf == 0 {
             self.max_ablauf = self
                 .ablauf
                 .min(jetzt.saturating_add(SITZUNGS_MAX_DAUER.as_secs()));
-            true
-        } else {
-            false
+            changed = true;
         }
+        if self.last_seen == 0 {
+            self.last_seen = jetzt;
+            changed = true;
+        }
+        changed
     }
 
-    fn ist_aktiv(&self, jetzt: u64) -> bool {
-        self.ablauf > jetzt && self.max_ablauf > jetzt
+    fn ist_aktiv(&self, jetzt: u64, idle_timeout_secs: u64) -> bool {
+        let within_idle = idle_timeout_secs == 0
+            || self.last_seen == 0
+            || jetzt.saturating_sub(self.last_seen) < idle_timeout_secs;
+        self.ablauf > jetzt && self.max_ablauf > jetzt && within_idle
     }
 }
 
 impl Sitzungen {
+    #[cfg(test)]
     fn neu(pfad: PathBuf, port: u16) -> Self {
+        Self::neu_with_idle(pfad, port, 0)
+    }
+
+    fn neu_with_idle(pfad: PathBuf, port: u16, idle_timeout_secs: u64) -> Self {
         Self {
             innere: Arc::new(Mutex::new(Vec::new())),
             pfad,
             port,
+            idle_timeout_secs,
         }
     }
 
@@ -315,7 +333,9 @@ impl Sitzungen {
         }
         let mut eigen: Vec<Sitzung> = eintraege
             .into_iter()
-            .filter(|eintrag| eintrag.port == self.port && eintrag.ist_aktiv(jetzt))
+            .filter(|eintrag| {
+                eintrag.port == self.port && eintrag.ist_aktiv(jetzt, self.idle_timeout_secs)
+            })
             .collect();
         eigen.sort_by_key(|eintrag| eintrag.ablauf);
         let anzahl = eigen.len();
@@ -342,12 +362,13 @@ impl Sitzungen {
             let Ok(mut liste) = self.innere.lock() else {
                 return;
             };
-            liste.retain(|eintrag| eintrag.ist_aktiv(jetzt));
+            liste.retain(|eintrag| eintrag.ist_aktiv(jetzt, self.idle_timeout_secs));
             if !liste.iter().any(|eintrag| eintrag.hash == hash) {
                 liste.push(Sitzung {
                     hash,
                     ablauf,
                     max_ablauf,
+                    last_seen: jetzt,
                     port: self.port,
                 });
             }
@@ -371,7 +392,7 @@ impl Sitzungen {
             };
             let jetzt = jetzt_secs();
             let vorher = liste.len();
-            liste.retain(|eintrag| eintrag.ist_aktiv(jetzt));
+            liste.retain(|eintrag| eintrag.ist_aktiv(jetzt, self.idle_timeout_secs));
             abgelaufen = liste.len() != vorher;
             let schwelle = jetzt.saturating_add(SITZUNGS_VERLAENGERN_AB.as_secs());
             for eintrag in liste.iter_mut() {
@@ -380,6 +401,7 @@ impl Sitzungen {
                     hash.as_bytes(),
                 ) {
                     gefunden = true;
+                    eintrag.last_seen = jetzt;
                     let ziel_ablauf = jetzt
                         .saturating_add(SITZUNGS_DAUER.as_secs())
                         .min(eintrag.max_ablauf);
@@ -412,7 +434,7 @@ impl Sitzungen {
                 .map_err(|_| "Sitzungsspeicher gesperrt")?;
             liste.retain(|sitzung| {
                 !kalnor_security::crypto::constant_time_eq(sitzung.hash.as_bytes(), hash.as_bytes())
-                    && sitzung.ist_aktiv(jetzt)
+                    && sitzung.ist_aktiv(jetzt, self.idle_timeout_secs)
             });
         }
         if let Err(fehler) = self.pflegen_gesperrt() {
@@ -473,13 +495,13 @@ impl Sitzungen {
         for eintrag in &mut alle {
             let _ = eintrag.normalisiere_altbestand(jetzt);
         }
-        alle.retain(|eintrag| eintrag.ist_aktiv(jetzt));
+        alle.retain(|eintrag| eintrag.ist_aktiv(jetzt, self.idle_timeout_secs));
         alle.retain(|eintrag| eintrag.port != self.port);
         if let Ok(liste) = self.innere.lock() {
             alle.extend(
                 liste
                     .iter()
-                    .filter(|eintrag| eintrag.ist_aktiv(jetzt))
+                    .filter(|eintrag| eintrag.ist_aktiv(jetzt, self.idle_timeout_secs))
                     .cloned(),
             );
         }
@@ -1868,10 +1890,17 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
     let preise = konfig::preise_geladen()
         .map_err(|fehler| WebFehler::Sonstiges(format!("Preistabelle: {fehler}")))?;
 
+    let idle_timeout_secs = auth::parse_idle_timeout_secs(
+        std::env::var("KALNOR_WEB_IDLE_TIMEOUT_SECS")
+            .ok()
+            .as_deref(),
+    );
     let zustand = AppState {
         token_pfad: token_pfad.clone(),
         anmeldungs_sperre: Arc::new(Mutex::new(())),
-        sitzungen: Sitzungen::neu(sitzungen_pfad, tatsaechlicher_port),
+        login_throttle: Arc::new(Mutex::new(auth::LoginThrottle::default())),
+        audit_sperre: Arc::new(Mutex::new(())),
+        sitzungen: Sitzungen::neu_with_idle(sitzungen_pfad, tatsaechlicher_port, idle_timeout_secs),
         kinder: LaufendeKinder::neu(),
         abweisungs_drossel: AbweisungsDrossel::default(),
         port: tatsaechlicher_port,
@@ -2578,18 +2607,42 @@ async fn anmelden(
             return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER);
         }
     };
+    let now = jetzt_secs();
+    if let Ok(mut throttle) = zustand.login_throttle.lock()
+        && let Err(retry_after) = throttle.check_allowed(now)
+    {
+        audit_anmeldung(&zustand, "throttled", "Too many failed login attempts");
+        let mut response = json_fehler(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many failed login attempts",
+        );
+        if let Ok(value) = HeaderValue::from_str(&retry_after.to_string()) {
+            response.headers_mut().insert(header::RETRY_AFTER, value);
+        }
+        return response;
+    }
     let gespeichert = std::fs::read(&zustand.token_pfad).unwrap_or_default();
-    match pruefe_token_inhalt(&gespeichert, token, jetzt_secs()) {
+    match pruefe_token_inhalt(&gespeichert, token, now) {
         TokenPruefung::Abgelaufen => {
+            if let Ok(mut throttle) = zustand.login_throttle.lock() {
+                throttle.record_failure(now);
+            }
             let _ = std::fs::remove_file(&zustand.token_pfad);
             audit_anmeldung(&zustand, "failed", "Token abgelaufen");
             return json_fehler(StatusCode::UNAUTHORIZED, "Login failed");
         }
         TokenPruefung::Ungueltig => {
+            if let Ok(mut throttle) = zustand.login_throttle.lock() {
+                throttle.record_failure(now);
+            }
             audit_anmeldung(&zustand, "failed", "Token ungültig oder bereits verwendet");
             return json_fehler(StatusCode::UNAUTHORIZED, "Login failed");
         }
-        TokenPruefung::Gueltig => {}
+        TokenPruefung::Gueltig => {
+            if let Ok(mut throttle) = zustand.login_throttle.lock() {
+                throttle.reset();
+            }
+        }
     }
 
     let sitzung = match zufalls_hex(32) {
@@ -7094,6 +7147,18 @@ fn audit_json(zustand: &AppState, wert: Value) {
     let Ok(zeile) = crate::terminal::json_zeile(&kalnor_security::filtern_wert(&wert)) else {
         return;
     };
+    let _guard = match zustand.audit_sperre.lock() {
+        Ok(guard) => guard,
+        Err(_) => return,
+    };
+    if let Err(fehler) = auth::rotate_audit_if_needed(
+        &zustand.audit,
+        auth::MAX_AUDIT_BYTES,
+        auth::MAX_AUDIT_ARCHIVES,
+    ) {
+        eprintln!("Warning: could not rotate audit log: {fehler}");
+        return;
+    }
     let mut datei = match OpenOptions::new()
         .create(true)
         .append(true)
@@ -7883,6 +7948,8 @@ mod tests {
         AppState {
             token_pfad: daten.join("web/token"),
             anmeldungs_sperre: Arc::new(Mutex::new(())),
+            login_throttle: Arc::new(Mutex::new(auth::LoginThrottle::default())),
+            audit_sperre: Arc::new(Mutex::new(())),
             sitzungen: Sitzungen::neu(daten.join("web/sessions.json"), 9000),
             kinder: LaufendeKinder::neu(),
             abweisungs_drossel: AbweisungsDrossel::default(),
