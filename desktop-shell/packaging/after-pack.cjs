@@ -7,6 +7,7 @@ const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const { pathToFileURL } = require("node:url");
 const { signer } = require("./mac-signer.cjs");
+const { applyElectronFuses } = require("./fuses.cjs");
 const ausfuehren = promisify(execFile);
 
 module.exports = async function afterPack({ packager, appOutDir, electronPlatformName }) {
@@ -30,6 +31,15 @@ module.exports = async function afterPack({ packager, appOutDir, electronPlatfor
       throw new Error("Abweichende Desktop-Ressource im ASAR: " + datei);
     }
   }
+
+  // Flip Electron security fuses BEFORE any code signing so signatures cover the flipped binary.
+  await applyElectronFuses({
+    projectDir: projekt,
+    appOutDir,
+    electronPlatformName,
+    manifest,
+    packager,
+  });
 
   if (!mac || process.platform !== "linux") return;
   const werkzeug = await signer();
