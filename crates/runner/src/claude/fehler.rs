@@ -67,7 +67,17 @@ impl fmt::Display for ClaudeFehler {
     }
 }
 
-impl std::error::Error for ClaudeFehler {}
+impl std::error::Error for ClaudeFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ClaudeFehler::Event(fehler) => Some(fehler),
+            ClaudeFehler::Zustand(fehler) => Some(fehler),
+            ClaudeFehler::Lebenszyklus(fehler) => Some(fehler),
+            ClaudeFehler::Supervisor(fehler) => Some(fehler),
+            _ => None,
+        }
+    }
+}
 
 impl From<EventStoreFehler> for ClaudeFehler {
     fn from(fehler: EventStoreFehler) -> Self {

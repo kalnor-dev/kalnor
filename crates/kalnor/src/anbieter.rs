@@ -344,9 +344,8 @@ impl Anbieter {
     /// die der OpenAI-Adapter nicht kennt.
     pub fn profil(&self, herkunft: Herkunft, modell: String) -> Result<AnbieterProfil, String> {
         let base_url = match herkunft {
-            Herkunft::Eingebettet => {
-                kalnor_provider::basis_url_aufloesen(&self.id, &self.base_url)?
-            }
+            Herkunft::Eingebettet => kalnor_provider::basis_url_aufloesen(&self.id, &self.base_url)
+                .map_err(|e| e.to_string())?,
             Herkunft::Konfig => {
                 // Die Regeln des Laders gelten im Laufpfad ein zweites Mal: ein Eintrag aus
                 // der Datei geht nur an seine eigene, geprueft `base_url`.
@@ -1004,7 +1003,7 @@ fn basis_url_pruefen(url: &str, auth: AuthArt) -> Result<(), String> {
         return Err("hat einen ungültigen Port".to_owned());
     }
     // http: gleiche Regel wie im Lauf (Loopback, ohne Schluessel auch private Literale).
-    externe_url_pruefen(url, auth != AuthArt::Keine)
+    externe_url_pruefen(url, auth != AuthArt::Keine).map_err(|e| e.to_string())
 }
 
 /// R5 und S3: Eine Schluesselvariable gehoert zu genau einem Host. Die Variablen der
@@ -2087,7 +2086,7 @@ mod tests {
     #[test]
     fn r4_basis_url_regeln_s1_und_s2() {
         let schlecht = [
-            ("http://example.com/v1", "braucht https"),
+            ("http://example.com/v1", "requires https"),
             ("ftp://example.com", "http oder https"),
             ("https://user:pw@example.com/v1", "Zugangsdaten"),
             ("https://example.com/v1?key=1", "Query"),
@@ -2097,18 +2096,18 @@ mod tests {
             ("https://exa mple.com", "Leer"),
             ("https://example.com:0/v1", "Port"),
             ("http://127.0.0.1@example.com/", "Zugangsdaten"),
-            // Link-lokal und Doku-Bereiche zaehlen nicht als privat.
-            ("http://169.254.1.1/v1", "braucht https"),
+            // Link-local and documentation ranges do not count as private.
+            ("http://169.254.1.1/v1", "requires https"),
         ];
         for (url, teil) in schlecht {
             let mut e = proxy();
             e["base_url"] = json!(url);
             lehne_ab(e, teil);
         }
-        // http im LAN nur mit auth none (F6).
+        // http on LAN only with auth none (F6).
         let mut e = proxy();
         e["base_url"] = json!("http://192.168.1.20:11434/v1");
-        lehne_ab(e.clone(), "im LAN");
+        lehne_ab(e.clone(), "on the LAN");
         e["auth"] = json!({ "kind": "none" });
         e["billing_mode"] = json!("self_hosted");
         e["price_provider"] = Value::Null;
@@ -2122,9 +2121,9 @@ mod tests {
             assert!(mit_eintrag(e.clone()).is_ok(), "{url}");
         }
         e["base_url"] = json!("http://172.32.0.1/v1");
-        lehne_ab(e.clone(), "braucht https");
+        lehne_ab(e.clone(), "requires https");
         e["base_url"] = json!("http://host.lan/v1");
-        lehne_ab(e, "braucht https");
+        lehne_ab(e, "requires https");
         // Loopback darf http, auch mit Schluessel.
         let mut e = proxy();
         e["base_url"] = json!("http://127.0.0.1:4000/v1");

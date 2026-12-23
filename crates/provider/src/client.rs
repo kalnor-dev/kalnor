@@ -199,7 +199,7 @@ impl HttpClient {
         // Sicherheitsgrenze: Klasse local geht nur an Loopback, ohne Umleitung.
         let lokal = profil.klasse == Vertraulichkeitsklasse::LocalOnly;
         if lokal {
-            loopback_url_pruefen(url).map_err(ProviderFehler::NichtLoopback)?;
+            loopback_url_pruefen(url).map_err(|e| ProviderFehler::NichtLoopback(e.to_string()))?;
         } else {
             // S1 vor jeder Anfrage: https ausser Loopback und, ohne Schluessel, privaten
             // Adressliteralen; ein Schluessel geht nie im Klartext ueber ein Netz.

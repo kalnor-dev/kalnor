@@ -92,7 +92,7 @@ impl Server {
             crate::llama::konfig::port_aus_url(&self.base_url)?;
             verwaltet.pruefen()?;
         }
-        loopback_url_pruefen(&self.base_url)
+        loopback_url_pruefen(&self.base_url).map_err(|e| e.to_string())
     }
 }
 
@@ -348,7 +348,7 @@ pub fn entfernen(name: &str) -> Result<bool, Fehler> {
 }
 
 fn hole_json(url: &str) -> Result<Value, String> {
-    loopback_url_pruefen(url)?;
+    loopback_url_pruefen(url).map_err(|e| e.to_string())?;
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(FRIST))
@@ -977,7 +977,7 @@ mod tests {
         let gut = r#"{"version":1,"servers":[{"name":"s","kind":"strata","base_url":"http://127.0.0.1:8090"}]}"#;
         assert_eq!(parsen(gut).unwrap().len(), 1);
         let fremd = gut.replace("127.0.0.1", "192.168.0.9");
-        assert!(parsen(&fremd).unwrap_err().contains("Loopback"));
+        assert!(parsen(&fremd).unwrap_err().contains("loopback"));
         assert!(parsen(&gut.replace("\"version\":1", "\"version\":2")).is_err());
         assert!(parsen(&gut.replace("strata\",", "wasauchimmer\",")).is_err());
         let doppelt = r#"{"version":1,"servers":[

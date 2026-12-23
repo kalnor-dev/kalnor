@@ -584,7 +584,7 @@ fn element_aufloesen(
     haupt_anker: u64,
     erlaubte_pids: &BTreeSet<u32>,
 ) -> Ergebnis<(IUIAutomationElement, Knoten)> {
-    let kid = KnotenId::lesen(id).map_err(fehler)?;
+    let kid = KnotenId::lesen(id).map_err(|e| fehler(e.to_string()))?;
     if kid.anker != haupt_anker {
         return Err(fehler("Kennung gehoert nicht zum gebundenen Fenster"));
     }
@@ -654,7 +654,7 @@ impl Backend for WindowsBackend {
         self.haupt_hwnd = None;
     }
 
-    fn id_pruefen(&self, id: &str) -> Result<(), String> {
+    fn id_pruefen(&self, id: &str) -> Result<(), crate::knoten_id::NodeIdError> {
         KnotenId::lesen(id).map(|_| ())
     }
 
@@ -709,7 +709,7 @@ impl Backend for WindowsBackend {
         if let Some(w) = wurzel {
             let (el, _) = element_aufloesen(&uia, &walker, w, haupt_anker, &pids)?;
             let walk_pids = fenster_walk_pids(hwnd, &pids)?;
-            let kid = KnotenId::lesen(w).map_err(fehler)?;
+            let kid = KnotenId::lesen(w).map_err(|e| fehler(e.to_string()))?;
             return Ok(baum_rekursiv(
                 &walker,
                 &el,

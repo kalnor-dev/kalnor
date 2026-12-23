@@ -1244,7 +1244,7 @@ fn basis_url_ueberschreibung_gilt_nur_mit_loopback() {
         "ftp://127.0.0.1/",
         "kein-url",
     ] {
-        let fehler = pruefen(Some(schlecht)).unwrap_err();
+        let fehler = pruefen(Some(schlecht)).unwrap_err().to_string();
         assert!(fehler.contains("KALNOR_PROVIDER_BASE_URL"), "{fehler}");
         // Die Adresse (kann Zugangsdaten tragen) steht nie im Text.
         assert!(!fehler.contains("192.0.2.1") && !fehler.contains("deepseek.com"));

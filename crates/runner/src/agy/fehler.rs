@@ -72,7 +72,17 @@ impl fmt::Display for AgyFehler {
     }
 }
 
-impl std::error::Error for AgyFehler {}
+impl std::error::Error for AgyFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            AgyFehler::Event(fehler) => Some(fehler),
+            AgyFehler::Zustand(fehler) => Some(fehler),
+            AgyFehler::Lebenszyklus(fehler) => Some(fehler),
+            AgyFehler::Supervisor(fehler) => Some(fehler),
+            _ => None,
+        }
+    }
+}
 
 impl From<EventStoreFehler> for AgyFehler {
     fn from(fehler: EventStoreFehler) -> Self {

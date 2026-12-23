@@ -20,7 +20,14 @@ impl fmt::Display for StatFehler {
     }
 }
 
-impl std::error::Error for StatFehler {}
+impl std::error::Error for StatFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            StatFehler::Io(fehler) => Some(fehler),
+            StatFehler::Ungueltig => None,
+        }
+    }
+}
 
 impl From<std::io::Error> for StatFehler {
     fn from(fehler: std::io::Error) -> Self {
@@ -49,7 +56,15 @@ impl fmt::Display for ProzessFehler {
     }
 }
 
-impl std::error::Error for ProzessFehler {}
+impl std::error::Error for ProzessFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ProzessFehler::Io(fehler) => Some(fehler),
+            ProzessFehler::Stat(fehler) => Some(fehler),
+            ProzessFehler::UngueltigePid => None,
+        }
+    }
+}
 
 impl From<std::io::Error> for ProzessFehler {
     fn from(fehler: std::io::Error) -> Self {
@@ -109,7 +124,14 @@ impl fmt::Display for CgroupFehler {
     }
 }
 
-impl std::error::Error for CgroupFehler {}
+impl std::error::Error for CgroupFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            CgroupFehler::Io(fehler) => Some(fehler),
+            _ => None,
+        }
+    }
+}
 
 impl From<std::io::Error> for CgroupFehler {
     fn from(fehler: std::io::Error) -> Self {
@@ -135,7 +157,14 @@ impl fmt::Display for PidDateiFehler {
     }
 }
 
-impl std::error::Error for PidDateiFehler {}
+impl std::error::Error for PidDateiFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            PidDateiFehler::Io(fehler) => Some(fehler),
+            PidDateiFehler::Ungueltig(_) => None,
+        }
+    }
+}
 
 impl From<std::io::Error> for PidDateiFehler {
     fn from(fehler: std::io::Error) -> Self {
@@ -158,7 +187,12 @@ impl fmt::Display for RohstromFehler {
     }
 }
 
-impl std::error::Error for RohstromFehler {}
+impl std::error::Error for RohstromFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        let RohstromFehler::Io(fehler) = self;
+        Some(fehler)
+    }
+}
 
 impl From<std::io::Error> for RohstromFehler {
     fn from(fehler: std::io::Error) -> Self {
@@ -205,7 +239,21 @@ impl fmt::Display for SupervisorFehler {
     }
 }
 
-impl std::error::Error for SupervisorFehler {}
+impl std::error::Error for SupervisorFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            SupervisorFehler::Cgroup(fehler) => Some(fehler),
+            SupervisorFehler::KindStart(fehler) => Some(fehler),
+            SupervisorFehler::Stat(fehler) => Some(fehler),
+            SupervisorFehler::Prozess(fehler) => Some(fehler),
+            SupervisorFehler::PidDatei(fehler) => Some(fehler),
+            SupervisorFehler::Rohstrom(fehler) => Some(fehler),
+            SupervisorFehler::Konfiguration(_)
+            | SupervisorFehler::KindVerschwunden
+            | SupervisorFehler::KindBeitritt(_) => None,
+        }
+    }
+}
 
 impl From<CgroupFehler> for SupervisorFehler {
     fn from(fehler: CgroupFehler) -> Self {
@@ -255,7 +303,14 @@ impl fmt::Display for RecoveryFehler {
     }
 }
 
-impl std::error::Error for RecoveryFehler {}
+impl std::error::Error for RecoveryFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            RecoveryFehler::PidDatei(fehler) => Some(fehler),
+            RecoveryFehler::Cgroup(fehler) => Some(fehler),
+        }
+    }
+}
 
 impl From<PidDateiFehler> for RecoveryFehler {
     fn from(fehler: PidDateiFehler) -> Self {

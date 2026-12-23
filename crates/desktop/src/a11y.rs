@@ -86,8 +86,11 @@ pub fn bereinigt(text: &str, max: usize) -> String {
     aus
 }
 
-/// Ist `id` ein zulaessiger Objektpfad (nur Zeichen eines AT-SPI-Pfads)?
-pub fn id_pruefen(id: &str) -> Result<(), String> {
+/// Returns `Ok(())` if `id` is a valid AT-SPI object path.
+///
+/// # Errors
+/// Returns [`crate::knoten_id::NodeIdError::InvalidFormat`] for invalid paths.
+pub fn id_pruefen(id: &str) -> Result<(), crate::knoten_id::NodeIdError> {
     const PRAEFIX: &str = "/org/a11y/atspi/accessible/";
     if id.len() > 200
         || !id.starts_with(PRAEFIX)
@@ -97,7 +100,7 @@ pub fn id_pruefen(id: &str) -> Result<(), String> {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '/')
         || id.contains("//")
     {
-        return Err("id ungueltig (nur Kennungen aus desktop_baum)".to_owned());
+        return Err(crate::knoten_id::NodeIdError::InvalidFormat);
     }
     Ok(())
 }

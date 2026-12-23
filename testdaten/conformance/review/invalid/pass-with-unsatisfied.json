@@ -1,6 +1,6 @@
 {
   "reason": "pass although a criterion is unsatisfied",
-  "expect_error": "semantisch",
+  "expect_error": "semantic rule violated",
   "document": {
     "schema_version": 0,
     "review_id": "rv-1",

@@ -56,7 +56,16 @@ impl fmt::Display for LebenszyklusFehler {
     }
 }
 
-impl std::error::Error for LebenszyklusFehler {}
+impl std::error::Error for LebenszyklusFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            LebenszyklusFehler::Event(fehler) => Some(fehler),
+            LebenszyklusFehler::Zustand(fehler) => Some(fehler),
+            LebenszyklusFehler::Lauf(fehler) => Some(fehler),
+            _ => None,
+        }
+    }
+}
 
 impl From<EventStoreFehler> for LebenszyklusFehler {
     fn from(fehler: EventStoreFehler) -> Self {

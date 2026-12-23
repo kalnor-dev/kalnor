@@ -12,9 +12,26 @@
 //! klaren Meldung, statt ein anderes Element zu bedienen. Die Form ist streng begrenzt (Zeichen,
 //! Laenge, Tiefe); nichts davon ist ein Pfad, Befehl oder Name.
 
+use std::fmt;
+
 /// Hoechste Tiefe eines Wegs (UIA-/AX-Baeume sind selten tiefer als 40).
 pub const MAX_TIEFE: usize = 48;
 const MAX_LAENGE: usize = 300;
+
+/// Error returned when parsing a desktop accessibility node identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeIdError {
+    /// Identifier does not match the format returned by `desktop_baum`.
+    InvalidFormat,
+}
+
+impl fmt::Display for NodeIdError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("invalid id (only identifiers from desktop_baum are accepted)")
+    }
+}
+
+impl std::error::Error for NodeIdError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnotenId {
@@ -54,9 +71,12 @@ impl KnotenId {
         format!("{:x}/{}#{:08x}", self.anker, weg.join("."), self.summe)
     }
 
-    /// Streng: nur Kennungen dieser Form (aus `desktop_baum`).
-    pub fn lesen(id: &str) -> Result<Self, String> {
-        let schlecht = || "id ungueltig (nur Kennungen aus desktop_baum)".to_owned();
+    /// Strictly parses an identifier returned by `desktop_baum`.
+    ///
+    /// # Errors
+    /// Returns [`NodeIdError::InvalidFormat`] if the string exceeds bounds or fails syntax checks.
+    pub fn lesen(id: &str) -> Result<Self, NodeIdError> {
+        let schlecht = || NodeIdError::InvalidFormat;
         if id.is_empty() || id.len() > MAX_LAENGE || !id.is_ascii() {
             return Err(schlecht());
         }

@@ -1,6 +1,6 @@
 {
   "reason": "sha is well-formed but made up",
-  "expect_error": "semantisch: sha",
+  "expect_error": "semantic rule violated: sha",
   "document": {
     "schema_version": 0,
     "id": "claude-abo-impl",

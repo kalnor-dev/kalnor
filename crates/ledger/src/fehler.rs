@@ -67,7 +67,14 @@ impl fmt::Display for EventStoreFehler {
     }
 }
 
-impl std::error::Error for EventStoreFehler {}
+impl std::error::Error for EventStoreFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            EventStoreFehler::Kette(fehler) => Some(fehler),
+            _ => None,
+        }
+    }
+}
 
 impl From<serde_json::Error> for EventStoreFehler {
     fn from(fehler: serde_json::Error) -> Self {
@@ -148,7 +155,14 @@ impl fmt::Display for LaufFehler {
     }
 }
 
-impl std::error::Error for LaufFehler {}
+impl std::error::Error for LaufFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            LaufFehler::Event(fehler) => Some(fehler),
+            LaufFehler::Zustand(fehler) => Some(fehler),
+        }
+    }
+}
 
 impl From<EventStoreFehler> for LaufFehler {
     fn from(fehler: EventStoreFehler) -> Self {
