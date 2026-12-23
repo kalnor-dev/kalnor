@@ -34,7 +34,9 @@ pub(super) fn ausfuehren(bootstrap: bool, env_dir: Option<&Path>) -> Result<i32,
     let mut gleich = 0;
     for relativ in ZIELE {
         let ziel = wurzel.pfad().join(relativ);
-        let parent = ziel.parent().expect("fester Zielpfad");
+        let Some(parent) = ziel.parent() else {
+            return Err(Fehler::Bedienung("Ungueltiger Zielpfad".to_owned()));
+        };
         match Wurzel::schreibend_oeffnen(parent) {
             Ok(ordner) => acl_pruefen(ordner.ordner_handle(), &vertraut, true)?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -57,7 +59,10 @@ pub(super) fn ausfuehren(bootstrap: bool, env_dir: Option<&Path>) -> Result<i32,
     }
 
     for ziel in &neu {
-        privates_verzeichnis_anlegen(ziel.parent().expect("fester Zielpfad"))?;
+        let Some(parent) = ziel.parent() else {
+            return Err(Fehler::Bedienung("Ungueltiger Zielpfad".to_owned()));
+        };
+        privates_verzeichnis_anlegen(parent)?;
         // Kein REPLACE_EXISTING. Ein konkurrierend angelegtes Ziel bleibt erhalten.
         atomar_schreiben_modus(ziel, None, quelle.as_bytes())?;
     }
