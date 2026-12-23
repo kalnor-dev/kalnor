@@ -3011,7 +3011,7 @@ fn forkbombe_scheitert_an_der_prozessgrenze() {
 fn tmpfs_sind_begrenzt_und_nofile_fsize_gelten() {
     let Some(lauf) = befehl_lauf(
         "df -B1 --output=size /tmp \"$HOME\" /dev/shm | tr -d ' ' | tr '\\n' ' '; echo; \
-         echo NOFILE=$(ulimit -n) FSIZE=$(ulimit -f) NPROC=$(ulimit -u)",
+         echo NOFILE=$(ulimit -n) FSIZE=$(ulimit -f) NPROC=$(awk '/^Max processes/{print $3}' /proc/self/limits)",
         20,
         FRIST,
     ) else {
