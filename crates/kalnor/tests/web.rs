@@ -7789,7 +7789,7 @@ fn browser_ueber_den_web_body_folgt_den_regeln_des_kerns() {
         ),
     );
     assert_eq!(lesen.status().as_u16(), 400);
-    assert!(koerper(lesen).contains("write oder exec"));
+    assert!(koerper(lesen).contains("write or exec"));
     // Kein Zugriff heisst keine Werkzeuge: auch kein Browser (der Chip sperrt dort mit Grund).
     let keiner = post_json(
         &server,
@@ -7801,7 +7801,7 @@ fn browser_ueber_den_web_body_folgt_den_regeln_des_kerns() {
         ),
     );
     assert_eq!(keiner.status().as_u16(), 400);
-    assert!(koerper(keiner).contains("none heißt keine Werkzeuge"));
+    assert!(koerper(keiner).contains("none means no tools"));
     // Mit deinen Anmeldungen: der Kern lehnt ab (Trifecta), auch mit allow_risk; claude und die Klasse external.
     for formular in [
         basis("claude", serde_json::json!({"mcp":["playwright"]})),
@@ -8672,7 +8672,7 @@ fn start_mit_mcp_wird_geprueft_und_an_kalnor_run_weitergereicht() {
         basis(serde_json::json!({"mcp":["harmlos"],"mcp_write":["harmlos"],"access":"read"})),
     );
     assert_eq!(read_schreiben.status().as_u16(), 400);
-    assert!(koerper(read_schreiben).contains("write oder exec"));
+    assert!(koerper(read_schreiben).contains("write or exec"));
 
     // Klasse external bekommt keinen privaten Server; der Grund steht in der Antwort.
     let privat = post_json(
@@ -9644,7 +9644,7 @@ fn ketten_start_validiert_wie_die_cli_und_legt_nichts_an() {
             .as_str()
             .unwrap_or("")
             .to_owned();
-        assert!(fehler.starts_with("Eingabe ungültig"), "{name}: {fehler}");
+        assert!(fehler.starts_with("Invalid input"), "{name}: {fehler}");
         assert!(fehler.contains(enthaelt), "{name}: {fehler}");
     }
     // Nichts wurde gestartet.
@@ -9964,7 +9964,7 @@ fn ketten_start_nimmt_die_router_felder_an_und_prueft_sie_wie_die_cli() {
             .unwrap_or("")
             .to_owned();
         assert!(
-            text.starts_with(&format!("Eingabe ungültig: {feld}: "))
+            text.starts_with(&format!("Invalid input: {feld}: "))
                 && text.contains("gilt nur mit --route auto"),
             "{text}"
         );
@@ -10026,10 +10026,10 @@ fn ketten_start_nimmt_die_router_felder_an_und_prueft_sie_wie_die_cli() {
             .unwrap_or("")
             .to_owned();
         let cli = cli_meldung(&flags);
-        // CLI: `--flag: Text`; Web: `Eingabe ungültig: feld: Text`.
+        // CLI: `--flag: Text`; Web: `Invalid input: feld: Text`.
         let text_cli = cli.split_once(": ").map_or(cli.as_str(), |(_, t)| t);
         assert!(
-            web.starts_with(&format!("Eingabe ungültig: {feld}: ")) && web.ends_with(text_cli),
+            web.starts_with(&format!("Invalid input: {feld}: ")) && web.ends_with(text_cli),
             "{feld}: web {web:?} cli {cli:?}"
         );
     }
@@ -10053,7 +10053,7 @@ fn ketten_start_nimmt_die_router_felder_an_und_prueft_sie_wie_die_cli() {
 fn ketten_start_uebersetzt_exit_codes_des_kindes_in_antworten() {
     for (code, status, grund, enthaelt) in [
         (5, 409, "chain_reserved", ""),
-        (2, 400, "", "Eingabe ungültig"),
+        (2, 400, "", "Invalid input"),
         (1, 500, "", "Start fehlgeschlagen"),
     ] {
         let (verzeichnis, daten, cwd, home) = neues_umfeld();
@@ -10492,7 +10492,7 @@ fn kettenbericht_im_web_schuetzt_und_validiert_wie_die_ketten_endpunkte() {
         assert_eq!(antwort.status().as_u16(), 404, "{id}");
         assert_eq!(antwort_kopf(&antwort, "x-content-type-options"), "nosniff");
         assert_eq!(antwort_kopf(&antwort, "cache-control"), "no-store");
-        assert_eq!(json_antwort(antwort)["error"], "Kette unbekannt");
+        assert_eq!(json_antwort(antwort)["error"], "Unknown chain");
     }
 
     // 400: ungueltige Lauf-ID und ungueltige Parameter.
@@ -10519,7 +10519,7 @@ fn kettenbericht_im_web_schuetzt_und_validiert_wie_die_ketten_endpunkte() {
             .as_str()
             .expect("Meldung")
             .to_owned();
-        assert!(text.starts_with("Eingabe ungültig: "), "{pfad}: {text}");
+        assert!(text.starts_with("Invalid input: "), "{pfad}: {text}");
         for roh in ["gestern", "farbe", "abc", "/etc", "external"] {
             assert!(
                 !text.contains(roh),
@@ -12710,7 +12710,7 @@ fn recherche_ohne_projekt_ist_standardmaessig_aus_und_folgt_den_regeln() {
         serde_json::json!({"backend":"claude","prompt":"x","access":"none","mcp":["playwrightIsolated"]}),
     );
     assert_eq!(server_bei_none.status().as_u16(), 400);
-    assert!(koerper(server_bei_none).contains("none heißt keine Werkzeuge"));
+    assert!(koerper(server_bei_none).contains("none means no tools"));
     assert!(!argumente.exists());
     // Wieder aus: abgelehnt wie zu Beginn.
     let aus_wieder = post_json(

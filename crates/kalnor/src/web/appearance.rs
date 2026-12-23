@@ -22,9 +22,9 @@ pub(super) async fn lesen(State(state): State<AppState>) -> Response {
         .into_response(),
         Ok(Err(_)) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Design-Einstellung konnte nicht gelesen werden",
+            "Could not read appearance settings",
         ),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -36,7 +36,7 @@ pub(super) async fn setzen(
     const PFAD: &str = "/api/settings/appearance";
     let Ok(Json(appearance)) = koerper else {
         audit_abgewiesen(&state, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: appearance");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: appearance");
     };
     let data_dir = state.daten.clone();
     let result = tokio::task::spawn_blocking(move || appearance.save(&data_dir)).await;
@@ -57,15 +57,15 @@ pub(super) async fn setzen(
                 "Design-Auswahl ungültig",
                 PFAD,
             );
-            json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: appearance")
+            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: appearance")
         }
         Ok(Err(_)) => {
             audit_lokal(&state, "appearance_set", "failed", "appearance", None);
             json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Design-Auswahl konnte nicht gespeichert werden",
+                "Could not save appearance selection",
             )
         }
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }

@@ -29,7 +29,7 @@ pub(super) async fn lesen(State(zustand): State<AppState>) -> Response {
     let daten = zustand.daten.clone();
     match tokio::task::spawn_blocking(move || antwort(&daten)).await {
         Ok(wert) => Json(wert).into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -47,11 +47,11 @@ pub(super) async fn setzen(
     const PFAD: &str = "/api/settings/currency";
     let Ok(Json(formular)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: currency");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: currency");
     };
     if !allgemein::WAEHRUNGEN.contains(&formular.currency.as_str()) {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Währung unbekannt", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: currency");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: currency");
     }
     let neu = formular.currency.clone();
     let daten = zustand.daten.clone();
@@ -80,6 +80,6 @@ pub(super) async fn setzen(
             );
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund)
         }
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }

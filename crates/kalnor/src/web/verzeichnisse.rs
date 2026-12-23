@@ -58,7 +58,7 @@ pub(super) async fn liste(
             return fehler_antwort(
                 &zustand,
                 PFAD,
-                VerzeichnisFehler::Ungueltig("ungültige Verzeichnisabfrage".to_owned()),
+                VerzeichnisFehler::Ungueltig("invalid directory query".to_owned()),
             );
         }
     };

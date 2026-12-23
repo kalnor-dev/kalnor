@@ -90,7 +90,7 @@ pub(super) fn routen() -> Router<AppState> {
 fn lauf_id(zustand: &AppState, id: &str, pfad: &str) -> Result<RunId, Response> {
     RunId::parse(id).map_err(|_| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
-        json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id")
+        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
     })
 }
 
@@ -126,7 +126,7 @@ async fn standard(
             audit_fehler(&zustand, "chain_defaults", &text, Some(PFAD));
             return json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Die Rollenbelegung der Ketten ist nicht lesbar: {text}"),
+                format!("Chain role assignments are unreadable: {text}"),
             );
         }
     };
@@ -138,16 +138,16 @@ async fn standard(
     });
     if let Some(wert) = abfrage.cwd.as_deref().filter(|w| !w.is_empty()) {
         if enthaelt_nul(wert) {
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: cwd");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd");
         }
         let Some(home) = std::env::var_os("HOME")
             .filter(|w| !w.is_empty())
             .map(PathBuf::from)
         else {
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: cwd");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd");
         };
         let Ok(cwd) = pruefe_cwd(wert, &home, &zustand.daten) else {
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: cwd");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd");
         };
         antwort["checks"] = tokio::task::spawn_blocking(move || pruefbefehle_json(&cwd))
             .await
@@ -207,7 +207,7 @@ async fn status(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<String>)
         .unwrap_or_else(|f| Err(f.to_string()))
     {
         Ok(Some(wert)) => Json(wert).into_response(),
-        Ok(None) => json_fehler(StatusCode::NOT_FOUND, "Kette unbekannt"),
+        Ok(None) => json_fehler(StatusCode::NOT_FOUND, "Unknown chain"),
         Err(detail) => serverfehler(&zustand, "chain_status", &detail, &pfad),
     }
 }
@@ -295,7 +295,7 @@ fn bericht_parameter(
             "ungültiger Parameter",
             pfad,
         );
-        json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {feld}"))
+        json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     let Ok(Query(parameter)) = abfrage else {
         return Err(abweisen("query"));
@@ -351,7 +351,7 @@ async fn bericht_kette(
     .unwrap_or_else(|f| Err(f.to_string()))
     {
         Ok(Some(wert)) => Json(wert).into_response(),
-        Ok(None) => json_fehler(StatusCode::NOT_FOUND, "Kette unbekannt"),
+        Ok(None) => json_fehler(StatusCode::NOT_FOUND, "Unknown chain"),
         Err(detail) => serverfehler(&zustand, "chain_report", &detail, &pfad),
     }
 }
@@ -374,7 +374,7 @@ async fn bericht_gesamt(
             "ungültiger Parameter",
             PFAD,
         );
-        json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {feld}"))
+        json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     let since = match parameter.get("since") {
         Some(t) => match auswertung::since_parsen(t) {
@@ -462,7 +462,7 @@ async fn route_erklaerung(
             "ungültiger Parameter",
             PFAD,
         );
-        json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {feld}"))
+        json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     if parameter.values().any(|w| enthaelt_nul(w)) {
         return abweisen("query");
@@ -585,7 +585,7 @@ async fn route_erklaerung(
             audit_fehler(&zustand, "chain_route", &text, Some(PFAD));
             json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Die Router-Politik der Ketten ist nicht nutzbar: {text}"),
+                format!("Chain router policy is unavailable: {text}"),
             )
         }
         Err(RouteFehler::Vorgabe(feld, text)) => {
@@ -601,7 +601,7 @@ async fn route_erklaerung(
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Ordnerlauf", PFAD);
             json_fehler(
                 StatusCode::BAD_REQUEST,
-                format!("Eingabe ungültig: cwd: {text}"),
+                format!("Invalid input: cwd: {text}"),
             )
         }
         Err(RouteFehler::Intern(detail)) => serverfehler(&zustand, "chain_route", &detail, PFAD),
@@ -664,7 +664,7 @@ async fn pruef_ausgabe(
             setze_sicherheits_header(kopf);
             antwort
         }
-        Ok(None) => json_fehler(StatusCode::NOT_FOUND, "Keine Ausgabe vorhanden"),
+        Ok(None) => json_fehler(StatusCode::NOT_FOUND, "No output available"),
         Err(detail) => serverfehler(&zustand, "chain_check_output", &detail, &pfad),
     }
 }
@@ -743,7 +743,7 @@ struct KettenPlan {
 fn ungueltig(feld: &str, grund: impl std::fmt::Display) -> Response {
     json_fehler(
         StatusCode::BAD_REQUEST,
-        format!("Eingabe ungültig: {feld}: {grund}"),
+        format!("Invalid input: {feld}: {grund}"),
     )
 }
 
@@ -826,7 +826,7 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
         if enthaelt_nul(text) {
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
-                "Eingabe ungültig: NUL im Text",
+                "Invalid input: NUL byte in text",
             ));
         }
     }
@@ -838,7 +838,7 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
         if enthaelt_nul(text) {
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
-                "Eingabe ungültig: NUL im Text",
+                "Invalid input: NUL byte in text",
             ));
         }
     }
@@ -978,7 +978,7 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
             let politik = router_kontext::politik_laden().map_err(|text| {
                 json_fehler(
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("Die Router-Politik der Ketten ist nicht nutzbar: {text}"),
+                    format!("Chain router policy is unavailable: {text}"),
                 )
             })?;
             if let Some(text) = &max_tier {
@@ -1137,7 +1137,7 @@ async fn starten(
         }
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", PFAD);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     let pruef_zustand = zustand.clone();
@@ -1254,7 +1254,7 @@ async fn starten(
                     konflikt("folder_in_use", TEXT_IN_BENUTZUNG, None)
                 }
             }
-            Some(2) => json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {text}")),
+            Some(2) => json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {text}")),
             _ => json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_START_FEHLGESCHLAGEN,
@@ -1390,7 +1390,7 @@ async fn abbrechen(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<Strin
     .unwrap_or_else(|f| Err(f.to_string()));
     match vorhanden {
         Ok(true) => {}
-        Ok(false) => return json_fehler(StatusCode::NOT_FOUND, "Kette unbekannt"),
+        Ok(false) => return json_fehler(StatusCode::NOT_FOUND, "Unknown chain"),
         Err(detail) => return serverfehler(&zustand, "chain_cancel", &detail, &pfad),
     }
     let programm = match super::aktuelles_programm() {
@@ -1425,7 +1425,7 @@ async fn abbrechen(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<Strin
             audit_abbrechen(&zustand, &id, "failed", None, Some(&meldung));
             json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Die Kette konnte nicht sauber abgebrochen werden. {meldung}"),
+                format!("Could not cleanly cancel chain. {meldung}"),
             )
         }
         Ok(Err(fehler)) => {
@@ -1489,7 +1489,7 @@ async fn fortsetzen(
         }
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiger Body", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     let formular: ProceedFormular = if bytes.is_empty() {
@@ -1499,7 +1499,7 @@ async fn fortsetzen(
             Ok(f) => f,
             Err(_) => {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
             }
         }
     };
@@ -1539,7 +1539,7 @@ async fn fortsetzen(
             }))
             .into_response()
         }
-        Err(ProceedFehler::Unbekannt) => json_fehler(StatusCode::NOT_FOUND, "Kette unbekannt"),
+        Err(ProceedFehler::Unbekannt) => json_fehler(StatusCode::NOT_FOUND, "Unknown chain"),
         Err(ProceedFehler::Ungueltig(text)) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Hinweis ungültig", &pfad);
             ungueltig("note", text)

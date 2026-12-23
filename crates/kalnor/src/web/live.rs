@@ -25,13 +25,13 @@ pub(super) async fn lauf_live(
     Query(parameter): Query<HashMap<String, String>>,
 ) -> Response {
     let Ok(run_id) = RunId::parse(&id) else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     let offset = match parameter.get("offset") {
         None => 0,
         Some(wert) => match wert.parse::<u64>() {
             Ok(offset) => offset,
-            Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: offset"),
+            Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: offset"),
         },
     };
     let daten = zustand.daten.clone();
@@ -46,6 +46,6 @@ pub(super) async fn lauf_live(
             "done": !lesung.vorhanden,
         }))
         .into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }

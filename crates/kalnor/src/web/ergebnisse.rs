@@ -173,16 +173,16 @@ fn fehler_antwort(
     fehler: &ErgebnisFehler,
 ) -> Response {
     match fehler {
-        ErgebnisFehler::Unbekannt => json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"),
-        ErgebnisFehler::NichtGefunden => json_fehler(StatusCode::NOT_FOUND, "Nicht gefunden"),
+        ErgebnisFehler::Unbekannt => json_fehler(StatusCode::NOT_FOUND, "Unknown run"),
+        ErgebnisFehler::NichtGefunden => json_fehler(StatusCode::NOT_FOUND, "Not found"),
         ErgebnisFehler::Ungueltig(grund) => {
             audit_abgewiesen(zustand, StatusCode::CONFLICT, grund, pfad);
-            json_fehler(StatusCode::CONFLICT, "Lauf nicht auswertbar")
+            json_fehler(StatusCode::CONFLICT, "Run cannot be inspected")
         }
         ErgebnisFehler::ZuGross(grund) => json_fehler(StatusCode::PAYLOAD_TOO_LARGE, grund.clone()),
         ErgebnisFehler::Intern(detail) => {
             audit_fehler(zustand, aktion, detail, Some(pfad));
-            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler")
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
         }
     }
 }
@@ -195,16 +195,16 @@ fn lauf_und_ledger(
 ) -> Result<(SqliteLedger, RunId), Response> {
     let Ok(run_id) = RunId::parse(id) else {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
-        return Err(json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id"));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id"));
     };
     match ledger_lesen(&zustand.daten) {
         Ok(Some(ledger)) => Ok((ledger, run_id)),
-        Ok(None) => Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt")),
+        Ok(None) => Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run")),
         Err(detail) => {
             audit_fehler(zustand, "results", &detail, Some(pfad));
             Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Serverfehler",
+                "Server error",
             ))
         }
     }
@@ -240,7 +240,7 @@ impl Drop for ExportPlatz {
 fn zu_viele() -> Response {
     let mut antwort = json_fehler(
         StatusCode::TOO_MANY_REQUESTS,
-        "Zu viele gleichzeitige Exporte, bitte gleich noch einmal versuchen",
+        "Too many concurrent exports, please try again shortly",
     );
     antwort
         .headers_mut()
@@ -255,7 +255,7 @@ where
 {
     tokio::task::spawn_blocking(arbeit)
         .await
-        .unwrap_or_else(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"))
+        .unwrap_or_else(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))
 }
 
 pub(super) async fn liste(
@@ -272,7 +272,7 @@ pub(super) async fn liste(
         match ergebnisse::liste(&ledger, &zustand.daten, &run_id, &pruefer) {
             Ok(liste) => match serde_json::to_value(&liste) {
                 Ok(wert) => Json(wert).into_response(),
-                Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+                Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
             },
             Err(fehler) => fehler_antwort(&zustand, "results", &pfad, &fehler),
         }
@@ -298,7 +298,7 @@ pub(super) async fn datei(
         let pfad = format!("/api/runs/{id}/results/file");
         let Some(relativ) = parameter.get("path").filter(|p| !p.is_empty()) else {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "pfad fehlt", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: path");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: path");
         };
         let inline = parameter.get("disposition").is_some_and(|d| d == "inline");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
@@ -382,7 +382,7 @@ pub(super) async fn ordner_oeffnen(
         if !desktop {
             return json_fehler(
                 StatusCode::CONFLICT,
-                "Kein lokaler Desktop erreichbar: Der Ordner lässt sich hier nicht öffnen.",
+                "No local desktop reachable: folder cannot be opened here.",
             );
         }
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
@@ -451,7 +451,7 @@ pub(super) async fn export(
     Query(query): Query<ExportQuery>,
 ) -> Response {
     if query.format.as_deref().unwrap_or("md") != "md" {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: format");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: format");
     }
     blockierend(move || {
         let pfad = format!("/api/runs/{id}/export");
@@ -460,7 +460,7 @@ pub(super) async fn export(
             Err(antwort) => return antwort,
         };
         if ledger.zustand(&run_id).is_err() {
-            return json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt");
+            return json_fehler(StatusCode::NOT_FOUND, "Unknown run");
         }
         let kette = match super::kette_ids(&ledger, &run_id) {
             Ok(kette) => kette,
@@ -513,7 +513,7 @@ pub(super) async fn codeblock(
                     &block.name,
                     block.inhalt.into_bytes(),
                 ),
-                None => json_fehler(StatusCode::NOT_FOUND, "Codeblock unbekannt"),
+                None => json_fehler(StatusCode::NOT_FOUND, "Unknown code block"),
             },
             Err(fehler) => fehler_antwort(&zustand, "answer_block", &pfad, &fehler),
         }

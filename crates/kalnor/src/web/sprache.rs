@@ -30,7 +30,7 @@ async fn verarbeiten(request: Request) -> Response {
     {
         return json_fehler(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "Audio als audio/wav senden.",
+            "Send audio as audio/wav.",
         );
     }
     let platz = match Diktat::reservieren() {
@@ -48,7 +48,7 @@ async fn verarbeiten(request: Request) -> Response {
         Err(_) => {
             return json_fehler(
                 StatusCode::REQUEST_TIMEOUT,
-                "Die Aufnahme wurde nicht rechtzeitig übertragen.",
+                "Recording was not uploaded in time.",
             );
         }
     };

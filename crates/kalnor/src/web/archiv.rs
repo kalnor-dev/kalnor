@@ -82,13 +82,13 @@ pub(super) async fn importieren(
         );
         return json_fehler(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "Content-Type muss application/json sein",
+            "Content-Type must be application/json",
         );
     }
     let Some(sperre) = ImportSperre::nehmen() else {
         return json_fehler(
             StatusCode::TOO_MANY_REQUESTS,
-            "Es läuft bereits ein Archiv-Import. Bitte warten, bis er fertig ist.",
+            "An archive import is already running. Please wait until it finishes.",
         );
     };
     let Ok(bytes) = axum::body::to_bytes(koerper, super::MAX_ARCHIV_BODY).await else {
@@ -98,10 +98,7 @@ pub(super) async fn importieren(
             "Archiv zu groß",
             PFAD,
         );
-        return json_fehler(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "Archivdatei ist größer als 64 MiB",
-        );
+        return json_fehler(StatusCode::PAYLOAD_TOO_LARGE, "Archive file exceeds 64 MiB");
     };
     let pfad = index_pfad(&zustand);
     let ergebnis = tokio::task::spawn_blocking(move || -> Result<_, (StatusCode, String)> {
@@ -131,7 +128,7 @@ pub(super) async fn entfernen(
     AxumPfad(maschine): AxumPfad<String>,
 ) -> Response {
     if !archiv::maschinenname_gueltig(&maschine) {
-        return json_fehler(StatusCode::BAD_REQUEST, "Maschinenname ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid machine name");
     }
     let pfad = index_pfad(&zustand);
     let ergebnis = tokio::task::spawn_blocking(move || -> Result<u64, String> {
@@ -142,7 +139,7 @@ pub(super) async fn entfernen(
     })
     .await;
     match ergebnis {
-        Ok(Ok(0)) => json_fehler(StatusCode::NOT_FOUND, "Maschine nicht im Archiv"),
+        Ok(Ok(0)) => json_fehler(StatusCode::NOT_FOUND, "Machine not in archive"),
         Ok(Ok(_)) => {
             audit(&zustand, "usage_archive_forget", "succeeded");
             Json(json!({"ok": true})).into_response()

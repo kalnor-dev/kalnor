@@ -77,7 +77,7 @@ pub(super) async fn liste(
     .await
     {
         Ok(antwort) => antwort,
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -89,12 +89,12 @@ pub(super) async fn diff(
     let pfad = format!("/api/runs/{id}/changes/diff");
     let Some(relativ) = parameter.get("path").filter(|wert| !wert.is_empty()) else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "pfad fehlt", &pfad);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: pfad");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: pfad");
     };
     let relativ = relativ.clone();
     match tokio::task::spawn_blocking(move || diff_sync(zustand, id, pfad, relativ)).await {
         Ok(antwort) => antwort,
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -102,18 +102,18 @@ fn diff_sync(zustand: AppState, id: String, pfad: String, relativ: String) -> Re
     let (_, session, basis) = match arbeitskopie_kontext(&zustand, &id, &pfad) {
         Ok(Some(kontext)) => kontext,
         Ok(None) => {
-            return json_fehler(StatusCode::NOT_FOUND, "Keine Arbeitskopie");
+            return json_fehler(StatusCode::NOT_FOUND, "No workcopy");
         }
         Err(antwort) => return antwort,
     };
     let ak = match Arbeitskopie::oeffnen(&zustand.daten, &session, &basis) {
         Ok(ak) => ak,
         Err(ArbeitskopieFehler::Fehlt(_)) => {
-            return json_fehler(StatusCode::NOT_FOUND, "Keine Arbeitskopie");
+            return json_fehler(StatusCode::NOT_FOUND, "No workcopy");
         }
         Err(fehler) => {
             audit_fehler(&zustand, "changes_diff", &fehler.to_string(), Some(&pfad));
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
         }
     };
     match ak.datei_diff(Path::new(&relativ)) {
@@ -121,12 +121,12 @@ fn diff_sync(zustand: AppState, id: String, pfad: String, relativ: String) -> Re
             Ok(wert) => Json(wert).into_response(),
             Err(fehler) => {
                 audit_fehler(&zustand, "changes_diff", &fehler.to_string(), Some(&pfad));
-                json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler")
+                json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
             }
         },
         Err(fehler) => {
             audit_fehler(&zustand, "changes_diff", &fehler.to_string(), Some(&pfad));
-            json_fehler(StatusCode::NOT_FOUND, "Datei nicht gefunden")
+            json_fehler(StatusCode::NOT_FOUND, "File not found")
         }
     }
 }
@@ -141,7 +141,7 @@ pub(super) async fn uebernehmen(
         Ok(formular) => formular,
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     if RunId::parse(&id).is_err() {
@@ -151,7 +151,7 @@ pub(super) async fn uebernehmen(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     if formular.stand.len() != 64
         || !formular
@@ -159,7 +159,7 @@ pub(super) async fn uebernehmen(
             .bytes()
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: stand");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: stand");
     }
     let mut auswahl_args: Vec<String> = Vec::new();
     if formular.files.is_some() || formular.hunks.is_some() {
@@ -167,14 +167,14 @@ pub(super) async fn uebernehmen(
         let hunks = formular.hunks.unwrap_or_default();
         if dateien.is_empty() && hunks.is_empty() {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "leere Auswahl", &pfad);
-            return json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Eingabe ungültig: Auswahl ist leer",
-            );
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: selection is empty");
         }
         if dateien.len().saturating_add(hunks.len()) > MAX_AUSWAHL_PFADE {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Auswahl zu groß", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: Auswahl zu groß");
+            return json_fehler(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: selection too large",
+            );
         }
         let mut datei_menge: BTreeSet<String> = BTreeSet::new();
         for datei in &dateien {
@@ -185,7 +185,7 @@ pub(super) async fn uebernehmen(
                     "ungültiger Dateipfad in Auswahl",
                     &pfad,
                 );
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: files");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: files");
             }
             datei_menge.insert(datei.clone());
         }
@@ -198,7 +198,7 @@ pub(super) async fn uebernehmen(
                     "ungültiger Dateipfad in Hunk-Auswahl",
                     &pfad,
                 );
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: hunks");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: hunks");
             }
             if datei_menge.contains(datei) {
                 audit_abgewiesen(
@@ -209,20 +209,20 @@ pub(super) async fn uebernehmen(
                 );
                 return json_fehler(
                     StatusCode::BAD_REQUEST,
-                    "Eingabe ungültig: Pfad sowohl in files als auch in hunks",
+                    "Invalid input: path present in both files and hunks",
                 );
             }
             if indizes.is_empty() {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "leere Hunk-Liste", &pfad);
                 return json_fehler(
                     StatusCode::BAD_REQUEST,
-                    "Eingabe ungültig: keine Hunks für Pfad gewählt",
+                    "Invalid input: no hunks selected for path",
                 );
             }
             gesamt_hunks = gesamt_hunks.saturating_add(indizes.len());
             if gesamt_hunks > MAX_AUSWAHL_HUNKS {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "zu viele Hunks", &pfad);
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: zu viele Hunks");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: too many hunks");
             }
         }
         for datei in &datei_menge {
@@ -612,7 +612,7 @@ pub(super) async fn uebernehmen_branch(
         Ok(Json(f)) => f,
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     if RunId::parse(&id).is_err() {
@@ -622,7 +622,7 @@ pub(super) async fn uebernehmen_branch(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     if let Some(ref stand) = formular.stand
         && (stand.len() != 64
@@ -630,7 +630,7 @@ pub(super) async fn uebernehmen_branch(
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: state_hash");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: state_hash");
     }
 
     let zustand_klon = zustand.clone();
@@ -642,10 +642,7 @@ pub(super) async fn uebernehmen_branch(
             let kontext =
                 arbeitskopie_kontext(&zustand_klon, &id_klon, &pfad_klon).map_err(Box::new)?;
             let Some((_, session, basis)) = kontext else {
-                return Err(Box::new(json_fehler(
-                    StatusCode::NOT_FOUND,
-                    "Keine Arbeitskopie",
-                )));
+                return Err(Box::new(json_fehler(StatusCode::NOT_FOUND, "No workcopy")));
             };
             match apply_branch_in(
                 &zustand_klon.daten,
@@ -667,7 +664,7 @@ pub(super) async fn uebernehmen_branch(
                     );
                     Err(Box::new(json_fehler(
                         StatusCode::INTERNAL_SERVER_ERROR,
-                        "Serverfehler",
+                        "Server error",
                     )))
                 }
             }
@@ -700,7 +697,7 @@ pub(super) async fn uebernehmen_branch(
             .into_response()
         }
         Ok(Err(antwort)) => *antwort,
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -717,7 +714,7 @@ pub(super) async fn verwerfen(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
     let argumente = vec!["discard", ziel_id.as_str(), "--json"];
@@ -737,7 +734,7 @@ pub(super) async fn uebernehmen_rueckgaengig(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
     let argumente = vec!["apply", ziel_id.as_str(), "--json", "--undo"];
@@ -764,7 +761,7 @@ pub(super) async fn verwerfen_rueckgaengig(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
     let argumente = vec!["discard", ziel_id.as_str(), "--json", "--undo"];
@@ -820,7 +817,7 @@ async fn kind_aktion(
         Ok(programm) => programm,
         Err(fehler) => {
             audit_fehler(zustand, "changes_child", &fehler, Some(pfad));
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
         }
     };
     let start = Instant::now();
@@ -828,7 +825,7 @@ async fn kind_aktion(
         Ok(ergebnis) => ergebnis,
         Err(fehler) => {
             audit_fehler(zustand, "changes_child", &fehler, Some(pfad));
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
         }
     };
     let dauer_ms = start.elapsed().as_millis();
@@ -855,7 +852,7 @@ async fn kind_aktion(
         audit_wert["result"] = json!("timed_out");
         audit_wert["detail"] = json!("Frist 120 s abgelaufen");
         audit_json(zustand, audit_wert);
-        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
     }
 
     let code = ergebnis.code;
@@ -884,7 +881,7 @@ async fn kind_aktion(
             let bericht: Value = match serde_json::from_slice(&ergebnis.stdout) {
                 Ok(bericht) => bericht,
                 Err(_) => {
-                    return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+                    return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
                 }
             };
             let bericht = if ist_uebernehmen && bericht.is_object() {
@@ -996,7 +993,7 @@ async fn kind_aktion(
             Json(json!({"error": "Änderungen haben sich geändert", "reason": "state_hash"})),
         )
             .into_response(),
-        _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -1072,7 +1069,7 @@ where
 #[allow(clippy::result_large_err)]
 fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, Response> {
     let leer_stand = kalnor_arbeitskopie::aenderungen::stand_hash(&[])
-        .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"))?;
+        .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))?;
     let (_, session, basis) = match arbeitskopie_kontext(zustand, id, pfad)? {
         Some(kontext) => kontext,
         None => {
@@ -1116,13 +1113,13 @@ fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, R
             audit_fehler(zustand, "changes", &fehler.to_string(), Some(pfad));
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Serverfehler",
+                "Server error",
             ));
         }
     };
     let aenderungen = ak.aenderungen().map_err(|fehler| {
         audit_fehler(zustand, "changes", &fehler.to_string(), Some(pfad));
-        json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler")
+        json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
     })?;
     let statistik = ak.diff_statistik(MAX_ZAEHLER).unwrap_or_default();
     let eintraege = aenderungen
@@ -1195,27 +1192,27 @@ fn arbeitskopie_kontext(
 ) -> Result<Option<(String, String, PathBuf)>, Response> {
     let run_id = RunId::parse(id).map_err(|_| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
-        json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id")
+        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
     })?;
     let Some(ledger) = ledger_lesen(&zustand.daten).map_err(|detail| {
         audit_fehler(zustand, "changes", &detail, Some(pfad));
-        json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler")
+        json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
     })?
     else {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
     };
     if ledger.zustand(&run_id).is_err() {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
     }
     let kette = kette_ids(&ledger, &run_id).map_err(|detail| {
         audit_fehler(zustand, "changes", &detail, Some(pfad));
-        json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler")
+        json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
     })?;
     if kette.is_empty() {
         audit_fehler(zustand, "changes", "Unterhaltung leer", Some(pfad));
         return Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Serverfehler",
+            "Server error",
         ));
     }
     let mut juengster_start: Option<(String, Option<String>, Option<String>)> = None;
@@ -1225,7 +1222,7 @@ fn arbeitskopie_kontext(
         };
         let ereignisse = ledger.ereignisse(&lauf_id).map_err(|detail| {
             audit_fehler(zustand, "changes", &detail.to_string(), Some(pfad));
-            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler")
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
         })?;
         let Some(gestartet) = lauf_start(&ereignisse) else {
             continue;
@@ -1240,7 +1237,7 @@ fn arbeitskopie_kontext(
         {
             let basis = gepruefte_cwd(c, zustand).map_err(|grund| {
                 audit_abgewiesen(zustand, StatusCode::CONFLICT, &grund, pfad);
-                json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar")
+                json_fehler(StatusCode::CONFLICT, "Run cannot be resumed")
             })?;
             return Ok(Some((lauf_str.clone(), s.clone(), basis)));
         }
@@ -1255,14 +1252,14 @@ fn arbeitskopie_kontext(
             "Lauf hat kein run_started",
             pfad,
         );
-        return Err(json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar"));
+        return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
     };
     let (Some(session), Some(cwd)) = (session, cwd) else {
         return Ok(None);
     };
     let cwd = gepruefte_cwd(&cwd, zustand).map_err(|grund| {
         audit_abgewiesen(zustand, StatusCode::CONFLICT, &grund, pfad);
-        json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar")
+        json_fehler(StatusCode::CONFLICT, "Run cannot be resumed")
     })?;
     Ok(Some((lauf_str, session, cwd)))
 }

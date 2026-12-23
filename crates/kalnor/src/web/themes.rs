@@ -93,7 +93,7 @@ pub(super) async fn list(State(state): State<AppState>) -> Response {
     }).await {
         Ok(Ok(value)) => Json(value).into_response(),
         Ok(Err(error)) => error_response(error),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -103,7 +103,7 @@ pub(super) async fn import(
     body: Result<Json<ThemePack>, JsonRejection>,
 ) -> Response {
     let Ok(Json(pack)) = body else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Ungültiges Theme-JSON");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid theme JSON");
     };
     let data = state.daten.clone();
     let id = pack.id.clone();
@@ -116,7 +116,7 @@ pub(super) async fn import(
             audit_lokal(&state, "theme_import", "rejected", "theme", None);
             error_response(error)
         }
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -133,7 +133,7 @@ pub(super) async fn remove(
     body: Result<Json<RemoveRequest>, JsonRejection>,
 ) -> Response {
     let Ok(Json(body)) = body else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Ungültige Theme-Auswahl");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid theme selection");
     };
     let data = state.daten.clone();
     match tokio::task::spawn_blocking(move || {
@@ -146,7 +146,7 @@ pub(super) async fn remove(
             Json(json!({"ok": true})).into_response()
         }
         Ok(Err(error)) => error_response(error),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -156,7 +156,7 @@ pub(super) async fn restore(State(state): State<AppState>) -> Response {
     match tokio::task::spawn_blocking(move || theme_pack::restore_builtins(&data)).await {
         Ok(Ok(())) => Json(json!({"ok": true})).into_response(),
         Ok(Err(error)) => error_response(error),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -194,7 +194,7 @@ pub(super) async fn export(
         )
             .into_response(),
         Ok(Err(error)) => error_response(error),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -286,6 +286,6 @@ pub(super) async fn stylesheet(
             response
         }
         Ok(Err(error)) => error_response(error),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }

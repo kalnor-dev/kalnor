@@ -40,17 +40,17 @@ pub(super) async fn bild(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     let Some(nr) = nummer(&n) else {
-        return json_fehler(StatusCode::NOT_FOUND, "Nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "Not found");
     };
     let daten = zustand.daten.clone();
     let gelesen = tokio::task::spawn_blocking(move || bilder::lesen(&daten, &run_id, nr))
         .await
         .unwrap_or(None);
     let Some((mime, bytes)) = gelesen else {
-        return json_fehler(StatusCode::NOT_FOUND, "Nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "Not found");
     };
     bild_antwort(mime, bytes)
 }
@@ -69,10 +69,10 @@ pub(super) async fn eingabe_bild(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let Some(nr) = nummer(&n) else {
-        return json_fehler(StatusCode::NOT_FOUND, "Nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "Not found");
     };
     let daten = zustand.daten.clone();
     let gelesen =
@@ -82,7 +82,7 @@ pub(super) async fn eingabe_bild(
             .and_then(Result::ok)
             .flatten();
     let Some((bytes, mime)) = gelesen else {
-        return json_fehler(StatusCode::NOT_FOUND, "Nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "Not found");
     };
     bild_antwort(mime, bytes)
 }

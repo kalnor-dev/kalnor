@@ -30,7 +30,7 @@ pub(super) async fn lesen() -> Response {
     {
         Ok(Ok(wert)) => Json(wert).into_response(),
         Ok(Err(grund)) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -42,13 +42,13 @@ pub(super) async fn setzen(
     const PFAD: &str = "/api/settings/standards";
     let Ok(Json(neu)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: standards");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: standards");
     };
     if neu.version != 1 {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Version ungültig", PFAD);
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "Eingabe ungültig: standards.version muss 1 sein",
+            "Invalid input: standards.version must be 1",
         );
     }
     let zum_speichern = neu.clone();
@@ -71,6 +71,6 @@ pub(super) async fn setzen(
             );
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund)
         }
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }

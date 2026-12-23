@@ -117,7 +117,7 @@ pub(super) async fn einstellung_setzen(
     koerper: Result<Json<EinstellungFormular>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
     let Ok(Json(formular)) = koerper else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
     };
     match tokio::task::spawn_blocking(move || allgemein::terminal_setzen(formular.enabled)).await {
         Ok(Ok(())) => {
@@ -142,15 +142,9 @@ pub(super) async fn einstellung_setzen(
                     "detail": kuerzen_zeichen(&detail, 200),
                 }),
             );
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Die Einstellung konnte nicht gespeichert werden.",
-            )
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save setting.")
         }
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Die Einstellung konnte nicht gespeichert werden.",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save setting."),
     }
 }
 
@@ -195,7 +189,7 @@ pub(super) async fn verbinden(
         .and_then(|cookie| sitzung_aus_cookie(cookie, zustand.port))
         .map(str::to_owned)
     else {
-        return json_fehler(StatusCode::UNAUTHORIZED, "nicht angemeldet");
+        return json_fehler(StatusCode::UNAUTHORIZED, "not signed in");
     };
     let Some(platz) = zustand.terminals.belegen() else {
         audit_abgewiesen(
@@ -206,7 +200,7 @@ pub(super) async fn verbinden(
         );
         return json_fehler(
             StatusCode::TOO_MANY_REQUESTS,
-            "Es sind höchstens 4 Terminals gleichzeitig offen.",
+            "At most 4 terminals can be open at the same time.",
         );
     };
     let run = query.run.filter(|id| {
@@ -233,7 +227,7 @@ pub(super) async fn verbinden(
             );
             return json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Das Terminal konnte nicht gestartet werden.",
+                "Could not start terminal.",
             );
         }
     };

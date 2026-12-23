@@ -76,28 +76,28 @@ fn finde_asset(liste: &[(&'static str, &'static str)], name: &str) -> Option<&'s
 
 async fn css_datei(AxumPfad(file): AxumPfad<String>) -> Response {
     let Some(inhalt) = finde_asset(CSS_DATEIEN, &file) else {
-        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "not found");
     };
     text_antwort("text/css; charset=utf-8", inhalt)
 }
 
 async fn app_js_datei(AxumPfad(file): AxumPfad<String>) -> Response {
     let Some(inhalt) = finde_asset(APP_JS_DATEIEN, &file) else {
-        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "not found");
     };
     text_antwort("text/javascript; charset=utf-8", inhalt)
 }
 
 async fn i18n_datei(AxumPfad(file): AxumPfad<String>) -> Response {
     let Some(inhalt) = finde_asset(I18N_DATEIEN, &file) else {
-        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "not found");
     };
     text_antwort("application/json; charset=utf-8", inhalt)
 }
 
 async fn guide_datei(AxumPfad(lang): AxumPfad<String>) -> Response {
     let Some(inhalt) = finde_asset(GUIDE_DATEIEN, &lang) else {
-        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "not found");
     };
     text_antwort("text/markdown; charset=utf-8", inhalt)
 }
@@ -251,6 +251,60 @@ mod tests {
                         );
                     }
                     rest = &rest[ende + 1..];
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn http_fehlerantworten_enthalten_keine_deutschen_umlaute() {
+        fn sammle_rs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("read_dir").flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    sammle_rs(&path, out);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    out.push(path);
+                }
+            }
+        }
+
+        let web_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/web");
+        let mut files = Vec::new();
+        sammle_rs(&web_dir, &mut files);
+        assert!(files.len() >= 30, "erwartete web/*.rs Dateien");
+
+        for path in files {
+            let content = std::fs::read_to_string(&path).expect("read rs");
+            let prod = content.split("#[cfg(test)]").next().unwrap_or("");
+            for helper in ["json_fehler(", "fehler_antwort(", "fehler_mit_code("] {
+                let mut rest = prod;
+                while let Some(pos) = rest.find(helper) {
+                    let after = &rest[pos + helper.len() - 1..];
+                    let mut depth = 0usize;
+                    let mut end = after.len();
+                    for (idx, ch) in after.char_indices() {
+                        match ch {
+                            '(' => depth += 1,
+                            ')' => {
+                                depth = depth.saturating_sub(1);
+                                if depth == 0 {
+                                    end = idx + 1;
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    let call = &after[..end];
+                    assert!(
+                        !call
+                            .chars()
+                            .any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'Ä' | 'Ö' | 'Ü' | 'ß')),
+                        "Deutscher Umlaut in {helper} gefunden in {}: {call}",
+                        path.display()
+                    );
+                    rest = &after[end..];
                 }
             }
         }

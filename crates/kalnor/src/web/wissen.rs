@@ -747,7 +747,7 @@ pub(super) async fn notiz(
         return fehler_antwort(
             &zustand,
             PFAD,
-            WissenFehler::Ungueltig("Abfrage ungültig".into()),
+            WissenFehler::Ungueltig("Invalid query".into()),
         );
     };
     ausfuehren(&zustand, PFAD, move || {
@@ -851,7 +851,7 @@ pub(super) async fn suche(
         return fehler_antwort(
             &zustand,
             PFAD,
-            WissenFehler::Ungueltig("Abfrage ungültig".into()),
+            WissenFehler::Ungueltig("Invalid query".into()),
         );
     };
     let q = abfrage.q.trim().to_owned();
@@ -859,7 +859,7 @@ pub(super) async fn suche(
         return fehler_antwort(
             &zustand,
             PFAD,
-            WissenFehler::Ungueltig("Suchanfrage ungültig".into()),
+            WissenFehler::Ungueltig("Invalid search query".into()),
         );
     }
     ausfuehren(&zustand, PFAD, move || suchen(&wurzeln()?, &q)).await

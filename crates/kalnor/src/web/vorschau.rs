@@ -327,7 +327,7 @@ async fn liefern(State(zustand): State<AppState>, anfrage: Request) -> Response 
 }
 
 async fn nicht_gefunden() -> Response {
-    json_fehler(StatusCode::NOT_FOUND, "Route unbekannt")
+    json_fehler(StatusCode::NOT_FOUND, "Unknown route")
 }
 
 // ---------- Hauptserver-Routen ----------
@@ -372,7 +372,7 @@ pub(super) async fn starten(
         Ok(formular) => formular,
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     let (unterhaltung, quelle, gesperrt) = match vorschau_quelle_async(&zustand, &id, &pfad).await {
@@ -401,7 +401,7 @@ pub(super) async fn starten(
             "datei nicht in der Vorschau-Liste",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: datei");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: datei");
     }
     if let Some(skripte) = formular.skripte
         && let Err(detail) = zustand.vorschauen.waehle_skripte(&unterhaltung, skripte)
@@ -514,17 +514,17 @@ fn vorschau_kette(
 ) -> Result<(kalnor_ledger::SqliteLedger, Vec<String>), Response> {
     let run_id = RunId::parse(id).map_err(|_| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
-        json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id")
+        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
     })?;
     let Some(ledger) = ledger_lesen(&zustand.daten).map_err(|detail| {
         audit_fehler(zustand, "preview", &detail, Some(pfad));
         json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
     })?
     else {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
     };
     if ledger.zustand(&run_id).is_err() {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
     }
     let kette = kette_ids(&ledger, &run_id).map_err(|detail| {
         audit_fehler(zustand, "preview", &detail, Some(pfad));
@@ -555,7 +555,7 @@ fn vorschau_quelle(
         .map(PathBuf::from)
         .ok_or_else(|| {
             audit_abgewiesen(zustand, StatusCode::CONFLICT, "HOME fehlt", pfad);
-            json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar")
+            json_fehler(StatusCode::CONFLICT, "Run cannot be resumed")
         })?;
     let mut hat_start = false;
     let mut juengster_start: Option<(PathBuf, bool)> = None;
@@ -577,7 +577,7 @@ fn vorschau_quelle(
         };
         let cwd = pruefe_cwd(cwd_roh, &home, &zustand.daten).map_err(|grund| {
             audit_abgewiesen(zustand, StatusCode::CONFLICT, &grund, pfad);
-            json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar")
+            json_fehler(StatusCode::CONFLICT, "Run cannot be resumed")
         })?;
         if let Some(session) = gestartet.arbeitskopie_schluessel()
             && kalnor_arbeitskopie::arbeitskopie_id_gueltig(session)
@@ -597,7 +597,7 @@ fn vorschau_quelle(
                 Err(ArbeitskopieFehler::Fehlt(_)) => {}
                 Err(fehler) => {
                     audit_fehler(zustand, "preview", &fehler.to_string(), Some(pfad));
-                    return Err(json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar"));
+                    return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
                 }
             }
         }
@@ -612,7 +612,7 @@ fn vorschau_quelle(
             "Lauf hat kein run_started"
         };
         audit_abgewiesen(zustand, StatusCode::CONFLICT, grund, pfad);
-        return Err(json_fehler(StatusCode::CONFLICT, "Lauf nicht fortsetzbar"));
+        return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
     };
     Ok((unterhaltung, VorschauQuelle::Ordner(cwd), gesperrt))
 }
