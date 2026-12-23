@@ -122,6 +122,11 @@ fn finde_env_dir_mit_konfig(
 }
 
 /// Findet das Umgebungs-Verzeichnis (`sources.json:env_dir`, `~/.config/kalnor/`, `env/` oder `ai/`).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn kein gueltiger Umgebungsordner mit
+/// `environment.json` gefunden wird.
 pub fn finde_env_dir(override_dir: Option<&Path>) -> Result<PathBuf, Fehler> {
     let konfig_dir = crate::konfig::konfig_verzeichnis();
     let home = home_dir().ok();
@@ -275,6 +280,11 @@ pub(crate) fn kalnor_binary_pfad(override_bin: Option<&Path>, home: &Path) -> Pa
 }
 
 /// Vollstaendiges Einrichten dieser Maschine (entspricht `bootstrap.fish`).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn das Profil unbekannt ist, Home-/Umgebungs- oder
+/// Konfigurationsordner fehlen oder ein Dateisystem- bzw. Teilschritt fehlschlaegt.
 pub fn bootstrap(
     profil: &str,
     env_dir_override: Option<&Path>,
@@ -335,6 +345,10 @@ pub fn bootstrap(
 }
 
 /// CLI-Dispatcher fuer `kalnor env ...`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der ausgewaehlte Unterbefehl fehlschlaegt.
 pub fn ausfuehren(args: EnvArgs) -> Result<i32, Fehler> {
     match args.befehl {
         EnvBefehl::McpWebhook => webhook::ausfuehren(),

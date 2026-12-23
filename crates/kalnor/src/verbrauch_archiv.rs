@@ -129,22 +129,34 @@ struct RohZeile(
 /// Aggregierte Archivzeile je (Agent, Tag, Modell).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchivZeile {
+    /// Agentenname (`claude`, `codex` oder `kimi`).
     pub agent: &'static str,
+    /// UTC-Tag im Format `YYYY-MM-DD`.
     pub day: String,
+    /// Modellname (oder `"unknown"` bei leerem Wert).
     pub model: String,
+    /// Ungecachte Eingabe-Tokens.
     pub inp: u64,
+    /// Aus dem Cache gelesene Tokens.
     pub cr: u64,
+    /// In den Cache geschriebene Tokens.
     pub cw: u64,
+    /// Ausgabe-Tokens.
     pub out: u64,
+    /// Anzahl der Nachrichten bzw. Anfragen.
     pub requests: u64,
 }
 
 /// Geprueftes und aggregiertes Archiv.
 #[derive(Debug, Clone)]
 pub struct Archiv {
+    /// Validierter Maschinenname aus dem Archiv.
     pub machine: String,
+    /// Kleingeschriebener Hostname der Quellmaschine.
     pub host: String,
+    /// Anzahl der eingelesenen Rohzeilen.
     pub source_rows: u64,
+    /// Aggregierte Tageszeilen je `(agent, day, model)`.
     pub rows: Vec<ArchivZeile>,
 }
 
@@ -152,6 +164,7 @@ pub struct Archiv {
 #[cfg(not(windows))]
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct AgentSumme {
+    /// Summe der Anfragen dieses Agenten.
     pub requests: u64,
 }
 
@@ -159,14 +172,19 @@ pub struct AgentSumme {
 #[cfg(not(windows))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ImportErgebnis {
+    /// Name der importierten Maschine.
     pub machine: String,
+    /// Hostname der importierten Maschine.
     pub host: String,
     /// Zeilen der Archivdatei.
     pub rows: u64,
     /// Gespeicherte Aggregatzeilen (je Agent, Tag und Modell).
     pub stored_rows: u64,
+    /// Fruehester UTC-Tag im Archiv.
     pub from: String,
+    /// Spaetester UTC-Tag im Archiv.
     pub to: String,
+    /// Aufsummierte Anfragen je Agent.
     pub agents: BTreeMap<String, AgentSumme>,
 }
 
@@ -174,13 +192,21 @@ pub struct ImportErgebnis {
 #[cfg(not(windows))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ArchivMaschine {
+    /// Name der importierten Maschine.
     pub machine: String,
+    /// Hostname der importierten Maschine.
     pub host: String,
+    /// RFC-3339-Zeitstempel des letzten Imports.
     pub imported_at: String,
+    /// Anzahl der Rohzeilen der zuletzt importierten Datei.
     pub rows: u64,
+    /// Anzahl der gespeicherten Aggregatzeilen.
     pub stored_rows: u64,
+    /// Fruehester UTC-Tag im Bestand dieser Maschine.
     pub from: String,
+    /// Spaetester UTC-Tag im Bestand dieser Maschine.
     pub to: String,
+    /// Aufsummierte Anfragen je Agent.
     pub agents: BTreeMap<String, AgentSumme>,
 }
 
@@ -188,13 +214,21 @@ pub struct ArchivMaschine {
 #[cfg(not(windows))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchivGruppe {
+    /// Name der Maschine.
     pub machine: String,
+    /// Agentenname (`claude`, `codex`, `kimi`, ...).
     pub agent: &'static str,
+    /// Modellname.
     pub model: String,
+    /// Summe der Anfragen.
     pub anfragen: u64,
+    /// Summe ungecachter Eingabe-Tokens.
     pub input_uncached: u64,
+    /// Summe aus dem Cache gelesener Tokens.
     pub cache_read: u64,
+    /// Summe in den Cache geschriebener Tokens.
     pub cache_write: u64,
+    /// Summe der Ausgabe-Tokens.
     pub output: u64,
 }
 
@@ -317,7 +351,71 @@ fn zaehler(wert: f64, spalte: &str, nr: usize) -> Result<u64, String> {
     }
 }
 
+fn aggregiere_zeilen(zeilen: &[RohZeile]) -> Result<Vec<ArchivZeile>, String> {
+    let mut summen: BTreeMap<(&'static str, String, String), [u64; 5]> = BTreeMap::new();
+    for (i, z) in zeilen.iter().enumerate() {
+        let nr = i + 1;
+        let tag = tag_aus_minute(&z.0)
+            .ok_or_else(|| format!("Zeile {nr}: ts muss das Format JJJJ-MM-TTThh:mm haben"))?;
+        let agent = AGENTEN
+            .iter()
+            .copied()
+            .find(|a| *a == z.1)
+            .ok_or_else(|| format!("Zeile {nr}: agent muss claude, codex oder kimi sein"))?;
+        if z.3.chars().count() > 200 || z.3.chars().any(char::is_control) {
+            return Err(format!(
+                "Zeile {nr}: model ist zu lang (höchstens 200 Zeichen) oder enthält Steuerzeichen"
+            ));
+        }
+        zaehler(z.6, "sidechain", nr)?;
+        let input = zaehler(z.7, "input", nr)?;
+        let output = zaehler(z.8, "output", nr)?;
+        let cache_read = zaehler(z.9, "cache_read", nr)?;
+        let cache_write = zaehler(z.10, "cache_write", nr)?;
+        zaehler(z.11, "cache_write_1h", nr)?;
+        let messages = zaehler(z.12, "messages", nr)?;
+        zaehler(z.13, "duration_minutes", nr)?;
+        let modell = if z.3.is_empty() {
+            "unknown"
+        } else {
+            z.3.as_str()
+        };
+        let eintrag = summen
+            .entry((agent, tag.to_owned(), modell.to_owned()))
+            .or_insert([0; 5]);
+        for (summe, wert) in
+            eintrag
+                .iter_mut()
+                .zip([input, cache_read, cache_write, output, messages])
+        {
+            // 10^12 mal 10^6 Zeilen bleibt unter i64::MAX; Pruefung gegen Fehler.
+            *summe = summe
+                .checked_add(wert)
+                .filter(|s| i64::try_from(*s).is_ok())
+                .ok_or_else(|| format!("Zeile {nr}: Summe läuft über"))?;
+        }
+    }
+    Ok(summen
+        .into_iter()
+        .map(|((agent, day, model), w)| ArchivZeile {
+            agent,
+            day,
+            model,
+            inp: w[0],
+            cr: w[1],
+            cw: w[2],
+            out: w[3],
+            requests: w[4],
+        })
+        .collect())
+}
+
 /// Prueft eine Archivdatei an der Vertrauensgrenze und aggregiert sie.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Dateigroesse, JSON-Syntax, Formatversion, Maschinenname, Host,
+/// Spaltenkoepfe, Zeilenanzahl oder einzelne Feldwerte ungueltig sind oder Summen ueberlaufen.
 pub fn pruefe(bytes: &[u8]) -> Result<Archiv, String> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err("Archivdatei ist größer als 64 MiB".to_owned());
@@ -369,62 +467,7 @@ pub fn pruefe(bytes: &[u8]) -> Result<Archiv, String> {
     if zeilen.len() > MAX_ZEILEN {
         return Err(format!("Archivdatei hat mehr als {MAX_ZEILEN} Zeilen"));
     }
-    let mut summen: BTreeMap<(&'static str, String, String), [u64; 5]> = BTreeMap::new();
-    for (i, z) in zeilen.iter().enumerate() {
-        let nr = i + 1;
-        let tag = tag_aus_minute(&z.0)
-            .ok_or_else(|| format!("Zeile {nr}: ts muss das Format JJJJ-MM-TTThh:mm haben"))?;
-        let agent = AGENTEN
-            .iter()
-            .copied()
-            .find(|a| *a == z.1)
-            .ok_or_else(|| format!("Zeile {nr}: agent muss claude, codex oder kimi sein"))?;
-        if z.3.chars().count() > 200 || z.3.chars().any(char::is_control) {
-            return Err(format!(
-                "Zeile {nr}: model ist zu lang (höchstens 200 Zeichen) oder enthält Steuerzeichen"
-            ));
-        }
-        zaehler(z.6, "sidechain", nr)?;
-        let input = zaehler(z.7, "input", nr)?;
-        let output = zaehler(z.8, "output", nr)?;
-        let cache_read = zaehler(z.9, "cache_read", nr)?;
-        let cache_write = zaehler(z.10, "cache_write", nr)?;
-        zaehler(z.11, "cache_write_1h", nr)?;
-        let messages = zaehler(z.12, "messages", nr)?;
-        zaehler(z.13, "duration_minutes", nr)?;
-        let modell = if z.3.is_empty() {
-            "unknown"
-        } else {
-            z.3.as_str()
-        };
-        let eintrag = summen
-            .entry((agent, tag.to_owned(), modell.to_owned()))
-            .or_insert([0; 5]);
-        for (summe, wert) in
-            eintrag
-                .iter_mut()
-                .zip([input, cache_read, cache_write, output, messages])
-        {
-            // 10^12 mal 10^6 Zeilen bleibt unter i64::MAX; Pruefung gegen Fehler.
-            *summe = summe
-                .checked_add(wert)
-                .filter(|s| i64::try_from(*s).is_ok())
-                .ok_or_else(|| format!("Zeile {nr}: Summe läuft über"))?;
-        }
-    }
-    let rows = summen
-        .into_iter()
-        .map(|((agent, day, model), w)| ArchivZeile {
-            agent,
-            day,
-            model,
-            inp: w[0],
-            cr: w[1],
-            cw: w[2],
-            out: w[3],
-            requests: w[4],
-        })
-        .collect();
+    let rows = aggregiere_zeilen(&zeilen)?;
     Ok(Archiv {
         machine,
         host,
@@ -434,6 +477,11 @@ pub fn pruefe(bytes: &[u8]) -> Result<Archiv, String> {
 }
 
 /// Liest eine Archivdatei (nur regulaere Datei, hoechstens 64 MiB).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Datei nicht sicher geoeffnet oder gelesen werden kann,
+/// keine regulaere Datei ist oder `MAX_BYTES` ueberschreitet.
 pub fn lies_datei(pfad: &Path) -> Result<Vec<u8>, String> {
     #[cfg(not(windows))]
     let datei = std::fs::File::open(pfad)
@@ -472,6 +520,11 @@ pub fn lies_datei(pfad: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// Pruefen und in den Index am Pfad `index` uebernehmen (CLI und Web).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Archivdatei ungueltig ist oder der SQLite-Index nicht
+/// geoeffnet bzw. aktualisiert werden kann.
 #[cfg(not(windows))]
 pub fn importiere_bytes(index: &Path, bytes: &[u8]) -> Result<ImportErgebnis, String> {
     let archiv = pruefe(bytes)?;
@@ -503,6 +556,10 @@ impl ExternIndex {
     }
 
     /// Ersetzt alle Archivzeilen dieser Maschine in einer Transaktion.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn Zeitstempelformatierung oder SQLite-Transaktion fehlschlagen.
     pub fn archiv_ersetzen(&mut self, archiv: &Archiv) -> Result<ImportErgebnis, String> {
         let jetzt = time::OffsetDateTime::now_utc()
             .format(&time::format_description::well_known::Rfc3339)
@@ -564,6 +621,10 @@ impl ExternIndex {
     }
 
     /// Importierte Maschinen, alphabetisch.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn eine SQLite-Abfrage fehlschlaegt.
     pub fn archiv_liste(&self) -> Result<Vec<ArchivMaschine>, String> {
         if !self.hat_tabelle("archive_machines") || !self.hat_tabelle("archive_rows") {
             return Ok(Vec::new());
@@ -636,6 +697,10 @@ impl ExternIndex {
 
     /// Entfernt genau die Archivzeilen einer Maschine; liefert die Zahl der
     /// entfernten Aggregatzeilen (0 = Maschine unbekannt).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn die SQLite-Transaktion fehlschlaegt.
     pub fn archiv_entfernen(&mut self, machine: &str) -> Result<u64, String> {
         if !self.hat_tabelle("archive_machines") {
             return Ok(0);
@@ -669,6 +734,10 @@ impl ExternIndex {
     /// die Live-Quelle fuer diesen Tag nichts hat (Doppelzaehlung). Tage, die
     /// die Live-Erfassung nicht kennt, fuellt das Archiv; Kimi und fremde
     /// Maschinen zaehlen immer.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn eine SQLite-Abfrage fehlschlaegt.
     pub fn archiv_gruppen(
         &self,
         ab_tag: Option<&str>,
@@ -684,6 +753,10 @@ impl ExternIndex {
 
     /// Wie `archiv_gruppen`, aber zusaetzlich je UTC-Monat (`YYYY-MM`);
     /// die Entdoppelung je Tag bleibt dieselbe.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn eine SQLite-Abfrage fehlschlaegt.
     pub fn archiv_gruppen_je_monat(
         &self,
         ab_tag: Option<&str>,
@@ -694,6 +767,10 @@ impl ExternIndex {
     }
 
     /// Wie `archiv_gruppen`, aber je importierter/synchronisierter Maschine (`machine`).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn eine SQLite-Abfrage fehlschlaegt.
     pub fn archiv_gruppen_je_maschine(
         &self,
         ab_tag: Option<&str>,

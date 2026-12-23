@@ -120,6 +120,10 @@ pub fn ziel_pfade(home: &Path) -> Vec<PathBuf> {
 }
 
 /// Gleicht alle Zielkopien gegen `<env_dir>/AGENTS.md` ab.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `<env_dir>/AGENTS.md` nicht gelesen werden kann.
 pub fn aktualisieren_in(
     env_dir: &Path,
     repo: &Path,
@@ -217,6 +221,11 @@ pub fn aktualisieren_still() {
 }
 
 /// CLI-Einstieg fuer `kalnor env rules`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Home- oder Umgebungsordner fehlen oder die Quelldatei
+/// `AGENTS.md` nicht lesbar ist.
 pub fn ausfuehren(bootstrap: bool, env_dir_override: Option<&Path>) -> Result<i32, Fehler> {
     let home = home_dir()?;
     let env_dir = finde_env_dir(env_dir_override)?;

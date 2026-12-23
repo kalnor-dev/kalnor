@@ -86,47 +86,74 @@ pub struct GitRepoInfo {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorktreeMeta {
+    /// Formatversion von `meta.json` (`META_VERSION`).
     pub version: u32,
+    /// Worktree- bzw. Sitzungs-ID.
     pub id: String,
+    /// Kanonischer Pfad des Basis-Repositories.
     pub basis: String,
+    /// Kanonischer Pfad des gemeinsamen `.git`-Verzeichnisses.
     pub common_dir: String,
+    /// Name des Unterordners unter `<common_dir>/worktrees/`.
     pub worktree_name: String,
+    /// Name des Aufgaben-Branches (`kalnor/<id>`).
     pub branch: String,
+    /// Ursprungs-Branch bei Anlage (`None` bei detached HEAD).
     pub base_branch: Option<String>,
+    /// Start-Commit-Hash bei Anlage.
     pub base_head: String,
+    /// Erstellungszeitpunkt in Nanosekunden seit Unix-Epoche.
     pub erstellt_am: i64,
 }
 
 /// Einzelne geaenderte Datei im Aufgaben-Branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorktreeDatei {
+    /// Gekuerzter Git-Porcelain-Statuscode (z. B. `M`, `A`, `??`).
     pub status: String,
+    /// Relativer Dateipfad innerhalb des Worktrees.
     pub path: String,
 }
 
 /// Aktueller Zustand eines Git-Worktrees.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorktreeStatus {
+    /// Ob der Worktree aktiv und lesbar ist.
     pub active: bool,
+    /// Worktree- bzw. Sitzungs-ID.
     pub id: String,
+    /// Name des Aufgaben-Branches.
     pub branch: String,
+    /// Ursprungs-Branch bei Anlage (`None` bei detached HEAD).
     pub base_branch: Option<String>,
+    /// Start-Commit-Hash bei Anlage.
     pub base_head: String,
+    /// Aktueller Ziel-Branch im Basis-Repository.
     pub target_branch: Option<String>,
+    /// Anzahl der Commits auf dem Aufgaben-Branch seit `base_head`.
     pub commits_ahead: u64,
+    /// Anzahl der uncommitteten oder ungetrackten Dateien.
     pub dirty_files: usize,
+    /// Liste der geaenderten Dateien aus `git status`.
     pub files: Vec<WorktreeDatei>,
+    /// Dateisystempfad des Worktree-Arbeitsverzeichnisses.
     pub path: String,
 }
 
 /// Ergebnis einer Merge-Uebernahme ins Basis-Repository.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MergeErgebnis {
+    /// Ob die Uebernahme abgeschlossen wurde.
     pub merged: bool,
+    /// Name des uebernommenen Aufgaben-Branches.
     pub branch: String,
+    /// Ziel-Branch im Basis-Repository.
     pub target_branch: Option<String>,
+    /// Verwendete Strategie (`up-to-date`, `ff-only` oder `merge`).
     pub strategy: String,
+    /// Ob offene Aenderungen im Worktree zuvor automatisch committet wurden.
     pub auto_committed: bool,
+    /// Ob Worktree und Branch nach dem Merge entfernt wurden.
     pub cleaned_up: bool,
 }
 
@@ -491,6 +518,11 @@ fn git_identitaet_fehlt(dir: &Path) -> bool {
 
 impl GitWorktree {
     /// Legt einen neuen Git-Worktree + Branch fuer `id` ab `HEAD` an.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn ID, Basis-Repo oder Branch ungueltig sind, der Worktree
+    /// schon existiert oder Git-/E/A-Operationen fehlschlagen.
     pub fn anlegen(
         daten_wurzel: &Path,
         id: &str,
@@ -503,6 +535,11 @@ impl GitWorktree {
 
     /// Legt einen neuen Git-Worktree + Branch fuer `id` ab einem gueltigen Start-Commit
     /// (`HEAD` oder ein 40-stelliger Hex-Commit-Hash) an.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn `start_rev`, ID, Basis-Repo oder Branch ungueltig sind,
+    /// der Worktree schon existiert oder Git-/E/A-Operationen fehlschlagen.
     pub fn anlegen_ab(
         daten_wurzel: &Path,
         id: &str,
@@ -614,6 +651,11 @@ impl GitWorktree {
     }
 
     /// Oeffnet einen bestehenden Git-Worktree anhand seiner ID (`session_id` oder `sess_<hex>`).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn die ID ungueltig ist, `meta.json` oder der Worktree-Ordner
+    /// fehlen, die Basis nicht uebereinstimmt oder E/A-Fehler auftreten.
     pub fn oeffnen(
         daten_wurzel: &Path,
         id: &str,
@@ -682,11 +724,21 @@ impl GitWorktree {
     }
 
     /// Exklusive Sperre (fuer schreibende Laeufe, Merge, Verwerfen).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err(GitWorktreeFehler::Gesperrt)` bei belegter Sperre oder `Io` bei
+    /// Dateisystemfehlern zurueck.
     pub fn sperren(&self) -> Result<WorktreeSperre, GitWorktreeFehler> {
         Self::sperren_mit(&self.sperre_pfad, FlockOperation::NonBlockingLockExclusive)
     }
 
     /// Gemeinsame Sperre (fuer lesende Laeufe).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err(GitWorktreeFehler::Gesperrt)` bei exklusiv belegter Sperre oder `Io` bei
+    /// Dateisystemfehlern zurueck.
     pub fn sperren_gemeinsam(&self) -> Result<WorktreeSperre, GitWorktreeFehler> {
         Self::sperren_mit(&self.sperre_pfad, FlockOperation::NonBlockingLockShared)
     }
@@ -708,6 +760,11 @@ impl GitWorktree {
 
     /// Benennt einen vorlaeufigen Worktree (`sess_<hex>`) sauber per `git worktree move`
     /// auf die echte `session_id` um und haelt `.git`/`bwrap-gitfile`/`meta.json` synchron.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn `neu_id` ungueltig ist, das Ziel schon existiert oder
+    /// `git worktree move` bzw. das Schreiben der Metadaten fehlschlaegt.
     pub fn umbenennen(&mut self, neu_id: &str) -> Result<(), GitWorktreeFehler> {
         if !session_id_gueltig(neu_id) {
             return Err(GitWorktreeFehler::Ungueltig(format!(
@@ -782,6 +839,11 @@ impl GitWorktree {
     }
 
     /// Ermittelt Status, Commits und geaenderte Dateien des Aufgaben-Branches.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn `git status` oder `git rev-list` fehlschlaegt oder eine
+    /// unerwartete Ausgabe liefert.
     pub fn status(&self) -> Result<WorktreeStatus, GitWorktreeFehler> {
         let porcelain = git_stdout(
             &self.baum,
@@ -833,6 +895,12 @@ impl GitWorktree {
     }
 
     /// Uebernimmt den Aufgaben-Branch sauber in den aktuellen Branch des Basis-Repos.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn die Sperre belegt ist, Basis oder Worktree uncommittete
+    /// Aenderungen enthalten (ohne `commit_dirty`), ein Merge-Konflikt auftritt oder ein
+    /// Git-/E/A-Fehler passiert.
     pub fn mergen(
         &self,
         commit_dirty: bool,
@@ -929,6 +997,11 @@ impl GitWorktree {
     }
 
     /// Verwirft Worktree und Branch restlos.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn die Sperre belegt ist oder das Loeschen von Branch oder
+    /// Verwaltungsordner fehlschlaegt.
     pub fn verwerfen(&self) -> Result<(), GitWorktreeFehler> {
         let sperre = self.sperren()?;
         if self.baum.exists()
@@ -947,11 +1020,13 @@ impl GitWorktree {
         Ok(())
     }
 
+    /// ID des Worktrees bzw. der zugeordneten Sitzung.
     #[must_use]
     pub fn id(&self) -> &str {
         &self.meta.id
     }
 
+    /// Name des Aufgaben-Branches.
     #[must_use]
     pub fn branch(&self) -> &str {
         &self.meta.branch
@@ -963,31 +1038,37 @@ impl GitWorktree {
         &self.meta.worktree_name
     }
 
+    /// Basis-Branch bei Anlage (`None` bei detached HEAD).
     #[must_use]
     pub fn base_branch(&self) -> Option<&str> {
         self.meta.base_branch.as_deref()
     }
 
+    /// Pfad zum Arbeitsverzeichnis (`baum/`) des Worktrees.
     #[must_use]
     pub fn baum(&self) -> &Path {
         &self.baum
     }
 
+    /// Kanonischer Pfad des Basis-Repositories.
     #[must_use]
     pub fn basis(&self) -> &Path {
         &self.basis
     }
 
+    /// Kanonischer Pfad des gemeinsamen `.git`-Verzeichnisses.
     #[must_use]
     pub fn common_dir(&self) -> &Path {
         &self.common_dir
     }
 
+    /// Pfad zur `bwrap-gitfile`-Datei fuer die Sandbox-Einbindung.
     #[must_use]
     pub fn bwrap_gitfile(&self) -> &Path {
         &self.bwrap_gitfile
     }
 
+    /// Verwaltungsordner dieses Worktrees unter `KALNOR_DATA/git-worktrees/<id>/`.
     #[must_use]
     pub fn wurzel(&self) -> &Path {
         &self.wurzel

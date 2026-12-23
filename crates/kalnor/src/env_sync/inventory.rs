@@ -822,6 +822,11 @@ pub fn sammeln(env_dir: &Path, home: &Path) -> Value {
 }
 
 /// CLI-Einstieg fuer `kalnor env inventory`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Home-, Umgebungs- oder Datenverzeichnis fehlen, die
+/// JSON-Serialisierung fehlschlaegt oder die Inventardatei nicht geschrieben werden kann.
 pub fn ausfuehren(print_only: bool, env_dir_override: Option<&Path>) -> Result<i32, Fehler> {
     let home = home_dir()?;
     let env_dir = finde_env_dir(env_dir_override)?;

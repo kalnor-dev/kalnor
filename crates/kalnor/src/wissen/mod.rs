@@ -74,9 +74,13 @@ const BINAER_ENDUNGEN: [&str; 10] = [
 /// Freigegebene Scopes laut `sources.json`.
 #[derive(Debug, Clone)]
 pub struct Quellen {
+    /// Ob die aeltere Ein-Repo-Konfiguration aktiv ist.
     pub legacy: bool,
+    /// Ob `run.mode = "full-desktop"` aktiviert ist.
     pub full_desktop: bool,
+    /// Lese-Wurzelverzeichnisse je Scope-Name.
     pub read_roots: BTreeMap<String, PathBuf>,
+    /// Schreib-Wurzelverzeichnisse je Scope-Name.
     pub write_roots: BTreeMap<String, PathBuf>,
 }
 
@@ -145,6 +149,11 @@ fn lese_sources_datei_windows(
 }
 
 /// Parst einen Quellenvertrag (`version: 1`, `sources.{private,work,public}`).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der Text kein gueltiges JSON-Objekt mit `version: 1` ist,
+/// `sources` fehlt oder ein Scope unbekannt bzw. unvollstaendig ist.
 pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
     let wert: Value = serde_json::from_str(text)
         .map_err(|e| format!("sources.json ist kein gueltiges JSON: {e}"))?;
@@ -202,6 +211,11 @@ pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
 }
 
 /// Laedt `Quellen` ueber `KALNOR_CONFIG` / `HOME`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `HOME`/`USERPROFILE` fehlt, `sources.json` nicht lesbar ist
+/// oder der Quellenvertrag ungueltig ist.
 pub fn quellen_laden() -> Result<Quellen, String> {
     quellen_laden_mit(lese_sources_datei)
 }
@@ -338,6 +352,11 @@ fn lese_regulaer_begrenzt(pfad: &Path, grenze: u64) -> Result<Option<String>, St
 
 /// Sammelt alle Notizen der angegebenen `scopes` unter `wurzel` als `(rel_posix, abs_path)`,
 /// strikt case-sensitiv nach POSIX-Pfad sortiert (ohne Symlinks).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn ein Ordner nicht lesbar ist oder das Limit `MAX_DATEIEN`
+/// ueberschritten wird.
 #[cfg(not(windows))]
 pub fn sammle_notizen(wurzel: &Path, scopes: &[&str]) -> Result<Vec<(String, PathBuf)>, String> {
     let mut ergebnis = Vec::new();
@@ -417,6 +436,11 @@ fn sammle_aus_quellen(
 }
 
 /// Rendert `INDEX.md` deterministisch aus den gesammelten Notizen.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn eine Notizdatei nicht sicher oder nicht als regulaere Datei
+/// gelesen werden kann.
 #[cfg(not(windows))]
 pub fn rendere_index(notizen: &[(String, PathBuf)]) -> Result<(String, usize), String> {
     rendere_index_eintraege(notizen.iter().map(|(rel, pfad)| {
@@ -542,6 +566,11 @@ fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
 /// Erzeugt `INDEX.md` fuer den Web-Schreibweg (`web/wissen/pflege.rs`) ohne Python-Skript.
 /// Nutzt vorhandene `sources.json` oder faellt fuer lokale Test-Repos auf die in `wurzel`
 /// existierenden Scopes zurueck.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn das Sammeln der Notizen, das Lesen oder das atomare Schreiben
+/// von `INDEX.md` fehlschlaegt.
 #[cfg(not(windows))]
 pub fn index_erzeugen_fuer_pflege(wurzel: &Path) -> Result<(), String> {
     let kanon_wurzel = fs::canonicalize(wurzel).unwrap_or_else(|_| wurzel.to_path_buf());
@@ -575,6 +604,43 @@ pub fn index_erzeugen_fuer_pflege(wurzel: &Path) -> Result<(), String> {
 
 // ---------- Wartungspruefungen (`kalnor wissen check`) ----------
 
+fn drucke_check_bericht(b: &CheckBericht, als_json: bool) -> Result<i32, Fehler> {
+    if als_json {
+        let _ =
+            crate::terminal::stdout_zeile(serde_json::to_string_pretty(b).map_err(Fehler::Json)?)?;
+    } else {
+        let mut aus = format!("# Wartungsreport ({} Notizen)\n\n", b.notes_total);
+        for (titel, liste) in [
+            ("Frontmatter-Verstoesse", &b.frontmatter),
+            ("Kaputte oder mehrdeutige Wiki-Links", &b.links),
+            ("stale_after ueberschritten", &b.stale),
+            ("Drafts (Review ausstehend)", &b.drafts),
+            ("Offene KONFLIKT-Bloecke", &b.conflicts),
+            ("Klartext-Geheimnisse (versioniert)", &b.secrets),
+            ("UTF-8-BOM in Textdateien", &b.bom),
+            ("Verwaiste Notizen (unverlinkt)", &b.orphans),
+        ] {
+            aus.push_str(&format!("## {titel}: {}\n", liste.len()));
+            for e in liste {
+                aus.push_str(&format!("- {e}\n"));
+            }
+            aus.push('\n');
+        }
+        aus.push_str(&format!(
+            "Summe pruefwuerdiger Befunde: {}\n",
+            b.errors_total
+        ));
+        let _ = crate::terminal::stdout_text(&aus)?;
+    }
+    Ok(if b.errors_total == 0 { 0 } else { 1 })
+}
+
+/// CLI-Dispatcher fuer `kalnor wissen ...`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Quellenfreigabe fehlt oder ungueltig ist, der ausgewaehlte
+/// Unterbefehl fehlschlaegt oder die Ausgabe nicht geschrieben werden kann.
 pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
     #[cfg(windows)]
     let quellen = if matches!(args.befehl, WissenBefehl::Index { .. }) {
@@ -607,35 +673,7 @@ pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
         } => {
             let b = pruefe_bestand(&quellen, include_drafts)
                 .map_err(|e| Fehler::Io(std::io::Error::other(e)))?;
-            if als_json {
-                let _ = crate::terminal::stdout_zeile(
-                    serde_json::to_string_pretty(&b).map_err(Fehler::Json)?,
-                )?;
-            } else {
-                let mut aus = format!("# Wartungsreport ({} Notizen)\n\n", b.notes_total);
-                for (titel, liste) in [
-                    ("Frontmatter-Verstoesse", &b.frontmatter),
-                    ("Kaputte oder mehrdeutige Wiki-Links", &b.links),
-                    ("stale_after ueberschritten", &b.stale),
-                    ("Drafts (Review ausstehend)", &b.drafts),
-                    ("Offene KONFLIKT-Bloecke", &b.conflicts),
-                    ("Klartext-Geheimnisse (versioniert)", &b.secrets),
-                    ("UTF-8-BOM in Textdateien", &b.bom),
-                    ("Verwaiste Notizen (unverlinkt)", &b.orphans),
-                ] {
-                    aus.push_str(&format!("## {titel}: {}\n", liste.len()));
-                    for e in liste {
-                        aus.push_str(&format!("- {e}\n"));
-                    }
-                    aus.push('\n');
-                }
-                aus.push_str(&format!(
-                    "Summe pruefwuerdiger Befunde: {}\n",
-                    b.errors_total
-                ));
-                let _ = crate::terminal::stdout_text(&aus)?;
-            }
-            Ok(if b.errors_total == 0 { 0 } else { 1 })
+            drucke_check_bericht(&b, als_json)
         }
         WissenBefehl::Search {
             query,

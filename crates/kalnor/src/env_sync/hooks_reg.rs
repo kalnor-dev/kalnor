@@ -218,94 +218,7 @@ fn merge_unique_entries(list: &mut Vec<Value>, wanted: &[Value]) -> bool {
     changed
 }
 
-/// Aktualisiert `~/.claude/settings.json` idempotent auf native `kalnor hook`-Aufrufe.
-pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
-    let claude_dir = home.join(".claude");
-    if !claude_dir.is_dir() {
-        return Ok("Claude-Hooks: ~/.claude fehlt (uebersprungen)".to_owned());
-    }
-    let path = claude_dir.join("settings.json");
-    let (mut settings, existed) = lese_json_objekt(&path, false)?;
-
-    for key in ["hooks", "skillOverrides", "permissions", "env"] {
-        if let Some(val) = settings.get(key)
-            && !val.is_object()
-        {
-            return Err(format!("settings.json: '{key}' ist kein Objekt - Abbruch"));
-        }
-    }
-    if let Some(val) = settings.get("deniedMcpServers")
-        && !val.is_array()
-    {
-        return Err("settings.json: 'deniedMcpServers' ist keine Liste - Abbruch".to_owned());
-    }
-
-    let mut hooks = settings
-        .remove("hooks")
-        .and_then(|v| match v {
-            Value::Object(m) => Some(m),
-            _ => None,
-        })
-        .unwrap_or_default();
-
-    let flush_h = claude_handler(bin, "flush", "Kalnor: Sitzung im Daily festhalten", None);
-    let ss_h = claude_handler(bin, "session-start", "Kalnor: Wissen laden", None);
-    let sg_h = claude_handler(
-        bin,
-        "secrets-guard",
-        "Kalnor: Git auf Secrets pruefen",
-        Some(20),
-    );
-    let ag_h = claude_handler(
-        bin,
-        "archive-guard",
-        "Kalnor: Archivschutz pruefen",
-        Some(20),
-    );
-
-    let mut changed = false;
-    changed |= merge_claude_event(
-        &mut hooks,
-        "SessionEnd",
-        None,
-        &flush_h,
-        "flush.py",
-        "flush",
-    );
-    changed |= merge_claude_event(
-        &mut hooks,
-        "PreCompact",
-        None,
-        &flush_h,
-        "flush.py",
-        "flush",
-    );
-    changed |= merge_claude_event(
-        &mut hooks,
-        "SessionStart",
-        None,
-        &ss_h,
-        "session_start.py",
-        "session-start",
-    );
-    changed |= merge_claude_event(
-        &mut hooks,
-        "PreToolUse",
-        Some("Bash|PowerShell"),
-        &sg_h,
-        "secrets_guard.py",
-        "secrets-guard",
-    );
-    changed |= merge_claude_event(
-        &mut hooks,
-        "PreToolUse",
-        Some("Edit|Write|MultiEdit|NotebookEdit|Bash"),
-        &ag_h,
-        "archive_guard.py",
-        "archive-guard",
-    );
-    settings.insert("hooks".to_owned(), Value::Object(hooks));
-
+fn claude_baseline_anwenden(settings: &mut Map<String, Value>) -> Result<bool, String> {
     let mut overrides = settings
         .remove("skillOverrides")
         .and_then(|v| match v {
@@ -393,6 +306,103 @@ pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, S
     base_changed |= merge_unique_entries(&mut deny_rules, &[json!("mcp__claude_ai_Stripe")]);
     perms.insert("deny".to_owned(), Value::Array(deny_rules));
     settings.insert("permissions".to_owned(), Value::Object(perms));
+    Ok(base_changed)
+}
+
+/// Aktualisiert `~/.claude/settings.json` idempotent auf native `kalnor hook`-Aufrufe.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `settings.json` nicht lesbar/parsebar ist, erwartete
+/// JSON-Abschnitte den falschen Typ haben oder die Datei nicht geschrieben werden kann.
+pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
+    let claude_dir = home.join(".claude");
+    if !claude_dir.is_dir() {
+        return Ok("Claude-Hooks: ~/.claude fehlt (uebersprungen)".to_owned());
+    }
+    let path = claude_dir.join("settings.json");
+    let (mut settings, existed) = lese_json_objekt(&path, false)?;
+
+    for key in ["hooks", "skillOverrides", "permissions", "env"] {
+        if let Some(val) = settings.get(key)
+            && !val.is_object()
+        {
+            return Err(format!("settings.json: '{key}' ist kein Objekt - Abbruch"));
+        }
+    }
+    if let Some(val) = settings.get("deniedMcpServers")
+        && !val.is_array()
+    {
+        return Err("settings.json: 'deniedMcpServers' ist keine Liste - Abbruch".to_owned());
+    }
+
+    let mut hooks = settings
+        .remove("hooks")
+        .and_then(|v| match v {
+            Value::Object(m) => Some(m),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    let flush_h = claude_handler(bin, "flush", "Kalnor: Sitzung im Daily festhalten", None);
+    let ss_h = claude_handler(bin, "session-start", "Kalnor: Wissen laden", None);
+    let sg_h = claude_handler(
+        bin,
+        "secrets-guard",
+        "Kalnor: Git auf Secrets pruefen",
+        Some(20),
+    );
+    let ag_h = claude_handler(
+        bin,
+        "archive-guard",
+        "Kalnor: Archivschutz pruefen",
+        Some(20),
+    );
+
+    let mut changed = false;
+    changed |= merge_claude_event(
+        &mut hooks,
+        "SessionEnd",
+        None,
+        &flush_h,
+        "flush.py",
+        "flush",
+    );
+    changed |= merge_claude_event(
+        &mut hooks,
+        "PreCompact",
+        None,
+        &flush_h,
+        "flush.py",
+        "flush",
+    );
+    changed |= merge_claude_event(
+        &mut hooks,
+        "SessionStart",
+        None,
+        &ss_h,
+        "session_start.py",
+        "session-start",
+    );
+    changed |= merge_claude_event(
+        &mut hooks,
+        "PreToolUse",
+        Some("Bash|PowerShell"),
+        &sg_h,
+        "secrets_guard.py",
+        "secrets-guard",
+    );
+    changed |= merge_claude_event(
+        &mut hooks,
+        "PreToolUse",
+        Some("Edit|Write|MultiEdit|NotebookEdit|Bash"),
+        &ag_h,
+        "archive_guard.py",
+        "archive-guard",
+    );
+    settings.insert("hooks".to_owned(), Value::Object(hooks));
+
+    let base_changed = claude_baseline_anwenden(&mut settings)?;
 
     if !changed && !base_changed {
         return Ok("Claude-Settings: bereits aktuell".to_owned());
@@ -415,7 +425,94 @@ pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, S
     Ok("Claude-Settings: Hooks und Baseline aktualisiert".to_owned())
 }
 
+struct CodexHookSpec<'a> {
+    event: &'a str,
+    matcher: &'a str,
+    py_name: &'a str,
+    subcmd: &'a str,
+    msg: &'a str,
+    timeout: Option<u64>,
+}
+
+fn merge_codex_event(hooks: &mut Map<String, Value>, bin: &str, spek: &CodexHookSpec<'_>) -> bool {
+    let cmd_str = format!("{bin} hook {}", spek.subcmd);
+    let groups = hooks
+        .get(spek.event)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut kept = Vec::new();
+    let mut found = false;
+    let mut changed = false;
+    let mut preserved_win: Option<String> = None;
+    for group in &groups {
+        if let Some(inner) = group.get("hooks").and_then(Value::as_array) {
+            for h in inner {
+                if ist_eigener_hook(h, spek.py_name, spek.subcmd)
+                    && let Some(cw) = h.get("commandWindows").and_then(Value::as_str)
+                    && preserved_win.is_none()
+                {
+                    preserved_win = Some(cw.to_owned());
+                }
+            }
+        }
+    }
+    let mut wanted = Map::new();
+    wanted.insert("type".to_owned(), json!("command"));
+    wanted.insert("statusMessage".to_owned(), json!(spek.msg));
+    wanted.insert("command".to_owned(), json!(cmd_str));
+    if let Some(cw) = preserved_win {
+        wanted.insert("commandWindows".to_owned(), json!(cw));
+    }
+    if let Some(t) = spek.timeout {
+        wanted.insert("timeout".to_owned(), json!(t));
+    }
+    let wanted_val = Value::Object(wanted);
+
+    for group in groups {
+        let Some(obj) = group.as_object() else {
+            kept.push(group);
+            continue;
+        };
+        let Some(inner) = obj.get("hooks").and_then(Value::as_array) else {
+            kept.push(group);
+            continue;
+        };
+        let mut keep_inner = Vec::new();
+        for h in inner {
+            if !ist_eigener_hook(h, spek.py_name, spek.subcmd) {
+                keep_inner.push(h.clone());
+            } else if h == &wanted_val && !found {
+                keep_inner.push(h.clone());
+                found = true;
+            } else {
+                changed = true;
+            }
+        }
+        if !keep_inner.is_empty() {
+            let mut neu = obj.clone();
+            neu.insert("hooks".to_owned(), Value::Array(keep_inner));
+            kept.push(Value::Object(neu));
+        } else if !inner.is_empty() {
+            changed = true;
+        } else {
+            kept.push(group);
+        }
+    }
+    if !found {
+        kept.push(json!({"matcher": spek.matcher, "hooks": [wanted_val]}));
+        changed = true;
+    }
+    hooks.insert(spek.event.to_owned(), Value::Array(kept));
+    changed
+}
+
 /// Aktualisiert `~/.codex/hooks.json` idempotent auf native `kalnor hook`-Befehle.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `hooks.json` nicht lesbar/parsebar ist, `hooks` kein
+/// JSON-Objekt ist oder das Schreiben fehlschlaegt.
 pub fn codex_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
     let codex_dir = home.join(".codex");
     if !codex_dir.is_dir() {
@@ -481,74 +578,15 @@ pub fn codex_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, Strin
 
     let mut changed = false;
     for (event, matcher, py_name, subcmd, msg, timeout) in speks {
-        let cmd_str = format!("{bin} hook {subcmd}");
-        let groups = hooks
-            .get(event)
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mut kept = Vec::new();
-        let mut found = false;
-        let mut preserved_win: Option<String> = None;
-        for group in &groups {
-            if let Some(inner) = group.get("hooks").and_then(Value::as_array) {
-                for h in inner {
-                    if ist_eigener_hook(h, py_name, subcmd)
-                        && let Some(cw) = h.get("commandWindows").and_then(Value::as_str)
-                        && preserved_win.is_none()
-                    {
-                        preserved_win = Some(cw.to_owned());
-                    }
-                }
-            }
-        }
-        let mut wanted = Map::new();
-        wanted.insert("type".to_owned(), json!("command"));
-        wanted.insert("statusMessage".to_owned(), json!(msg));
-        wanted.insert("command".to_owned(), json!(cmd_str));
-        if let Some(cw) = preserved_win {
-            wanted.insert("commandWindows".to_owned(), json!(cw));
-        }
-        if let Some(t) = timeout {
-            wanted.insert("timeout".to_owned(), json!(t));
-        }
-        let wanted_val = Value::Object(wanted);
-
-        for group in groups {
-            let Some(obj) = group.as_object() else {
-                kept.push(group);
-                continue;
-            };
-            let Some(inner) = obj.get("hooks").and_then(Value::as_array) else {
-                kept.push(group);
-                continue;
-            };
-            let mut keep_inner = Vec::new();
-            for h in inner {
-                if !ist_eigener_hook(h, py_name, subcmd) {
-                    keep_inner.push(h.clone());
-                } else if h == &wanted_val && !found {
-                    keep_inner.push(h.clone());
-                    found = true;
-                } else {
-                    changed = true;
-                }
-            }
-            if !keep_inner.is_empty() {
-                let mut neu = obj.clone();
-                neu.insert("hooks".to_owned(), Value::Array(keep_inner));
-                kept.push(Value::Object(neu));
-            } else if !inner.is_empty() {
-                changed = true;
-            } else {
-                kept.push(group);
-            }
-        }
-        if !found {
-            kept.push(json!({"matcher": matcher, "hooks": [wanted_val]}));
-            changed = true;
-        }
-        hooks.insert(event.to_owned(), Value::Array(kept));
+        let spek = CodexHookSpec {
+            event,
+            matcher,
+            py_name,
+            subcmd,
+            msg,
+            timeout,
+        };
+        changed |= merge_codex_event(&mut hooks, bin, &spek);
     }
 
     if !changed {
@@ -681,6 +719,11 @@ pub fn codex_config_aktualisieren(
 }
 
 /// Aktualisiert `~/.gemini/config/hooks.json` idempotent auf `<bin> hook agy-adapter`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `hooks.json` nicht lesbar/parsebar ist oder nicht geschrieben
+/// werden kann.
 pub fn agy_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
     let dir = home.join(".gemini/config");
     if !dir.is_dir() {
@@ -734,6 +777,10 @@ pub fn agy_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String>
 }
 
 /// CLI-Einstieg fuer `kalnor env hooks`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn das Home-Verzeichnis nicht bestimmt werden kann.
 pub fn ausfuehren(
     binary_override: Option<&Path>,
     wissen_repo_override: Option<&Path>,
