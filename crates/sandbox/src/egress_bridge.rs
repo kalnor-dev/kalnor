@@ -9,20 +9,30 @@
 //! Processes that ignore proxy environment variables cannot reach host loopback, LAN, or external
 //! addresses because the isolated network namespace has no outbound routes.
 
+#[cfg(unix)]
 use std::ffi::OsString;
+#[cfg(unix)]
 use std::io::{ErrorKind, Write};
+#[cfg(unix)]
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 #[cfg(unix)]
 use std::os::unix::net::UnixStream;
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
+#[cfg(unix)]
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::Command;
+#[cfg(unix)]
 use std::sync::Arc;
+#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+#[cfg(unix)]
 use std::thread::{self, JoinHandle};
+#[cfg(unix)]
 use std::time::Duration;
 
+#[cfg(unix)]
 use crate::egress_proxy::EgressFehler;
 
 /// Internal argv marker enabling the in-sandbox egress TCP-to-UDS bridge.
@@ -34,6 +44,7 @@ pub const EGRESS_SOCKET_ZIEL: &str = "/tmp/kalnor-egress.sock";
 /// Sandbox mount target for the read-only mounted `kalnor` bridge executable.
 pub const EGRESS_BRIDGE_ZIEL: &str = "/tmp/kalnor-bridge";
 
+#[cfg(unix)]
 const MAX_BRIDGE_CONNS: usize = 64;
 
 /// Running loopback TCP-to-Unix-socket bridge inside an isolated network namespace.
