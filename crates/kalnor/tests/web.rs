@@ -12509,7 +12509,7 @@ fn allgemein_folgeauftrag_nutzt_denselben_ordner_und_bleibt_bei_none() {
     );
     assert_eq!(antwort.status().as_u16(), 400);
     let text = antwort.body_mut().read_to_string().expect("Koerper");
-    assert!(text.contains("Kein Zugriff"), "{text}");
+    assert!(text.contains("no access"), "{text}");
     for stufe in ["write", "exec"] {
         let antwort = post_json(
             &server,
@@ -12844,7 +12844,7 @@ fn recherche_folgeauftrag_erbt_nur_vom_vorlauf_und_nie_mit_anhaengen() {
         serde_json::json!({"prompt": "z", "research_browser": true}),
     );
     assert_eq!(mitten.status().as_u16(), 400);
-    assert!(koerper(mitten).contains("beim Start"));
+    assert!(koerper(mitten).contains("when starting"));
     assert_eq!(
         folge(&ohne, serde_json::json!({"prompt": "z"}))
             .status()
