@@ -518,6 +518,15 @@ pub struct Registry {
 }
 
 impl Registry {
+    /// Leere Fallback-Registry (nur falls eingebettete Daten wider Erwarten nicht lesbar sind).
+    #[must_use]
+    pub fn leer() -> Registry {
+        Registry {
+            eintraege: Vec::new(),
+            sha256: String::new(),
+        }
+    }
+
     /// Nur die eingebettete Registry.
     pub fn standard() -> Result<Registry, String> {
         Registry::laden(None, None)

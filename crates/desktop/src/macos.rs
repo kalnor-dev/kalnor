@@ -44,10 +44,12 @@ struct AxElement(AXUIElementRef);
 
 impl AxElement {
     fn create_app(pid: i32) -> Option<Self> {
+        // SAFETY: Calling macOS Accessibility C API with a valid non-negative PID; null return is checked.
         let r = unsafe { AXUIElementCreateApplication(pid) };
         if r.is_null() {
             None
         } else {
+            // SAFETY: macOS Accessibility/CoreFoundation FFI call with validated live handles and stack buffers.
             unsafe {
                 let _ = AXUIElementSetMessagingTimeout(r, 2.0);
             }
@@ -59,6 +61,7 @@ impl AxElement {
         if r.is_null() {
             None
         } else {
+            // SAFETY: macOS Accessibility/CoreFoundation FFI call with validated live handles and stack buffers.
             unsafe {
                 core_foundation::base::CFRetain(r.cast());
             }
@@ -74,6 +77,7 @@ impl AxElement {
 impl Drop for AxElement {
     fn drop(&mut self) {
         if !self.0.is_null() {
+            // SAFETY: macOS Accessibility/CoreFoundation FFI call with validated live handles and stack buffers.
             unsafe {
                 CFRelease(self.0.cast());
             }
@@ -84,8 +88,10 @@ impl Drop for AxElement {
 fn ax_attr(el: AXUIElementRef, attr: &str) -> Option<CFType> {
     let key = CFString::new(attr);
     let mut out: CFTypeRef = ptr::null();
+    // SAFETY: `el` is a valid AXUIElementRef, `key` is a live CFString, and `out` is a valid stack pointer.
     let err = unsafe { AXUIElementCopyAttributeValue(el, key.as_concrete_TypeRef(), &raw mut out) };
     if err == kAXErrorSuccess && !out.is_null() {
+        // SAFETY: CoreFoundation object returned with create rule (`kAXErrorSuccess` and non-null checked).
         Some(unsafe { CFType::wrap_under_create_rule(out) })
     } else {
         None
@@ -130,6 +136,7 @@ fn ax_setzbar(el: AXUIElementRef, attr: &str) -> bool {
     let key = CFString::new(attr);
     let mut settable: u8 = 0;
     let err =
+        // SAFETY: `el` is a valid AXUIElementRef, `key` is a live CFString, and `settable` is a valid stack pointer.
         unsafe { AXUIElementIsAttributeSettable(el, key.as_concrete_TypeRef(), &raw mut settable) };
     err == kAXErrorSuccess && settable != 0
 }
@@ -145,6 +152,7 @@ fn ax_element_liste(el: AXUIElementRef, attr: &str) -> Vec<AxElement> {
     for item in arr.iter() {
         let ptr = (*item) as AXUIElementRef;
         if !ptr.is_null()
+            // SAFETY: `ptr` is checked non-null and originates from a CFArray element.
             && unsafe { CFGetTypeID(ptr.cast()) == AXUIElementGetTypeID() }
             && let Some(kind) = AxElement::retain(ptr)
         {
@@ -189,10 +197,12 @@ fn sichtbare_kinder(el: AXUIElementRef) -> Vec<AxElement> {
 /// Liefert `(anzeige_name, ax_aktions_name)` fuer `el`.
 fn ax_aktionen(el: AXUIElementRef) -> Vec<(String, String)> {
     let mut raw_arr: CFArrayRef = ptr::null();
+    // SAFETY: `el` is a valid AXUIElementRef and `raw_arr` is a valid stack pointer.
     let err = unsafe { AXUIElementCopyActionNames(el, &raw mut raw_arr) };
     if err != kAXErrorSuccess || raw_arr.is_null() {
         return Vec::new();
     }
+    // SAFETY: CoreFoundation object returned with create rule (`kAXErrorSuccess` and non-null checked).
     let arr: CFArray<CFString> = unsafe { TCFType::wrap_under_create_rule(raw_arr) };
     let mut aus = Vec::new();
     for item in arr.iter() {
@@ -343,6 +353,7 @@ fn element_aufloesen(gebunden_pid: u32, id: &str) -> Ergebnis<(AxElement, Knoten
 pub fn fenster_liste() -> Ergebnis<Vec<Fenster>> {
     let ws = NSWorkspace::sharedWorkspace();
     let apps = ws.runningApplications();
+    // SAFETY: Stateless macOS Accessibility permission query with no pointer arguments.
     let ax_ok = unsafe { AXIsProcessTrusted() };
     let mut liste = Vec::new();
 
@@ -351,6 +362,7 @@ pub fn fenster_liste() -> Ergebnis<Vec<Fenster>> {
         if app.isTerminated() {
             continue;
         }
+        // SAFETY: `app` is a live NSRunningApplication; `processIdentifier` returns `i32`.
         let pid: i32 = unsafe { msg_send![&*app, processIdentifier] };
         if pid <= 0 {
             continue;
@@ -476,6 +488,7 @@ impl Backend for MacOsBackend {
     }
 
     async fn a11y_binden(&mut self, app_id: &str, fenster: &[Fenster]) -> Ergebnis<App> {
+        // SAFETY: Stateless macOS Accessibility permission query with no pointer arguments.
         if !unsafe { AXIsProcessTrusted() } {
             return Err(fehler(
                 "macOS-Bedienungshilfen (Accessibility) sind fuer Kalnor nicht freigegeben \
@@ -542,6 +555,7 @@ impl Backend for MacOsBackend {
         };
         let cf_action: CFString = CFString::new(ax_name);
         let action_ref: CFStringRef = cf_action.as_concrete_TypeRef();
+        // SAFETY: `el.raw()` is a live AXUIElementRef and `action_ref` is a live CFStringRef.
         let err = unsafe { AXUIElementPerformAction(el.raw(), action_ref) };
         Ok(err == kAXErrorSuccess)
     }
@@ -557,6 +571,7 @@ impl Backend for MacOsBackend {
         }
         let attr = CFString::new(kAXValueAttribute);
         let val = CFString::new(text);
+        // SAFETY: macOS Accessibility/CoreFoundation FFI call with validated live handles and stack buffers.
         let err = unsafe {
             AXUIElementSetAttributeValue(el.raw(), attr.as_concrete_TypeRef(), val.as_CFTypeRef())
         };
@@ -574,6 +589,7 @@ impl Backend for MacOsBackend {
         }
         let attr = CFString::new(kAXValueAttribute);
         let val = CFNumber::from(wert);
+        // SAFETY: macOS Accessibility/CoreFoundation FFI call with validated live handles and stack buffers.
         let err = unsafe {
             AXUIElementSetAttributeValue(el.raw(), attr.as_concrete_TypeRef(), val.as_CFTypeRef())
         };

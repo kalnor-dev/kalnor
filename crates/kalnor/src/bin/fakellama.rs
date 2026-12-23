@@ -85,7 +85,10 @@ fn sicht(args: &[String]) -> Value {
 
 fn bearbeiten(mut strom: TcpStream, args: &[String], aktiv: &AtomicBool) {
     let _ = strom.set_read_timeout(Some(Duration::from_secs(10)));
-    let mut leser = BufReader::new(strom.try_clone().expect("clone"));
+    let Ok(klon) = strom.try_clone() else {
+        return;
+    };
+    let mut leser = BufReader::new(klon);
     let mut zeile = String::new();
     if leser.read_line(&mut zeile).unwrap_or(0) == 0 {
         return;

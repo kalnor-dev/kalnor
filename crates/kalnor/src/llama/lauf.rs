@@ -160,7 +160,12 @@ pub fn plan_bauen(
     let mut gebunden = bindung::binden_alle(&server.name, &quellen, ende, abbruch)
         .map_err(|(k, f)| kat(k, format!("local: {f}")))?
         .into_iter();
-    let (modell, modell_ident) = gebunden.next().expect("Hauptmodell gebunden");
+    let Some((modell, modell_ident)) = gebunden.next() else {
+        return Err(kat(
+            Kategorie::Dateisystem,
+            "local: Hauptmodell fehlt nach Bindung".to_owned(),
+        ));
+    };
     let draft = gebunden.next();
     let mut bindquellen = vec![(modell.clone(), modell_ident)];
     bindquellen.extend(draft.clone());

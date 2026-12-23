@@ -876,12 +876,19 @@ mod linux {
     }
 
     impl<'a> StartAufraeumer<'a> {
-        fn entwaffnen(mut self) -> (OwnedFd, OwnedFd, Child) {
-            let socket_dir_fd = self.socket_dir_fd.take().expect("socket_dir_fd gesetzt");
-            let control_dir_fd = self.control_dir_fd.take().expect("control_dir_fd gesetzt");
-            let daemon = self.daemon.take().expect("daemon gesetzt");
+        fn entwaffnen(mut self) -> Result<(OwnedFd, OwnedFd, Child), Fehler> {
+            let (Some(socket_dir_fd), Some(control_dir_fd), Some(daemon)) = (
+                self.socket_dir_fd.take(),
+                self.control_dir_fd.take(),
+                self.daemon.take(),
+            ) else {
+                return Err(proxy_fehler(
+                    "Startzustand unvollstaendig",
+                    "socket_dir_fd, control_dir_fd oder daemon fehlt",
+                ));
+            };
             std::mem::forget(self);
-            (socket_dir_fd, control_dir_fd, daemon)
+            Ok((socket_dir_fd, control_dir_fd, daemon))
         }
     }
 
@@ -993,7 +1000,7 @@ mod linux {
             })
             .map_err(|f| proxy_fehler("Proxy-Faden", f))?;
 
-        let (socket_dir_fd, control_dir_fd, daemon) = aufraeumer.entwaffnen();
+        let (socket_dir_fd, control_dir_fd, daemon) = aufraeumer.entwaffnen()?;
         let mut proxy = GeheimnisProxy {
             socket_dir,
             socket_pfad,

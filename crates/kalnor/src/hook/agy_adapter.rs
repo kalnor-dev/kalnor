@@ -161,8 +161,7 @@ pub fn antwort(data: &Value) -> Value {
 /// CLI-Einstieg: gibt immer gueltiges JSON und Exit `0` zurueck (`agy` blockiert sonst Tools).
 pub fn ausfuehren() -> i32 {
     let ergebnis = agy_pre_tool_use::lese_antwort(io::stdin().lock(), antwort);
-    agy_pre_tool_use::antworte(io::stdout().lock(), &ergebnis)
-        .expect("Antigravity-Hook-Antwort schreiben")
+    agy_pre_tool_use::antworte(io::stdout().lock(), &ergebnis).unwrap_or(1)
 }
 
 #[cfg(test)]

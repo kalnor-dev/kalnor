@@ -28,6 +28,7 @@ Sandbox, Broker, Auftragsketten, Router, Ledger, Wissen und Hooks).
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
+cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
 cargo test
 ```
 

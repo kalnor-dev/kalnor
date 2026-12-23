@@ -36,6 +36,10 @@ jobs:
         run: cargo fmt --check
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy (no unwrap/expect/panic in production code)
+        run: cargo clippy --workspace --lib --bins -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
+      - name: Lint ratchet (missing_docs, missing_errors_doc, too_many_lines)
+        run: python3 scripts/lint_ratchet.py
       - name: Unit tests (all crates)
         run: cargo test --workspace --lib --bins
       - name: Contracts & architecture
@@ -69,7 +73,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Clippy (kalnor-desktop FFI & safety comments)
+        run: cargo clippy -p kalnor-desktop --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test
@@ -95,7 +103,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Clippy (kalnor-desktop FFI & safety comments)
+        run: cargo clippy -p kalnor-desktop --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test

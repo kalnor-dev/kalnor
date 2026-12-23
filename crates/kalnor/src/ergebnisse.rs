@@ -1410,7 +1410,7 @@ pub fn zip_eintraege(zip: &[u8]) -> Vec<(String, Vec<u8>)> {
         let name_len = u16_at(zeiger + 28);
         let extra = u16_at(zeiger + 30) + u16_at(zeiger + 32);
         let lokal = u32_at(zeiger + 42) as usize;
-        let name = String::from_utf8(zip[zeiger + 46..zeiger + 46 + name_len].to_vec()).unwrap();
+        let name = String::from_utf8_lossy(&zip[zeiger + 46..zeiger + 46 + name_len]).into_owned();
         assert_eq!(u32_at(lokal), 0x0403_4B50);
         let lokal_name = u16_at(lokal + 26);
         let lokal_extra = u16_at(lokal + 28);

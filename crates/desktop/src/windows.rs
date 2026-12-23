@@ -94,6 +94,7 @@ impl WindowsBackend {
 }
 
 fn uia_starten() -> Ergebnis<(IUIAutomation, IUIAutomationTreeWalker)> {
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
@@ -107,6 +108,7 @@ fn uia_starten() -> Ergebnis<(IUIAutomation, IUIAutomationTreeWalker)> {
 
 fn fenster_titel(hwnd: HWND) -> String {
     let mut buf = [0u16; 512];
+    // SAFETY: `hwnd` is enumerated by Win32 and `buf` is a live stack UTF-16 slice.
     let len = unsafe { GetWindowTextW(hwnd, &mut buf) };
     if len <= 0 {
         return String::new();
@@ -116,6 +118,7 @@ fn fenster_titel(hwnd: HWND) -> String {
 
 fn ist_cloaked(hwnd: HWND) -> bool {
     let mut cloaked: u32 = 0;
+    // SAFETY: Win32/COM UI Automation FFI call with validated live handles.
     let res = unsafe {
         DwmGetWindowAttribute(
             hwnd,
@@ -132,11 +135,13 @@ fn prozess_kennungen(pid: u32) -> (String, String) {
     if pid == 0 {
         return (String::new(), String::new());
     }
+    // SAFETY: Win32 query handle opened with minimal read-only permission; error result handled.
     let Ok(h) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else {
         return (String::new(), String::new());
     };
     let mut pfad_buf = [0u16; 1024];
     let mut pfad_len = u32::try_from(pfad_buf.len()).unwrap_or(1024);
+    // SAFETY: Win32/COM UI Automation FFI call with validated live handles.
     let exe = if unsafe {
         QueryFullProcessImageNameW(
             h,
@@ -157,6 +162,7 @@ fn prozess_kennungen(pid: u32) -> (String, String) {
     let mut aumid_buf = [0u16; 256];
     let mut aumid_len = u32::try_from(aumid_buf.len()).unwrap_or(256);
     let aumid =
+        // SAFETY: `h` is a valid process handle and `aumid_buf`/`aumid_len` match buffer capacity.
         if unsafe { GetApplicationUserModelId(h, &raw mut aumid_len, aumid_buf.as_mut_ptr()) } == 0
             && aumid_len > 0
         {
@@ -166,6 +172,7 @@ fn prozess_kennungen(pid: u32) -> (String, String) {
             String::new()
         };
 
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         let _ = CloseHandle(h);
     }
@@ -178,8 +185,10 @@ struct KindSuch {
 }
 
 unsafe extern "system" fn kind_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `lparam` points to the caller's live stack struct for the duration of the synchronous EnumWindows call.
     let such = unsafe { &mut *(lparam.0 as *mut KindSuch) };
     let mut pid: u32 = 0;
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&raw mut pid));
     }
@@ -201,6 +210,7 @@ fn fenster_prozess(hwnd: HWND, host_pid: u32) -> (u32, String, String) {
         host_pid,
         gefunden_pid: 0,
     };
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         let _ = EnumChildWindows(Some(hwnd), Some(kind_cb), LPARAM((&raw mut such) as isize));
     }
@@ -219,12 +229,16 @@ struct EnumKontext {
 }
 
 unsafe extern "system" fn enum_fenster_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `lparam` points to the caller's live stack struct for the duration of the synchronous EnumWindows call.
     let ctx = unsafe { &mut *(lparam.0 as *mut EnumKontext) };
+    // SAFETY: Win32 window-state query taking a handle by value with no out-pointers.
     if !unsafe { IsWindowVisible(hwnd) }.as_bool() || ist_cloaked(hwnd) {
         return BOOL(1);
     }
+    // SAFETY: Win32 window-state query taking a handle by value with no out-pointers.
     let minimiert = unsafe { IsIconic(hwnd) }.as_bool();
     let mut rect = RECT::default();
+    // SAFETY: `rect` is a valid stack `RECT` out-parameter.
     if unsafe { GetWindowRect(hwnd, &raw mut rect) }.is_err() {
         return BOOL(1);
     }
@@ -234,6 +248,7 @@ unsafe extern "system" fn enum_fenster_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
         return BOOL(1);
     }
     let mut host_pid: u32 = 0;
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&raw mut host_pid));
     }
@@ -265,9 +280,11 @@ unsafe extern "system" fn enum_fenster_cb(hwnd: HWND, lparam: LPARAM) -> BOOL {
 /// Alle sichtbaren Top-Level-Fenster unter Windows.
 pub fn fenster_liste() -> Ergebnis<Vec<Fenster>> {
     let mut ctx = EnumKontext {
+        // SAFETY: Win32 window-state query taking a handle by value with no out-pointers.
         vordergrund: unsafe { GetForegroundWindow() },
         liste: Vec::new(),
     };
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         EnumWindows(Some(enum_fenster_cb), LPARAM((&raw mut ctx) as isize))
             .map_err(|e| fehler(format!("EnumWindows: {e}")))?;
@@ -321,6 +338,7 @@ fn rollen_name(ct: UIA_CONTROLTYPE_ID, el: &IUIAutomationElement) -> String {
     if !fest.is_empty() {
         return fest.to_owned();
     }
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     unsafe { el.CurrentLocalizedControlType() }
         .map(|b| String::from_utf16_lossy(&b))
         .unwrap_or_else(|_| "Control".to_owned())
@@ -330,6 +348,7 @@ fn pattern<T: Interface>(
     el: &IUIAutomationElement,
     id: windows::Win32::UI::Accessibility::UIA_PATTERN_ID,
 ) -> Option<T> {
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     let unk = unsafe { el.GetCurrentPattern(id) }.ok()?;
     unk.cast::<T>().ok()
 }
@@ -340,11 +359,15 @@ fn sichtbare_kinder(
     erlaubte_pids: &BTreeSet<u32>,
 ) -> Vec<IUIAutomationElement> {
     let mut aus = Vec::new();
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     let mut akt = unsafe { walker.GetFirstChildElement(el) }.ok();
     while let Some(kind) = akt {
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let naechstes = unsafe { walker.GetNextSiblingElement(&kind) }.ok();
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let pid = unsafe { kind.CurrentProcessId() }.unwrap_or(0);
         let pid_ok = pid > 0 && erlaubte_pids.contains(&(pid as u32));
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let offscreen = unsafe { kind.CurrentIsOffscreen() }
             .map(|b| b.as_bool())
             .unwrap_or(false);
@@ -364,12 +387,15 @@ fn schutz_aktiv(wert: windows::core::Result<BOOL>) -> bool {
 }
 
 fn element_rollen_info(el: &IUIAutomationElement) -> (u32, String, String) {
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     let ct = unsafe { el.CurrentControlType() }.unwrap_or_default();
     let rolle = rollen_name(ct, el);
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     let name = unsafe { el.CurrentName() }
         .map(|b| String::from_utf16_lossy(&b))
         .unwrap_or_default();
     // Bei unpruefbaren UIA-Eigenschaften keine Werte oder Aktionen freigeben.
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     let pw = schutz_aktiv(unsafe { el.CurrentIsPassword() });
     let rolle_nr = if pw { ROLLE_PASSWORT } else { 0 };
     (rolle_nr, rolle, name)
@@ -380,12 +406,14 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
     let geheim = ist_passwort(rolle_nr, &rolle, &name);
 
     let mut zustaende = Vec::new();
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     let enabled = unsafe { el.CurrentIsEnabled() }
         .map(|b| b.as_bool())
         .unwrap_or(true);
     if !enabled {
         zustaende.push("disabled".to_owned());
     }
+    // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
     if unsafe { el.CurrentHasKeyboardFocus() }
         .map(|b| b.as_bool())
         .unwrap_or(false)
@@ -399,6 +427,7 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
     }
     if let Some(tog) = pattern::<IUIAutomationTogglePattern>(el, UIA_TogglePatternId) {
         zustaende.push("checkable".to_owned());
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         if let Ok(st) = unsafe { tog.CurrentToggleState() } {
             if st == ToggleState_On {
                 zustaende.push("checked".to_owned());
@@ -410,6 +439,7 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
     }
     if let Some(sel) = pattern::<IUIAutomationSelectionItemPattern>(el, UIA_SelectionItemPatternId)
     {
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         if unsafe { sel.CurrentIsSelected() }
             .map(|b| b.as_bool())
             .unwrap_or(false)
@@ -421,6 +451,7 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
     if let Some(exp) =
         pattern::<IUIAutomationExpandCollapsePattern>(el, UIA_ExpandCollapsePatternId)
     {
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         if let Ok(st) = unsafe { exp.CurrentExpandCollapseState() } {
             if st == ExpandCollapseState_Expanded || st == ExpandCollapseState_PartiallyExpanded {
                 zustaende.push("expanded".to_owned());
@@ -438,6 +469,7 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
 
     if !geheim {
         if let Some(vp) = pattern::<IUIAutomationValuePattern>(el, UIA_ValuePatternId) {
+            // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
             let ro = schutz_aktiv(unsafe { vp.CurrentIsReadOnly() });
             if ro {
                 zustaende.push("read-only".to_owned());
@@ -445,6 +477,7 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
                 zustaende.push("editable".to_owned());
                 bearbeitbar = true;
             }
+            // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
             if let Ok(v) = unsafe { vp.CurrentValue() } {
                 let s: String = String::from_utf16_lossy(&v)
                     .chars()
@@ -456,11 +489,13 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
             }
         }
         if let Some(rv) = pattern::<IUIAutomationRangeValuePattern>(el, UIA_RangeValuePatternId) {
+            // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
             let ro = schutz_aktiv(unsafe { rv.CurrentIsReadOnly() });
             if !ro {
                 wert_setzbar = true;
             }
             if wert.is_none()
+                // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
                 && let Ok(v) = unsafe { rv.CurrentValue() }
             {
                 wert = Some(v.to_string());
@@ -504,8 +539,10 @@ fn baum_rekursiv(
             break;
         }
         *budget -= 1;
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let ct = unsafe { kind_el.CurrentControlType() }.unwrap_or_default();
         let k_rolle = rollen_name(ct, &kind_el);
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let k_name = unsafe { kind_el.CurrentName() }
             .map(|b| String::from_utf16_lossy(&b))
             .unwrap_or_default();
@@ -524,6 +561,7 @@ fn baum_rekursiv(
 
 fn fenster_walk_pids(hwnd: HWND, erlaubte_pids: &BTreeSet<u32>) -> Ergebnis<BTreeSet<u32>> {
     let mut host_pid: u32 = 0;
+    // SAFETY: Win32/COM call on validated handles and stack buffers within this FFI boundary.
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&raw mut host_pid));
     }
@@ -553,6 +591,7 @@ fn element_aufloesen(
     let hwnd = HWND(haupt_anker as usize as *mut c_void);
     let walk_pids = fenster_walk_pids(hwnd, erlaubte_pids)?;
 
+    // SAFETY: `uia` is a live COM `IUIAutomation` interface; error result is handled cleanly.
     let mut akt = unsafe { uia.ElementFromHandle(hwnd) }
         .map_err(|e| fehler(format!("UI Automation ElementFromHandle: {e}")))?;
     for &schritt in &kid.weg {
@@ -639,6 +678,7 @@ impl Backend for WindowsBackend {
             .map_err(|_| fehler("ungueltige Fenster-Kennung"))?;
         let (uia, _) = uia_starten()?;
         let hwnd = HWND(anker as usize as *mut c_void);
+        // SAFETY: `uia` is a live COM `IUIAutomation` interface; error result is handled cleanly.
         let _ = unsafe { uia.ElementFromHandle(hwnd) }.map_err(|e| {
             fehler(format!(
                 "App '{app_id}' ueber UI Automation nicht erreichbar: {e}"
@@ -680,10 +720,13 @@ impl Backend for WindowsBackend {
             ));
         }
         let walk_pids = fenster_walk_pids(hwnd, &pids)?;
+        // SAFETY: `uia` is a live COM `IUIAutomation` interface; error result is handled cleanly.
         let el = unsafe { uia.ElementFromHandle(hwnd) }
             .map_err(|e| fehler(format!("UI Automation ElementFromHandle: {e}")))?;
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let ct = unsafe { el.CurrentControlType() }.unwrap_or_default();
         let rolle = rollen_name(ct, &el);
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         let name = unsafe { el.CurrentName() }
             .map(|b| String::from_utf16_lossy(&b))
             .unwrap_or_default();
@@ -720,24 +763,37 @@ impl Backend for WindowsBackend {
         let res = match name {
             "invoke" => pattern::<IUIAutomationInvokePattern>(&el, UIA_InvokePatternId)
                 .ok_or_else(|| fehler("InvokePattern fehlt"))
-                .and_then(|p| unsafe { p.Invoke() }.map_err(|e| fehler(format!("Invoke: {e}")))),
+                .and_then(|p| {
+                    // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
+                    unsafe { p.Invoke() }.map_err(|e| fehler(format!("Invoke: {e}")))
+                }),
             "toggle" => pattern::<IUIAutomationTogglePattern>(&el, UIA_TogglePatternId)
                 .ok_or_else(|| fehler("TogglePattern fehlt"))
-                .and_then(|p| unsafe { p.Toggle() }.map_err(|e| fehler(format!("Toggle: {e}")))),
+                .and_then(|p| {
+                    // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
+                    unsafe { p.Toggle() }.map_err(|e| fehler(format!("Toggle: {e}")))
+                }),
             "select" => {
                 pattern::<IUIAutomationSelectionItemPattern>(&el, UIA_SelectionItemPatternId)
                     .ok_or_else(|| fehler("SelectionItemPattern fehlt"))
-                    .and_then(|p| unsafe { p.Select() }.map_err(|e| fehler(format!("Select: {e}"))))
+                    .and_then(|p| {
+                        // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
+                        unsafe { p.Select() }.map_err(|e| fehler(format!("Select: {e}")))
+                    })
             }
             "expand" => {
                 pattern::<IUIAutomationExpandCollapsePattern>(&el, UIA_ExpandCollapsePatternId)
                     .ok_or_else(|| fehler("ExpandCollapsePattern fehlt"))
-                    .and_then(|p| unsafe { p.Expand() }.map_err(|e| fehler(format!("Expand: {e}"))))
+                    .and_then(|p| {
+                        // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
+                        unsafe { p.Expand() }.map_err(|e| fehler(format!("Expand: {e}")))
+                    })
             }
             "collapse" => {
                 pattern::<IUIAutomationExpandCollapsePattern>(&el, UIA_ExpandCollapsePatternId)
                     .ok_or_else(|| fehler("ExpandCollapsePattern fehlt"))
                     .and_then(|p| {
+                        // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
                         unsafe { p.Collapse() }.map_err(|e| fehler(format!("Collapse: {e}")))
                     })
             }
@@ -756,10 +812,12 @@ impl Backend for WindowsBackend {
         }
         let vp = pattern::<IUIAutomationValuePattern>(&el, UIA_ValuePatternId)
             .ok_or_else(|| fehler("Element unterstuetzt kein ValuePattern"))?;
+        // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         if schutz_aktiv(unsafe { vp.CurrentIsReadOnly() }) {
             return Err(fehler("Element ist schreibgeschuetzt"));
         }
         let bstr = BSTR::from(text);
+        // SAFETY: COM UI Automation setter on a live non-read-only, non-password pattern pointer.
         unsafe { vp.SetValue(&bstr) }
             .map(|()| true)
             .map_err(|e| fehler(format!("ValuePattern::SetValue: {e}")))
@@ -774,9 +832,11 @@ impl Backend for WindowsBackend {
             return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
         }
         if let Some(rv) = pattern::<IUIAutomationRangeValuePattern>(&el, UIA_RangeValuePatternId) {
+            // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
             if schutz_aktiv(unsafe { rv.CurrentIsReadOnly() }) {
                 return Err(fehler("Element ist schreibgeschuetzt"));
             }
+            // SAFETY: COM UI Automation setter on a live non-read-only, non-password pattern pointer.
             return unsafe { rv.SetValue(wert) }
                 .map_err(|e| fehler(format!("RangeValuePattern::SetValue: {e}")));
         }

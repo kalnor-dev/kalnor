@@ -51,10 +51,16 @@ struct Geladen {
 fn geladen() -> &'static Geladen {
     static GELADEN: OnceLock<Geladen> = OnceLock::new();
     GELADEN.get_or_init(|| {
-        let eingebettet = || match Registry::eingebettet_ungeprueft() {
-            Ok(registry) => registry,
-            Err(fehler) => panic!("eingebettete providers.v1.json ungueltig: {fehler}"),
+        let (eingebettet, eingebettet_fehler) = match Registry::eingebettet_ungeprueft() {
+            Ok(registry) => (registry, None),
+            Err(fehler) => (
+                Registry::leer(),
+                Some(format!(
+                    "eingebettete providers.v1.json ungueltig: {fehler}"
+                )),
+            ),
         };
+        let eingebettet = || eingebettet.clone();
         // Unit-Tests der Bibliothek lesen nie die echte Datei des Entwicklers; die eigene Datei
         // pruefen die Binary-Tests (`tests/anbieter.rs`, `tests/eigene_anbieter.rs`).
         let aus_datei = if cfg!(test) {
@@ -70,7 +76,7 @@ fn geladen() -> &'static Geladen {
             // Keine eigene Datei: die eingebettete Registry ohne Schemapruefung (Startzeit).
             Ok(None) => Geladen {
                 registry: eingebettet(),
-                fehler: None,
+                fehler: eingebettet_fehler,
             },
             // Eine kaputte Datei trifft nur eigene Anbieter: eingebettete laufen weiter.
             Err(fehler) => Geladen {

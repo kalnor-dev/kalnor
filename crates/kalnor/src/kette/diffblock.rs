@@ -774,10 +774,12 @@ pub fn diff_block(daten: &DiffDaten, max: usize) -> String {
             .count()
     };
     while sichtbar(&zeilen, &behalten) > 1 && fest(&zeilen, &behalten) + INHALT_MIN > max {
-        let weg = (0..eintraege.len())
+        let Some(weg) = (0..eintraege.len())
             .filter(|&i| behalten[i] && !zeilen[i].entfaellt)
             .max_by_key(|&i| (prioritaet(&eintraege[i].art), &eintraege[i].pfad))
-            .expect("mindestens ein Eintrag");
+        else {
+            break;
+        };
         behalten[weg] = false;
         ordner_neu(&mut zeilen, &behalten);
     }
