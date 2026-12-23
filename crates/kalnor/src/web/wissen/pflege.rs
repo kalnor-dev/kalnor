@@ -1452,7 +1452,9 @@ pub(in crate::web) struct FesthaltenAnfrage {
     origin: String,
 }
 
-fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
+fn festhalten_eingabe_pruefen(
+    a: &FesthaltenAnfrage,
+) -> Result<(String, String, usize, Option<String>), Fehler> {
     let titel: String = a.title.split_whitespace().collect::<Vec<_>>().join(" ");
     let titel = titel.replace('"', "'");
     if titel.is_empty() || titel.chars().count() > MAX_TITEL || titel.chars().any(char::is_control)
@@ -1489,16 +1491,10 @@ fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
         ));
     }
     let projekt = projekt_pruefen(&a.project)?;
-    let _s = sperre();
-    let w = wurzeln()?;
-    let ordner = SCOPES[scope].0;
-    if !w.schreiben.contains(&ordner) {
-        return Err(Fehler::Verweigert(
-            "In dieses Wissen darf auf diesem Rechner nicht geschrieben werden.".into(),
-        ));
-    }
-    let git = git_fuer(&w, scope)?;
-    let wurzel = git.wurzel.clone();
+    Ok((titel, herkunft, scope, projekt))
+}
+
+fn festhalten_rel_pfad(wurzel: &Path, ordner: &str, titel: &str) -> Result<String, Fehler> {
     // Ablage: <scope>/inbox/ (Repo-Regel: im Zweifel inbox, Triage nur auf Zuruf).
     let inbox = wurzel.join(ordner).join("inbox");
     if let Ok(m) = std::fs::symlink_metadata(&inbox)
@@ -1507,7 +1503,7 @@ fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
         return Err(Fehler::Intern("inbox ist kein Ordner".into()));
     }
     let slug = {
-        let s = ascii_slug(&titel, 60);
+        let s = ascii_slug(titel, 60);
         if s.is_empty() { "notiz".to_owned() } else { s }
     };
     let mut rel = format!("{ordner}/inbox/{slug}.md");
@@ -1519,6 +1515,21 @@ fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
             return Err(Fehler::Intern("Dateiname nicht vergeben".into()));
         }
     }
+    Ok(rel)
+}
+
+fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
+    let (titel, herkunft, scope, projekt) = festhalten_eingabe_pruefen(&a)?;
+    let _s = sperre();
+    let w = wurzeln()?;
+    let ordner = SCOPES[scope].0;
+    if !w.schreiben.contains(&ordner) {
+        return Err(Fehler::Verweigert(
+            "In dieses Wissen darf auf diesem Rechner nicht geschrieben werden.".into(),
+        ));
+    }
+    let git = git_fuer(&w, scope)?;
+    let rel = festhalten_rel_pfad(&git.wurzel, ordner, &titel)?;
     let mut pfade = vec![rel.clone(), log_pfad(scope)];
     pfade.extend(index_pfade(scope));
     vorpruefung(&git, &pfade)?;
@@ -1617,43 +1628,41 @@ fn ist_buchhaltung(p: &str) -> bool {
     p.ends_with("pflege-log.md") || p.ends_with("INDEX.md")
 }
 
-fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
-    if a.commit.len() != 40 || !a.commit.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Fehler::Ungueltig("Invalid commit".into()));
-    }
-    let seither = |t: &str| {
-        Fehler::Seither(format!(
-            "Rückgängig nicht möglich: {t} Nichts wurde überschrieben."
-        ))
-    };
-    let _s = sperre();
-    let w = wurzeln()?;
-    // Das Repo suchen, das den Commit kennt (je Scope eine Wurzel, bei getrennten Repos mehrere).
+fn rueckgaengig_repo_finden(w: &Wurzeln, commit: &str) -> Result<Git, Fehler> {
     let mut gefunden: Option<(usize, Git)> = None;
     for (scope, (ordner, _)) in SCOPES.iter().enumerate() {
         if !w.schreiben.contains(ordner) {
             continue;
         }
-        let git = git_fuer(&w, scope)?;
+        let git = git_fuer(w, scope)?;
         if gefunden
             .as_ref()
             .is_some_and(|(_, g)| g.wurzel == git.wurzel)
         {
             continue;
         }
-        let rev = format!("{}^{{commit}}", a.commit);
+        let rev = format!("{commit}^{{commit}}");
         if git.lauf(&["cat-file", "-e", &rev]).is_ok_and(|e| e.ok) {
             gefunden = Some((scope, git));
             break;
         }
     }
-    let Some((_, git)) = gefunden else {
-        return Err(Fehler::Ungueltig(
-            "Diese Handlung ist nicht mehr auffindbar.".into(),
-        ));
+    gefunden
+        .map(|(_, git)| git)
+        .ok_or_else(|| Fehler::Ungueltig("Diese Handlung ist nicht mehr auffindbar.".into()))
+}
+
+fn rueckgaengig_commit_pruefen(
+    git: &Git,
+    commit: &str,
+) -> Result<(usize, Vec<String>, Vec<String>), Fehler> {
+    let seither = |t: &str| {
+        Fehler::Seither(format!(
+            "Rückgängig nicht möglich: {t} Nichts wurde überschrieben."
+        ))
     };
     let nachricht = git
-        .text(&["log", "-1", "--format=%B", &a.commit])
+        .text(&["log", "-1", "--format=%B", commit])
         .unwrap_or_default();
     if !nachricht.contains(TRAILER) || !nachricht.starts_with("docs(wissen):") {
         return Err(Fehler::Ungueltig(
@@ -1661,7 +1670,7 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
         ));
     }
     if !git
-        .lauf(&["merge-base", "--is-ancestor", &a.commit, "HEAD"])
+        .lauf(&["merge-base", "--is-ancestor", commit, "HEAD"])
         .is_ok_and(|e| e.ok)
     {
         return Err(seither(
@@ -1677,7 +1686,7 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
             "--no-renames",
             "-z",
             "--root",
-            &a.commit,
+            commit,
         ])
         .map_err(|e| Fehler::Intern(format!("diff-tree: {e}")))?;
     let pfade: Vec<String> = e
@@ -1700,13 +1709,13 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
             "Das war keine Handlung aus dem Werkbuch.".into(),
         ));
     };
-    vorpruefung(&git, &pfade)?;
+    vorpruefung(git, &pfade)?;
     let notiz_pfade: Vec<String> = pfade
         .iter()
         .filter(|p| !ist_buchhaltung(p))
         .cloned()
         .collect();
-    let bereich = format!("{}..HEAD", a.commit);
+    let bereich = format!("{commit}..HEAD");
     let mut args: Vec<&str> = vec!["log", "--format=%H", &bereich, "--"];
     args.extend(notiz_pfade.iter().map(String::as_str));
     let spaeter = git
@@ -1715,6 +1724,136 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
     if !spaeter.is_empty() {
         return Err(seither("This note has been modified since then."));
     }
+    Ok((scope, pfade, notiz_pfade))
+}
+
+fn rueckgaengig_bestaetigungen(wurzel: &Path, commit: &str, notiz_pfade: &[String]) -> Vec<String> {
+    let mut store = bestaetigungen_laden();
+    match ring_finden(commit) {
+        Some(e) => {
+            for (id, alt) in e.store_vorher {
+                match alt {
+                    Some(v) => {
+                        store.insert(id, v);
+                    }
+                    None => {
+                        store.remove(&id);
+                    }
+                }
+            }
+        }
+        None => {
+            for p in notiz_pfade {
+                let id = p.clone();
+                let aktuell = std::fs::read(wurzel.join(p)).ok().map(|b| sha(&b));
+                if store.get(&id).map(|e| &e.sha256) != aktuell.as_ref() {
+                    store.remove(&id);
+                }
+            }
+        }
+    }
+    let mut warnungen: Vec<String> = Vec::new();
+    if bestaetigungen_speichern(&store).is_err() {
+        warnungen.push("Der Bestätigungsvermerk konnte nicht zurückgesetzt werden.".into());
+    }
+    warnungen
+}
+
+fn rueckgaengig_abschliessen(
+    w: &Wurzeln,
+    git: &Git,
+    scope: usize,
+    pfade: &[String],
+    notiz_pfade: &[String],
+) -> Result<(), Fehler> {
+    let wurzel = &git.wurzel;
+    // Protokoll bleibt append-only: Stand von HEAD plus eine Zeile.
+    let log_rel = log_pfad(scope);
+    let alt_log = git
+        .lauf(&["show", &format!("HEAD:{log_rel}")])
+        .ok()
+        .filter(|e| e.ok)
+        .map(|e| e.aus);
+    if pfade.contains(&log_rel) {
+        let id = notiz_pfade.first().cloned().unwrap_or_default();
+        let zeile = log_zeile(
+            &id,
+            "Handlung zurückgenommen",
+            "Rückgängig durch Nutzer im Kalnor-Werkbuch",
+        );
+        atomar(
+            &wurzel.join(&log_rel),
+            &log_anhaengen(alt_log.as_deref(), &zeile, scope),
+        )
+        .map_err(|e| Fehler::Intern(format!("Protokoll: {e}")))?;
+    }
+    let mut commit_pfade = pfade.to_vec();
+    let index_war = pfade.iter().any(|p| p.ends_with("INDEX.md"));
+    if index_war {
+        for p in pfade.iter().filter(|p| p.ends_with("INDEX.md")) {
+            lauf_ok(
+                git,
+                &["checkout".into(), "HEAD".into(), "--".into(), p.clone()],
+                "git checkout",
+            )?;
+        }
+        let _ = index_erzeugen(&w.repo);
+        for p in index_pfade(scope) {
+            if !commit_pfade.contains(&p) && wurzel.join(&p).exists() {
+                let geaendert = git
+                    .offen(std::slice::from_ref(&p))
+                    .is_ok_and(|o| !o.is_empty());
+                if geaendert {
+                    commit_pfade.push(p);
+                }
+            }
+        }
+    }
+    // `revert --no-commit` hat die Notizen schon vorgemerkt; nur vorhandene Dateien
+    // (Protokoll, INDEX) werden neu hinzugefuegt.
+    let mut add: Vec<String> = ["add", "-A", "--"]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+    add.extend(
+        commit_pfade
+            .iter()
+            .filter(|p| wurzel.join(p).exists())
+            .cloned(),
+    );
+    lauf_ok(git, &add, "git add")?;
+    let betreff = format!(
+        "docs(wissen): nimm Aenderung an {} zurueck",
+        notiz_pfade.first().map(|p| stamm(p)).unwrap_or_default()
+    );
+    let mut c: Vec<String> = [
+        "commit",
+        "-m",
+        &betreff,
+        "-m",
+        &format!("{TRAILER} (rueckgaengig)"),
+        "--",
+    ]
+    .iter()
+    .map(|s| (*s).to_owned())
+    .collect();
+    c.extend(commit_pfade.iter().cloned());
+    lauf_ok(git, &c, "git commit")
+}
+
+fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
+    if a.commit.len() != 40 || !a.commit.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(Fehler::Ungueltig("Invalid commit".into()));
+    }
+    let seither = |t: &str| {
+        Fehler::Seither(format!(
+            "Rückgängig nicht möglich: {t} Nichts wurde überschrieben."
+        ))
+    };
+    let _s = sperre();
+    let w = wurzeln()?;
+    let git = rueckgaengig_repo_finden(&w, &a.commit)?;
+    let (scope, pfade, notiz_pfade) = rueckgaengig_commit_pruefen(&git, &a.commit)?;
     let wurzel = git.wurzel.clone();
     let vorher = schnappschuss(&wurzel, &pfade);
     let zuruecksetzen = |git: &Git| {
@@ -1761,113 +1900,11 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
             }
         }
     }
-    let fertig = || -> Result<(), Fehler> {
-        // Protokoll bleibt append-only: Stand von HEAD plus eine Zeile.
-        let log_rel = log_pfad(scope);
-        let alt_log = git
-            .lauf(&["show", &format!("HEAD:{log_rel}")])
-            .ok()
-            .filter(|e| e.ok)
-            .map(|e| e.aus);
-        if pfade.contains(&log_rel) {
-            let id = notiz_pfade.first().cloned().unwrap_or_default();
-            let zeile = log_zeile(
-                &id,
-                "Handlung zurückgenommen",
-                "Rückgängig durch Nutzer im Kalnor-Werkbuch",
-            );
-            atomar(
-                &wurzel.join(&log_rel),
-                &log_anhaengen(alt_log.as_deref(), &zeile, scope),
-            )
-            .map_err(|e| Fehler::Intern(format!("Protokoll: {e}")))?;
-        }
-        let mut commit_pfade = pfade.clone();
-        let index_war = pfade.iter().any(|p| p.ends_with("INDEX.md"));
-        if index_war {
-            for p in pfade.iter().filter(|p| p.ends_with("INDEX.md")) {
-                lauf_ok(
-                    &git,
-                    &["checkout".into(), "HEAD".into(), "--".into(), p.clone()],
-                    "git checkout",
-                )?;
-            }
-            let _ = index_erzeugen(&w.repo);
-            for p in index_pfade(scope) {
-                if !commit_pfade.contains(&p) && wurzel.join(&p).exists() {
-                    let geaendert = git
-                        .offen(std::slice::from_ref(&p))
-                        .is_ok_and(|o| !o.is_empty());
-                    if geaendert {
-                        commit_pfade.push(p);
-                    }
-                }
-            }
-        }
-        // `revert --no-commit` hat die Notizen schon vorgemerkt; nur vorhandene Dateien
-        // (Protokoll, INDEX) werden neu hinzugefuegt.
-        let mut add: Vec<String> = ["add", "-A", "--"]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
-        add.extend(
-            commit_pfade
-                .iter()
-                .filter(|p| wurzel.join(p).exists())
-                .cloned(),
-        );
-        lauf_ok(&git, &add, "git add")?;
-        let betreff = format!(
-            "docs(wissen): nimm Aenderung an {} zurueck",
-            notiz_pfade.first().map(|p| stamm(p)).unwrap_or_default()
-        );
-        let mut c: Vec<String> = [
-            "commit",
-            "-m",
-            &betreff,
-            "-m",
-            &format!("{TRAILER} (rueckgaengig)"),
-            "--",
-        ]
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-        c.extend(commit_pfade.iter().cloned());
-        lauf_ok(&git, &c, "git commit")
-    };
-    if let Err(f) = fertig() {
+    if let Err(f) = rueckgaengig_abschliessen(&w, &git, scope, &pfade, &notiz_pfade) {
         zuruecksetzen(&git);
         return Err(f);
     }
-    // Bestaetigungsvermerke: der Stand vor der Handlung, soweit bekannt.
-    let mut store = bestaetigungen_laden();
-    match ring_finden(&a.commit) {
-        Some(e) => {
-            for (id, alt) in e.store_vorher {
-                match alt {
-                    Some(v) => {
-                        store.insert(id, v);
-                    }
-                    None => {
-                        store.remove(&id);
-                    }
-                }
-            }
-        }
-        None => {
-            for p in &notiz_pfade {
-                let id = p.clone();
-                let aktuell = std::fs::read(wurzel.join(p)).ok().map(|b| sha(&b));
-                if store.get(&id).map(|e| &e.sha256) != aktuell.as_ref() {
-                    store.remove(&id);
-                }
-            }
-        }
-    }
-    let mut warnungen: Vec<String> = Vec::new();
-    if bestaetigungen_speichern(&store).is_err() {
-        warnungen.push("Der Bestätigungsvermerk konnte nicht zurückgesetzt werden.".into());
-    }
+    let warnungen = rueckgaengig_bestaetigungen(&wurzel, &a.commit, &notiz_pfade);
     let neu = git.text(&["rev-parse", "HEAD"]).unwrap_or_default();
     Ok(
         json!({"ok": true, "commit": neu, "reverted": a.commit, "ids": notiz_pfade, "warnings": warnungen}),

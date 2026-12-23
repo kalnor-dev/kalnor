@@ -10,11 +10,45 @@ pub(super) async fn starte_lauf_kind(zustand: &AppState, plan: StartPlan, pfad: 
 }
 
 #[allow(clippy::result_large_err)]
-pub(super) async fn starte_lauf_kind_intern(
+async fn lauf_gestartet_abschliessen(
     zustand: &AppState,
-    plan: StartPlan,
+    plan: &StartPlan,
     pfad: &str,
+    id: String,
 ) -> Result<String, Response> {
+    if plan.local_only {
+        let daten = zustand.daten.clone();
+        let id_lock = id.clone();
+        let gesetzt =
+            tokio::task::spawn_blocking(move || verwaltung::local_only_setzen(&daten, &id_lock))
+                .await;
+        if !matches!(gesetzt, Ok(Ok(()))) {
+            audit_fehler(
+                zustand,
+                "local_only_set",
+                "Schloss local_only konnte nicht gespeichert werden",
+                Some(pfad),
+            );
+            return Err(json_fehler(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Conversation could not be locked as local-only",
+            ));
+        }
+        audit_lokal(zustand, "conversation_local_lock", "ok", &id, None);
+    }
+    zustand
+        .warteschlange
+        .vorgabe_setzen(&id, FolgeVorgabe::aus_plan(&id, plan));
+    anhaenge::verbrauchen(&zustand.daten, &plan.anhaenge);
+    Ok(id)
+}
+
+#[allow(clippy::result_large_err)]
+fn lauf_start_vorpruefen(
+    zustand: &AppState,
+    plan: &StartPlan,
+    pfad: &str,
+) -> Result<(KinderPlatz, PathBuf), Response> {
     // Kettenreservierung: Laeufe mit write/exec auf einen reservierten Arbeitsordner
     // starten nicht (`kalnor run` prueft dasselbe; hier die klare Antwort).
     if matches!(plan.zugriff.as_str(), "write" | "exec")
@@ -51,7 +85,7 @@ pub(super) async fn starte_lauf_kind_intern(
         Err(fehler) => {
             audit_start(
                 zustand,
-                &start_kontext(&plan),
+                &start_kontext(plan),
                 None,
                 "failed",
                 Some("current_exe"),
@@ -63,7 +97,16 @@ pub(super) async fn starte_lauf_kind_intern(
             ));
         }
     };
+    Ok((platz, programm))
+}
 
+#[allow(clippy::result_large_err)]
+pub(super) async fn starte_lauf_kind_intern(
+    zustand: &AppState,
+    plan: StartPlan,
+    pfad: &str,
+) -> Result<String, Response> {
+    let (platz, programm) = lauf_start_vorpruefen(zustand, &plan, pfad)?;
     let mut befehl = baue_befehl(&programm, &zustand.daten, &plan);
     let mut kind = match befehl.spawn() {
         Ok(kind) => kind,
@@ -126,34 +169,7 @@ pub(super) async fn starte_lauf_kind_intern(
     ));
 
     match tokio::time::timeout_at(frist, id_empfaenger).await {
-        Ok(Ok(Ok(id))) => {
-            if plan.local_only {
-                let daten = zustand.daten.clone();
-                let id_lock = id.clone();
-                let gesetzt = tokio::task::spawn_blocking(move || {
-                    verwaltung::local_only_setzen(&daten, &id_lock)
-                })
-                .await;
-                if !matches!(gesetzt, Ok(Ok(()))) {
-                    audit_fehler(
-                        zustand,
-                        "local_only_set",
-                        "Schloss local_only konnte nicht gespeichert werden",
-                        Some(pfad),
-                    );
-                    return Err(json_fehler(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Conversation could not be locked as local-only",
-                    ));
-                }
-                audit_lokal(zustand, "conversation_local_lock", "ok", &id, None);
-            }
-            zustand
-                .warteschlange
-                .vorgabe_setzen(&id, FolgeVorgabe::aus_plan(&id, &plan));
-            anhaenge::verbrauchen(&zustand.daten, &plan.anhaenge);
-            Ok(id)
-        }
+        Ok(Ok(Ok(id))) => lauf_gestartet_abschliessen(zustand, &plan, pfad, id).await,
         Ok(Ok(Err(()))) => Err(folge_konflikt("not_resumable")),
         Ok(Err(_)) | Err(_) => Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -386,6 +402,94 @@ pub(super) fn zugriff_fuer_audit(zugriff: &str) -> Option<String> {
     (zugriff == "write" || zugriff == "exec").then(|| zugriff.to_owned())
 }
 
+async fn lese_erste_lauf_id_zeile(
+    zustand: &AppState,
+    kontext: &StartKontext,
+    kind: &mut tokio::process::Child,
+    stderr: &mut BufReader<tokio::process::ChildStderr>,
+    mut id_sender: tokio::sync::oneshot::Sender<Result<String, ()>>,
+    frist: tokio::time::Instant,
+) -> Option<(
+    String,
+    bool,
+    tokio::sync::oneshot::Sender<Result<String, ()>>,
+)> {
+    let mut erste_zeile = String::new();
+    // Trennt der Client waehrend des Starts, verwirft der HTTP-Server den Handler und mit
+    // ihm den Empfaenger der Lauf-ID. Der Lauf laeuft weiter; das Audit haelt den Abbruch
+    // fest, sobald er geschieht, nicht erst mit der Lauf-ID. Nach der gemeinsamen Frist
+    // verwirft auch der Handler selbst den Empfaenger; das ist kein Client-Abbruch.
+    let client_getrennt = || tokio::time::Instant::now() < frist;
+    let mut client_weg = false;
+    let erste = async {
+        let lesen = stderr.read_line(&mut erste_zeile);
+        tokio::pin!(lesen);
+        tokio::select! {
+            gelesen = &mut lesen => gelesen,
+            () = id_sender.closed() => {
+                if client_getrennt() {
+                    client_weg = true;
+                    audit_client_getrennt(zustand, kontext, None);
+                }
+                lesen.await
+            }
+        }
+    };
+    match tokio::time::timeout_at(frist, erste).await {
+        Err(_) => {
+            audit_start(
+                zustand,
+                kontext,
+                None,
+                "failed",
+                Some("run_id_timeout"),
+                Some("keine Lauf-ID-Zeile innerhalb von 15 s"),
+            );
+            beende_kind(kind, zustand, None).await;
+            None
+        }
+        Ok(Err(fehler)) => {
+            audit_start(
+                zustand,
+                kontext,
+                None,
+                "failed",
+                Some("stderr_lesen"),
+                Some(&fehler.to_string()),
+            );
+            beende_kind(kind, zustand, None).await;
+            None
+        }
+        Ok(Ok(0)) => {
+            if kontext.vorgaenger.is_some()
+                && matches!(tokio::time::timeout(START_FRIST, kind.wait()).await, Ok(Ok(status)) if status.code() == Some(2))
+            {
+                audit_start(
+                    zustand,
+                    kontext,
+                    None,
+                    "failed",
+                    Some("not_resumable"),
+                    Some("Kind beendet mit Exit 2 vor Lauf-ID"),
+                );
+                let _ = id_sender.send(Err(()));
+                return None;
+            }
+            audit_start(
+                zustand,
+                kontext,
+                None,
+                "failed",
+                Some("kind_beendet"),
+                Some("Kind beendet ohne Lauf-ID"),
+            );
+            beende_kind(kind, zustand, None).await;
+            None
+        }
+        Ok(Ok(_)) => Some((erste_zeile, client_weg, id_sender)),
+    }
+}
+
 /// Besitzt ein gestartetes Kind bis zum Ende, haelt dessen Platz im Laufzaehler
 /// und sammelt es ein. Der Startpfad wartet nur ueber den `id_sender`.
 #[allow(clippy::too_many_arguments)]
@@ -395,90 +499,25 @@ pub(super) fn betreue_lauf_kind(
     platz: KinderPlatz,
     mut kind: tokio::process::Child,
     stderr: tokio::process::ChildStderr,
-    mut id_sender: tokio::sync::oneshot::Sender<Result<String, ()>>,
+    id_sender: tokio::sync::oneshot::Sender<Result<String, ()>>,
     frist: tokio::time::Instant,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
     Box::pin(async move {
         let mut stderr = BufReader::new(stderr);
-        let mut erste_zeile = String::new();
-        // Trennt der Client waehrend des Starts, verwirft der HTTP-Server den Handler und mit
-        // ihm den Empfaenger der Lauf-ID. Der Lauf laeuft weiter; das Audit haelt den Abbruch
-        // fest, sobald er geschieht, nicht erst mit der Lauf-ID. Nach der gemeinsamen Frist
-        // verwirft auch der Handler selbst den Empfaenger; das ist kein Client-Abbruch.
-        let client_getrennt = || tokio::time::Instant::now() < frist;
-        let mut client_weg = false;
-        let erste = async {
-            let lesen = stderr.read_line(&mut erste_zeile);
-            tokio::pin!(lesen);
-            tokio::select! {
-                gelesen = &mut lesen => gelesen,
-                () = id_sender.closed() => {
-                    if client_getrennt() {
-                        client_weg = true;
-                        audit_client_getrennt(&zustand, &kontext, None);
-                    }
-                    lesen.await
-                }
-            }
+        let Some((erste_zeile, client_weg, id_sender)) =
+            lese_erste_lauf_id_zeile(&zustand, &kontext, &mut kind, &mut stderr, id_sender, frist)
+                .await
+        else {
+            return;
         };
-        match tokio::time::timeout_at(frist, erste).await {
-            Err(_) => {
-                audit_start(
-                    &zustand,
-                    &kontext,
-                    None,
-                    "failed",
-                    Some("run_id_timeout"),
-                    Some("keine Lauf-ID-Zeile innerhalb von 15 s"),
-                );
-                beende_kind(&mut kind, &zustand, None).await;
-                return;
-            }
-            Ok(Err(fehler)) => {
-                audit_start(
-                    &zustand,
-                    &kontext,
-                    None,
-                    "failed",
-                    Some("stderr_lesen"),
-                    Some(&fehler.to_string()),
-                );
-                beende_kind(&mut kind, &zustand, None).await;
-                return;
-            }
-            Ok(Ok(0)) => {
-                if kontext.vorgaenger.is_some()
-                    && matches!(tokio::time::timeout(START_FRIST, kind.wait()).await, Ok(Ok(status)) if status.code() == Some(2))
-                {
-                    audit_start(
-                        &zustand,
-                        &kontext,
-                        None,
-                        "failed",
-                        Some("not_resumable"),
-                        Some("Kind beendet mit Exit 2 vor Lauf-ID"),
-                    );
-                    let _ = id_sender.send(Err(()));
-                    return;
-                }
-                audit_start(
-                    &zustand,
-                    &kontext,
-                    None,
-                    "failed",
-                    Some("kind_beendet"),
-                    Some("Kind beendet ohne Lauf-ID"),
-                );
-                beende_kind(&mut kind, &zustand, None).await;
-                return;
-            }
-            Ok(Ok(_)) => {}
-        }
 
         let zeile = erste_zeile.trim();
         match zeile.strip_prefix("run: ").map(str::trim) {
             Some(id) if RunId::parse(id).is_ok() => {
-                if id_sender.send(Ok(id.to_owned())).is_err() && !client_weg && client_getrennt() {
+                if id_sender.send(Ok(id.to_owned())).is_err()
+                    && !client_weg
+                    && tokio::time::Instant::now() < frist
+                {
                     audit_client_getrennt(&zustand, &kontext, Some(id));
                 }
                 audit_start(&zustand, &kontext, Some(id), "gestartet", None, None);

@@ -173,6 +173,167 @@ fn ist_quittiert(meta: Option<&Meta>, updated_at: &str) -> bool {
     gelesen >= ereignis_zeit
 }
 
+struct InboxKopf {
+    run_id: String,
+    wurzel: String,
+    title: String,
+    project: Option<String>,
+    updated_at: String,
+}
+
+fn pending_eintrag_aktualisieren(
+    pending_nach_schluessel: &mut HashMap<String, InboxEintrag>,
+    zustand: &AppState,
+    index: &KettenIndex,
+    eintrag: &super::LaufCacheEintrag,
+    kopf: &InboxKopf,
+) {
+    let kette = index.kette_ids(&kopf.run_id);
+    let offen = index
+        .arbeitskopie_session(zustand, &kette)
+        .map_or(0, |(session, basis)| {
+            aenderungen::offene_aenderungen_fuer_session(zustand, &session, &basis, false)
+        });
+    if offen == 0 {
+        return;
+    }
+    let schluessel = eintrag
+        .arbeitskopie_schluessel
+        .as_deref()
+        .map(|s| format!("wc:{s}"))
+        .unwrap_or_else(|| format!("conv:{}", kopf.wurzel));
+    let detail = if offen == 1 {
+        "1 offene Änderung in der Arbeitskopie".to_owned()
+    } else {
+        format!("{offen} offene Änderungen in der Arbeitskopie")
+    };
+    let kandidat = InboxEintrag {
+        kind: InboxArt::PendingApply,
+        run_id: kopf.run_id.clone(),
+        title: kopf.title.clone(),
+        project: kopf.project.clone(),
+        updated_at: kopf.updated_at.clone(),
+        detail,
+    };
+    let ersetzen = match pending_nach_schluessel.get(&schluessel) {
+        None => true,
+        Some(alt) => vergleiche_zeit_absteigend(&kandidat.updated_at, &alt.updated_at)
+            .then_with(|| kandidat.run_id.cmp(&alt.run_id))
+            .is_lt(),
+    };
+    if ersetzen {
+        pending_nach_schluessel.insert(schluessel, kandidat);
+    }
+}
+
+struct InboxKontext<'a> {
+    zustand: &'a AppState,
+    index: &'a KettenIndex<'a>,
+    cache: &'a HashMap<String, std::sync::Arc<super::LaufCacheEintrag>>,
+    gespraeche: Option<&'a verwaltung::Gespraeche>,
+    projekte: &'a Projekte,
+    fehler_grenze: OffsetDateTime,
+}
+
+fn inbox_lauf_verarbeiten(
+    lauf: &kalnor_ledger::LaufZustand,
+    ctx: &InboxKontext<'_>,
+    items: &mut Vec<InboxEintrag>,
+    pending_nach_schluessel: &mut HashMap<String, InboxEintrag>,
+) {
+    let run_id_str = lauf.run_id.as_str();
+    let Some(eintrag) = ctx.cache.get(run_id_str) else {
+        return;
+    };
+    let wurzel = ctx
+        .index
+        .vorfahren(run_id_str)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| run_id_str.to_owned());
+    let meta = ctx.gespraeche.and_then(|g| g.conversations.get(&wurzel));
+    if meta.is_some_and(|m| m.purged_at.is_some() || m.trashed_at.is_some()) {
+        return;
+    }
+    let archiviert = meta.is_some_and(|m| m.archived_at.is_some());
+    let updated_at = eintrag.updated_at.clone();
+    let cwd = eintrag
+        .cwd
+        .bekannt()
+        .or_else(|| ctx.cache.get(&wurzel).and_then(|w| w.cwd.bekannt()))
+        .map(String::as_str);
+    let project = projekt_name(meta, cwd, ctx.projekte);
+    let title = lauf_titel_aus_cache(meta, eintrag.title.as_deref(), run_id_str);
+    let ist_schrittlauf = ctx.index.ketten_eltern(run_id_str).is_some();
+
+    match lauf.zustand.as_str() {
+        "waiting_input" => {
+            items.push(InboxEintrag {
+                kind: InboxArt::WaitingInput,
+                run_id: run_id_str.to_owned(),
+                title,
+                project,
+                updated_at,
+                detail: eintrag
+                    .offene_freigabe_detail
+                    .clone()
+                    .unwrap_or_else(|| "Wartet auf Freigabe oder Eingabe".to_owned()),
+            });
+            return;
+        }
+        "waiting_plan_approval" => {
+            items.push(InboxEintrag {
+                kind: InboxArt::WaitingPlanApproval,
+                run_id: run_id_str.to_owned(),
+                title,
+                project,
+                updated_at,
+                detail: "Plan wartet auf Freigabe".to_owned(),
+            });
+            return;
+        }
+        _ => {}
+    }
+
+    if ist_schrittlauf || archiviert {
+        return;
+    }
+
+    if crate::befehle::ist_terminal_zustand(&lauf.zustand) {
+        let kopf = InboxKopf {
+            run_id: run_id_str.to_owned(),
+            wurzel,
+            title: title.clone(),
+            project: project.clone(),
+            updated_at: updated_at.clone(),
+        };
+        pending_eintrag_aktualisieren(
+            pending_nach_schluessel,
+            ctx.zustand,
+            ctx.index,
+            eintrag,
+            &kopf,
+        );
+    }
+
+    if lauf.zustand == "failed"
+        && !ist_quittiert(meta, &updated_at)
+        && zeit_lesen(&updated_at).is_some_and(|ts| ts >= ctx.fehler_grenze)
+    {
+        items.push(InboxEintrag {
+            kind: InboxArt::Failed,
+            run_id: run_id_str.to_owned(),
+            title,
+            project,
+            updated_at,
+            detail: eintrag
+                .fehler_detail
+                .clone()
+                .unwrap_or_else(|| "Lauf fehlgeschlagen".to_owned()),
+        });
+    }
+}
+
 pub(super) fn sammeln(zustand: &AppState, jetzt: OffsetDateTime) -> Result<InboxAntwort, String> {
     let Some(ledger) = ledger_lesen(&zustand.daten)? else {
         return Ok(InboxAntwort {
@@ -193,126 +354,17 @@ pub(super) fn sammeln(zustand: &AppState, jetzt: OffsetDateTime) -> Result<Inbox
     // Arbeitskopien koennen von mehreren Folgelauf-Eintraegen derselben Unterhaltung
     // geteilt werden: pro Arbeitskopie (oder Gespraechswurzel) nur den juengsten Lauf zeigen.
     let mut pending_nach_schluessel: HashMap<String, InboxEintrag> = HashMap::new();
+    let ctx = InboxKontext {
+        zustand,
+        index: &index,
+        cache: &cache,
+        gespraeche: gespraeche.as_ref(),
+        projekte: &projekte,
+        fehler_grenze,
+    };
 
     for lauf in &zustaende {
-        let run_id_str = lauf.run_id.as_str();
-        let Some(eintrag) = cache.get(run_id_str) else {
-            continue;
-        };
-        let wurzel = index
-            .vorfahren(run_id_str)
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| run_id_str.to_owned());
-        let meta = gespraeche
-            .as_ref()
-            .and_then(|g| g.conversations.get(&wurzel));
-        let geloescht_oder_papierkorb =
-            meta.is_some_and(|m| m.purged_at.is_some() || m.trashed_at.is_some());
-        if geloescht_oder_papierkorb {
-            continue;
-        }
-        let archiviert = meta.is_some_and(|m| m.archived_at.is_some());
-        let updated_at = eintrag.updated_at.clone();
-        let cwd = eintrag
-            .cwd
-            .bekannt()
-            .or_else(|| cache.get(&wurzel).and_then(|w| w.cwd.bekannt()))
-            .map(String::as_str);
-        let project = projekt_name(meta, cwd, &projekte);
-        let title = lauf_titel_aus_cache(meta, eintrag.title.as_deref(), run_id_str);
-        let ist_schrittlauf = index.ketten_eltern(run_id_str).is_some();
-
-        match lauf.zustand.as_str() {
-            "waiting_input" => {
-                items.push(InboxEintrag {
-                    kind: InboxArt::WaitingInput,
-                    run_id: run_id_str.to_owned(),
-                    title,
-                    project,
-                    updated_at,
-                    detail: eintrag
-                        .offene_freigabe_detail
-                        .clone()
-                        .unwrap_or_else(|| "Wartet auf Freigabe oder Eingabe".to_owned()),
-                });
-                continue;
-            }
-            "waiting_plan_approval" => {
-                items.push(InboxEintrag {
-                    kind: InboxArt::WaitingPlanApproval,
-                    run_id: run_id_str.to_owned(),
-                    title,
-                    project,
-                    updated_at,
-                    detail: "Plan wartet auf Freigabe".to_owned(),
-                });
-                continue;
-            }
-            _ => {}
-        }
-
-        if ist_schrittlauf || archiviert {
-            continue;
-        }
-
-        if crate::befehle::ist_terminal_zustand(&lauf.zustand) {
-            let kette = index.kette_ids(run_id_str);
-            let offen =
-                index
-                    .arbeitskopie_session(zustand, &kette)
-                    .map_or(0, |(session, basis)| {
-                        aenderungen::offene_aenderungen_fuer_session(
-                            zustand, &session, &basis, false,
-                        )
-                    });
-            if offen > 0 {
-                let schluessel = eintrag
-                    .arbeitskopie_schluessel
-                    .as_deref()
-                    .map(|s| format!("wc:{s}"))
-                    .unwrap_or_else(|| format!("conv:{wurzel}"));
-                let detail = if offen == 1 {
-                    "1 offene Änderung in der Arbeitskopie".to_owned()
-                } else {
-                    format!("{offen} offene Änderungen in der Arbeitskopie")
-                };
-                let kandidat = InboxEintrag {
-                    kind: InboxArt::PendingApply,
-                    run_id: run_id_str.to_owned(),
-                    title: title.clone(),
-                    project: project.clone(),
-                    updated_at: updated_at.clone(),
-                    detail,
-                };
-                let ersetzen = match pending_nach_schluessel.get(&schluessel) {
-                    None => true,
-                    Some(alt) => vergleiche_zeit_absteigend(&kandidat.updated_at, &alt.updated_at)
-                        .then_with(|| kandidat.run_id.cmp(&alt.run_id))
-                        .is_lt(),
-                };
-                if ersetzen {
-                    pending_nach_schluessel.insert(schluessel, kandidat);
-                }
-            }
-        }
-
-        if lauf.zustand == "failed"
-            && !ist_quittiert(meta, &updated_at)
-            && zeit_lesen(&updated_at).is_some_and(|ts| ts >= fehler_grenze)
-        {
-            items.push(InboxEintrag {
-                kind: InboxArt::Failed,
-                run_id: run_id_str.to_owned(),
-                title,
-                project,
-                updated_at,
-                detail: eintrag
-                    .fehler_detail
-                    .clone()
-                    .unwrap_or_else(|| "Lauf fehlgeschlagen".to_owned()),
-            });
-        }
+        inbox_lauf_verarbeiten(lauf, &ctx, &mut items, &mut pending_nach_schluessel);
     }
 
     items.extend(pending_nach_schluessel.into_values());

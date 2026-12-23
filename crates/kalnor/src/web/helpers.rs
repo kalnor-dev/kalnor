@@ -543,6 +543,267 @@ pub(super) fn arbeitslabel_fuer_aufruf(name: &str, input: &Value) -> String {
     kuerzen_zeichen(&text, 96)
 }
 
+struct AktivitaetsSammler {
+    aufgaben: Vec<AufgabenZustand>,
+    naechste_task_id: u64,
+    subagents_total: u64,
+    subagents_active: u64,
+    swarm_aktive: std::collections::BTreeSet<String>,
+    swarm_messages: u64,
+}
+
+impl AktivitaetsSammler {
+    fn aufgaben_aus_steps(&mut self, input: &Value) {
+        let Some(steps) = input.get("steps").and_then(Value::as_array) else {
+            return;
+        };
+        self.aufgaben.clear();
+        for (idx, step) in steps.iter().enumerate() {
+            let Some(obj) = step.as_object() else {
+                continue;
+            };
+            let titel = obj
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            let status = normalisiere_aufgaben_status(
+                obj.get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pending"),
+            )
+            .to_owned();
+            self.aufgaben.push(AufgabenZustand {
+                id: format!("s-{}", idx + 1),
+                titel,
+                active_form: None,
+                status,
+            });
+        }
+    }
+
+    fn aufgaben_aus_todos(&mut self, input: &Value) {
+        let Some(todos) = input.get("todos").and_then(Value::as_array) else {
+            return;
+        };
+        self.aufgaben.clear();
+        for (idx, todo) in todos.iter().enumerate() {
+            let Some(obj) = todo.as_object() else {
+                continue;
+            };
+            let titel = obj
+                .get("content")
+                .or_else(|| obj.get("title"))
+                .or_else(|| obj.get("subject"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_owned();
+            let active_form = obj
+                .get("activeForm")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let status = normalisiere_aufgaben_status(
+                obj.get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pending"),
+            )
+            .to_owned();
+            self.aufgaben.push(AufgabenZustand {
+                id: obj
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("t-{}", idx + 1)),
+                titel,
+                active_form,
+                status,
+            });
+        }
+    }
+
+    fn aufgabe_anlegen(&mut self, input: &Value) {
+        let id = input
+            .get("taskId")
+            .or_else(|| input.get("id"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                let s = self.naechste_task_id.to_string();
+                self.naechste_task_id = self.naechste_task_id.saturating_add(1);
+                s
+            });
+        let titel = input
+            .get("subject")
+            .or_else(|| input.get("title"))
+            .or_else(|| input.get("description"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_owned();
+        let active_form = input
+            .get("activeForm")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let status = normalisiere_aufgaben_status(
+            input
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("pending"),
+        )
+        .to_owned();
+        self.aufgaben.push(AufgabenZustand {
+            id,
+            titel,
+            active_form,
+            status,
+        });
+    }
+
+    fn aufgabe_aktualisieren(&mut self, input: &Value) {
+        let ziel_id = input
+            .get("taskId")
+            .or_else(|| input.get("id"))
+            .and_then(|v| match v {
+                Value::String(s) => Some(s.trim().to_owned()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            });
+        if let Some(ziel) = ziel_id
+            && let Some(eintrag) = self.aufgaben.iter_mut().find(|a| a.id == ziel)
+        {
+            if let Some(status) = input.get("status").and_then(Value::as_str) {
+                if status.trim().eq_ignore_ascii_case("deleted") {
+                    self.aufgaben.retain(|a| a.id != ziel);
+                    return;
+                }
+                eintrag.status = normalisiere_aufgaben_status(status).to_owned();
+            }
+            if let Some(titel) = input
+                .get("subject")
+                .or_else(|| input.get("title"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                eintrag.titel = titel.to_owned();
+            }
+            if let Some(af) = input
+                .get("activeForm")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                eintrag.active_form = Some(af.to_owned());
+            }
+        }
+    }
+
+    fn verarbeite_aufgaben_aufruf(&mut self, name: &str, input: &Value) {
+        match name {
+            "update_steps" | "update_plan" => self.aufgaben_aus_steps(input),
+            "TodoWrite" => self.aufgaben_aus_todos(input),
+            "TaskCreate" => self.aufgabe_anlegen(input),
+            "TaskUpdate" => self.aufgabe_aktualisieren(input),
+            "TaskStop" => {
+                let ziel_id = input
+                    .get("task_id")
+                    .or_else(|| input.get("taskId"))
+                    .or_else(|| input.get("id"))
+                    .and_then(|v| match v {
+                        Value::String(s) => Some(s.trim().to_owned()),
+                        Value::Number(n) => Some(n.to_string()),
+                        _ => None,
+                    });
+                if let Some(ziel) = ziel_id
+                    && let Some(eintrag) = self.aufgaben.iter_mut().find(|a| a.id == ziel)
+                {
+                    eintrag.status = "skipped".to_owned();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn verarbeite_agent_aufruf(
+        &mut self,
+        name: &str,
+        input: &Value,
+        lauf_aktiv: bool,
+        call_fertig: bool,
+    ) {
+        match name {
+            "subagent_info" => {
+                let anzahl = input
+                    .get("subagents")
+                    .and_then(Value::as_array)
+                    .map(|a| a.len() as u64)
+                    .unwrap_or(1);
+                self.subagents_total = self.subagents_total.saturating_add(anzahl);
+                if lauf_aktiv && !call_fertig {
+                    self.subagents_active = self.subagents_active.saturating_add(anzahl);
+                }
+            }
+            "invoke_subagent" | "Agent" | "Task" | "spawn_agent" | "collab_agent" => {
+                let anzahl = input
+                    .get("subagents")
+                    .and_then(Value::as_array)
+                    .map(|a| a.len() as u64)
+                    .unwrap_or(1);
+                self.subagents_total = self.subagents_total.saturating_add(anzahl);
+                if lauf_aktiv && !call_fertig {
+                    self.subagents_active = self.subagents_active.saturating_add(anzahl);
+                }
+                self.swarm_messages = self.swarm_messages.saturating_add(1);
+            }
+            "send_message" | "SendMessage" | "send_input" | "manage_subagents" => {
+                self.swarm_messages = self.swarm_messages.saturating_add(1);
+            }
+            "swarm" => {
+                let aktion = input.get("action").and_then(Value::as_str).unwrap_or("");
+                match aktion {
+                    "add" => {
+                        let anzahl = swarm_anzahl_aus_add(input);
+                        self.subagents_total = self.subagents_total.saturating_add(anzahl);
+                        let basis = input
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("worker");
+                        if anzahl > 1 {
+                            for i in 1..=anzahl {
+                                self.swarm_aktive.insert(format!("{basis}-{i}"));
+                            }
+                        } else {
+                            self.swarm_aktive.insert(basis.to_owned());
+                        }
+                        self.swarm_messages = self.swarm_messages.saturating_add(1);
+                    }
+                    "kill" => {
+                        if let Some(ziel) = input.get("name").and_then(Value::as_str) {
+                            self.swarm_aktive.remove(ziel.trim());
+                        }
+                        self.swarm_messages = self.swarm_messages.saturating_add(1);
+                    }
+                    "model" | "title" => {
+                        self.swarm_messages = self.swarm_messages.saturating_add(1);
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 pub(super) fn aktivitaets_kurzstand(ereignisse: &[Ereignis], lauf_aktiv: bool) -> Value {
     let kollaboration = codex_kollaboration::Projektion::lesen(ereignisse);
     let fertige_calls: std::collections::HashSet<&str> = ereignisse
@@ -553,12 +814,14 @@ pub(super) fn aktivitaets_kurzstand(ereignisse: &[Ereignis], lauf_aktiv: bool) -
         })
         .collect();
 
-    let mut aufgaben: Vec<AufgabenZustand> = Vec::new();
-    let mut naechste_task_id: u64 = 1;
-    let mut subagents_total = kollaboration.anzahl();
-    let mut subagents_active = if lauf_aktiv { kollaboration.aktiv() } else { 0 };
-    let mut swarm_aktive: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-    let mut swarm_messages = kollaboration.nachrichten();
+    let mut sammler = AktivitaetsSammler {
+        aufgaben: Vec::new(),
+        naechste_task_id: 1,
+        subagents_total: kollaboration.anzahl(),
+        subagents_active: if lauf_aktiv { kollaboration.aktiv() } else { 0 },
+        swarm_aktive: std::collections::BTreeSet::new(),
+        swarm_messages: kollaboration.nachrichten(),
+    };
     let mut letzter_laufender_aufruf: Option<String> = None;
     let mut letzter_aufruf_label: Option<String> = None;
 
@@ -579,241 +842,24 @@ pub(super) fn aktivitaets_kurzstand(ereignisse: &[Ereignis], lauf_aktiv: bool) -
         if kollaboration.eigener_aufruf(name) {
             continue;
         }
-        match name {
-            "update_steps" | "update_plan" => {
-                if let Some(steps) = input.get("steps").and_then(Value::as_array) {
-                    aufgaben.clear();
-                    for (idx, step) in steps.iter().enumerate() {
-                        let Some(obj) = step.as_object() else {
-                            continue;
-                        };
-                        let titel = obj
-                            .get("title")
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .trim()
-                            .to_owned();
-                        let status = normalisiere_aufgaben_status(
-                            obj.get("status")
-                                .and_then(Value::as_str)
-                                .unwrap_or("pending"),
-                        )
-                        .to_owned();
-                        aufgaben.push(AufgabenZustand {
-                            id: format!("s-{}", idx + 1),
-                            titel,
-                            active_form: None,
-                            status,
-                        });
-                    }
-                }
-            }
-            "TodoWrite" => {
-                if let Some(todos) = input.get("todos").and_then(Value::as_array) {
-                    aufgaben.clear();
-                    for (idx, todo) in todos.iter().enumerate() {
-                        let Some(obj) = todo.as_object() else {
-                            continue;
-                        };
-                        let titel = obj
-                            .get("content")
-                            .or_else(|| obj.get("title"))
-                            .or_else(|| obj.get("subject"))
-                            .and_then(Value::as_str)
-                            .unwrap_or("")
-                            .trim()
-                            .to_owned();
-                        let active_form = obj
-                            .get("activeForm")
-                            .and_then(Value::as_str)
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_owned);
-                        let status = normalisiere_aufgaben_status(
-                            obj.get("status")
-                                .and_then(Value::as_str)
-                                .unwrap_or("pending"),
-                        )
-                        .to_owned();
-                        aufgaben.push(AufgabenZustand {
-                            id: obj
-                                .get("id")
-                                .and_then(Value::as_str)
-                                .map(str::to_owned)
-                                .unwrap_or_else(|| format!("t-{}", idx + 1)),
-                            titel,
-                            active_form,
-                            status,
-                        });
-                    }
-                }
-            }
-            "TaskCreate" => {
-                let id = input
-                    .get("taskId")
-                    .or_else(|| input.get("id"))
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| {
-                        let s = naechste_task_id.to_string();
-                        naechste_task_id = naechste_task_id.saturating_add(1);
-                        s
-                    });
-                let titel = input
-                    .get("subject")
-                    .or_else(|| input.get("title"))
-                    .or_else(|| input.get("description"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .trim()
-                    .to_owned();
-                let active_form = input
-                    .get("activeForm")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned);
-                let status = normalisiere_aufgaben_status(
-                    input
-                        .get("status")
-                        .and_then(Value::as_str)
-                        .unwrap_or("pending"),
-                )
-                .to_owned();
-                aufgaben.push(AufgabenZustand {
-                    id,
-                    titel,
-                    active_form,
-                    status,
-                });
-            }
-            "TaskUpdate" => {
-                let ziel_id =
-                    input
-                        .get("taskId")
-                        .or_else(|| input.get("id"))
-                        .and_then(|v| match v {
-                            Value::String(s) => Some(s.trim().to_owned()),
-                            Value::Number(n) => Some(n.to_string()),
-                            _ => None,
-                        });
-                if let Some(ziel) = ziel_id
-                    && let Some(eintrag) = aufgaben.iter_mut().find(|a| a.id == ziel)
-                {
-                    if let Some(status) = input.get("status").and_then(Value::as_str) {
-                        if status.trim().eq_ignore_ascii_case("deleted") {
-                            aufgaben.retain(|a| a.id != ziel);
-                            continue;
-                        }
-                        eintrag.status = normalisiere_aufgaben_status(status).to_owned();
-                    }
-                    if let Some(titel) = input
-                        .get("subject")
-                        .or_else(|| input.get("title"))
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        eintrag.titel = titel.to_owned();
-                    }
-                    if let Some(af) = input
-                        .get("activeForm")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                    {
-                        eintrag.active_form = Some(af.to_owned());
-                    }
-                }
-            }
-            "TaskStop" => {
-                let ziel_id = input
-                    .get("task_id")
-                    .or_else(|| input.get("taskId"))
-                    .or_else(|| input.get("id"))
-                    .and_then(|v| match v {
-                        Value::String(s) => Some(s.trim().to_owned()),
-                        Value::Number(n) => Some(n.to_string()),
-                        _ => None,
-                    });
-                if let Some(ziel) = ziel_id
-                    && let Some(eintrag) = aufgaben.iter_mut().find(|a| a.id == ziel)
-                {
-                    eintrag.status = "skipped".to_owned();
-                }
-            }
-            "subagent_info" => {
-                let anzahl = input
-                    .get("subagents")
-                    .and_then(Value::as_array)
-                    .map(|a| a.len() as u64)
-                    .unwrap_or(1);
-                subagents_total = subagents_total.saturating_add(anzahl);
-                if lauf_aktiv && !call_fertig {
-                    subagents_active = subagents_active.saturating_add(anzahl);
-                }
-            }
-            "invoke_subagent" | "Agent" | "Task" | "spawn_agent" | "collab_agent" => {
-                let anzahl = input
-                    .get("subagents")
-                    .and_then(Value::as_array)
-                    .map(|a| a.len() as u64)
-                    .unwrap_or(1);
-                subagents_total = subagents_total.saturating_add(anzahl);
-                if lauf_aktiv && !call_fertig {
-                    subagents_active = subagents_active.saturating_add(anzahl);
-                }
-                swarm_messages = swarm_messages.saturating_add(1);
-            }
-            "send_message" | "SendMessage" | "send_input" | "manage_subagents" => {
-                swarm_messages = swarm_messages.saturating_add(1);
-            }
-            "swarm" => {
-                let aktion = input.get("action").and_then(Value::as_str).unwrap_or("");
-                match aktion {
-                    "add" => {
-                        let anzahl = swarm_anzahl_aus_add(input);
-                        subagents_total = subagents_total.saturating_add(anzahl);
-                        let basis = input
-                            .get("name")
-                            .and_then(Value::as_str)
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .unwrap_or("worker");
-                        if anzahl > 1 {
-                            for i in 1..=anzahl {
-                                swarm_aktive.insert(format!("{basis}-{i}"));
-                            }
-                        } else {
-                            swarm_aktive.insert(basis.to_owned());
-                        }
-                        swarm_messages = swarm_messages.saturating_add(1);
-                    }
-                    "kill" => {
-                        if let Some(ziel) = input.get("name").and_then(Value::as_str) {
-                            swarm_aktive.remove(ziel.trim());
-                        }
-                        swarm_messages = swarm_messages.saturating_add(1);
-                    }
-                    "model" | "title" => {
-                        swarm_messages = swarm_messages.saturating_add(1);
-                    }
-                    _ => {}
-                }
-            }
-            _ => {}
-        }
+        sammler.verarbeite_aufgaben_aufruf(name, input);
+        sammler.verarbeite_agent_aufruf(name, input, lauf_aktiv, call_fertig);
     }
 
     if lauf_aktiv {
-        subagents_active = subagents_active.saturating_add(swarm_aktive.len() as u64);
+        sammler.subagents_active = sammler
+            .subagents_active
+            .saturating_add(sammler.swarm_aktive.len() as u64);
     }
 
-    let tasks_total = aufgaben.len() as u64;
-    let tasks_done = aufgaben.iter().filter(|a| a.status == "done").count() as u64;
-    let active_task = aufgaben
+    let tasks_total = sammler.aufgaben.len() as u64;
+    let tasks_done = sammler
+        .aufgaben
+        .iter()
+        .filter(|a| a.status == "done")
+        .count() as u64;
+    let active_task = sammler
+        .aufgaben
         .iter()
         .find(|a| a.status == "in_progress")
         .and_then(|a| {
@@ -838,9 +884,9 @@ pub(super) fn aktivitaets_kurzstand(ereignisse: &[Ereignis], lauf_aktiv: bool) -
         "tasks_done": tasks_done,
         "tasks_total": tasks_total,
         "active_task": active_task,
-        "subagents_total": subagents_total,
-        "subagents_active": subagents_active,
-        "swarm_messages": swarm_messages,
+        "subagents_total": sammler.subagents_total,
+        "subagents_active": sammler.subagents_active,
+        "swarm_messages": sammler.swarm_messages,
         "working_label": working_label,
     })
 }
