@@ -1,7 +1,7 @@
 // Projekt-Kontext-Editor fuer #dlg-projekt:
 // instructions, default_backend, default_model, default_access, default_mcp, pinned_notes.
 
-import { byId, clear, el } from "./dom.js";
+import { byId, clear, el, tr } from "./dom.js";
 
 const MAX_INSTRUCTIONS_BYTES = 16 * 1024;
 const VALID_ACCESS = new Set(["none", "read", "write", "exec"]);
@@ -49,17 +49,19 @@ export function validateProjectContext(values) {
   if (instructions) {
     const bytes = new TextEncoder().encode(instructions).length;
     if (bytes > MAX_INSTRUCTIONS_BYTES) {
-      return "Projekt-Instruktionen dürfen höchstens 16 KiB groß sein.";
+      return tr("project_context.instructions_too_large", "Project instructions must not exceed 16 KiB.");
     }
   }
   const access = typeof values.default_access === "string" ? values.default_access.trim() : "";
   if (access && !VALID_ACCESS.has(access)) {
-    return "Ungültige Zugriffsstufe.";
+    return tr("project_context.invalid_access", "Invalid access level.");
   }
   const notes = parseListInput(values.pinned_notes_text);
   for (let i = 0; i < notes.length; i += 1) {
     if (!isValidPinnedNotePath(notes[i])) {
-      return "Ungültiger Notizpfad: „" + notes[i] + "“ (nur relative Pfade ohne .. oder führenden /).";
+      return tr("project_context.invalid_note_path", "Invalid note path: \"{path}\" (relative paths without .. or leading / only).", {
+        path: notes[i],
+      });
     }
   }
   return "";
@@ -94,7 +96,7 @@ export function createProjectContextController(bridge) {
     }
     const backends = bridge.getBackends();
     clear(backendEl);
-    const noneOpt = el("option", "", "Standard (global)");
+    const noneOpt = el("option", "", tr("project_context.default_global", "Default (global)"));
     noneOpt.value = "";
     backendEl.appendChild(noneOpt);
     const seen = new Set();

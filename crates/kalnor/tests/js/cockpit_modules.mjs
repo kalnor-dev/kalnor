@@ -75,7 +75,7 @@ const paletteItems = buildPaletteItems({
 });
 assert.equal(paletteItems[0].kind, "run");
 assert.equal(paletteItems[0].runId, "r_123");
-assert.equal(paletteItems[0].badge, "Antwort");
+assert.equal(paletteItems[0].badge, "Reply");
 assert.equal(paletteItems[1].kind, "project");
 assert.equal(paletteItems[1].projectId, "p1");
 
@@ -110,7 +110,7 @@ assert.deepEqual(partialPayload, {
   files: ["src/b.rs"],
   hunks: { "src/a.rs": [0, 2] },
 });
-assert.equal(formatSelectionLabel(summarizeSelection(sel)), "Auswahl (1 Datei, 2 Hunks)");
+assert.equal(formatSelectionLabel(summarizeSelection(sel)), "Selection (1 file, 2 hunks)");
 
 // Wieder-Aktivieren des letzten fehlenden Hunks stuft auf volle Datei hoch (nie doppelt in files + hunks!)
 toggleHunkSelection(sel, "src/a.rs", 1, true, [0, 1, 2]);
@@ -140,7 +140,7 @@ const hunkPrompt = formatHunkCommentPrompt("src/a.rs", {
     { kind: "+", text: "let y = 3;" },
   ],
 });
-assert.match(hunkPrompt, /Kommentar zu `src\/a\.rs` \(@@ -10,2 \+12,2 @@\):/);
+assert.match(hunkPrompt, /Comment on `src\/a\.rs` \(@@ -10,2 \+12,2 @@\):/);
 assert.match(hunkPrompt, /- let y = 2;/);
 assert.match(hunkPrompt, /\+ let y = 3;/);
 
@@ -186,7 +186,7 @@ const grouped = groupInboxItems([
 ]);
 assert.deepEqual(
   grouped.map((g) => g.label),
-  ["Freigabe", "Plan prüfen", "Offene Änderungen", "Fehler"]
+  ["Approval", "Review plan", "Pending changes", "Errors"]
 );
 assert.equal(grouped[0].items[0].run_id, "r1");
 assert.equal(inboxTargetTab("pending_apply"), "aenderungen");
@@ -204,10 +204,10 @@ const okBytes = "ä".repeat(8192); // 16384 UTF-8 Bytes (genau am Limit)
 assert.equal(validateProjectContext({ instructions: okBytes, default_access: "write", pinned_notes_text: "" }), "");
 const tooBig = "ä".repeat(8192) + "a"; // 16385 UTF-8 Bytes (ueber dem Limit)
 assert.match(validateProjectContext({ instructions: tooBig, default_access: "", pinned_notes_text: "" }), /16 KiB/);
-assert.match(validateProjectContext({ instructions: "", default_access: "root", pinned_notes_text: "" }), /Zugriffsstufe/);
+assert.match(validateProjectContext({ instructions: "", default_access: "root", pinned_notes_text: "" }), /access level/i);
 assert.match(
   validateProjectContext({ instructions: "", default_access: "", pinned_notes_text: "../evil.md" }),
-  /Notizpfad/
+  /note path/i
 );
 
 assert.deepEqual(
@@ -228,5 +228,39 @@ assert.deepEqual(
     pinned_notes: ["work/wissen/arch.md", "public/kontext/index.md"],
   }
 );
+
+// ---------- 7. i18n-Aufloesung ueber KalnorI18n ----------
+const prevWindow = globalThis.window;
+try {
+  globalThis.window = {
+    KalnorI18n: {
+      t(key, params) {
+        const de = {
+          "diff.one_file": "1 Datei",
+          "diff.many_hunks": "{count} Hunks",
+          "diff.selection_label": "Auswahl ({parts})",
+          "inbox.group.waiting_input": "Freigabe",
+        };
+        let text = Object.hasOwn(de, key) ? de[key] : key;
+        if (params) {
+          for (const [k, v] of Object.entries(params)) {
+            text = text.split("{" + k + "}").join(String(v));
+          }
+        }
+        return text;
+      },
+    },
+  };
+  assert.equal(formatSelectionLabel(summarizeSelection({
+    eligible: new Set(["a.rs", "b.rs"]),
+    selectedFiles: new Set(["a.rs"]),
+    selectedHunks: new Map([["b.rs", new Set([0, 2])]]),
+    conflictPaths: new Set(),
+  })), "Auswahl (1 Datei, 2 Hunks)");
+  assert.equal(groupInboxItems([{ kind: "waiting_input", run_id: "r1" }])[0].label, "Freigabe");
+} finally {
+  if (prevWindow === undefined) delete globalThis.window;
+  else globalThis.window = prevWindow;
+}
 
 console.log("cockpit_modules.mjs: alle Assertions bestanden");

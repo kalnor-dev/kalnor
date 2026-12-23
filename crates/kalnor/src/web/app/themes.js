@@ -14,6 +14,22 @@ const SELECTS = {
   dark: ["ein-palette-dark", "am-palette-dark"]
 };
 
+function tr(key, fallback, params) {
+  const win = typeof globalThis !== "undefined" ? globalThis.window : undefined;
+  if (win && win.KalnorI18n && typeof win.KalnorI18n.t === "function") {
+    const res = win.KalnorI18n.t(key, params);
+    if (res && res !== key) return res;
+  }
+  if (typeof fallback === "string" && params && typeof params === "object") {
+    let text = fallback;
+    Object.keys(params).forEach((k) => {
+      text = text.split("{" + k + "}").join(String(params[k]));
+    });
+    return text;
+  }
+  return fallback !== undefined ? fallback : key;
+}
+
 function element(tag, className, value) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -51,13 +67,13 @@ export function themeCatalogValid(catalog) {
 
 /** Parses one bounded UTF-8 JSON package. No archive, script, or style content is processed. */
 export async function readThemePackage(file) {
-  if (!file || !/\.json$/i.test(file.name || "")) throw new Error("Bitte eine Theme-Datei mit der Endung .json auswählen.");
-  if (file.size > THEME_PACKAGE_MAX_BYTES) throw new Error("Die Theme-Datei darf höchstens 64 KiB groß sein.");
+  if (!file || !/\.json$/i.test(file.name || "")) throw new Error(tr("themes.err_extension", "Please select a theme file with the .json extension."));
+  if (file.size > THEME_PACKAGE_MAX_BYTES) throw new Error(tr("themes.err_size", "The theme file must not exceed 64 KiB."));
   const text = await file.text();
-  if (new TextEncoder().encode(text).length > THEME_PACKAGE_MAX_BYTES) throw new Error("Die Theme-Datei darf höchstens 64 KiB groß sein.");
+  if (new TextEncoder().encode(text).length > THEME_PACKAGE_MAX_BYTES) throw new Error(tr("themes.err_size", "The theme file must not exceed 64 KiB."));
   let pack;
-  try { pack = JSON.parse(text); } catch { throw new Error("Die Theme-Datei enthält kein gültiges JSON."); }
-  if (!pack || typeof pack !== "object" || Array.isArray(pack)) throw new Error("Ein einzelnes Theme-Paket als JSON-Objekt ist erforderlich.");
+  try { pack = JSON.parse(text); } catch { throw new Error(tr("themes.err_invalid_json", "The theme file does not contain valid JSON.")); }
+  if (!pack || typeof pack !== "object" || Array.isArray(pack)) throw new Error(tr("themes.err_not_object", "A single theme package JSON object is required."));
   return pack;
 }
 
@@ -67,7 +83,7 @@ function swatches(pack) {
   svg.setAttribute("height", "20");
   svg.setAttribute("viewBox", "0 0 112 20");
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Farben für Hintergrund, Text, Akzent und Status");
+  svg.setAttribute("aria-label", tr("themes.swatches_aria", "Colors for background, text, accent, and status"));
   ["background", "text", "accent", "success", "error", "warning"].forEach((role, index) => {
     const color = pack.colors[role];
     if (!HEX.test(color || "")) return;
@@ -129,7 +145,7 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
     return current || getPreference();
   }
   function errorMessage(error) {
-    notify(error && typeof error.message === "string" ? error.message : "Theme-Paket konnte nicht verarbeitet werden.");
+    notify(error && typeof error.message === "string" ? error.message : tr("themes.err_process", "Theme package could not be processed."));
   }
   function updateButtons() {
     const blocked = busy || pendingDeletion !== null;
@@ -140,7 +156,13 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
       const active = id === selected.palette_light || id === selected.palette_dark;
       const standard = DEFAULT_IDS.has(id);
       button.disabled = blocked || active || standard;
-      button.title = standard ? "Das Standardpaar bleibt als Rückfall verfügbar." : active ? "Wähle zuerst ein anderes Theme." : catalog.builtin_ids.includes(id) ? "Ausblenden; mitgelieferte Themes lassen sich jederzeit wieder einblenden." : "Installierte Kopie endgültig löschen; die ursprüngliche JSON-Datei bleibt erhalten.";
+      button.title = standard
+        ? tr("themes.title_default_kept", "The default pair remains available as a fallback.")
+        : active
+          ? tr("themes.title_select_other", "Select another theme first.")
+          : catalog.builtin_ids.includes(id)
+            ? tr("themes.title_hide_builtin", "Hide; built-in themes can be restored at any time.")
+            : tr("themes.title_delete_custom", "Delete the installed copy; the original JSON file is preserved.");
     }
   }
   function applyIcons() {
@@ -196,7 +218,7 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
         const select = document.getElementById(id);
         if (!select) continue;
         const groups = [];
-        for (const [label, filter] of [["Kalnor", pack => builtin.has(pack.id)], ["Eigene Pakete", pack => !builtin.has(pack.id)]]) {
+        for (const [label, filter] of [["Kalnor", pack => builtin.has(pack.id)], [tr("themes.group_custom", "Custom packages"), pack => !builtin.has(pack.id)]]) {
           const group = element("optgroup");
           group.label = label;
           for (const pack of catalog.themes.filter(pack => pack.mode === mode && filter(pack))) {
@@ -207,7 +229,7 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
           if (group.children.length) groups.push(group);
         }
         const older = element("optgroup");
-        older.label = "Bisherige Paletten";
+        older.label = tr("themes.group_legacy", "Legacy palettes");
         for (const option of legacy.get(id) || []) {
           if (!catalog.themes.some(pack => pack.id === option.value)) older.appendChild(option.cloneNode(true));
         }
@@ -243,16 +265,16 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
   }
   function requestDeletion(pack) {
     if (typeof pack.revision !== "string" || !REVISION.test(pack.revision)) {
-      notify("Der Paketstand ist unbekannt. Bitte lade die Theme-Liste neu. Das Paket wurde nicht gelöscht.");
+      notify(tr("themes.err_revision_missing_delete", "Package revision is unknown. Please reload the theme list. The package was not deleted."));
       return;
     }
     if (busy || pendingDeletion !== null || !removalAllowed(pack.id)) return;
     if (!deleteDialog || typeof deleteDialog.showModal !== "function") {
-      notify("Dieser Browser kann den Löschdialog nicht öffnen. Das Paket wurde nicht gelöscht.");
+      notify(tr("themes.err_dialog_unsupported", "This browser cannot open the delete dialog. The package was not deleted."));
       return;
     }
     pendingDeletion = pack;
-    deleteDescription.textContent = "Die in Kalnor installierte Kopie von „" + pack.name + "“ wird gelöscht. Deine ursprüngliche JSON-Datei bleibt erhalten. Du kannst das Paket vorher exportieren und später erneut importieren.";
+    deleteDescription.textContent = tr("themes.delete_desc", "The copy of \"{name}\" installed in Kalnor will be deleted. Your original JSON file is preserved. You can export the package first and re-import it later.", { name: pack.name });
     try {
       deleteDialog.showModal();
       updateButtons();
@@ -268,7 +290,7 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
     dialog.setAttribute("aria-labelledby", "theme-package-delete-title");
     dialog.setAttribute("aria-describedby", "theme-package-delete-description");
     const header = element("header", "dialog-kopf");
-    const title = element("h2", "", "Theme-Paket löschen?");
+    const title = element("h2", "", tr("themes.delete_title", "Delete theme package?"));
     title.id = "theme-package-delete-title";
     header.appendChild(title);
     const body = element("div", "dialog-koerper");
@@ -277,11 +299,11 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
     body.appendChild(deleteDescription);
     const footer = element("footer", "dialog-fuss");
     const actions = element("div", "dialog-knoepfe");
-    const cancel = element("button", "knopf", "Abbrechen");
+    const cancel = element("button", "knopf", tr("common.cancel", "Cancel"));
     cancel.type = "button";
     cancel.autofocus = true;
     cancel.addEventListener("click", closeDeleteDialog);
-    const confirm = element("button", "knopf gefahr", "Paket löschen");
+    const confirm = element("button", "knopf gefahr", tr("themes.delete_button", "Delete package"));
     confirm.id = "theme-package-delete-confirm";
     confirm.type = "button";
     confirm.addEventListener("click", async () => {
@@ -289,11 +311,11 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
       if (!pack || busy) return;
       if (!removalAllowed(pack.id)) {
         closeDeleteDialog();
-        notify("Wähle zuerst ein anderes Theme. Das Paket wurde nicht gelöscht.");
+        notify(tr("themes.err_select_other_delete", "Select another theme first. The package was not deleted."));
         return;
       }
       closeDeleteDialog();
-      await mutate(() => post("/api/settings/themes/remove", { id: pack.id, revision: pack.revision }), "Installiertes Theme-Paket gelöscht.");
+      await mutate(() => post("/api/settings/themes/remove", { id: pack.id, revision: pack.revision }), tr("themes.deleted", "Installed theme package deleted."));
     });
     actions.append(cancel, confirm);
     footer.appendChild(actions);
@@ -323,29 +345,31 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
     if (!rows) return;
     const children = [];
     removalButtons.clear();
-    if (summary) summary.textContent = "Verfügbare Pakete (" + catalog.themes.length + ")";
+    if (summary) summary.textContent = tr("themes.available_count", "Available packages ({count})", { count: catalog.themes.length });
     const builtin = new Set(catalog.builtin_ids);
     for (const pack of catalog.themes) {
       const row = element("div", "ein-zeile");
       const description = element("div", "ein-text");
       description.appendChild(element("strong", "ein-name", pack.name));
-      description.appendChild(element("p", "ein-hilfe", (pack.mode === "light" ? "Hell" : "Dunkel") + " · " + (builtin.has(pack.id) ? "Mitgeliefert" : "Importiert")));
+      const modeLabel = pack.mode === "light" ? tr("themes.mode_light", "Light") : tr("themes.mode_dark", "Dark");
+      const sourceLabel = builtin.has(pack.id) ? tr("themes.source_builtin", "Built-in") : tr("themes.source_imported", "Imported");
+      description.appendChild(element("p", "ein-hilfe", modeLabel + " · " + sourceLabel));
       description.appendChild(swatches(pack));
       const actions = element("div", "ein-steuer theme-package-actions");
-      const download = element("button", "knopf", "Exportieren");
+      const download = element("button", "knopf", tr("themes.export", "Export"));
       download.type = "button";
       download.addEventListener("click", () => exportPackage(pack));
       const isBuiltin = builtin.has(pack.id);
-      const remove = element("button", "knopf", isBuiltin ? "Ausblenden" : "Paket löschen");
+      const remove = element("button", "knopf", isBuiltin ? tr("themes.hide", "Hide") : tr("themes.delete_button", "Delete package"));
       remove.type = "button";
       remove.addEventListener("click", () => {
         if (!removalAllowed(pack.id)) return;
         if (typeof pack.revision !== "string" || !REVISION.test(pack.revision)) {
-          notify("Der Paketstand ist unbekannt. Bitte lade die Theme-Liste neu.");
+          notify(tr("themes.err_revision_missing", "Package revision is unknown. Please reload the theme list."));
           return;
         }
         return isBuiltin
-          ? mutate(() => post("/api/settings/themes/remove", { id: pack.id, revision: pack.revision }), "Theme ausgeblendet.")
+          ? mutate(() => post("/api/settings/themes/remove", { id: pack.id, revision: pack.revision }), tr("themes.hidden", "Theme hidden."))
           : requestDeletion(pack);
       });
       removalButtons.set(pack.id, remove);
@@ -360,7 +384,7 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
     const request = ++generation;
     const next = await api("/api/settings/themes");
     if (request !== generation) return;
-    if (!themeCatalogValid(next)) throw new Error("Der Theme-Katalog ist ungültig.");
+    if (!themeCatalogValid(next)) throw new Error(tr("themes.err_catalog_invalid", "The theme catalog is invalid."));
     catalog = next;
     registerThemes(catalog.themes);
     fillSelects();
@@ -370,32 +394,32 @@ export async function setupThemePackages({ api, post, notify, registerThemes, on
   }
 
   if (host) {
-    const heading = element("h3", "ein-gruppe-titel", "Theme-Pakete");
-    const help = element("p", "ein-hilfe", "Eigene Farben und Symbole als JSON-Paket importieren oder exportieren. Mitgelieferte Themes kannst du ausblenden und jederzeit wieder einblenden. Bei eigenen Paketen wird die installierte Kopie nach Rückfrage gelöscht. Ein Export dient als Vorlage: Vergib dafür eine eigene ID mit dem Präfix user-. VS-Code-Themes und CSS-Dateien werden nicht importiert.");
+    const heading = element("h3", "ein-gruppe-titel", tr("themes.heading", "Theme packages"));
+    const help = element("p", "ein-hilfe", tr("themes.help", "Import or export custom colors and icons as a JSON package. Built-in themes can be hidden and restored at any time. Custom packages delete their installed copy after confirmation. An export serves as a template: assign a custom ID with the prefix user-. VS Code themes and CSS files are not imported."));
     const controls = element("div", "theme-package-controls");
     input = element("input", "eingabe");
     input.id = "theme-package-file";
     input.type = "file";
     input.accept = ".json,application/json";
-    input.setAttribute("aria-label", "Theme-Paket als JSON auswählen");
-    importButton = element("button", "knopf", "Importieren");
+    input.setAttribute("aria-label", tr("themes.file_aria", "Select theme package as JSON"));
+    importButton = element("button", "knopf", tr("themes.import", "Import"));
     importButton.type = "button";
     importButton.addEventListener("click", () => mutate(async () => {
       const pack = await readThemePackage(input.files && input.files[0]);
       if (typeof pack.id !== "string" || !pack.id.startsWith("user-") || !ID.test(pack.id)) {
-        throw new Error("Eigene Theme-Pakete benötigen eine ID mit dem Präfix user-, zum Beispiel user-mein-theme.");
+        throw new Error(tr("themes.err_prefix", "Custom theme packages require an ID starting with user-, for example user-my-theme."));
       }
       await post("/api/settings/themes/import", pack);
       input.value = "";
-    }, "Theme-Paket importiert."));
-    restoreButton = element("button", "knopf", "Mitgelieferte Themes wieder einblenden");
+    }, tr("themes.imported", "Theme package imported.")));
+    restoreButton = element("button", "knopf", tr("themes.restore", "Restore built-in themes"));
     restoreButton.type = "button";
-    restoreButton.addEventListener("click", () => mutate(() => post("/api/settings/themes/restore", {}), "Mitgelieferte Themes wieder eingeblendet."));
+    restoreButton.addEventListener("click", () => mutate(() => post("/api/settings/themes/restore", {}), tr("themes.restored", "Built-in themes restored.")));
     controls.append(input, importButton, restoreButton);
     rows = element("div");
     rows.id = "theme-package-list";
     const details = element("details");
-    summary = element("summary", "ein-name", "Verfügbare Pakete");
+    summary = element("summary", "ein-name", tr("themes.available", "Available packages"));
     details.append(summary, rows);
     host.replaceChildren(heading, help, controls, details);
     deleteDialog = createDeleteDialog();

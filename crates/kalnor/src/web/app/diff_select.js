@@ -2,7 +2,7 @@
 // Backend-Vertrag: POST /api/runs/{id}/changes/apply mit { state_hash, files?, hunks?, force_conflicts? }.
 // Regel aus aenderungen.rs: Ein Pfad darf niemals zugleich in files und hunks stehen.
 
-import { byId, el } from "./dom.js";
+import { byId, el, tr } from "./dom.js";
 
 export function createDiffSelection(entries) {
   const list = Array.isArray(entries) ? entries : [];
@@ -218,16 +218,24 @@ export function buildPartialApplyPayload(stateHash, sel, forceConflicts) {
 
 export function formatSelectionLabel(summary) {
   if (!summary || !summary.anySelected) {
-    return "Auswahl übernehmen";
+    return tr("diff.apply_selection", "Apply selection");
   }
   const parts = [];
   if (summary.wholeFilesCount > 0) {
-    parts.push(summary.wholeFilesCount === 1 ? "1 Datei" : summary.wholeFilesCount + " Dateien");
+    parts.push(
+      summary.wholeFilesCount === 1
+        ? tr("diff.one_file", "1 file")
+        : tr("diff.many_files", "{count} files", { count: summary.wholeFilesCount })
+    );
   }
   if (summary.selectedHunksCount > 0) {
-    parts.push(summary.selectedHunksCount === 1 ? "1 Hunk" : summary.selectedHunksCount + " Hunks");
+    parts.push(
+      summary.selectedHunksCount === 1
+        ? tr("diff.one_hunk", "1 hunk")
+        : tr("diff.many_hunks", "{count} hunks", { count: summary.selectedHunksCount })
+    );
   }
-  return "Auswahl (" + parts.join(", ") + ")";
+  return tr("diff.selection_label", "Selection ({parts})", { parts: parts.join(", ") });
 }
 
 export function formatHunkCommentPrompt(path, hunk) {
@@ -243,7 +251,9 @@ export function formatHunkCommentPrompt(path, hunk) {
     .slice(0, 6)
     .map((l) => l.kind + " " + String(l.text || ""))
     .join("\n");
-  const linesOut = ["Kommentar zu `" + cleanPath + "` (" + header + "):"];
+  const linesOut = [
+    tr("diff.comment_header", "Comment on `{path}` ({header}):", { path: cleanPath, header }),
+  ];
   if (excerpt) {
     linesOut.push("```diff", excerpt, "```");
   }
@@ -272,27 +282,33 @@ export function createDiffSelectController(bridge) {
       if (summary.allSelected) {
         countEl.textContent =
           summary.eligibleCount === 1
-            ? "1 von 1 Datei gewählt"
-            : summary.eligibleCount + " von " + summary.eligibleCount + " Dateien gewählt";
+            ? tr("diff.all_one_selected", "1 of 1 file selected")
+            : tr("diff.all_many_selected", "{count} of {count} files selected", { count: summary.eligibleCount });
       } else if (!summary.anySelected) {
-        countEl.textContent = "Keine Änderung gewählt";
+        countEl.textContent = tr("diff.none_selected", "No changes selected");
       } else {
         const teile = [];
         if (summary.wholeFilesCount > 0) {
-          teile.push(summary.wholeFilesCount === 1 ? "1 Datei" : summary.wholeFilesCount + " Dateien");
+          teile.push(
+            summary.wholeFilesCount === 1
+              ? tr("diff.one_file", "1 file")
+              : tr("diff.many_files", "{count} files", { count: summary.wholeFilesCount })
+          );
         }
         if (summary.selectedHunksCount > 0) {
           teile.push(
             summary.selectedHunksCount === 1
-              ? "1 Hunk"
-              : summary.selectedHunksCount + " Hunks"
+              ? tr("diff.one_hunk", "1 hunk")
+              : tr("diff.many_hunks", "{count} hunks", { count: summary.selectedHunksCount })
           );
         }
-        countEl.textContent = "Gewählt: " + teile.join(" + ");
+        countEl.textContent = tr("diff.selected_prefix", "Selected: {parts}", { parts: teile.join(" + ") });
       }
     }
     if (toggleAllBtn) {
-      toggleAllBtn.textContent = summary.allSelected ? "Keine wählen" : "Alle wählen";
+      toggleAllBtn.textContent = summary.allSelected
+        ? tr("diff.select_none", "Select none")
+        : tr("diff.select_all", "Select all");
       toggleAllBtn.disabled = active || summary.eligibleCount === 0;
     }
     if (applySelBtn) {
@@ -350,7 +366,7 @@ export function createDiffSelectController(bridge) {
         const cb = el("input", "datei-check");
         cb.type = "checkbox";
         cb.dataset.path = path;
-        cb.ariaLabel = "Datei " + path + " zur Übernahme wählen";
+        cb.ariaLabel = tr("diff.select_file_aria", "Select file {path} to apply", { path });
         const st = getFileCheckState(selection, path);
         cb.checked = st.checked;
         cb.indeterminate = st.indeterminate;
@@ -397,7 +413,7 @@ export function createDiffSelectController(bridge) {
         cb.type = "checkbox";
         cb.dataset.hunkIndex = String(hunkIndex);
         cb.checked = isHunkSelected(selection, path, hunkIndex);
-        cb.ariaLabel = "Hunk " + (hunkIndex + 1) + " auswählen";
+        cb.ariaLabel = tr("diff.select_hunk_aria", "Select hunk {index}", { index: hunkIndex + 1 });
         cb.addEventListener("change", () => {
           toggleHunkSelection(selection, path, hunkIndex, cb.checked, allIndices);
           syncFileCheckboxes();
@@ -405,12 +421,12 @@ export function createDiffSelectController(bridge) {
           syncToolbar();
         });
         lbl.appendChild(cb);
-        lbl.appendChild(el("span", "", "Wählen"));
+        lbl.appendChild(el("span", "", tr("diff.select_short", "Select")));
         controls.appendChild(lbl);
       }
-      const commentBtn = el("button", "knopf ghost klein-knopf hunk-kommentar-knopf", "Kommentieren");
+      const commentBtn = el("button", "knopf ghost klein-knopf hunk-kommentar-knopf", tr("diff.comment", "Comment"));
       commentBtn.type = "button";
-      commentBtn.title = "Diesen Diff-Abschnitt direkt im Folgeauftrag kommentieren";
+      commentBtn.title = tr("diff.comment_title", "Comment on this diff section directly in the follow-up prompt");
       commentBtn.addEventListener("click", () => {
         bridge.insertFollowUpComment(formatHunkCommentPrompt(path, hunk));
       });

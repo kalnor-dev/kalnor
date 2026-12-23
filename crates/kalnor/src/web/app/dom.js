@@ -31,6 +31,24 @@ export function cloneIcon(name) {
   return src ? src.cloneNode(true) : el("span", "ico");
 }
 
+export function tr(key, fallback, params) {
+  const win = typeof globalThis !== "undefined" ? globalThis.window : undefined;
+  if (win && win.KalnorI18n && typeof win.KalnorI18n.t === "function") {
+    const res = win.KalnorI18n.t(key, params);
+    if (res && res !== key) {
+      return res;
+    }
+  }
+  if (typeof fallback === "string" && params && typeof params === "object") {
+    let text = fallback;
+    Object.keys(params).forEach((k) => {
+      text = text.split("{" + k + "}").join(String(params[k]));
+    });
+    return text;
+  }
+  return fallback !== undefined ? fallback : key;
+}
+
 export function formatRelativeTime(iso, nowMs) {
   if (typeof iso !== "string" || !iso.trim()) {
     return "";
@@ -41,16 +59,18 @@ export function formatRelativeTime(iso, nowMs) {
   }
   const diffSec = Math.max(0, Math.floor(((nowMs === undefined ? Date.now() : nowMs) - ts) / 1000));
   if (diffSec < 60) {
-    return "gerade eben";
+    return tr("time.just_now", "just now");
   }
   const min = Math.floor(diffSec / 60);
   if (min < 60) {
-    return "vor " + min + " Min.";
+    return tr("time.minutes_ago", "{n} min ago", { n: min });
   }
   const std = Math.floor(min / 60);
   if (std < 24) {
-    return "vor " + std + " Std.";
+    return tr("time.hours_ago", "{n} h ago", { n: std });
   }
-  const tage = Math.floor(std / 24);
-  return tage === 1 ? "vor 1 Tag" : "vor " + tage + " Tagen";
+  const days = Math.floor(std / 24);
+  return days === 1
+    ? tr("time.one_day_ago", "1 day ago")
+    : tr("time.days_ago", "{n} days ago", { n: days });
 }

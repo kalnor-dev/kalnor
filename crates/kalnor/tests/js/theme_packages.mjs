@@ -87,8 +87,8 @@ function byText(root, label) { return descendants(root, node => node.tagName ===
 // Tests share only globals for the synthetic DOM; node:test runs this file's tests sequentially.
 test("bounded JSON parser rejects active formats, invalid data and UTF-8 bytes over the limit", async () => {
   await assert.rejects(readThemePackage(file("{}", "theme.css")), /\.json/);
-  await assert.rejects(readThemePackage(file("[]")), /JSON-Objekt/);
-  await assert.rejects(readThemePackage(file("bad")), /gültiges JSON/);
+  await assert.rejects(readThemePackage(file("[]")), /JSON object/);
+  await assert.rejects(readThemePackage(file("bad")), /valid JSON/);
   for (const size of [THEME_PACKAGE_MAX_BYTES - 1, THEME_PACKAGE_MAX_BYTES]) {
     assert.deepEqual(await readThemePackage(file("{}", "theme.JSON", size)), {});
   }
@@ -159,8 +159,8 @@ test("failed import or removal preserves rows and selection; repeated clicks per
   const preference = { theme: "dark", palette_light: "kalnor-lime-light", palette_dark: "kalnor-lime-dark" };
   const messages = []; const writes = []; let rejectWrite;
   const manager = await setupThemePackages({ api: async () => clone(values), post: (...args) => { writes.push(args); return new Promise((_, reject) => { rejectWrite = reject; }); }, notify: message => messages.push(message), registerThemes: () => {}, onChanged: () => assert.fail("Failed writes must not change preference"), getPreference: () => preference });
-  assert.equal(byText(host, "Ausblenden")[0].disabled, true);
-  const remove = byText(host, "Paket löschen")[0]; assert.equal(remove.disabled, false);
+  assert.equal(byText(host, "Hide")[0].disabled, true);
+  const remove = byText(host, "Delete package")[0]; assert.equal(remove.disabled, false);
   await remove.click(); assert.equal(writes.length, 0);
   const confirm = document.getElementById("theme-package-delete-confirm");
   const removed = confirm.click(); await confirm.click();
@@ -170,9 +170,9 @@ test("failed import or removal preserves rows and selection; repeated clicks per
   assert.ok(host.textContent.includes("Other"));
   assert.equal(document.getElementById("ein-palette-dark").value, preference.palette_dark);
   const input = document.getElementById("theme-package-file"); input.files = [file("<script>")];
-  await byText(host, "Importieren")[0].click();
+  await byText(host, "Import")[0].click();
   assert.equal(writes.length, 1);
-  assert.ok(messages.some(message => /gültiges JSON/.test(message)));
+  assert.ok(messages.some(message => /valid JSON/.test(message)));
   manager.refresh(preference);
 });
 
@@ -186,11 +186,11 @@ test("successful import and removal reload the catalog without silently selectin
     if (route.endsWith("/remove")) values.themes = values.themes.filter(pack => pack.id !== payload.id);
   }, notify: () => {}, registerThemes: () => {}, onChanged: () => { changed.push(true); }, getPreference: () => preference });
   document.getElementById("theme-package-file").files = [file(JSON.stringify(custom))];
-  await byText(host, "Importieren")[0].click();
+  await byText(host, "Import")[0].click();
   assert.equal(document.getElementById("ein-palette-dark").value, "kalnor-lime-dark");
   assert.ok(host.textContent.includes("New")); assert.equal(changed.length, 1);
   const row = descendants(host, node => node.className === "ein-zeile" && node.textContent.includes("New"))[0];
-  await byText(row, "Paket löschen")[0].click();
+  await byText(row, "Delete package")[0].click();
   assert.ok(host.textContent.includes("New"));
   await document.getElementById("theme-package-delete-confirm").click();
   assert.equal(host.textContent.includes("New"), false); assert.equal(changed.length, 2);
@@ -205,10 +205,10 @@ test("import namespace is explicit and uncertain server failures refresh committ
   }, notify: message => errors.push(message), registerThemes: () => {}, onChanged: () => assert.fail("An uncertain write must not select the new package"), getPreference: () => preference });
   const input = document.getElementById("theme-package-file");
   input.files = [file(JSON.stringify(pack("kalnor-new", "Wrong namespace")))];
-  await byText(host, "Importieren")[0].click();
+  await byText(host, "Import")[0].click();
   assert.equal(writes, 0); assert.ok(errors.some(message => message.includes("user-")));
   input.files = [file(JSON.stringify(pack("user-new", "Committed despite response error")))];
-  await byText(host, "Importieren")[0].click();
+  await byText(host, "Import")[0].click();
   assert.equal(writes, 1);
   assert.ok(host.textContent.includes("Committed despite response error"));
   assert.equal(document.getElementById("ein-palette-dark").value, preference.palette_dark);
@@ -232,23 +232,23 @@ test("custom package deletion requires explicit confirmation, cancel and selecti
   const values = catalog([pack(), custom]); const writes = []; const messages = [];
   let preference = { theme: "dark", palette_light: "kalnor-lime-light", palette_dark: "kalnor-lime-dark" };
   const manager = await setupThemePackages({ api: async () => clone(values), post: async (...args) => { writes.push(args); }, notify: message => messages.push(message), registerThemes: () => {}, onChanged: () => {}, getPreference: () => preference });
-  await byText(host, "Paket löschen")[0].click();
+  await byText(host, "Delete package")[0].click();
   const dialog = document.getElementById("theme-package-delete-dialog");
   assert.equal(dialog.open, true); assert.equal(writes.length, 0);
   assert.ok(dialog.textContent.includes(custom.name));
-  assert.ok(dialog.textContent.includes("ursprüngliche JSON-Datei bleibt erhalten"));
+  assert.ok(dialog.textContent.includes("original JSON file is preserved"));
   assert.equal(document.created.some(node => node.tagName === "img" || node.tagName === "script"), false);
   document.getElementById("theme-package-file").files = [file(JSON.stringify(pack("user-import")))];
-  await byText(host, "Importieren")[0].click(); assert.equal(writes.length, 0);
-  await byText(dialog, "Abbrechen")[0].click();
+  await byText(host, "Import")[0].click(); assert.equal(writes.length, 0);
+  await byText(dialog, "Cancel")[0].click();
   assert.equal(dialog.open, false); assert.equal(writes.length, 0); assert.ok(host.textContent.includes(custom.name));
-  await byText(host, "Paket löschen")[0].click(); await dialog.fire("cancel");
+  await byText(host, "Delete package")[0].click(); await dialog.fire("cancel");
   assert.equal(dialog.open, false); assert.equal(writes.length, 0);
-  await byText(host, "Paket löschen")[0].click();
+  await byText(host, "Delete package")[0].click();
   preference = { ...preference, palette_dark: custom.id }; manager.refresh(preference);
   await document.getElementById("theme-package-delete-confirm").click();
   assert.equal(writes.length, 0); assert.equal(dialog.open, false);
-  assert.ok(messages.some(message => message.includes("zuerst ein anderes Theme")));
+  assert.ok(messages.some(message => message.includes("Select another theme first")));
 });
 
 test("builtin hiding is explicitly reversible, while missing dialog support safely refuses custom deletion", async () => {
@@ -263,17 +263,17 @@ test("builtin hiding is explicitly reversible, while missing dialog support safe
     if (route.endsWith("/restore")) values.themes.push(revised(builtin));
   }, notify: message => messages.push(message), registerThemes: () => {}, onChanged: () => {}, getPreference: () => preference });
   const builtinRow = descendants(host, node => node.className === "ein-zeile" && node.textContent.includes("Wald Dunkel"))[0];
-  await byText(builtinRow, "Ausblenden")[0].click();
+  await byText(builtinRow, "Hide")[0].click();
   assert.equal(document.getElementById("theme-package-delete-dialog").open, false);
   assert.equal(host.textContent.includes("Wald Dunkel"), false);
-  assert.ok(messages.includes("Theme ausgeblendet."));
-  await byText(host, "Mitgelieferte Themes wieder einblenden")[0].click();
+  assert.ok(messages.includes("Theme hidden."));
+  await byText(host, "Restore built-in themes")[0].click();
   assert.ok(host.textContent.includes("Wald Dunkel"));
   const before = writes.length;
   document.getElementById("theme-package-delete-dialog").showModal = undefined;
-  await byText(host, "Paket löschen")[0].click();
+  await byText(host, "Delete package")[0].click();
   assert.equal(writes.length, before); assert.ok(host.textContent.includes("Custom"));
-  assert.ok(messages.some(message => message.includes("nicht gelöscht")));
+  assert.ok(messages.some(message => message.includes("not deleted")));
 });
 
 test("deletion confirms the exact displayed revision, so another tab's reimport is preserved", async () => {
@@ -287,7 +287,7 @@ test("deletion confirms the exact displayed revision, so another tab's reimport 
     if (!installed || installed.revision !== payload.revision) throw new Error("Paket wurde zwischenzeitlich geändert (409).");
     values.themes = values.themes.filter(value => value.id !== payload.id);
   }, notify: message => messages.push(message), registerThemes: () => {}, onChanged: () => {}, getPreference: () => preference });
-  await byText(host, "Paket löschen")[0].click();
+  await byText(host, "Delete package")[0].click();
   const dialog = document.getElementById("theme-package-delete-dialog");
   assert.ok(dialog.textContent.includes("Old installed copy"));
   values.themes = [revised(pack()), { ...pack("user-race", "New installed copy"), revision: "b".repeat(64) }];
@@ -299,11 +299,11 @@ test("deletion confirms the exact displayed revision, so another tab's reimport 
   assert.equal(values.themes.find(value => value.id === "user-race").name, "New installed copy");
   assert.ok(host.textContent.includes("New installed copy"));
   assert.ok(messages.some(message => message.includes("409")));
-  assert.equal(messages.includes("Installiertes Theme-Paket gelöscht."), false);
-  await byText(host, "Paket löschen")[0].click();
+  assert.equal(messages.includes("Installed theme package deleted."), false);
+  await byText(host, "Delete package")[0].click();
   assert.ok(dialog.textContent.includes("New installed copy"));
   await document.getElementById("theme-package-delete-confirm").click();
   assert.deepEqual(writes[1], { id: "user-race", revision: "b".repeat(64) });
   assert.equal(values.themes.some(value => value.id === "user-race"), false);
-  assert.ok(messages.includes("Installiertes Theme-Paket gelöscht."));
+  assert.ok(messages.includes("Installed theme package deleted."));
 });
