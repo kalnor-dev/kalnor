@@ -364,6 +364,10 @@ fn http_mit_headern_sendet_auth_und_lehnt_verbotene_header_ab() {
             body
         );
         stream.write_all(resp.as_bytes()).expect("write");
+        let _ = stream.flush();
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let mut drain = [0u8; 64];
+        while matches!(stream.read(&mut drain), Ok(n) if n > 0) {}
         req
     });
 
