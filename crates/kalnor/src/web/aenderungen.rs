@@ -913,7 +913,7 @@ async fn kind_aktion(
                 .unwrap_or_else(|| "Auswahl ungültig".to_owned());
             (
                 StatusCode::BAD_REQUEST,
-                Json(json!({"error": meldung, "reason": "invalid_selection"})),
+                Json(json!({"error": meldung, "reason": "invalid_selection", "code": "invalid_selection"})),
             )
                 .into_response()
         }
@@ -926,8 +926,9 @@ async fn kind_aktion(
             (
                 StatusCode::CONFLICT,
                 Json(json!({
-                    "error": "Diese Dateien wurden seit der Übernahme verändert; nichts wurde zurückgesetzt",
+                    "error": "These files were modified after apply; nothing was reverted",
                     "reason": "undo_conflicts",
+                    "code": "undo_conflicts",
                     "conflicts": konflikte
                 })),
             )
@@ -944,7 +945,7 @@ async fn kind_aktion(
                 .unwrap_or_else(|| "Rückgängig ist nicht möglich".to_owned());
             (
                 StatusCode::CONFLICT,
-                Json(json!({"error": meldung, "reason": "undo_unavailable"})),
+                Json(json!({"error": meldung, "reason": "undo_unavailable", "code": "undo_unavailable"})),
             )
                 .into_response()
         }
@@ -960,7 +961,7 @@ async fn kind_aktion(
             };
             (
                 StatusCode::CONFLICT,
-                Json(json!({"error": "Unbestätigte Konflikte", "reason": "conflicts", "conflicts": konflikte})),
+                Json(json!({"error": "Unconfirmed conflicts", "reason": "conflicts", "code": "conflicts", "conflicts": konflikte})),
             )
                 .into_response()
         }
@@ -975,22 +976,23 @@ async fn kind_aktion(
                 (
                     StatusCode::CONFLICT,
                     Json(json!({
-                        "error": "Der Arbeitsordner ist von einer Kette reserviert",
-                        "reason": "chain_reserved"
+                        "error": "The working directory is reserved by a chain",
+                        "reason": "chain_reserved",
+                        "code": "chain_reserved"
                     })),
                 )
                     .into_response()
             } else {
                 (
                     StatusCode::CONFLICT,
-                    Json(json!({"error": "Lauf aktiv", "reason": "run_active"})),
+                    Json(json!({"error": "Run active", "reason": "run_active", "code": "run_active"})),
                 )
                     .into_response()
             }
         }
         Some(6) => (
             StatusCode::CONFLICT,
-            Json(json!({"error": "Änderungen haben sich geändert", "reason": "state_hash"})),
+            Json(json!({"error": "Changes have been modified", "reason": "state_hash", "code": "state_hash"})),
         )
             .into_response(),
         _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),

@@ -26,7 +26,7 @@ use crate::lokal::{self, Server};
 fn kategorie_antwort(status: StatusCode, kategorie: Kategorie) -> Response {
     let mut antwort = (
         status,
-        Json(json!({"error": kategorie.meldung(), "category": kategorie.name()})),
+        Json(json!({"error": kategorie.meldung(), "category": kategorie.name(), "code": kategorie.name()})),
     )
         .into_response();
     super::setze_sicherheits_header(antwort.headers_mut());

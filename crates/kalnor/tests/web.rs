@@ -21138,3 +21138,54 @@ fn paket_b_skills_mcp_und_strict_local_http_und_ui() {
 
     server.stoppen();
 }
+
+#[test]
+fn http_error_responses_include_stable_english_codes() {
+    let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
+    let mut server = server_starten(&daten, &home, &[]);
+    let cookie = anmelden(&server);
+
+    // 401 unauthorized (missing session)
+    let r401 = agent()
+        .get(server.pfad_url("/api/runs").as_str())
+        .header("Host", &format!("kalnor.localhost:{}", server.port))
+        .call()
+        .expect("GET 401");
+    assert_eq!(r401.status().as_u16(), 401);
+    let b401: Value = serde_json::from_str(&r401.into_body().read_to_string().unwrap()).unwrap();
+    assert_eq!(b401["code"], "unauthorized");
+    assert!(b401["error"].is_string());
+
+    // 403 forbidden (missing X-Kalnor header on state-changing request)
+    let r403 = agent()
+        .post(server.pfad_url("/api/runs").as_str())
+        .header("Host", &format!("kalnor.localhost:{}", server.port))
+        .header("Cookie", &cookie)
+        .header("Content-Type", "application/json")
+        .send("{}")
+        .expect("POST 403");
+    assert_eq!(r403.status().as_u16(), 403);
+    let b403: Value = serde_json::from_str(&r403.into_body().read_to_string().unwrap()).unwrap();
+    assert_eq!(b403["code"], "forbidden");
+    assert!(b403["error"].is_string());
+
+    // 404 not_found (unknown API route)
+    let r404 = get_cookie(&server, &cookie, "/api/does-not-exist");
+    assert_eq!(r404.status().as_u16(), 404);
+    let b404: Value = serde_json::from_str(&r404.into_body().read_to_string().unwrap()).unwrap();
+    assert_eq!(b404["code"], "not_found");
+    assert!(b404["error"].is_string());
+
+    // 421 misdirected_request (invalid Host header)
+    let r421 = agent()
+        .get(server.pfad_url("/api/runs").as_str())
+        .header("Host", "evil.example")
+        .call()
+        .expect("GET 421");
+    assert_eq!(r421.status().as_u16(), 421);
+    let b421: Value = serde_json::from_str(&r421.into_body().read_to_string().unwrap()).unwrap();
+    assert_eq!(b421["code"], "misdirected_request");
+    assert!(b421["error"].is_string());
+
+    server.stoppen();
+}

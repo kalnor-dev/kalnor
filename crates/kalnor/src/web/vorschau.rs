@@ -386,7 +386,7 @@ pub(super) async fn starten(
         audit_abgewiesen(&zustand, StatusCode::CONFLICT, "scripts_blocked", &pfad);
         return (
             StatusCode::CONFLICT,
-            Json(json!({"error": SKRIPTE_GESPERRT, "reason": "scripts_blocked"})),
+            Json(json!({"error": SKRIPTE_GESPERRT, "reason": "scripts_blocked", "code": "scripts_blocked"})),
         )
             .into_response();
     }
@@ -820,7 +820,11 @@ fn setze_vorschau_header(kopf: &mut HeaderMap, hauptport: u16, skripte: bool) {
 }
 
 fn vorschau_abgewiesen(zustand: &AppState, status: StatusCode, text: &str) -> Response {
-    let mut antwort = (status, Json(json!({"error": text}))).into_response();
+    let mut antwort = (
+        status,
+        Json(json!({"error": text, "code": super::status_error_code(status)})),
+    )
+        .into_response();
     setze_vorschau_header(antwort.headers_mut(), zustand.port, false);
     antwort
 }
