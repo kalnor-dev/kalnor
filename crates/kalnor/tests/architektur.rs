@@ -67,3 +67,81 @@ fn synchroner_kern_und_eng_begrenzte_plattformadapter() {
     assert!(!erlaubt("desktop/src/neu.rs", "tokio"));
     assert!(!erlaubt("kalnor/src/geheimnis_proxy.rs", "axum"));
 }
+
+const SCHICHTEN: &[&str] = &[
+    "kalnor-geheimnis",
+    "kalnor-protokoll",
+    "kalnor-sandbox",
+    "kalnor-arbeitskopie",
+    "kalnor-mcp",
+    "kalnor-desktop",
+    "kalnor-ledger",
+    "kalnor-lebenszyklus",
+    "kalnor-runner",
+    "kalnor-provider",
+    "kalnor",
+];
+
+fn schicht_index(name: &str) -> Option<usize> {
+    SCHICHTEN.iter().position(|&s| s == name)
+}
+
+#[test]
+fn schichten_und_abhaengigkeiten_aus_cargo_metadata() {
+    let out = std::process::Command::new(env!("CARGO"))
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .output()
+        .expect("cargo metadata");
+    assert!(
+        out.status.success(),
+        "cargo metadata fehlgeschlagen: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let meta: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("gueltiges JSON aus cargo metadata");
+    let packages = meta["packages"]
+        .as_array()
+        .expect("packages-Array in cargo metadata");
+
+    assert_eq!(
+        packages.len(),
+        SCHICHTEN.len(),
+        "Anzahl der Workspace-Crates weicht von SCHICHTEN ab"
+    );
+
+    for pkg in packages {
+        let pkg_name = pkg["name"].as_str().expect("Crate-Name");
+        let pkg_idx = schicht_index(pkg_name)
+            .unwrap_or_else(|| panic!("undokumentiertes Workspace-Crate: {pkg_name}"));
+
+        let manifest_path = pkg["manifest_path"].as_str().expect("manifest_path");
+        let manifest = fs::read_to_string(manifest_path).expect("Cargo.toml lesbar");
+        assert!(
+            manifest.contains("[lints]") && manifest.contains("workspace = true"),
+            "{manifest_path} muss [lints] workspace = true erben"
+        );
+
+        let deps = pkg["dependencies"].as_array().expect("dependencies-Array");
+        for dep in deps {
+            if !dep["kind"].is_null() {
+                continue;
+            }
+            let dep_name = dep["name"].as_str().expect("Dependency-Name");
+            if let Some(dep_idx) = schicht_index(dep_name) {
+                assert!(
+                    dep_idx < pkg_idx,
+                    "Schichtverletzung: {pkg_name} (Schicht {pkg_idx}) darf nicht von {dep_name} (Schicht {dep_idx}) abhaengen"
+                );
+            }
+            if dep_name == "axum" {
+                assert_eq!(pkg_name, "kalnor", "axum nur in kalnor erlaubt");
+            }
+            if dep_name == "tokio" {
+                assert!(
+                    matches!(pkg_name, "kalnor" | "kalnor-desktop"),
+                    "tokio nur in kalnor oder kalnor-desktop erlaubt, nicht in {pkg_name}"
+                );
+            }
+        }
+    }
+}

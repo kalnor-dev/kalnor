@@ -6,8 +6,9 @@ Sandbox, Broker, Auftragsketten, Router, Ledger, Wissen und Hooks).
 ## Verbindliche Architektur- und Code-Regeln
 
 - Massgebliche Architektur- und Schichtregeln stehen in `docs/architektur.md`.
-  Die Crate-Reihenfolge in `Cargo.toml` ist strikt einzuhalten (keine Zyklen,
-  kein Zugriff auf hoehere Schichten).
+  Die Schichttabelle dort und `[workspace.dependencies]` in `Cargo.toml`
+  sind strikt einzuhalten (keine Zyklen, kein Zugriff auf hoehere Schichten;
+  geprueft durch `cargo test -p kalnor --test architektur`).
 - Synchroner Kern. `axum` nur in `crates/kalnor/src/web`. `tokio` dort und
   nur an den zwei Plattformraendern Desktop-MCP und D-Bus-Secret-Proxy
   gemaess `docs/architektur.md` und `crates/kalnor/tests/architektur.rs`.
