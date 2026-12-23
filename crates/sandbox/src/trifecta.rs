@@ -46,6 +46,11 @@ impl Trifecta {
     }
 
     /// Prueft die Kombination und liefert bei drei Faktoren einen Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`TrifectaFehler::AlleDrei`], wenn alle drei Risikofaktoren
+    /// gleichzeitig gesetzt sind.
     pub fn pruefe(self) -> Result<(), TrifectaFehler> {
         if self.erlaubt() {
             Ok(())

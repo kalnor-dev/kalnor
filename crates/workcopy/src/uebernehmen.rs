@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
 use std::os::fd::{AsFd, BorrowedFd};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rustix::fs::{
     AtFlags, FileType, Mode, OFlags, fchmod, fremovexattr, fstat, mkdirat, renameat, unlinkat,
@@ -16,7 +16,9 @@ use rustix::fs::{
 use rustix::io::Errno;
 use serde::Serialize;
 
-use crate::aenderungen::{Art, Eintrag, MAX_EINTRAEGE, Typ, ermittle, im_arbeitsbaum};
+use crate::aenderungen::{
+    AenderungsRoh, Art, Eintrag, MAX_EINTRAEGE, Typ, ermittle, im_arbeitsbaum,
+};
 use crate::arbeitskopie::{Arbeitskopie, hunk_basis_hashes};
 use crate::diff::{
     DIFF_MAX_BYTES, DiffErgebnis, Hunk, anwenden_geprueft, diff, ergebnis_endet_mit_umbruch,
@@ -342,6 +344,330 @@ fn pruefe_eintrag(
     Ok(())
 }
 
+type AuswahlErgebnis<'a> = (Vec<&'a Eintrag>, Vec<(&'a Eintrag, Vec<usize>)>);
+
+fn auswahl_aufloesen<'a>(
+    eintraege: &'a [Eintrag],
+    auswahl: Option<&UebernahmeAuswahl>,
+) -> Result<AuswahlErgebnis<'a>, ArbeitskopieFehler> {
+    let Some(auswahl) = auswahl else {
+        let voll: Vec<&Eintrag> = eintraege
+            .iter()
+            .filter(|eintrag| !eintrag.gesperrt && !eintrag.ignoriert)
+            .collect();
+        return Ok((voll, Vec::new()));
+    };
+    if auswahl.ist_leer() {
+        return Err(ArbeitskopieFehler::Bedienung(
+            "leere Auswahl beim selektiven Übernehmen".to_owned(),
+        ));
+    }
+    let nach_pfad: BTreeMap<&str, &Eintrag> =
+        eintraege.iter().map(|e| (e.pfad.as_str(), e)).collect();
+    let mut datei_menge: BTreeSet<String> = BTreeSet::new();
+    for pfad in &auswahl.dateien {
+        validiere_auswahl_pfad(pfad)?;
+        let eintrag = pruefe_auswahl_eintrag(&nach_pfad, pfad)?;
+        let _ = eintrag;
+        datei_menge.insert(pfad.clone());
+    }
+    let mut hunk_liste: Vec<(&Eintrag, Vec<usize>)> = Vec::new();
+    for (pfad, indizes) in &auswahl.hunks {
+        validiere_auswahl_pfad(pfad)?;
+        if datei_menge.contains(pfad) {
+            return Err(ArbeitskopieFehler::Bedienung(format!(
+                "Pfad sowohl als Datei als auch mit Hunks angegeben: {pfad}"
+            )));
+        }
+        if indizes.is_empty() {
+            return Err(ArbeitskopieFehler::Bedienung(format!(
+                "keine Hunk-Indizes für {pfad} angegeben"
+            )));
+        }
+        let eintrag = pruefe_auswahl_eintrag(&nach_pfad, pfad)?;
+        if eintrag.typ != Typ::Datei || eintrag.dateien.is_some() {
+            return Err(ArbeitskopieFehler::Bedienung(format!(
+                "Hunk-Auswahl ist nur für reguläre Textdateien möglich: {pfad}"
+            )));
+        }
+        match eintrag.art {
+            Art::Neu => {
+                return Err(ArbeitskopieFehler::Bedienung(format!(
+                    "Hunk-Auswahl ist für neue Dateien nicht möglich (Datei vollständig übernehmen): {pfad}"
+                )));
+            }
+            Art::Geloescht => {
+                return Err(ArbeitskopieFehler::Bedienung(format!(
+                    "Hunk-Auswahl ist für gelöschte Dateien nicht möglich (Datei vollständig übernehmen): {pfad}"
+                )));
+            }
+            Art::Geaendert => {}
+        }
+        let sortiert: BTreeSet<usize> = indizes.iter().copied().collect();
+        hunk_liste.push((eintrag, sortiert.into_iter().collect()));
+    }
+    let voll: Vec<&Eintrag> = datei_menge
+        .iter()
+        .filter_map(|p| nach_pfad.get(p.as_str()).copied())
+        .collect();
+    Ok((voll, hunk_liste))
+}
+
+fn pruefe_auswahl_eintrag<'a>(
+    nach_pfad: &BTreeMap<&str, &'a Eintrag>,
+    pfad: &str,
+) -> Result<&'a Eintrag, ArbeitskopieFehler> {
+    let Some(&eintrag) = nach_pfad.get(pfad) else {
+        return Err(ArbeitskopieFehler::Bedienung(format!(
+            "Pfad nicht in den offenen Änderungen: {pfad}"
+        )));
+    };
+    if eintrag.gesperrt {
+        let grund = eintrag.gesperrt_grund.as_deref().unwrap_or("gesperrt");
+        return Err(ArbeitskopieFehler::Bedienung(format!(
+            "Pfad ist gesperrt und nicht übernehmbar: {pfad} ({grund})"
+        )));
+    }
+    if eintrag.ignoriert {
+        return Err(ArbeitskopieFehler::Bedienung(format!(
+            "Pfad ist ignoriert und nicht übernehmbar: {pfad}"
+        )));
+    }
+    Ok(eintrag)
+}
+
+fn pruefe_toctou_hunks(
+    wurzel: &Path,
+    basis: BorrowedFd<'_>,
+    sicherung: &Sicherung,
+    hunk_plaene: &[HunkPlan<'_>],
+) -> Result<(), ArbeitskopieFehler> {
+    if hunk_plaene.is_empty() {
+        return Ok(());
+    }
+    let mut toctou_konflikte = Vec::new();
+    match sicherung {
+        Sicherung::Moeglich(liste) => {
+            let gesichert: BTreeMap<&str, Option<&str>> = liste
+                .iter()
+                .map(|e| (e.pfad(), e.vorher_sha256()))
+                .collect();
+            for plan in hunk_plaene {
+                if gesichert.get(plan.eintrag.pfad.as_str()).copied().flatten()
+                    != Some(plan.alt_sha256.as_str())
+                {
+                    toctou_konflikte.push(plan.eintrag.pfad.clone());
+                }
+            }
+        }
+        Sicherung::Unmoeglich(_) => {
+            for plan in hunk_plaene {
+                let komp = komponenten(&plan.eintrag.pfad)?;
+                let aktuell_ok = match oeffne_kette(basis, &komp, OFlags::RDONLY | OFlags::NONBLOCK)
+                {
+                    Ok(fd) => {
+                        let mut datei = File::from(fd);
+                        matches!(hash_datei(&mut datei), Ok((_, h)) if h == plan.alt_sha256)
+                    }
+                    Err(_) => false,
+                };
+                if !aktuell_ok {
+                    toctou_konflikte.push(plan.eintrag.pfad.clone());
+                }
+            }
+        }
+    }
+    if !toctou_konflikte.is_empty() {
+        let _ = rueck_ordner_loeschen(wurzel);
+        return Err(ArbeitskopieFehler::Konflikte(toctou_konflikte));
+    }
+    Ok(())
+}
+
+struct GeschriebeneUebernahme {
+    bericht: UebernahmeBericht,
+    stempel: BTreeMap<String, DateiStempel>,
+    modi: BTreeMap<String, u32>,
+    loesch_pfade: Vec<String>,
+}
+
+fn loeschungen_anwenden<'a>(
+    basis: BorrowedFd<'_>,
+    voll_eintraege: &[&'a Eintrag],
+) -> Result<Vec<&'a Eintrag>, ArbeitskopieFehler> {
+    let mut loeschungen: Vec<&Eintrag> = voll_eintraege
+        .iter()
+        .copied()
+        .filter(|eintrag| eintrag.art == Art::Geloescht)
+        .collect();
+    loeschungen.sort_by_key(|eintrag| std::cmp::Reverse(eintrag.pfad.split('/').count()));
+    for eintrag in &loeschungen {
+        let komp = komponenten(&eintrag.pfad)?;
+        let Some(letzter) = komp.last() else {
+            continue;
+        };
+        match oeffne_eltern(basis, &komp) {
+            Ok(eltern) if eintrag.typ == Typ::Ordner => loesche_eintrag(eltern.as_fd(), letzter)?,
+            Ok(eltern) => unlinkat(&eltern, letzter, AtFlags::empty()).map_err(io_fehler)?,
+            Err(fehler) if weich(fehler) => {}
+            Err(fehler) => return Err(io_fehler(fehler)),
+        }
+    }
+    Ok(loeschungen)
+}
+
+fn schreibe_uebernahme(
+    oben: BorrowedFd<'_>,
+    basis: BorrowedFd<'_>,
+    roh: &AenderungsRoh,
+    voll_eintraege: &[&Eintrag],
+    hunk_plaene: &[HunkPlan<'_>],
+    konflikte_anzahl: usize,
+) -> Result<GeschriebeneUebernahme, ArbeitskopieFehler> {
+    let loeschungen = loeschungen_anwenden(basis, voll_eintraege)?;
+
+    let mut schreibende: Vec<&Eintrag> = voll_eintraege
+        .iter()
+        .copied()
+        .filter(|eintrag| eintrag.art != Art::Geloescht)
+        .collect();
+    schreibende.sort_by(|a, b| a.pfad.cmp(&b.pfad));
+
+    let mut bericht = UebernahmeBericht {
+        geloescht: loeschungen.len(),
+        gesperrt_uebersprungen: roh.eintraege.iter().filter(|e| e.gesperrt).count(),
+        ignoriert_uebersprungen: roh
+            .eintraege
+            .iter()
+            .filter(|e| e.ignoriert && !e.gesperrt)
+            .count(),
+        konflikte_ueberschrieben: konflikte_anzahl,
+        eintraege: loeschungen
+            .iter()
+            .map(|eintrag| UebernahmeDatei {
+                pfad: eintrag.pfad.clone(),
+                art: Art::Geloescht,
+                groesse: 0,
+            })
+            .collect(),
+        ..UebernahmeBericht::default()
+    };
+    let mut stempel: BTreeMap<String, DateiStempel> = BTreeMap::new();
+    let mut modi: BTreeMap<String, u32> = BTreeMap::new();
+    for eintrag in &schreibende {
+        let komp = komponenten(&eintrag.pfad)?;
+        let (bytes, hash, modus) = schreibe_datei(oben, basis, &komp, eintrag)?;
+        modi.insert(eintrag.pfad.clone(), modus);
+        bericht.bytes += bytes;
+        bericht.eintraege.push(UebernahmeDatei {
+            pfad: eintrag.pfad.clone(),
+            art: eintrag.art,
+            groesse: bytes,
+        });
+        stempel.insert(
+            eintrag.pfad.clone(),
+            DateiStempel {
+                groesse: bytes,
+                sha256: hash,
+            },
+        );
+        if eintrag.art == Art::Neu {
+            bericht.neu += 1;
+        } else {
+            bericht.geaendert += 1;
+        }
+    }
+    for plan in hunk_plaene {
+        let komp = komponenten(&plan.eintrag.pfad)?;
+        let mut quelle = plan.patched.as_bytes();
+        let (bytes, hash) = schreibe_quelle(
+            &mut quelle,
+            plan.alt_mode,
+            basis,
+            &komp,
+            &plan.eintrag.pfad,
+            Schreibziel::Datei,
+        )?;
+        modi.insert(plan.eintrag.pfad.clone(), plan.alt_mode);
+        bericht.bytes += bytes;
+        bericht.eintraege.push(UebernahmeDatei {
+            pfad: plan.eintrag.pfad.clone(),
+            art: Art::Geaendert,
+            groesse: bytes,
+        });
+        stempel.insert(
+            plan.eintrag.pfad.clone(),
+            DateiStempel {
+                groesse: bytes,
+                sha256: hash,
+            },
+        );
+        bericht.geaendert += 1;
+    }
+    let loesch_anzahl = loeschungen.len();
+    bericht.eintraege[loesch_anzahl..].sort_by(|a, b| a.pfad.cmp(&b.pfad));
+    let loesch_pfade = loeschungen.iter().map(|e| e.pfad.clone()).collect();
+    Ok(GeschriebeneUebernahme {
+        bericht,
+        stempel,
+        modi,
+        loesch_pfade,
+    })
+}
+
+fn vorpruefen_und_plaene<'a>(
+    arbeitskopie: &Arbeitskopie,
+    oben: BorrowedFd<'_>,
+    basis: BorrowedFd<'_>,
+    voll_eintraege: &[&'a Eintrag],
+    hunk_auswahl: &[(&'a Eintrag, Vec<usize>)],
+    freigabe: Option<&BTreeMap<String, String>>,
+) -> Result<Vec<HunkPlan<'a>>, ArbeitskopieFehler> {
+    let geloeschte: BTreeSet<&str> = voll_eintraege
+        .iter()
+        .filter(|eintrag| eintrag.art == Art::Geloescht)
+        .map(|eintrag| eintrag.pfad.as_str())
+        .collect();
+    for eintrag in voll_eintraege {
+        match eintrag.typ {
+            Typ::Datei | Typ::Ordner => pruefe_eintrag(oben, basis, eintrag, &geloeschte)?,
+            Typ::Symlink | Typ::Sonderdatei => {
+                return Err(ArbeitskopieFehler::Bedienung(format!(
+                    "Eintrag ist nicht übernehmbar: {}",
+                    eintrag.pfad
+                )));
+            }
+        }
+    }
+    let mut hunk_plaene: Vec<HunkPlan<'a>> = Vec::with_capacity(hunk_auswahl.len());
+    for (eintrag, indizes) in hunk_auswahl {
+        pruefe_eintrag(oben, basis, eintrag, &geloeschte)?;
+        let plan = bereite_hunk_plan(arbeitskopie, oben, basis, eintrag, indizes)?;
+        if let Some(hashes) = freigabe
+            && hashes.get(&eintrag.pfad) != Some(&plan.alt_sha256)
+        {
+            return Err(ArbeitskopieFehler::StandAbweichend);
+        }
+        hunk_plaene.push(plan);
+    }
+    Ok(hunk_plaene)
+}
+
+fn pruefe_konflikte(
+    alle_ausgewaehlt: &[&Eintrag],
+    trotz_konflikt: bool,
+) -> Result<usize, ArbeitskopieFehler> {
+    let konflikte: Vec<String> = alle_ausgewaehlt
+        .iter()
+        .filter(|eintrag| eintrag.konflikt)
+        .map(|eintrag| eintrag.pfad.clone())
+        .collect();
+    if !konflikte.is_empty() && !trotz_konflikt {
+        return Err(ArbeitskopieFehler::Konflikte(konflikte));
+    }
+    Ok(konflikte.len())
+}
+
 pub(crate) fn uebernehmen(
     arbeitskopie: &mut Arbeitskopie,
     trotz_konflikt: bool,
@@ -375,300 +701,44 @@ pub(crate) fn uebernehmen(
         });
     }
 
-    let (voll_eintraege, hunk_auswahl): (Vec<&Eintrag>, Vec<(&Eintrag, Vec<usize>)>) = if let Some(
-        auswahl,
-    ) =
-        auswahl
-    {
-        if auswahl.ist_leer() {
-            return Err(ArbeitskopieFehler::Bedienung(
-                "leere Auswahl beim selektiven Übernehmen".to_owned(),
-            ));
-        }
-        let nach_pfad: BTreeMap<&str, &Eintrag> =
-            roh.eintraege.iter().map(|e| (e.pfad.as_str(), e)).collect();
-        let mut datei_menge: BTreeSet<String> = BTreeSet::new();
-        for pfad in &auswahl.dateien {
-            validiere_auswahl_pfad(pfad)?;
-            let Some(&eintrag) = nach_pfad.get(pfad.as_str()) else {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad nicht in den offenen Änderungen: {pfad}"
-                )));
-            };
-            if eintrag.gesperrt {
-                let grund = eintrag.gesperrt_grund.as_deref().unwrap_or("gesperrt");
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad ist gesperrt und nicht übernehmbar: {pfad} ({grund})"
-                )));
-            }
-            if eintrag.ignoriert {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad ist ignoriert und nicht übernehmbar: {pfad}"
-                )));
-            }
-            datei_menge.insert(pfad.clone());
-        }
-        let mut hunk_liste: Vec<(&Eintrag, Vec<usize>)> = Vec::new();
-        for (pfad, indizes) in &auswahl.hunks {
-            validiere_auswahl_pfad(pfad)?;
-            if datei_menge.contains(pfad) {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad sowohl als Datei als auch mit Hunks angegeben: {pfad}"
-                )));
-            }
-            if indizes.is_empty() {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "keine Hunk-Indizes für {pfad} angegeben"
-                )));
-            }
-            let Some(&eintrag) = nach_pfad.get(pfad.as_str()) else {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad nicht in den offenen Änderungen: {pfad}"
-                )));
-            };
-            if eintrag.gesperrt {
-                let grund = eintrag.gesperrt_grund.as_deref().unwrap_or("gesperrt");
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad ist gesperrt und nicht übernehmbar: {pfad} ({grund})"
-                )));
-            }
-            if eintrag.ignoriert {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Pfad ist ignoriert und nicht übernehmbar: {pfad}"
-                )));
-            }
-            if eintrag.typ != Typ::Datei || eintrag.dateien.is_some() {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Hunk-Auswahl ist nur für reguläre Textdateien möglich: {pfad}"
-                )));
-            }
-            match eintrag.art {
-                Art::Neu => {
-                    return Err(ArbeitskopieFehler::Bedienung(format!(
-                        "Hunk-Auswahl ist für neue Dateien nicht möglich (Datei vollständig übernehmen): {pfad}"
-                    )));
-                }
-                Art::Geloescht => {
-                    return Err(ArbeitskopieFehler::Bedienung(format!(
-                        "Hunk-Auswahl ist für gelöschte Dateien nicht möglich (Datei vollständig übernehmen): {pfad}"
-                    )));
-                }
-                Art::Geaendert => {}
-            }
-            let sortiert: BTreeSet<usize> = indizes.iter().copied().collect();
-            hunk_liste.push((eintrag, sortiert.into_iter().collect()));
-        }
-        let voll: Vec<&Eintrag> = datei_menge
-            .iter()
-            .filter_map(|p| nach_pfad.get(p.as_str()).copied())
-            .collect();
-        (voll, hunk_liste)
-    } else {
-        let voll: Vec<&Eintrag> = roh
-            .eintraege
-            .iter()
-            .filter(|eintrag| !eintrag.gesperrt && !eintrag.ignoriert)
-            .collect();
-        (voll, Vec::new())
-    };
-
+    let (voll_eintraege, hunk_auswahl) = auswahl_aufloesen(&roh.eintraege, auswahl)?;
     let mut alle_ausgewaehlt: Vec<&Eintrag> =
         Vec::with_capacity(voll_eintraege.len() + hunk_auswahl.len());
     alle_ausgewaehlt.extend(voll_eintraege.iter().copied());
     alle_ausgewaehlt.extend(hunk_auswahl.iter().map(|(e, _)| *e));
 
-    let konflikte: Vec<&Eintrag> = alle_ausgewaehlt
-        .iter()
-        .copied()
-        .filter(|eintrag| eintrag.konflikt)
-        .collect();
-    if !konflikte.is_empty() && !trotz_konflikt {
-        return Err(ArbeitskopieFehler::Konflikte(
-            konflikte
-                .iter()
-                .map(|eintrag| eintrag.pfad.clone())
-                .collect(),
-        ));
-    }
+    let konflikt_anzahl = pruefe_konflikte(&alle_ausgewaehlt, trotz_konflikt)?;
 
-    // Erst alles pruefen, dann aendern.
-    let geloeschte: BTreeSet<&str> = voll_eintraege
-        .iter()
-        .filter(|eintrag| eintrag.art == Art::Geloescht)
-        .map(|eintrag| eintrag.pfad.as_str())
-        .collect();
-    for eintrag in &voll_eintraege {
-        match eintrag.typ {
-            Typ::Datei | Typ::Ordner => {
-                pruefe_eintrag(oben.as_fd(), basis.as_fd(), eintrag, &geloeschte)?;
-            }
-            Typ::Symlink | Typ::Sonderdatei => {
-                return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Eintrag ist nicht übernehmbar: {}",
-                    eintrag.pfad
-                )));
-            }
-        }
-    }
-    let mut hunk_plaene: Vec<HunkPlan<'_>> = Vec::with_capacity(hunk_auswahl.len());
-    for (eintrag, indizes) in &hunk_auswahl {
-        pruefe_eintrag(oben.as_fd(), basis.as_fd(), eintrag, &geloeschte)?;
-        let plan = bereite_hunk_plan(arbeitskopie, oben.as_fd(), basis.as_fd(), eintrag, indizes)?;
-        // Auch zwischen Standpruefung und Diff kann ein Editor gespeichert haben.
-        if let Some(hashes) = &freigabe
-            && hashes.get(&eintrag.pfad) != Some(&plan.alt_sha256)
-        {
-            return Err(ArbeitskopieFehler::StandAbweichend);
-        }
-        hunk_plaene.push(plan);
-    }
+    let hunk_plaene = vorpruefen_und_plaene(
+        arbeitskopie,
+        oben.as_fd(),
+        basis.as_fd(),
+        &voll_eintraege,
+        &hunk_auswahl,
+        freigabe.as_ref(),
+    )?;
 
-    // Vorzustand sichern, damit die Uebernahme rueckgaengig machbar bleibt.
     let sicherung = rueckgaengig::sichern(arbeitskopie.wurzel(), basis.as_fd(), &alle_ausgewaehlt)?;
+    pruefe_toctou_hunks(
+        arbeitskopie.wurzel(),
+        basis.as_fd(),
+        &sicherung,
+        &hunk_plaene,
+    )?;
 
-    // TOCTOU-Pruefung fuer Hunk-Plaene: der Basis-Inhalt darf sich seit dem
-    // Berechnen des Patches nicht geaendert haben.
-    if !hunk_plaene.is_empty() {
-        let mut toctou_konflikte = Vec::new();
-        match &sicherung {
-            Sicherung::Moeglich(liste) => {
-                let gesichert: BTreeMap<&str, Option<&str>> = liste
-                    .iter()
-                    .map(|e| (e.pfad(), e.vorher_sha256()))
-                    .collect();
-                for plan in &hunk_plaene {
-                    if gesichert.get(plan.eintrag.pfad.as_str()).copied().flatten()
-                        != Some(plan.alt_sha256.as_str())
-                    {
-                        toctou_konflikte.push(plan.eintrag.pfad.clone());
-                    }
-                }
-            }
-            Sicherung::Unmoeglich(_) => {
-                for plan in &hunk_plaene {
-                    let komp = komponenten(&plan.eintrag.pfad)?;
-                    let aktuell_ok =
-                        match oeffne_kette(basis.as_fd(), &komp, OFlags::RDONLY | OFlags::NONBLOCK)
-                        {
-                            Ok(fd) => {
-                                let mut datei = File::from(fd);
-                                matches!(hash_datei(&mut datei), Ok((_, h)) if h == plan.alt_sha256)
-                            }
-                            Err(_) => false,
-                        };
-                    if !aktuell_ok {
-                        toctou_konflikte.push(plan.eintrag.pfad.clone());
-                    }
-                }
-            }
-        }
-        if !toctou_konflikte.is_empty() {
-            let _ = rueck_ordner_loeschen(arbeitskopie.wurzel());
-            return Err(ArbeitskopieFehler::Konflikte(toctou_konflikte));
-        }
-    }
-
-    let mut loeschungen: Vec<&Eintrag> = voll_eintraege
-        .iter()
-        .copied()
-        .filter(|eintrag| eintrag.art == Art::Geloescht)
-        .collect();
-    loeschungen.sort_by_key(|eintrag| std::cmp::Reverse(eintrag.pfad.split('/').count()));
-    for eintrag in &loeschungen {
-        let komp = komponenten(&eintrag.pfad)?;
-        let Some(letzter) = komp.last() else {
-            continue;
-        };
-        match oeffne_eltern(basis.as_fd(), &komp) {
-            Ok(eltern) if eintrag.typ == Typ::Ordner => loesche_eintrag(eltern.as_fd(), letzter)?,
-            Ok(eltern) => unlinkat(&eltern, letzter, AtFlags::empty()).map_err(io_fehler)?,
-            Err(fehler) if weich(fehler) => {}
-            Err(fehler) => return Err(io_fehler(fehler)),
-        }
-    }
-
-    let mut schreibende: Vec<&Eintrag> = voll_eintraege
-        .iter()
-        .copied()
-        .filter(|eintrag| eintrag.art != Art::Geloescht)
-        .collect();
-    schreibende.sort_by(|a, b| a.pfad.cmp(&b.pfad));
-
-    let mut bericht = UebernahmeBericht {
-        geloescht: loeschungen.len(),
-        gesperrt_uebersprungen: roh.eintraege.iter().filter(|e| e.gesperrt).count(),
-        ignoriert_uebersprungen: roh
-            .eintraege
-            .iter()
-            .filter(|e| e.ignoriert && !e.gesperrt)
-            .count(),
-        konflikte_ueberschrieben: konflikte.len(),
-        eintraege: loeschungen
-            .iter()
-            .map(|eintrag| UebernahmeDatei {
-                pfad: eintrag.pfad.clone(),
-                art: Art::Geloescht,
-                groesse: 0,
-            })
-            .collect(),
-        ..UebernahmeBericht::default()
-    };
-    let mut stempel: BTreeMap<String, DateiStempel> = BTreeMap::new();
-    let mut modi: BTreeMap<String, u32> = BTreeMap::new();
-    for eintrag in &schreibende {
-        let komp = komponenten(&eintrag.pfad)?;
-        let (bytes, hash, modus) = schreibe_datei(oben.as_fd(), basis.as_fd(), &komp, eintrag)?;
-        modi.insert(eintrag.pfad.clone(), modus);
-        bericht.bytes += bytes;
-        bericht.eintraege.push(UebernahmeDatei {
-            pfad: eintrag.pfad.clone(),
-            art: eintrag.art,
-            groesse: bytes,
-        });
-        stempel.insert(
-            eintrag.pfad.clone(),
-            DateiStempel {
-                groesse: bytes,
-                sha256: hash,
-            },
-        );
-        if eintrag.art == Art::Neu {
-            bericht.neu += 1;
-        } else {
-            bericht.geaendert += 1;
-        }
-    }
-    for plan in &hunk_plaene {
-        let komp = komponenten(&plan.eintrag.pfad)?;
-        let mut quelle = plan.patched.as_bytes();
-        let (bytes, hash) = schreibe_quelle(
-            &mut quelle,
-            plan.alt_mode,
-            basis.as_fd(),
-            &komp,
-            &plan.eintrag.pfad,
-            Schreibziel::Datei,
-        )?;
-        modi.insert(plan.eintrag.pfad.clone(), plan.alt_mode);
-        bericht.bytes += bytes;
-        bericht.eintraege.push(UebernahmeDatei {
-            pfad: plan.eintrag.pfad.clone(),
-            art: Art::Geaendert,
-            groesse: bytes,
-        });
-        stempel.insert(
-            plan.eintrag.pfad.clone(),
-            DateiStempel {
-                groesse: bytes,
-                sha256: hash,
-            },
-        );
-        bericht.geaendert += 1;
-    }
-    // Deterministische Reihenfolge wie bisher: Loeschungen vor Schreibvorgaengen,
-    // innerhalb der Schreibvorgaenge nach Pfad sortiert.
-    let loesch_anzahl = loeschungen.len();
-    bericht.eintraege[loesch_anzahl..].sort_by(|a, b| a.pfad.cmp(&b.pfad));
+    let GeschriebeneUebernahme {
+        mut bericht,
+        stempel,
+        modi,
+        loesch_pfade: geloescht_pfade,
+    } = schreibe_uebernahme(
+        oben.as_fd(),
+        basis.as_fd(),
+        &roh,
+        &voll_eintraege,
+        &hunk_plaene,
+        konflikt_anzahl,
+    )?;
 
     let oben_behalten = aufraeumen(oben.as_fd(), &roh, &voll_eintraege, &hunk_plaene, &stempel)?;
     let nachher_roh = ermittle(
@@ -691,7 +761,32 @@ pub(crate) fn uebernehmen(
     bericht.teilweise = teilweise;
     bericht.verbleibend = verbleibend;
 
-    let geloescht_pfade: Vec<String> = loeschungen.iter().map(|e| e.pfad.clone()).collect();
+    journal_und_stempel_speichern(
+        arbeitskopie,
+        sicherung,
+        &mut bericht,
+        stempel,
+        &modi,
+        teilweise,
+        oben_stand,
+        &oben_behalten,
+        &geloescht_pfade,
+    )?;
+    Ok(bericht)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn journal_und_stempel_speichern(
+    arbeitskopie: &mut Arbeitskopie,
+    sicherung: Sicherung,
+    bericht: &mut UebernahmeBericht,
+    stempel: BTreeMap<String, DateiStempel>,
+    modi: &BTreeMap<String, u32>,
+    teilweise: bool,
+    oben_stand: Option<String>,
+    oben_behalten: &BTreeMap<String, String>,
+    geloescht_pfade: &[String],
+) -> Result<(), ArbeitskopieFehler> {
     match sicherung {
         Sicherung::Moeglich(liste) => {
             bericht.rueckgaengig_moeglich = rueckgaengig::journal_schreiben(
@@ -699,10 +794,10 @@ pub(crate) fn uebernehmen(
                 arbeitskopie.basis(),
                 liste,
                 &stempel,
-                &modi,
+                modi,
                 teilweise,
                 oben_stand,
-                &oben_behalten,
+                oben_behalten,
             );
             if !bericht.rueckgaengig_moeglich {
                 bericht.rueckgaengig_grund = Some("Sicherung nicht schreibbar".to_owned());
@@ -711,11 +806,10 @@ pub(crate) fn uebernehmen(
         Sicherung::Unmoeglich(grund) => bericht.rueckgaengig_grund = Some(grund),
     }
     if teilweise {
-        arbeitskopie.teiluebernahme_vermerken(stempel, &geloescht_pfade)?;
+        arbeitskopie.teiluebernahme_vermerken(stempel, geloescht_pfade)
     } else {
-        arbeitskopie.uebernahme_vermerken(jetzt_nanos(), stempel, &geloescht_pfade)?;
+        arbeitskopie.uebernahme_vermerken(jetzt_nanos(), stempel, geloescht_pfade)
     }
-    Ok(bericht)
 }
 
 /// Legt die Elternordner im Ziel an (je Schritt `mkdirat` und `openat2`).

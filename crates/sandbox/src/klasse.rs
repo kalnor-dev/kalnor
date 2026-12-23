@@ -34,26 +34,36 @@ impl Vertraulichkeitsklasse {
 /// `nachfragen`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Auftragsdeklaration {
+    /// Explizite Vertraulichkeitsklasse; fehlt sie, gilt `AboCli` mit Rueckfrage.
     pub klasse: Option<Vertraulichkeitsklasse>,
+    /// True, wenn der Auftrag private oder schuetzenswerte Daten verarbeitet.
     pub daten_privat: bool,
+    /// True, wenn alle verarbeiteten Inhalte vertrauenswuerdig sind.
     pub inhalt_vertrauenswuerdig: bool,
+    /// True, wenn ein technischer Exfiltrationsweg besteht.
     pub exfiltrationsweg: bool,
 }
 
 /// Ergebnis der Zulaessigkeitspruefung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entscheidung {
+    /// Backend und Datenklasse passen ohne weitere Rueckfrage zusammen.
     Erlaubt,
+    /// Keine explizite Datenklasse gesetzt; Rueckfrage vor Ausfuehrung noetig.
     Nachfragen,
 }
 
 /// Fehler der Zulaessigkeitspruefung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZulaessigkeitsFehler {
+    /// Die Klasse des Backends ist niedriger als die geforderte Datenklasse.
     BackendNichtStrengGenug {
+        /// Klasse des gewaehlten Backends.
         backend: Vertraulichkeitsklasse,
+        /// Geforderte Datenklasse des Auftrags.
         daten: Vertraulichkeitsklasse,
     },
+    /// Alle drei Trifecta-Risikofaktoren treffen gleichzeitig zu.
     Trifecta(TrifectaFehler),
 }
 
@@ -75,6 +85,12 @@ impl std::error::Error for ZulaessigkeitsFehler {}
 ///
 /// Der Klassenvergleich nutzt die deklarierte Klasse (Fallback `abo-cli`);
 /// anschliessend wird die Trifecta-Regel geprueft.
+///
+/// # Errors
+///
+/// Liefert [`ZulaessigkeitsFehler::BackendNichtStrengGenug`], wenn die
+/// Backendklasse schwaecher als die Datenklasse ist, oder
+/// [`ZulaessigkeitsFehler::Trifecta`], wenn alle drei Risikofaktoren zutreffen.
 pub fn backend_zulaessig(
     backend_klasse: Vertraulichkeitsklasse,
     auftrag: &Auftragsdeklaration,

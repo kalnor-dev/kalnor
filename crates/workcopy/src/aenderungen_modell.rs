@@ -155,6 +155,11 @@ pub(crate) struct Identitaet {
 /// Dieser Hash kennt nur die Eintraege. Der Stand, den `aenderungen()` liefert
 /// und `uebernehmen_mit_stand` prueft, enthaelt zusaetzlich Inode, mtime und
 /// ctime der Dateien in `oben`; nur dieser wird angezeigt und verglichen.
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Json`], wenn sich die Eintragsliste nicht
+/// serialisieren laesst.
 pub fn stand_hash(eintraege: &[Eintrag]) -> Result<String, ArbeitskopieFehler> {
     // Keep the established portable format stable: it includes an optional
     // identity slot, while hunk bases belong only to the internal snapshot.

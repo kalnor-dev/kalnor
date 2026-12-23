@@ -66,6 +66,12 @@ pub fn jetzt_nanos() -> i64 {
 }
 
 /// Liest und prueft eine `meta.json`-Datei.
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Io`] bei Lesefehlern,
+/// [`ArbeitskopieFehler::Json`] bei ungueltigem JSON oder
+/// [`ArbeitskopieFehler::Bedienung`] bei abweichender `meta.json`-Version.
 #[cfg(target_os = "linux")]
 pub fn meta_laden(pfad: &Path) -> Result<Meta, ArbeitskopieFehler> {
     let text = fs::read_to_string(pfad).map_err(io)?;
@@ -80,6 +86,12 @@ pub fn meta_laden(pfad: &Path) -> Result<Meta, ArbeitskopieFehler> {
 }
 
 /// Schreibt `meta.json` atomar mit Rechten 0600.
+///
+/// # Errors
+///
+/// Liefert [`ArbeitskopieFehler::Bedienung`], wenn `pfad` keinen Elternordner
+/// hat, [`ArbeitskopieFehler::Json`] bei Serialisierungsfehlern oder
+/// [`ArbeitskopieFehler::Io`] bei Datei- oder Umbenennungsfehlern.
 #[cfg(target_os = "linux")]
 pub fn meta_schreiben(pfad: &Path, meta: &Meta) -> Result<(), ArbeitskopieFehler> {
     let ordner = pfad

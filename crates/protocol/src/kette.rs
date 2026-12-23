@@ -14,18 +14,35 @@ pub enum KettenFehler {
     Leer,
     /// `seq` passt nicht zur Position (Luecke oder Umordnung).
     Sequenz {
+        /// Index in der Ereignisfolge.
         position: usize,
+        /// Erwartete Sequenznummer.
         erwartet: u64,
+        /// Tatsaechlich vorgefundene Sequenznummer.
         ist: u64,
     },
     /// Die `run_id` wechselt mitten in der Kette.
-    RunIdWechsel { position: usize },
+    RunIdWechsel {
+        /// Index des ersten Ereignisses mit abweichender `run_id`.
+        position: usize,
+    },
     /// Das erste Ereignis traegt nicht den Genesis-Hash.
-    FalschesGenesis { position: usize },
+    FalschesGenesis {
+        /// Index des geprueften Starteintrags (immer `0`).
+        position: usize,
+    },
     /// Der `prev_hash` passt nicht zum Vorgaenger (Aenderung).
-    HashStimmtNicht { position: usize },
+    HashStimmtNicht {
+        /// Index des Ereignisses mit nicht passendem `prev_hash`.
+        position: usize,
+    },
     /// Ein Element verletzt den Ereignis-Vertrag.
-    Vertrag { position: usize, text: String },
+    Vertrag {
+        /// Index des ungueltigen Ereignisses.
+        position: usize,
+        /// Fehlerbeschreibung der Vertragspruefung.
+        text: String,
+    },
     /// Die kanonische Form liess sich nicht erzeugen.
     Kanonisch(String),
 }
@@ -62,6 +79,16 @@ impl std::error::Error for KettenFehler {}
 ///
 /// Gehasht wird der gegen den Vertrag validierte Rohwert, nie eine
 /// Neuserialisierung; so gehen unbekannte Felder nicht still verloren.
+///
+/// # Errors
+///
+/// Liefert [`KettenFehler::Leer`] bei leerer Eingabe, [`KettenFehler::Vertrag`]
+/// bei Schema- oder Zusatzregelverstoessen, [`KettenFehler::Sequenz`] bei
+/// Luecken oder Umordnungen, [`KettenFehler::RunIdWechsel`] bei wechselnder
+/// `run_id`, [`KettenFehler::FalschesGenesis`] oder
+/// [`KettenFehler::HashStimmtNicht`] bei gebrochener Hash-Verkettung sowie
+/// [`KettenFehler::Kanonisch`], wenn ein Vorgaenger nicht kanonisiert werden
+/// kann.
 pub fn pruefe_kette(ereignisse: &[Value]) -> Result<(), KettenFehler> {
     if ereignisse.is_empty() {
         return Err(KettenFehler::Leer);

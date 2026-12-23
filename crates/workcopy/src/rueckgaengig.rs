@@ -505,6 +505,147 @@ fn vorzustand_laden<'a>(
     Ok(daten)
 }
 
+fn phase_a_nach_oben(
+    oben: BorrowedFd<'_>,
+    basis: BorrowedFd<'_>,
+    journal: &Journal,
+) -> Result<(), ArbeitskopieFehler> {
+    let mut angelegt: Vec<(Vec<OsString>, bool)> = Vec::new();
+    let phase_a = (|| -> Result<(), ArbeitskopieFehler> {
+        for e in &journal.eintraege {
+            if e.oben_behalten_sha256.is_some() {
+                continue;
+            }
+            let komp = komponenten(&e.pfad)?;
+            match (&e.nachher, e.art) {
+                (Some(n), _) => {
+                    let fd = oeffne_kette(basis, &komp, OFlags::RDONLY | OFlags::NONBLOCK)
+                        .map_err(io_fehler)?;
+                    let mut quelle = File::from(fd);
+                    schreibe_quelle(
+                        &mut quelle,
+                        n.modus,
+                        oben,
+                        &komp,
+                        &e.pfad,
+                        Schreibziel::Rueckgaengig { sha256: &n.sha256 },
+                    )?;
+                    angelegt.push((komp, false));
+                }
+                (None, _) => {
+                    let eltern = lege_eltern_an(oben, &komp, &e.pfad)?;
+                    let Some(name) = komp.last() else { continue };
+                    mknodat(
+                        eltern.as_fd(),
+                        name,
+                        FileType::CharacterDevice,
+                        Mode::from_raw_mode(0o600),
+                        0,
+                    )
+                    .map_err(io_fehler)?;
+                    angelegt.push((komp, true));
+                }
+            }
+        }
+        Ok(())
+    })();
+    if let Err(fehler) = phase_a {
+        oben_zurueckrollen(oben, &angelegt);
+        return Err(match fehler {
+            ArbeitskopieFehler::RueckgaengigKonflikte(p) => {
+                ArbeitskopieFehler::RueckgaengigKonflikte(p)
+            }
+            andere => ArbeitskopieFehler::KeinRueckgaengig(format!(
+                "die Änderungen lassen sich nicht in die Arbeitskopie zurücklegen: {andere}"
+            )),
+        });
+    }
+    Ok(())
+}
+
+fn phase_b_basis_wiederherstellen(
+    basis: BorrowedFd<'_>,
+    journal: &Journal,
+    vorzustaende: Vec<Option<Wiederherstellung>>,
+) -> Result<RueckgaengigBericht, ArbeitskopieFehler> {
+    let mut bericht = RueckgaengigBericht::default();
+    for (e, vorzustand) in journal.eintraege.iter().zip(vorzustaende) {
+        let komp = komponenten(&e.pfad)?;
+        match vorzustand {
+            None => {
+                if let (Ok(eltern), Some(name)) = (oeffne_eltern(basis, &komp), komp.last()) {
+                    unlinkat(eltern.as_fd(), name, AtFlags::empty()).map_err(io_fehler)?;
+                }
+                for pfad in e.neue_ordner.iter().rev() {
+                    let teile = komponenten(pfad)?;
+                    if let (Ok(eltern), Some(name)) = (oeffne_eltern(basis, &teile), teile.last()) {
+                        let _ = unlinkat(eltern.as_fd(), name, AtFlags::REMOVEDIR);
+                    }
+                }
+                bericht.neu += 1;
+            }
+            Some(Wiederherstellung { vorher: v, inhalt }) => {
+                schreibe_quelle(
+                    &mut inhalt.as_slice(),
+                    v.modus,
+                    basis,
+                    &komp,
+                    &e.pfad,
+                    Schreibziel::Rueckgaengig { sha256: &v.sha256 },
+                )?;
+                let fd = oeffne_kette(basis, &komp, OFlags::RDONLY | OFlags::NONBLOCK)
+                    .map_err(io_fehler)?;
+                let zeit = Timespec {
+                    tv_sec: v.mtime_s as _,
+                    tv_nsec: v.mtime_ns as _,
+                };
+                let _ = futimens(
+                    &fd,
+                    &Timestamps {
+                        last_access: zeit,
+                        last_modification: zeit,
+                    },
+                );
+                if e.art == JArt::Geaendert {
+                    bericht.geaendert += 1;
+                } else {
+                    bericht.geloescht += 1;
+                }
+            }
+        }
+    }
+    bericht.files = journal.eintraege.len();
+    Ok(bericht)
+}
+
+fn rueckgaengig_stempel_pflegen(
+    ak: &mut Arbeitskopie,
+    journal: &Journal,
+) -> Result<(), ArbeitskopieFehler> {
+    if journal.teilweise {
+        let mut stempel: BTreeMap<String, DateiStempel> = BTreeMap::new();
+        let mut entfernt: Vec<String> = Vec::new();
+        for e in &journal.eintraege {
+            match &e.vorher {
+                Some(v) => {
+                    stempel.insert(
+                        e.pfad.clone(),
+                        DateiStempel {
+                            groesse: v.groesse,
+                            sha256: v.sha256.clone(),
+                        },
+                    );
+                }
+                None => entfernt.push(e.pfad.clone()),
+            }
+        }
+        ak.teil_rueckgaengig_vermerken(stempel, &entfernt)
+    } else {
+        let pfade: Vec<String> = journal.eintraege.iter().map(|e| e.pfad.clone()).collect();
+        ak.rueckgaengig_vermerken(jetzt_nanos(), &pfade)
+    }
+}
+
 pub(crate) fn uebernahme_rueckgaengig(
     ak: &mut Arbeitskopie,
 ) -> Result<RueckgaengigBericht, ArbeitskopieFehler> {
@@ -543,132 +684,10 @@ pub(crate) fn uebernahme_rueckgaengig(
     // Phase A: die uebernommene Fassung zurueck nach `oben` (aus dem echten Ordner,
     // dessen Pruefsumme eben bestaetigt wurde). Eintraege, deren `oben`-Datei bei
     // einer Teiluebernahme bewusst erhalten blieb, bleiben unangetastet.
-    let mut angelegt: Vec<(Vec<OsString>, bool)> = Vec::new();
-    let phase_a = (|| -> Result<(), ArbeitskopieFehler> {
-        for e in &journal.eintraege {
-            if e.oben_behalten_sha256.is_some() {
-                continue;
-            }
-            let komp = komponenten(&e.pfad)?;
-            match (&e.nachher, e.art) {
-                (Some(n), _) => {
-                    let fd = oeffne_kette(basis.as_fd(), &komp, OFlags::RDONLY | OFlags::NONBLOCK)
-                        .map_err(io_fehler)?;
-                    let mut quelle = File::from(fd);
-                    schreibe_quelle(
-                        &mut quelle,
-                        n.modus,
-                        oben.as_fd(),
-                        &komp,
-                        &e.pfad,
-                        Schreibziel::Rueckgaengig { sha256: &n.sha256 },
-                    )?;
-                    angelegt.push((komp, false));
-                }
-                (None, _) => {
-                    let eltern = lege_eltern_an(oben.as_fd(), &komp, &e.pfad)?;
-                    let Some(name) = komp.last() else { continue };
-                    mknodat(
-                        eltern.as_fd(),
-                        name,
-                        FileType::CharacterDevice,
-                        Mode::from_raw_mode(0o600),
-                        0,
-                    )
-                    .map_err(io_fehler)?;
-                    angelegt.push((komp, true));
-                }
-            }
-        }
-        Ok(())
-    })();
-    if let Err(fehler) = phase_a {
-        oben_zurueckrollen(oben.as_fd(), &angelegt);
-        return Err(match fehler {
-            ArbeitskopieFehler::RueckgaengigKonflikte(p) => {
-                ArbeitskopieFehler::RueckgaengigKonflikte(p)
-            }
-            andere => ArbeitskopieFehler::KeinRueckgaengig(format!(
-                "die Änderungen lassen sich nicht in die Arbeitskopie zurücklegen: {andere}"
-            )),
-        });
-    }
-
+    phase_a_nach_oben(oben.as_fd(), basis.as_fd(), &journal)?;
     // Phase B: den Vorzustand im echten Ordner wiederherstellen.
-    let mut bericht = RueckgaengigBericht::default();
-    for (e, vorzustand) in journal.eintraege.iter().zip(vorzustaende) {
-        let komp = komponenten(&e.pfad)?;
-        match vorzustand {
-            None => {
-                // Neue Datei: entfernen, dann die dafuer angelegten leeren Ordner.
-                if let (Ok(eltern), Some(name)) = (oeffne_eltern(basis.as_fd(), &komp), komp.last())
-                {
-                    unlinkat(eltern.as_fd(), name, AtFlags::empty()).map_err(io_fehler)?;
-                }
-                for pfad in e.neue_ordner.iter().rev() {
-                    let teile = komponenten(pfad)?;
-                    if let (Ok(eltern), Some(name)) =
-                        (oeffne_eltern(basis.as_fd(), &teile), teile.last())
-                    {
-                        let _ = unlinkat(eltern.as_fd(), name, AtFlags::REMOVEDIR);
-                    }
-                }
-                bericht.neu += 1;
-            }
-            Some(Wiederherstellung { vorher: v, inhalt }) => {
-                schreibe_quelle(
-                    &mut inhalt.as_slice(),
-                    v.modus,
-                    basis.as_fd(),
-                    &komp,
-                    &e.pfad,
-                    Schreibziel::Rueckgaengig { sha256: &v.sha256 },
-                )?;
-                // mtime wie vorher, damit die Datei nicht als jung veraendert gilt.
-                let fd = oeffne_kette(basis.as_fd(), &komp, OFlags::RDONLY | OFlags::NONBLOCK)
-                    .map_err(io_fehler)?;
-                let zeit = Timespec {
-                    tv_sec: v.mtime_s as _,
-                    tv_nsec: v.mtime_ns as _,
-                };
-                let _ = futimens(
-                    &fd,
-                    &Timestamps {
-                        last_access: zeit,
-                        last_modification: zeit,
-                    },
-                );
-                if e.art == JArt::Geaendert {
-                    bericht.geaendert += 1;
-                } else {
-                    bericht.geloescht += 1;
-                }
-            }
-        }
-    }
-    bericht.files = journal.eintraege.len();
-    if journal.teilweise {
-        let mut stempel: BTreeMap<String, DateiStempel> = BTreeMap::new();
-        let mut entfernt: Vec<String> = Vec::new();
-        for e in &journal.eintraege {
-            match &e.vorher {
-                Some(v) => {
-                    stempel.insert(
-                        e.pfad.clone(),
-                        DateiStempel {
-                            groesse: v.groesse,
-                            sha256: v.sha256.clone(),
-                        },
-                    );
-                }
-                None => entfernt.push(e.pfad.clone()),
-            }
-        }
-        ak.teil_rueckgaengig_vermerken(stempel, &entfernt)?;
-    } else {
-        let pfade: Vec<String> = journal.eintraege.iter().map(|e| e.pfad.clone()).collect();
-        ak.rueckgaengig_vermerken(jetzt_nanos(), &pfade)?;
-    }
+    let bericht = phase_b_basis_wiederherstellen(basis.as_fd(), &journal, vorzustaende)?;
+    rueckgaengig_stempel_pflegen(ak, &journal)?;
     let _ = rueck_ordner_loeschen(&wurzel);
     Ok(bericht)
 }

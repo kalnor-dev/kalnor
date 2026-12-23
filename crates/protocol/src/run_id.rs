@@ -31,6 +31,11 @@ impl std::error::Error for RunIdFehler {}
 
 impl RunId {
     /// Erzeugt eine neue Lauf-ID aus kryptografischem Betriebssystem-Zufall.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`RunIdFehler::Entropie`], wenn die Betriebssystem-Entropiequelle
+    /// fehlschlaegt.
     pub fn neu() -> Result<Self, RunIdFehler> {
         let mut bytes = [0_u8; HEX_LAENGE / 2];
         getrandom::fill(&mut bytes).map_err(|fehler| RunIdFehler::Entropie(fehler.to_string()))?;
@@ -42,6 +47,11 @@ impl RunId {
     }
 
     /// Prueft das Format und uebernimmt die Zeichenkette.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`RunIdFehler::Format`], wenn `wert` nicht `run_[0-9a-f]{32}`
+    /// entspricht.
     pub fn parse(wert: &str) -> Result<Self, RunIdFehler> {
         if ist_gueltig(wert) {
             Ok(RunId(wert.to_owned()))

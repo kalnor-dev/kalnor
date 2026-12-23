@@ -27,13 +27,21 @@ pub enum LebenszyklusFehler {
     /// Fehler in der kombinierten Lauf-Speicher-Operation.
     Lauf(LaufFehler),
     /// Der Lauf ist nicht im Zustand `unknown`.
-    NichtUnbekannt { run_id: String, ist: String },
+    NichtUnbekannt {
+        /// Betroffene Lauf-ID.
+        run_id: String,
+        /// Vorgefundener Zustand des Laufs.
+        ist: String,
+    },
     /// Der Zielzustand ist kein Aufloesungszustand.
     KeinAufloesungszustand(String),
     /// Der Aufloesungsgrund ist leer.
     LeererGrund,
     /// Recovery konnte den Lease nicht rechtzeitig uebernehmen.
-    LeaseZeitUeberschritten { run_id: String },
+    LeaseZeitUeberschritten {
+        /// Betroffene Lauf-ID.
+        run_id: String,
+    },
 }
 
 impl fmt::Display for LebenszyklusFehler {
@@ -87,11 +95,17 @@ impl From<LaufFehler> for LebenszyklusFehler {
 
 /// Auftrag zum Aufloesen eines Laufs im Zustand `unknown`.
 pub struct Aufloesung<'a> {
+    /// Zielzustand aus den erlaubten Aufloesungszustaenden.
     pub ziel: &'a str,
+    /// Nicht-leere Begruendung der Entscheidung.
     pub grund: &'a str,
+    /// Lease-Owner fuer die atomare Umschreibung.
     pub owner: &'a str,
+    /// Lease-Dauer in Millisekunden.
     pub lease_ms: u64,
+    /// Akteur im erzeugten `run_resolved`-Ereignis.
     pub actor_id: &'a str,
+    /// Zeitstempel im erzeugten Ereignis (RFC 3339 UTC).
     pub ts: &'a str,
 }
 
@@ -123,6 +137,12 @@ where
     }
 
     /// Legt einen Lauf an und startet ihn (`queued -> starting -> running`).
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LebenszyklusFehler::Event`], [`LebenszyklusFehler::Zustand`]
+    /// oder [`LebenszyklusFehler::Lauf`], wenn Anlegen, Ereignisanhang,
+    /// Lease-Uebernahme oder Zustandsuebergang fehlschlaegt.
     pub fn starten(
         &self,
         run_id: &RunId,
@@ -152,6 +172,12 @@ where
 
     /// Schliesst einen Lauf ab. Ereignis und Uebergang sind atomar; ein
     /// zweiter Aufruf mit bereits erreichtem Terminalzustand ist idempotent.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LebenszyklusFehler::Zustand`] bei abweichendem Terminalzustand
+    /// oder ungueltigem Lease sowie [`LebenszyklusFehler::Event`] oder
+    /// [`LebenszyklusFehler::Lauf`] bei Speicherfehlern.
     pub fn abschliessen(
         &self,
         run_id: &RunId,
@@ -192,6 +218,11 @@ where
     }
 
     /// Verlaengert einen gehaltenen Lease waehrend eines Laufs.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LebenszyklusFehler::Zustand`], wenn der Lease nicht gehalten
+    /// wird oder die Verlaengerung fehlschlaegt.
     pub fn lease_erneuern(
         &self,
         run_id: &RunId,
@@ -213,6 +244,13 @@ where
     /// bleiben unveraendert. `toter_owner` ist der nachweislich tote Lease-
     /// Owner; nur dessen Lease darf gebrochen werden. Bei `None` oder einem
     /// lebenden/unbekannten Owner wird nie gebrochen.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LebenszyklusFehler::LeaseZeitUeberschritten`], wenn der Lease
+    /// innerhalb der Frist nicht uebernommen werden konnte, sowie
+    /// [`LebenszyklusFehler::Zustand`] oder [`LebenszyklusFehler::Lauf`] bei
+    /// Speicherfehlern.
     pub fn recover(
         &self,
         run_id: &RunId,
@@ -327,6 +365,14 @@ where
     }
 
     /// Loest einen Lauf im Zustand `unknown` in einen Aufloesungszustand auf.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`LebenszyklusFehler::LeererGrund`] bei leerem Grund,
+    /// [`LebenszyklusFehler::KeinAufloesungszustand`] bei unzulaessigem Ziel,
+    /// [`LebenszyklusFehler::NichtUnbekannt`] wenn der Lauf nicht `unknown`
+    /// ist, sowie [`LebenszyklusFehler::Zustand`] oder
+    /// [`LebenszyklusFehler::Lauf`] bei Speicherfehlern.
     pub fn aufloesen(
         &self,
         run_id: &RunId,

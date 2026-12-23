@@ -32,11 +32,21 @@ impl From<serde_json::Error> for KanonischFehler {
 }
 
 /// Kanonische Form eines Werts: Schluessel sortiert, kompakt.
+///
+/// # Errors
+///
+/// Liefert [`KanonischFehler::Serialisierung`], wenn sich `wert` nicht als JSON
+/// serialisieren laesst.
 pub fn kanonisch(wert: &Value) -> Result<String, KanonischFehler> {
     Ok(serde_json::to_string(wert)?)
 }
 
 /// SHA-256 (hex) eines Werts in kanonischer Form.
+///
+/// # Errors
+///
+/// Liefert [`KanonischFehler::Serialisierung`], wenn sich `wert` nicht als JSON
+/// serialisieren laesst.
 pub fn hash_wert(wert: &Value) -> Result<String, KanonischFehler> {
     Ok(sha256_hex(kanonisch(wert)?.as_bytes()))
 }

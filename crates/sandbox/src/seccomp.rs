@@ -190,6 +190,11 @@ fn sprung(von: usize, nach: usize) -> Result<u8, SeccompFehler> {
 }
 
 /// Baut die Befehle fuer `arch`.
+///
+/// # Errors
+///
+/// Liefert [`SeccompFehler::ZuGross`], wenn ein BPF-Sprungoffset nicht in ein
+/// `u8` passt.
 pub fn befehle(arch: Architektur) -> Result<Vec<Befehl>, SeccompFehler> {
     let liste = arch.gesperrt();
     let x32 = arch == Architektur::X86_64;
@@ -229,12 +234,23 @@ pub fn befehle(arch: Architektur) -> Result<Vec<Befehl>, SeccompFehler> {
 }
 
 /// Programm fuer `arch` als Bytefolge `struct sock_filter[]` (nativ).
+///
+/// # Errors
+///
+/// Liefert [`SeccompFehler::ZuGross`], wenn ein BPF-Sprungoffset nicht in ein
+/// `u8` passt.
 pub fn programm_fuer(arch: Architektur) -> Result<Vec<u8>, SeccompFehler> {
     Ok(befehle(arch)?.iter().flat_map(|b| b.bytes()).collect())
 }
 
 /// Programm fuer die Architektur dieses Builds; auf anderen Architekturen ein
 /// Fehler mit klarer Meldung (kein Start ohne Filter).
+///
+/// # Errors
+///
+/// Liefert [`SeccompFehler::PlattformNichtUnterstuetzt`] ausserhalb von Linux,
+/// [`SeccompFehler::ArchitekturUnbekannt`] fuer nicht abgedeckte Architekturen
+/// oder [`SeccompFehler::ZuGross`] bei zu langem Filterprogramm.
 pub fn programm() -> Result<Vec<u8>, SeccompFehler> {
     if !cfg!(target_os = "linux") {
         return Err(SeccompFehler::PlattformNichtUnterstuetzt);
@@ -277,6 +293,11 @@ pub struct SeccompDatei {
 impl SeccompDatei {
     /// Legt die Programmdatei fuer die Architektur dieses Builds in
     /// `verzeichnis` an. Auf nicht unterstuetzten Plattformen ein Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert Fehler von [`programm`] oder [`SeccompFehler::Io`], wenn die
+    /// Datei nicht exklusiv angelegt oder geschrieben werden kann.
     #[cfg(target_os = "linux")]
     pub fn anlegen(verzeichnis: &Path, kennung: &str) -> Result<SeccompDatei, SeccompFehler> {
         let programm = programm()?;
