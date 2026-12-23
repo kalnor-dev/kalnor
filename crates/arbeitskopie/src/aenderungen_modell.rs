@@ -183,7 +183,7 @@ pub fn stand_hash(eintraege: &[Eintrag]) -> Result<String, ArbeitskopieFehler> {
 
 /// Stand mit Inhaltsmerkmalen: je Eintrag Pfad, Art, Typ, Groesse, Rechte,
 /// `ignoriert`, `gesperrt`, `dateien`, Identitaet in `oben` und Hunk-Basis.
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub(crate) fn stand_hash_mit(
     eintraege: &[Eintrag],
     identitaeten: &BTreeMap<String, Identitaet>,
