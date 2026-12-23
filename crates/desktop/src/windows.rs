@@ -322,7 +322,7 @@ fn rollen_name(ct: UIA_CONTROLTYPE_ID, el: &IUIAutomationElement) -> String {
         return fest.to_owned();
     }
     unsafe { el.CurrentLocalizedControlType() }
-        .map(|b| b.to_string())
+        .map(|b| String::from_utf16_lossy(&b))
         .unwrap_or_else(|_| "Control".to_owned())
 }
 
@@ -367,7 +367,7 @@ fn element_rollen_info(el: &IUIAutomationElement) -> (u32, String, String) {
     let ct = unsafe { el.CurrentControlType() }.unwrap_or_default();
     let rolle = rollen_name(ct, el);
     let name = unsafe { el.CurrentName() }
-        .map(|b| b.to_string())
+        .map(|b| String::from_utf16_lossy(&b))
         .unwrap_or_default();
     // Bei unpruefbaren UIA-Eigenschaften keine Werte oder Aktionen freigeben.
     let pw = schutz_aktiv(unsafe { el.CurrentIsPassword() });
@@ -446,7 +446,10 @@ fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
                 bearbeitbar = true;
             }
             if let Ok(v) = unsafe { vp.CurrentValue() } {
-                let s: String = v.to_string().chars().take(MAX_TEXT).collect();
+                let s: String = String::from_utf16_lossy(&v)
+                    .chars()
+                    .take(MAX_TEXT)
+                    .collect();
                 if !s.is_empty() {
                     wert = Some(s);
                 }
@@ -504,7 +507,7 @@ fn baum_rekursiv(
         let ct = unsafe { kind_el.CurrentControlType() }.unwrap_or_default();
         let k_rolle = rollen_name(ct, &kind_el);
         let k_name = unsafe { kind_el.CurrentName() }
-            .map(|b| b.to_string())
+            .map(|b| String::from_utf16_lossy(&b))
             .unwrap_or_default();
         let kind_id = kid.kind(u32::try_from(idx).unwrap_or(0), &k_rolle, &k_name);
         k.kinder.push(baum_rekursiv(
@@ -682,7 +685,7 @@ impl Backend for WindowsBackend {
         let ct = unsafe { el.CurrentControlType() }.unwrap_or_default();
         let rolle = rollen_name(ct, &el);
         let name = unsafe { el.CurrentName() }
-            .map(|b| b.to_string())
+            .map(|b| String::from_utf16_lossy(&b))
             .unwrap_or_default();
         let kid = KnotenId::neu(haupt_anker, Vec::new(), &rolle, &name);
         Ok(baum_rekursiv(

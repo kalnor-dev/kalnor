@@ -74,8 +74,19 @@
     "afterPack": "./packaging/after-pack.cjs"
   },
   "devDependencies": {
-    "electron": "44.11.2",
-    "electron-builder": "26.18.0",
-    "@electron/asar": "3.4.1"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1",
+    "@electron/asar": "4.3.4"
+  },
+  "overrides": {
+    "tar": "^8.1.12",
+    "plist": "^5.2.2",
+    "app-builder-lib": {
+      "minimatch": "^11.0.22",
+      "semver": "^7.8.6"
+    },
+    "@electron/universal": {
+      "minimatch": "^11.0.22"
+    }
   }
 }
