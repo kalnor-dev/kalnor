@@ -1,5 +1,5 @@
 {
-  "clippy::missing_errors_doc": 625,
-  "clippy::too_many_lines": 137,
-  "missing_docs": 1609
+  "clippy::missing_errors_doc": 417,
+  "clippy::too_many_lines": 112,
+  "missing_docs": 863
 }
