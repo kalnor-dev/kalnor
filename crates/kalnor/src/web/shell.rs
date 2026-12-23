@@ -174,7 +174,7 @@ pub(super) async fn verbinden(
         );
         return json_fehler(StatusCode::FORBIDDEN, MELDUNG_AUS);
     }
-    if !origin_ok_kopf(&zustand, &kopf) {
+    if !super::auth::origin_ok(zustand.port, &kopf) {
         audit_abgewiesen(
             &zustand,
             StatusCode::FORBIDDEN,
@@ -250,11 +250,6 @@ pub(super) async fn verbinden(
                 json!({"ts": konfig::jetzt_ts(), "action": "terminal_close", "result": "ok"}),
             );
         })
-}
-
-fn origin_ok_kopf(zustand: &AppState, kopf: &HeaderMap) -> bool {
-    kopf.get(header::ORIGIN).and_then(|wert| wert.to_str().ok())
-        == Some(format!("http://kalnor.localhost:{}", zustand.port).as_str())
 }
 
 /// Arbeitsordner des Gespraechs; sonst (Allgemein, unbekannt, nicht mehr vorhanden) `$HOME`.

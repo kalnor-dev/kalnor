@@ -10,7 +10,6 @@
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -457,24 +456,7 @@ fn meta_schreiben(pfad: &Path, meta: &WorktreeMeta) -> Result<(), GitWorktreeFeh
 }
 
 fn atomar_schreiben(pfad: &Path, daten: &[u8]) -> Result<(), GitWorktreeFehler> {
-    let Some(eltern) = pfad.parent() else {
-        return Err(GitWorktreeFehler::Ungueltig(
-            "Dateipfad hat keinen Elternordner".to_owned(),
-        ));
-    };
-    let name = pfad.file_name().and_then(|n| n.to_str()).unwrap_or("datei");
-    let tmp = eltern.join(format!(".{name}.tmp"));
-    let mut datei = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    datei.set_permissions(fs::Permissions::from_mode(0o600))?;
-    datei.write_all(daten)?;
-    datei.sync_all()?;
-    drop(datei);
-    fs::rename(&tmp, pfad)?;
+    kalnor_geheimnis::fs_atomic::atomic_write(pfad, daten)?;
     Ok(())
 }
 

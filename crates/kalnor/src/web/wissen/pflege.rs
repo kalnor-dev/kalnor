@@ -7,10 +7,8 @@
 //! nichts Fremdes offen ist; sonst lehnt der Server mit einer klaren Meldung ab.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use axum::Json;
@@ -160,7 +158,6 @@ where
 // ---------- Sperre und Hilfen ----------
 
 static SPERRE: Mutex<()> = Mutex::new(());
-static ZAEHLER: AtomicU64 = AtomicU64::new(0);
 
 /// Serialisiert alle Schreibhandlungen dieses Servers.
 pub(super) fn sperre() -> MutexGuard<'static, ()> {
@@ -505,34 +502,8 @@ fn vorpruefung(git: &Git, pfade: &[String]) -> Result<(), Fehler> {
 /// Schreibt atomar: Tempdatei im selben Ordner, fsync, rename, Ordner-fsync; behaelt die Rechte
 /// einer vorhandenen Datei (sonst 0644).
 fn atomar(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
-    let ordner = pfad
-        .parent()
-        .ok_or_else(|| std::io::Error::other("Pfad ohne Ordner"))?;
-    let name = pfad
-        .file_name()
-        .ok_or_else(|| std::io::Error::other("Pfad ohne Name"))?
-        .to_string_lossy();
     let modus = std::fs::metadata(pfad).map_or(0o644, |m| m.permissions().mode() & 0o777);
-    let tmp = ordner.join(format!(
-        ".{name}.kalnor.{}.{}",
-        std::process::id(),
-        ZAEHLER.fetch_add(1, Ordering::Relaxed)
-    ));
-    let ergebnis = (|| {
-        let mut datei = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(modus)
-            .open(&tmp)?;
-        datei.write_all(inhalt)?;
-        datei.sync_all()?;
-        std::fs::rename(&tmp, pfad)
-    })();
-    if ergebnis.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-        return ergebnis;
-    }
-    std::fs::File::open(ordner)?.sync_all()
+    kalnor_geheimnis::fs_atomic::atomic_write_mode(pfad, inhalt, modus)
 }
 
 struct Datei {

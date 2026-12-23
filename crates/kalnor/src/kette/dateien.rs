@@ -34,35 +34,10 @@ pub fn zufall_hex(n: usize) -> std::io::Result<String> {
     kalnor_geheimnis::crypto::random_hex(n)
 }
 
-/// Schreibt eine Datei atomar mit Rechten 0600: Tempodatei (`create_new`),
-/// fsync, `rename`, Verzeichnis-fsync. Eine vorhandene Zieldatei wird ersetzt.
+/// Schreibt eine Datei atomar mit Rechten 0600 (Tempdatei `create_new`, fsync,
+/// `rename`, Verzeichnis-fsync, Symlink-Ablehnung).
 pub fn atomar_schreiben(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
-    let ordner = pfad
-        .parent()
-        .ok_or_else(|| std::io::Error::other("Pfad ohne Elternordner"))?;
-    let name = pfad
-        .file_name()
-        .ok_or_else(|| std::io::Error::other("Pfad ohne Dateiname"))?
-        .to_string_lossy();
-    let tmp = ordner.join(format!(".{name}.tmp.{}", zufall_hex(6)?));
-    let ergebnis = (|| {
-        let mut datei = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        datei.write_all(inhalt)?;
-        datei.sync_all()
-    })();
-    if let Err(fehler) = ergebnis {
-        let _ = fs::remove_file(&tmp);
-        return Err(fehler);
-    }
-    if let Err(fehler) = fs::rename(&tmp, pfad) {
-        let _ = fs::remove_file(&tmp);
-        return Err(fehler);
-    }
-    File::open(ordner)?.sync_all()
+    kalnor_geheimnis::fs_atomic::atomic_write(pfad, inhalt)
 }
 
 /// Owner einer Kette (`chains/<id>/owner`): der Supervisor-Prozess.

@@ -325,19 +325,7 @@ fn neu_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Atomares Schreiben einer Datei im Daten- oder Konfigordner: Temp-Datei mit Zufallsnamen im
 /// selben Ordner, `fsync`, `rename`, `fsync` des Ordners.
 fn atomar_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let ordner = pfad
-        .parent()
-        .ok_or_else(|| std::io::Error::other("kein Ordner"))?;
-    let temp = ordner.join(format!(".{}.tmp", zufall()));
-    if let Err(f) = neu_schreiben(&temp, bytes) {
-        let _ = fs::remove_file(&temp);
-        return Err(f);
-    }
-    if let Err(f) = fs::rename(&temp, pfad) {
-        let _ = fs::remove_file(&temp);
-        return Err(f);
-    }
-    ordner_sync(ordner)
+    kalnor_geheimnis::fs_atomic::atomic_write(pfad, bytes)
 }
 
 fn ordner_sync(ordner: &Path) -> std::io::Result<()> {

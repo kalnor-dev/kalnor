@@ -928,30 +928,8 @@ fn schreibe_task_atomar(tasks_dir: &Path, task: &Task) -> Result<(), TaskFehler>
         )));
     }
     let ziel = task_dateipfad(tasks_dir, &task.id)?;
-    let temp = tasks_dir.join(format!(".{}.{}.tmp", task.id, std::process::id()));
-    pruefe_kein_symlink(&temp)?;
-    let _ = fs::remove_file(&temp);
-
-    let mut datei = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .custom_flags(OFlags::NOFOLLOW.bits() as i32)
-        .open(&temp)
-        .map_err(|f| TaskFehler::Io(f.to_string()))?;
-    datei
-        .write_all(inhalt.as_bytes())
-        .map_err(|f| TaskFehler::Io(f.to_string()))?;
-    datei
-        .sync_all()
-        .map_err(|f| TaskFehler::Io(f.to_string()))?;
-    drop(datei);
-
-    fs::rename(&temp, &ziel).map_err(|f| {
-        let _ = fs::remove_file(&temp);
-        TaskFehler::Io(f.to_string())
-    })?;
-    Ok(())
+    kalnor_geheimnis::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
+        .map_err(|f| TaskFehler::Io(f.to_string()))
 }
 
 /// Serialisiert einen Task deterministisch als Markdown mit YAML-Frontmatter.

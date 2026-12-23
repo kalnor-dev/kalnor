@@ -51,6 +51,7 @@ pub(crate) mod anhaenge;
 mod appearance;
 mod archiv;
 mod assets;
+mod auth;
 mod benachrichtigung;
 mod bilder;
 mod codex_kollaboration;
@@ -502,22 +503,8 @@ impl Sitzungen {
 
     fn schreibe_atomar(&self, eintraege: &[Sitzung]) -> Result<(), String> {
         let text = serde_json::to_string(eintraege).map_err(|fehler| fehler.to_string())?;
-        let tmp = self.pfad.with_extension("tmp");
-        let _ = std::fs::remove_file(&tmp);
-        let mut datei = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)
-            .map_err(|fehler| fehler.to_string())?;
-        datei
-            .write_all(text.as_bytes())
-            .map_err(|fehler| fehler.to_string())?;
-        datei.sync_all().map_err(|fehler| fehler.to_string())?;
-        setze_datei_rechte(&tmp);
-        std::fs::rename(&tmp, &self.pfad).map_err(|fehler| fehler.to_string())?;
-        setze_datei_rechte(&self.pfad);
-        Ok(())
+        kalnor_geheimnis::fs_atomic::atomic_write(&self.pfad, text.as_bytes())
+            .map_err(|fehler| fehler.to_string())
     }
 }
 
@@ -2402,41 +2389,19 @@ fn ueberschreitet_body_limit(anfrage: &Request) -> bool {
 }
 
 fn host_ok(zustand: &AppState, anfrage: &Request) -> bool {
-    let Some(host) = anfrage
-        .headers()
-        .get(header::HOST)
-        .and_then(|wert| wert.to_str().ok())
-    else {
-        return false;
-    };
-    host == format!("kalnor.localhost:{}", zustand.port)
+    auth::host_ok(zustand.port, anfrage.headers())
 }
 
 fn x_kalnor_ok(anfrage: &Request) -> bool {
-    anfrage
-        .headers()
-        .get("x-kalnor")
-        .and_then(|wert| wert.to_str().ok())
-        == Some("1")
+    auth::x_kalnor_ok(anfrage.headers())
 }
 
 fn origin_ok(zustand: &AppState, anfrage: &Request) -> bool {
-    let Some(origin) = anfrage
-        .headers()
-        .get(header::ORIGIN)
-        .and_then(|wert| wert.to_str().ok())
-    else {
-        return false;
-    };
-    origin == format!("http://kalnor.localhost:{}", zustand.port)
+    auth::origin_ok(zustand.port, anfrage.headers())
 }
 
 fn sitzung_aus_cookie(cookie: &str, port: u16) -> Option<&str> {
-    let praefix = format!("kalnor_session_{port}=");
-    cookie
-        .split(';')
-        .map(str::trim)
-        .find_map(|teil| teil.strip_prefix(praefix.as_str()))
+    auth::session_from_cookie(cookie, port)
 }
 
 fn setze_sicherheits_header(kopf: &mut axum::http::HeaderMap) {

@@ -7,10 +7,9 @@
 //! lagert uebergrosse Shell-/MCP-Ausgaben geheimnisgefiltert auf Platte aus.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 #[cfg(unix)]
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -712,39 +711,8 @@ impl SpillSpeicher {
     fn schreibe_atomar(&self, dateiname: &str, inhalt: &str) -> Result<PathBuf, String> {
         self.stelle_ordner_sicher()?;
         let ziel = self.ordner.join(dateiname);
-        let pid = std::process::id();
-        let tmp = self.ordner.join(format!(".tmp-{pid}-{dateiname}"));
-        // Altes Fragment entfernen, falls ein frueherer Abbruch eines hinterliess.
-        if let Ok(meta) = fs::symlink_metadata(&tmp)
-            && meta.is_file()
-        {
-            let _ = fs::remove_file(&tmp);
-        }
-        let mut optionen = OpenOptions::new();
-        optionen.write(true).create_new(true);
-        #[cfg(unix)]
-        optionen.mode(0o600);
-        let mut datei = optionen
-            .open(&tmp)
-            .map_err(|f| format!("Temp-Datei nicht anlegbar: {f}"))?;
-        if let Err(fehler) = datei
-            .write_all(inhalt.as_bytes())
-            .and_then(|()| datei.sync_all())
-        {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("Spill-Datei nicht schreibbar: {fehler}"));
-        }
-        drop(datei);
-        // Rechte explizit pruefen/setzen (unabhaengig von Prozess-umask).
-        #[cfg(unix)]
-        if let Err(fehler) = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)) {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("Spill-Dateirechte nicht setzbar: {fehler}"));
-        }
-        if let Err(fehler) = fs::rename(&tmp, &ziel) {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("Spill-Datei nicht umbenennbar: {fehler}"));
-        }
+        kalnor_geheimnis::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
+            .map_err(|fehler| format!("Spill-Datei nicht schreibbar: {fehler}"))?;
         Ok(ziel)
     }
 }

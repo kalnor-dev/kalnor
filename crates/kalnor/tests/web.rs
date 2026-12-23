@@ -4246,7 +4246,8 @@ fn logout_sperrt_alten_stand_bei_schreibfehler_auch_nach_neustart() {
     let port = portvergabe::freier_port();
     let mut server = server_starten_mit_port(&daten, &home, &[], port);
     let cookie = anmelden(&server);
-    let sperre = sitzungen_pfad(&daten).with_extension("tmp");
+    let sperre = sitzungen_pfad(&daten).with_extension("json.lock");
+    fs::remove_file(&sperre).unwrap();
     fs::create_dir(&sperre).unwrap();
     let antwort = post_json(&server, &cookie, "/logout", serde_json::json!({}));
     assert_eq!(antwort.status().as_u16(), 500);
