@@ -299,7 +299,7 @@ function sendeAktion(ereignis, optionen) {
 
 /* Tastenhinweis am Senden-Knopf */
 function sendeHinweis(alteBelegung) {
-  return alteBelegung ? "Strg+Enter sendet · Enter neue Zeile" : "Enter sendet · Umschalt+Enter neue Zeile";
+  return alteBelegung ? "Strg+Enter sendet · Enter neue Zeile" : tr("app.p1_45fccb9124", "Enter sends · Shift+Enter new line");
 }
 /* ---------- Sendetaste: Ende ---------- */
 
@@ -438,12 +438,12 @@ function kostenAnzeige(summe, backend) {
     return { text: "kostenlos", title: tr("app.s_5dfddf83a1", "Running on this machine") };
   }
   if (!summe || typeof summe !== "object") {
-    return { text: "–", title: "keine Preisdaten" };
+    return { text: "–", title: tr("app.p1_537ca83bc7", "no pricing data") };
   }
   const bekannt = zahlOder(summe.known, 0);
   const offen = zahlOder(summe.unknown, 0);
   if (bekannt === 0 && offen > 0) {
-    return { text: "–", title: "keine Preisdaten" };
+    return { text: "–", title: tr("app.p1_537ca83bc7", "no pricing data") };
   }
   if (offen > 0) {
     return { text: "≥ " + usdMicro(bekannt), title: tr("app.s_13a1573969", "At least this amount; pricing data is missing for part of it") + (usdMicroTitel(bekannt) ? " (" + usdMicroTitel(bekannt) + ")" : "") };
@@ -459,12 +459,12 @@ function setzeKosten(knoten, summe, backend) {
 
 function tokenAnzeige(tokens) {
   if (!tokens) {
-    return { text: "–", title: "keine Daten" };
+    return { text: "–", title: tr("app.p1_2b1c761a2e", "no data") };
   }
   const offen = zahlOder(tokens.unknown, 0);
   const bekannt = zahlOder(tokens.known, 0);
   if (bekannt === 0 && offen > 0) {
-    return { text: "–", title: "keine Angaben vom Anbieter" };
+    return { text: "–", title: tr("app.p1_c5ccffb750", "no data from provider") };
   }
   return { text: tokenText(bekannt), title: offen > 0 ? "Teilweise unbekannt: mindestens diese Anzahl" : "" };
 }
@@ -569,14 +569,14 @@ function ersteZeile(text) {
 /* ---------- Zustände und Namen ---------- */
 
 const ZUSTAENDE = {
-  queued: { text: "Wartet", kind: "wait", laeuft: true },
-  starting: { text: "Startet", kind: "run", laeuft: true },
+  queued: { text: tr("app.p1_cff72948cf", "Waiting"), kind: "wait", laeuft: true },
+  starting: { text: tr("app.p1_f4522ac989", "Starting"), kind: "run", laeuft: true },
   running: { text: tr("app.s_90832cf160", "Running"), kind: "run", laeuft: true },
-  waiting_input: { text: "Wartet auf Eingabe", kind: "wait", laeuft: true },
+  waiting_input: { text: tr("app.p1_7331dd8c5d", "Waiting for input"), kind: "wait", laeuft: true },
   waiting_plan_approval: { text: tr("app.s_32685963d5", "Review plan"), kind: "wait", laeuft: true },
-  succeeded: { text: "Fertig", kind: "ok", laeuft: false },
-  failed: { text: "Fehler", kind: "err", laeuft: false },
-  cancelled: { text: "Abgebrochen", kind: "stop", laeuft: false },
+  succeeded: { text: tr("sidebar.filter_done", "Done"), kind: "ok", laeuft: false },
+  failed: { text: tr("sidebar.filter_error", "Error"), kind: "err", laeuft: false },
+  cancelled: { text: tr("sidebar.filter_canceled", "Canceled"), kind: "stop", laeuft: false },
   unknown: { text: "Unklar", kind: "unk", laeuft: false }
 };
 
@@ -613,9 +613,9 @@ const BACKEND_NAMEN = {
   kimi: "Kimi",
   fal: "fal.ai",
   tripo3d: "Tripo3D",
-  local: "Lokal",
-  lokal: "Lokal",
-  chain: "Kette"
+  local: tr("privacy.local", "Local"),
+  lokal: tr("privacy.local", "Local"),
+  chain: tr("html.chain.title", "Chain")
 };
 
 function backendName(name) {
@@ -708,7 +708,7 @@ async function api(pfad, optionen) {
   try {
     antwort = await fetch(pfad, o);
   } catch (fehler) {
-    const f = new Error("Keine Verbindung zum Server");
+    const f = new Error(tr("app.p1_003d5d4782", "No connection to server"));
     f.status = 0;
     throw f;
   }
@@ -722,7 +722,7 @@ async function api(pfad, optionen) {
     daten = null;
   }
   if (!antwort.ok) {
-    const f = new Error((daten && daten.error) || "Anfrage fehlgeschlagen (" + antwort.status + ")");
+    const f = new Error((daten && daten.error) || tr("app.p1_926e66e23d", "Request failed (") + antwort.status + ")");
     f.status = antwort.status;
     f.daten = daten;
     throw f;
@@ -759,7 +759,7 @@ function sitzungBeendet(freiwillig) {
   diktatBeenden();
   S.sitzungEnde = true;
   zeigeFreigabe(null);
-  $("abgemeldet-titel").textContent = freiwillig ? "Abgemeldet" : "Sitzung abgelaufen";
+  $("abgemeldet-titel").textContent = freiwillig ? "Abgemeldet" : tr("app.p1_3e771bbc8a", "Session expired");
   const fehler = $("abgemeldet-fehler");
   if (fehler) {
     fehler.textContent = "";
@@ -1253,12 +1253,12 @@ function fuelleLaufAktChips(li, lauf) {
     }
     c.appendChild(ikone("swarm"));
     const label = istAktiv && subAktiv > 0
-      ? subAktiv + " aktiv"
+      ? subAktiv + tr("app.p1_7b682d412a", " active")
       : subGesamt > 0
         ? String(subGesamt)
         : schwarmNachr + " Nachr.";
     c.appendChild(el("span", "zahl", label));
-    c.title = "Schwarm: " + subGesamt + " Beteiligte, " + schwarmNachr + " Nachrichten";
+    c.title = "Schwarm: " + subGesamt + " Beteiligte, " + schwarmNachr + tr("app.p1_d375046573", " messages");
     chips.push(c);
   }
   box.replaceChildren(...chips);
@@ -1456,9 +1456,9 @@ function aktualisiereChips() {
     leeren(box);
     const alleChip = vorlage("t-chip");
     alleChip.dataset.b = "";
-    setzeText(alleChip, "name", "Alle");
+    setzeText(alleChip, "name", tr("sidebar.filter_all", "All"));
     alleChip.ariaPressed = S.filter.backend === "" ? "true" : "false";
-    alleChip.title = "Alle Backends anzeigen";
+    alleChip.title = tr("app.p1_552dced31f", "Show all backends");
     alleChip.addEventListener("click", () => {
       S.filter.backend = "";
       renderListe();
@@ -1469,7 +1469,7 @@ function aktualisiereChips() {
       chip.dataset.b = name;
       setzeText(chip, "name", backendName(name));
       chip.ariaPressed = S.filter.backend === name ? "true" : "false";
-      chip.title = S.filter.backend === name ? "Filter aufheben (alle Backends)" : "Nur " + backendName(name) + " anzeigen";
+      chip.title = S.filter.backend === name ? "Filter aufheben (alle Backends)" : "Nur " + backendName(name) + tr("app.p1_d14eef4b86", " show");
       chip.addEventListener("click", () => {
         S.filter.backend = S.filter.backend === name ? "" : name;
         renderListe();
@@ -1637,7 +1637,7 @@ function fensterTitel(wartet, laeuft) {
     titel += " · " + laeuft + (laeuft === 1 ? tr("app.s_2faa914ab0", " running") : " laufen");
   }
   if (wartet > 0) {
-    titel += " · " + wartet + " wartet";
+    titel += " · " + wartet + tr("app.p1_9fbd964896", " waiting");
   }
   return titel;
 }
@@ -1948,7 +1948,7 @@ function renderListe() {
         ikone: "list",
         title: M.modus === "archiv" ? "Archiv ist leer" : "Papierkorb ist leer",
         text: gefiltert ? "Zu diesem Filter gibt es hier nichts." : M.modus === "archiv" ? tr("app.s_c63c51ade6", "Archived conversations appear here.") : tr("app.s_fde8c780d4", "Deleted conversations appear here until the retention period expires."),
-        action: "Zur Liste",
+        action: tr("html.sidebar.back_to_list", "Back to list"),
         beiAktion: () => modusOeffnen("", "")
       };
     }
@@ -1959,7 +1959,7 @@ function renderListe() {
     const frei = inListe.filter((e) => angeheftet.indexOf(e) === -1);
     const zu = listeZu();
     const pinGruppe = angeheftet.length
-      ? { schluessel: "__pin", name: "Angeheftet", voll: "Angeheftet", anzeige: "Angeheftet", allgemein: false, projekt: null, eintraege: angeheftet }
+      ? { schluessel: "__pin", name: tr("html.run.pinned", "Pinned"), voll: tr("html.run.pinned", "Pinned"), anzeige: tr("html.run.pinned", "Pinned"), allgemein: false, projekt: null, eintraege: angeheftet }
       : null;
     const pinKnoten = () => {
       const gli = gruppeKnoten(pinGruppe, zu);
@@ -1993,7 +1993,7 @@ function renderListe() {
     if (S.laeufe.length && !eintraegeListe().length) {
       leerKarte = {
         ikone: "list",
-        title: "Die Liste ist leer",
+        title: tr("app.p1_9b716f3378", "The list is empty"),
         text: tr("app.s_08c03493d9", "All conversations are archived or in the trash."),
         action: tr("app.s_9a98310f49", "Open archive"),
         beiAktion: () => modusOeffnen("archiv", "")
@@ -2025,7 +2025,7 @@ function renderListe() {
       ikone: "list",
       title: tr("app.s_6a43f907a7", "No conversations yet"),
       text: tr("app.s_8643db7c06", "Start the first conversation. It appears here and updates live."),
-      action: tr("sidebar.new_run", "Neues Gespräch"),
+      action: tr("sidebar.new_run", "New Conversation"),
       primaer: true,
       beiAktion: () => neuerAuftrag()
     });
@@ -2034,7 +2034,7 @@ function renderListe() {
   } else if (!sichtbar.length) {
     zustandKarte(zustandBox, {
       ikone: "search",
-      title: "Keine Treffer",
+      title: tr("app.p1_6df7e9f71b", "No matches"),
       text: tr("app.s_d3472a5982", "No conversations match this filter."),
       action: tr("app.s_f711760625", "Reset filter"),
       beiAktion: () => {
@@ -2060,7 +2060,7 @@ let letzterListeFehler = "";
 function toastListeFehler() {
   if (letzterListeFehler !== S.listeFehler) {
     letzterListeFehler = S.listeFehler;
-    toast("Aktualisierung fehlgeschlagen: " + S.listeFehler, true);
+    toast(tr("app.p1_132b0c5f26", "Refresh failed: ") + S.listeFehler, true);
   }
 }
 
@@ -2172,19 +2172,19 @@ function auswahlAktualisieren() {
   }
   const zahl = $("liste-auswahl-zahl");
   if (zahl) {
-    zahl.textContent = A.ids.size + " markiert";
+    zahl.textContent = A.ids.size + tr("app.p1_6a3e7633bd", " selected");
   }
   const waehlbar = A.sichtbare.filter((id) => !gesperrtSet.has(id));
   const alleKnopf = $("liste-auswahl-alle");
   if (alleKnopf) {
     const alleMarkiert = waehlbar.length > 0 && waehlbar.every((id) => A.ids.has(id));
-    alleKnopf.textContent = alleMarkiert ? "Keine" : "Alle";
+    alleKnopf.textContent = alleMarkiert ? "Keine" : tr("sidebar.filter_all", "All");
     alleKnopf.disabled = !waehlbar.length || A.laeuftAktion;
   }
   const aktionKnopf = $("liste-auswahl-papierkorb");
   const imPapierkorb = M.modus === "papierkorb";
   if (aktionKnopf) {
-    aktionKnopf.textContent = imPapierkorb ? "Wiederherstellen" : "Papierkorb";
+    aktionKnopf.textContent = imPapierkorb ? "Wiederherstellen" : tr("html.sidebar.trash", "Trash");
     aktionKnopf.classList.toggle("gefahr", !imPapierkorb);
     aktionKnopf.disabled = A.ids.size === 0 || A.laeuftAktion;
   }
@@ -2269,7 +2269,7 @@ async function ladeVerwaltungDaten() {
   } catch (fehler) {
     if (anfrage !== V.ladefolge) return;
     if (V.fehler !== fehler.message) {
-      toast("Verwaltung nicht ladbar: " + fehler.message, true);
+      toast(tr("app.p1_af289d72da", "Could not load management data: ") + fehler.message, true);
     }
     V.fehler = fehler.message;
   }
@@ -2338,13 +2338,13 @@ async function verwTitel(e, neu) {
 
 async function verwAnheften(e, an) {
   if (await verwSenden(verwPfad(e, "meta"), { pinned: an })) {
-    melde(an ? "Angeheftet" : "Nicht mehr angeheftet");
+    melde(an ? "Angeheftet" : tr("app.p1_254e0dbbd0", "Unpinned"));
   }
 }
 
 async function verwGelesen(e, gelesen) {
   if (await verwSenden(verwPfad(e, "meta"), gelesen ? { read: true } : { unread: true })) {
-    melde(gelesen ? "Als gelesen markiert" : "Als ungelesen markiert");
+    melde(gelesen ? "Als gelesen markiert" : tr("app.p1_b7fb5ae377", "Marked as unread"));
   }
 }
 
@@ -2353,7 +2353,7 @@ async function verwProjektZuordnen(e, wert) {
   const r = await verwSenden(verwPfad(e, "meta"), { project: wert });
   if (r) {
     const p = V.projekte.find((x) => x.id === wert);
-    hinweisZeigen(wert === null ? "Zuordnung nach Ordner" : wert === "none" ? "Ohne Projekt (Allgemein)" : "Verschoben nach „" + (p ? p.name : "Projekt") + "“", async () => (await verwSenden(verwPfad(e, "meta"), { project: alt === undefined ? null : alt })) !== null);
+    hinweisZeigen(wert === null ? "Zuordnung nach Ordner" : wert === "none" ? "Ohne Projekt (Allgemein)" : "Verschoben nach „" + (p ? p.name : tr("palette.project_default", "Project")) + "“", async () => (await verwSenden(verwPfad(e, "meta"), { project: alt === undefined ? null : alt })) !== null);
   }
 }
 
@@ -2367,7 +2367,7 @@ async function verwArchivieren(e) {
 async function verwPapierkorb(e) {
   if (await verwSenden(verwPfad(e, "trash"), {}, e.id)) {
     verwWegVomGespraech(e);
-    hinweisZeigen("In den Papierkorb gelegt (" + V.einstellungen.trash_days + " Tage)", () => verwZurueck(e));
+    hinweisZeigen(tr("app.p1_1d9011714e", "Moved to trash (") + V.einstellungen.trash_days + tr("app.p1_eb79ad517c", " days)"), () => verwZurueck(e));
   }
 }
 
@@ -2398,7 +2398,7 @@ async function verwPapierkorbMehrere() {
   await ladeListe();
   const entfernt = konflikte.filter(schonEntfernt).length;
   fehler += konflikte.length - entfernt;
-  if (entfernt && !ok.length && !fehler) toast("Auswahl bereits entfernt. Liste aktualisiert.");
+  if (entfernt && !ok.length && !fehler) toast(tr("app.p1_9b95abf230", "Selection already removed. List refreshed."));
   A.aktiv = false;
   A.ids.clear();
   A.anker = null;
@@ -2413,7 +2413,7 @@ async function verwPapierkorbMehrere() {
   if (ok.length > 0) {
     if (teil === "trash") {
       hinweisZeigen(
-        ok.length + (ok.length === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + " in den Papierkorb gelegt (" + V.einstellungen.trash_days + " Tage)",
+        ok.length + (ok.length === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + tr("app.p1_01ca87867d", " moved to trash (") + V.einstellungen.trash_days + tr("app.p1_eb79ad517c", " days)"),
         async () => {
           let erfolg = true;
           for (const item of ok) {
@@ -2435,7 +2435,7 @@ async function verwPapierkorbMehrere() {
     }
   }
   if (fehler > 0) {
-    toast(fehler + (fehler === 1 ? tr("app.s_c252372cad", " conversation could") : tr("app.s_27d0a921dc", " conversations could")) + " nicht verschoben werden.", true);
+    toast(fehler + (fehler === 1 ? tr("app.s_c252372cad", " conversation could") : tr("app.s_27d0a921dc", " conversations could")) + tr("app.p1_2974c53bb7", " could not be moved."), true);
   }
 }
 
@@ -2549,7 +2549,7 @@ function verwAutoHinweis() {
   }
   const n = ids.length;
   hinweisZeigen(
-    n + (n === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + tr("app.s_7620d2bc1e", " automatically archived (longer than ") + V.einstellungen.auto_archive_days + " Tage nicht benutzt)",
+    n + (n === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + tr("app.s_7620d2bc1e", " automatically archived (longer than ") + V.einstellungen.auto_archive_days + tr("app.p1_b1d7a9b233", " days unused)"),
     async () => {
       let ok = true;
       for (const id of ids) {
@@ -2766,22 +2766,22 @@ function eintragPunkte(e) {
   const laeuft = ablageGesperrt(e) ? tr("app.s_d5cd08e4fb", "Still running") : "";
   if (a === "papierkorb") {
     return [
-      { text: "Wiederherstellen", tun: () => verwWiederherstellen(e) },
+      { text: tr("header.restore", "Restore"), tun: () => verwWiederherstellen(e) },
       { trenner: true },
       { text: tr("app.s_75e0f521dc", "Delete permanently …"), gefahr: true, deaktiviert: laeuft, tun: () => verwEndgueltigFragen(e) }
     ];
   }
   const punkte = [
-    { text: "Umbenennen", symbol: "pen", tun: () => verwUmbenennenStart(e) },
-    { text: m.pinned ? tr("app.s_81f99552cf", "Unpin") : "Anheften", symbol: "pin", tun: () => verwAnheften(e, !m.pinned) },
+    { text: tr("app.p1_83e07ed1f3", "Rename"), symbol: "pen", tun: () => verwUmbenennenStart(e) },
+    { text: m.pinned ? tr("app.s_81f99552cf", "Unpin") : tr("app.p1_395ca0d9b4", "Pin"), symbol: "pin", tun: () => verwAnheften(e, !m.pinned) },
     istUngelesen(e, V)
       ? { text: "Als gelesen markieren", tun: () => verwGelesen(e, true) }
-      : { text: "Als ungelesen markieren", tun: () => verwGelesen(e, false) },
-    { text: "Projekt zuordnen", symbol: "folder", unter: true, tun: () => projektUntermenue(e) },
+      : { text: tr("app.p1_c4da8c0f98", "Mark as unread"), tun: () => verwGelesen(e, false) },
+    { text: tr("app.p1_dd5d13f4e9", "Assign project"), symbol: "folder", unter: true, tun: () => projektUntermenue(e) },
     { trenner: true }
   ];
   if (a === "archiv") {
-    punkte.push({ text: "Wiederherstellen", tun: () => verwWiederherstellen(e) });
+    punkte.push({ text: tr("header.restore", "Restore"), tun: () => verwWiederherstellen(e) });
   } else {
     punkte.push({ text: "Archivieren", deaktiviert: laeuft, tun: () => verwArchivieren(e) });
   }
@@ -2795,15 +2795,15 @@ function projektUntermenue(e) {
   const punkte = [
     { text: tr("app.s_4080624342", "Back"), symbol: "up", tun: () => menueUntermenue(eintragPunkte(e)) },
     { trenner: true },
-    { text: "Automatisch (nach Ordner)", haken: m.project === undefined || m.project === null, tun: () => verwProjektZuordnen(e, null) }
+    { text: tr("app.p1_46cb9100dd", "Automatic (by folder)"), haken: m.project === undefined || m.project === null, tun: () => verwProjektZuordnen(e, null) }
   ];
   V.projekte.forEach((p) => {
     punkte.push({ text: p.name, symbol: p.icon, haken: aktuell.projekt ? aktuell.projekt.id === p.id && typeof m.project === "string" : false, tun: () => verwProjektZuordnen(e, p.id) });
   });
-  punkte.push({ text: "Allgemein (kein Projekt)", symbol: "message", haken: m.project === "none", tun: () => verwProjektZuordnen(e, "none") });
+  punkte.push({ text: tr("app.p1_2f0bdbbbf1", "General (no project)"), symbol: "message", haken: m.project === "none", tun: () => verwProjektZuordnen(e, "none") });
   punkte.push({ trenner: true });
-  punkte.push({ text: "Neues Projekt …", symbol: "plus", tun: () => projektDialog(null, { danach: (p) => verwProjektZuordnen(e, p.id), name: "" }) });
-  menueUntermenue(punkte, "Projekt zuordnen");
+  punkte.push({ text: tr("app.p1_3e24c9a5b2", "New project ..."), symbol: "plus", tun: () => projektDialog(null, { danach: (p) => verwProjektZuordnen(e, p.id), name: "" }) });
+  menueUntermenue(punkte, tr("app.p1_dd5d13f4e9", "Assign project"));
 }
 
 function oeffneEintragsMenue(id, anker) {
@@ -2821,7 +2821,7 @@ async function projektAnlegenAusOrdner(g) {
     const r = await post("/api/projects", { name: g.name, icon: "folder", folder: g.voll });
     await ladeVerwaltungDaten();
     renderListe();
-    hinweisZeigen("Projekt „" + g.name + "“ angelegt", async () => {
+    hinweisZeigen(tr("app.p1_b5f4a02db3", "Project \"") + g.name + "“ angelegt", async () => {
       try {
         await post("/api/projects/" + encodeURIComponent(r.project.id) + "/delete", {});
         await ladeVerwaltungDaten();
@@ -2842,7 +2842,7 @@ async function projektLoeschen(p) {
     const r = await post("/api/projects/" + encodeURIComponent(p.id) + "/delete", {});
     await ladeVerwaltungDaten();
     renderListe();
-    hinweisZeigen("Projekt „" + p.name + tr("app.s_5ddb87d198", "” deleted. Conversations remain"), async () => {
+    hinweisZeigen(tr("app.p1_b5f4a02db3", "Project \"") + p.name + tr("app.s_5ddb87d198", "” deleted. Conversations remain"), async () => {
       try {
         await post("/api/projects/restore", { project: r.project, index: r.index, assigned: r.assigned });
         await ladeVerwaltungDaten();
@@ -2864,7 +2864,7 @@ async function projektVerschieben(p, richtung) {
 
 function projektNeuesGespraech(p) {
   if (!p.folder) {
-    toast("Das Projekt hat keinen Ordner. Lege zuerst einen Ordner fest.", true);
+    toast(tr("app.p1_0146b885c3", "This project has no folder. Set a folder first."), true);
     return;
   }
   neuerAuftrag({ cwd: p.folder, display: p.folder_display || p.folder });
@@ -2881,15 +2881,15 @@ function modusOeffnen(modus, projektSchluessel) {
 function gruppenPunkte(g) {
   const p = g.projekt;
   if (!p) {
-    return [{ text: "Als Projekt anlegen", symbol: "plus", tun: () => projektAnlegenAusOrdner(g) }];
+    return [{ text: tr("app.p1_0cda0d9521", "Create as project"), symbol: "plus", tun: () => projektAnlegenAusOrdner(g) }];
   }
   const nr = V.projekte.findIndex((x) => x.id === p.id);
   return [
-    { text: "Umbenennen", symbol: "pen", tun: () => projektDialog(p, { fokus: "name" }) },
+    { text: tr("app.p1_83e07ed1f3", "Rename"), symbol: "pen", tun: () => projektDialog(p, { fokus: "name" }) },
     { text: tr("app.s_ab59ad950f", "Change icon"), symbol: p.icon, tun: () => projektDialog(p, { fokus: "symbol" }) },
     { text: tr("app.s_f071aad7d4", "Set or change folder …"), symbol: "folder", tun: () => projektDialog(p, { fokus: "ordner" }) },
-    { text: tr("app.s_1efb9dc2c5", "New conversation in this project"), symbol: "plus", deaktiviert: p.folder ? "" : "Das Projekt hat keinen Ordner", tun: () => projektNeuesGespraech(p) },
-    { text: "Archiv dieses Projekts", tun: () => modusOeffnen("archiv", "p:" + p.id) },
+    { text: tr("app.s_1efb9dc2c5", "New conversation in this project"), symbol: "plus", deaktiviert: p.folder ? "" : tr("app.p1_c97553d777", "This project has no folder"), tun: () => projektNeuesGespraech(p) },
+    { text: tr("app.p1_6cc267deb5", "Archive of this project"), tun: () => modusOeffnen("archiv", "p:" + p.id) },
     { trenner: true },
     { text: "Nach oben", symbol: "up", deaktiviert: nr <= 0 ? "Schon ganz oben" : "", tun: () => projektVerschieben(p, "up") },
     { text: "Nach unten", symbol: "down", deaktiviert: nr === V.projekte.length - 1 ? "Schon ganz unten" : "", tun: () => projektVerschieben(p, "down") },
@@ -2933,7 +2933,7 @@ function projektSymboleZeichnen() {
 }
 
 function projektOrdnerZeigen() {
-  $("projekt-ordner").textContent = P.ordner ? P.ordnerAnzeige || P.ordner : "Kein Ordner";
+  $("projekt-ordner").textContent = P.ordner ? P.ordnerAnzeige || P.ordner : tr("app.p1_4836790722", "No folder");
   $("projekt-ordner-weg").hidden = !P.ordner;
 }
 
@@ -2945,7 +2945,7 @@ function projektDialog(p, opt) {
   P.ordner = p && p.folder ? p.folder : null;
   P.ordnerAnzeige = p && p.folder_display ? p.folder_display : "";
   P.danach = o.danach || null;
-  $("projekt-titel").textContent = p ? tr("app.s_a83a0a5bb0", "Edit project") : "Neues Projekt";
+  $("projekt-titel").textContent = p ? tr("app.s_a83a0a5bb0", "Edit project") : tr("dialog.new_project", "New project");
   $("projekt-name").value = p ? p.name : o.name || "";
   $("projekt-fehler").textContent = "";
   projektSymboleZeichnen();
@@ -2964,7 +2964,7 @@ async function projektSpeichern(ereignis) {
   ereignis.preventDefault();
   const name = $("projekt-name").value.trim();
   if (!name) {
-    $("projekt-fehler").textContent = "Bitte einen Namen eingeben.";
+    $("projekt-fehler").textContent = tr("app.p1_9f31d09698", "Please enter a name.");
     $("projekt-name").focus();
     return;
   }
@@ -3503,19 +3503,19 @@ function renderStartUebersicht() {
 
   box.replaceChildren(
     baueKarte(
-      tr("start.card_today", "Heute"),
+      tr("start.card_today", "Today"),
       String(laufendN),
-      tr("start.card_today_sub", "{running} laufend · {total} Gespräche", { running: laufendN, total: gesamtN }),
+      tr("start.card_today_sub", "{running} running · {total} conversations", { running: laufendN, total: gesamtN }),
       false,
       "#/kosten",
       () => geheZu("#/kosten")
     ),
     baueKarte(
-      tr("start.card_attention", "Offene Punkte"),
+      tr("start.card_attention", "Needs attention"),
       String(wartend.length),
       wartend.length > 0
-        ? tr("start.card_attention_some", "{count} warten auf Eingabe", { count: wartend.length })
-        : tr("start.card_attention_none", "Alles erledigt"),
+        ? tr("start.card_attention_some", "{count} waiting for input", { count: wartend.length })
+        : tr("start.card_attention_none", "All clear"),
       wartend.length > 0,
       wartend.length > 0 ? "#/lauf/" + encodeURIComponent(wartend[0].id) : "#/",
       () => {
@@ -3529,19 +3529,19 @@ function renderStartUebersicht() {
     baueKarte(
       tr("start.card_backends", "Backends"),
       String(bereitBackends),
-      tr("start.card_backends_sub", "{ready} bereit", { ready: bereitBackends }),
+      tr("start.card_backends_sub", "{ready} ready", { ready: bereitBackends }),
       false,
       "#/einstellungen",
       () => geheZu("#/einstellungen")
     ),
     baueKarte(
-      tr("start.card_knowledge", "Wissen"),
+      tr("start.card_knowledge", "Knowledge"),
       wKonf ? String(wOffen) : "–",
       !wKonf
-        ? tr("start.card_knowledge_none", "Nicht verbunden")
+        ? tr("start.card_knowledge_none", "Not connected")
         : wOffen > 0
-          ? tr("start.card_knowledge_open", "{count} zur Durchsicht", { count: wOffen })
-          : tr("start.card_knowledge_ok", "Kein Rückstau"),
+          ? tr("start.card_knowledge_open", "{count} to review", { count: wOffen })
+          : tr("start.card_knowledge_ok", "Up to date"),
       false,
       wKonf ? "#/durchsicht" : "#/einstellungen",
       () => geheZu(wKonf ? "#/durchsicht" : "#/einstellungen")
@@ -3584,7 +3584,7 @@ function eintragLaeuft(e) {
 }
 
 function statusText(status) {
-  return ({ ok: "OK", low: "Niedrig", empty: "Leer", exhausted: tr("app.s_bc4667bb46", "Exhausted"), unknown: "Unbekannt" })[status] || "Unbekannt";
+  return ({ ok: "OK", low: "Niedrig", empty: tr("app.p1_f4e0ac0804", "Empty"), exhausted: tr("app.s_bc4667bb46", "Exhausted"), unknown: tr("app.p1_276ffa1fb4", "Unknown") })[status] || tr("app.p1_276ffa1fb4", "Unknown");
 }
 
 function quotaBackends() {
@@ -3652,7 +3652,7 @@ function zeitRelativSekunden(sekunden) {
   if (sekunden < 60) return "gerade eben";
   if (sekunden < 3600) return "vor " + Math.round(sekunden / 60) + " Min.";
   if (sekunden < 86400) return "vor " + Math.round(sekunden / 3600) + " Std.";
-  return "vor " + Math.round(sekunden / 86400) + " Tagen";
+  return "vor " + Math.round(sekunden / 86400) + tr("app.p1_b362cacef1", " days");
 }
 
 const RESET_ZEIT = new Intl.DateTimeFormat("de-DE", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -3693,11 +3693,11 @@ function quotaFeldname(name) {
     voucher_balance: "Gutschein-Guthaben",
     cash_balance: "Barguthaben",
     is_available: tr("app.s_05bfe1a6e8", "Provider available"),
-    primary: "5-Stunden-Fenster",
+    primary: tr("app.p1_d512d890f7", "5-hour window"),
     secondary: "Wochenfenster",
-    "5h": "5-Stunden-Fenster",
+    "5h": tr("app.p1_d512d890f7", "5-hour window"),
     "7d": "Wochenfenster",
-    "5 hours": "5-Stunden-Fenster",
+    "5 hours": tr("app.p1_d512d890f7", "5-hour window"),
     "7 days": "Wochenfenster"
   })[name] || quotaFensterName(String(name));
 }
@@ -3709,7 +3709,7 @@ function quotaFensterName(name) {
   if (m) {
     if (!m[1]) return "Wochenfenster";
     const modell = m[1].split("_").map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(" ");
-    return "Woche · " + modell;
+    return tr("app.p1_ce3a2c8fc7", "Week · ") + modell;
   }
   return name.replace(/_/g, " ");
 }
@@ -3717,7 +3717,7 @@ function quotaFensterName(name) {
 function quotaDauerName(minuten, rolle) {
   if (minuten === 300) return "5-Stunden-Fenster";
   if (minuten === 10080) return "Wochenfenster";
-  if (typeof minuten === "number" && minuten > 0) return (minuten % 60 === 0 ? minuten / 60 + "-Stunden" : minuten + "-Minuten") + "-Fenster";
+  if (typeof minuten === "number" && minuten > 0) return (minuten % 60 === 0 ? minuten / 60 + "-Stunden" : minuten + tr("app.p1_bebcfd0e4d", "-minute")) + "-Fenster";
   return rolle === "secondary" ? "Wochenfenster" : "5-Stunden-Fenster";
 }
 
@@ -3767,10 +3767,10 @@ function quotaWert(ziel, label, wert, freiProzent, reset, titel) {
 }
 
 function lokalServerText(s) {
-  if (!s.reachable) return "Nicht erreichbar";
+  if (!s.reachable) return tr("app.p1_e64e882672", "Unreachable");
   const geladen = Array.isArray(s.loaded) ? s.loaded : [];
   const kontext = typeof s.context === "number" ? ", Kontext " + s.context : "";
-  return "Erreichbar, " + (geladen.length ? "geladen: " + geladen.join(", ") + kontext : "kein Modell geladen");
+  return "Erreichbar, " + (geladen.length ? "geladen: " + geladen.join(", ") + kontext : tr("app.p1_6eb47e6704", "no model loaded"));
 }
 
 async function ladeLokalVerwaltung() {
@@ -3809,12 +3809,12 @@ function renderLokalVerwaltung() {
   if (!ziel) return;
   leeren(ziel);
   ziel.appendChild(el("h3", "", "Lokale Server"));
-  ziel.appendChild(el("p", "feld-info", "Nur Adressen auf diesem Rechner (127.0.0.1, ::1, localhost). Ohne Eintrag erkennt Kalnor Ollama, Strata, LM Studio und llama.cpp selbst."));
+  ziel.appendChild(el("p", "feld-info", tr("app.p1_8b29e49ce1", "Local addresses only (127.0.0.1, ::1, localhost). If empty, Kalnor detects Ollama, Strata, LM Studio, and llama.cpp automatically.")));
   const liste = el("ul", "lokal-liste");
   (S.lokalServer || []).forEach((s) => {
     const zeile = el("li", "lokal-zeile");
     zeile.appendChild(el("span", "", s.name + " · " + s.kind + " · " + s.base_url + " · " + (s.reachable ? "erreichbar" : "nicht erreichbar")));
-    const weg = el("button", "knopf ghost", "Entfernen");
+    const weg = el("button", "knopf ghost", tr("archive.remove", "Remove"));
     weg.type = "button";
     weg.addEventListener("click", () => lokalAendern("/api/local/servers/" + encodeURIComponent(s.name) + "/remove", {}));
     zeile.appendChild(weg);
@@ -3877,7 +3877,7 @@ async function speichereWissensRegistry(pfad) {
     await post("/api/settings/registry", { path: pfad });
     S.wissensRegistryFehler = null;
     S.wissensRegistryEntwurf = null;
-    S.wissensRegistryMeldung = "Gespeichert: " + pfad;
+    S.wissensRegistryMeldung = tr("app.p1_fc8ba555bf", "Saved: ") + pfad;
     await ladeWissensRegistry();
     return;
   } catch (fehler) {
@@ -3892,11 +3892,11 @@ function renderWissensRegistry() {
   if (!ziel) return;
   leeren(ziel);
   ziel.appendChild(el("h3", "", "Wissens-Repo (Registry)"));
-  ziel.appendChild(el("p", "feld-info", "Ordner des Wissens-Repos mit ai/environment.json und secrets/. Er wird bei Läufen als geschützt behandelt."));
+  ziel.appendChild(el("p", "feld-info", tr("app.p1_b4925049f3", "Knowledge repository folder with ai/environment.json and secrets/. Treated as protected during runs.")));
   const d = S.wissensRegistry;
   const aktiv = d && d.configured ? d.path : "nicht eingerichtet";
   const quelle = REGISTRY_QUELLE[d && d.source] || "unbekannt";
-  ziel.appendChild(el("p", "lokal-text", "Aktiv: " + aktiv + " · Quelle: " + quelle));
+  ziel.appendChild(el("p", "lokal-text", tr("app.p1_dbcd135b8a", "Active: ") + aktiv + tr("app.p1_f1961c63f7", " · Source: ") + quelle));
   if (d && !d.configured && d.text) ziel.appendChild(el("p", "feld-info", d.text));
   const form = el("form", "lokal-form");
   const eingabe = el("input", "eingabe");
@@ -3905,7 +3905,7 @@ function renderWissensRegistry() {
   eingabe.required = true;
   eingabe.value = S.wissensRegistryEntwurf || "";
   eingabe.disabled = Boolean(S.wissensRegistryEntwurf);
-  const knopf = el("button", "knopf", "Speichern");
+  const knopf = el("button", "knopf", tr("settings.config.secrets_save", "Save"));
   knopf.type = "submit";
   knopf.disabled = Boolean(S.wissensRegistryEntwurf);
   form.appendChild(eingabe);
@@ -3921,15 +3921,15 @@ function renderWissensRegistry() {
   });
   ziel.appendChild(form);
   if (S.wissensRegistryEntwurf) {
-    const bisher = d && d.configured ? "der bisherige (" + d.path + ")" : "ein bisheriger Ordner";
+    const bisher = d && d.configured ? "der bisherige (" + d.path + ")" : tr("app.p1_84cc9b3f0d", "a previous folder");
     const zeile = el("div", "lokal-zeile");
     zeile.role = "group";
     zeile.ariaLabel = tr("app.s_35229a5f44", "Confirmation");
-    zeile.appendChild(el("span", "lokal-text", tr("app.s_29f1f36b8b", "This folder is protected as a knowledge repo with secrets; ") + bisher + " dann nicht mehr. Speichern?"));
-    const ja = el("button", "knopf", "Speichern");
+    zeile.appendChild(el("span", "lokal-text", tr("app.s_29f1f36b8b", "This folder is protected as a knowledge repo with secrets; ") + bisher + tr("app.p1_9fcd11ad25", " anymore. Save?")));
+    const ja = el("button", "knopf", tr("settings.config.secrets_save", "Save"));
     ja.type = "button";
     ja.addEventListener("click", () => speichereWissensRegistry(S.wissensRegistryEntwurf));
-    const nein = el("button", "knopf ghost", "Abbrechen");
+    const nein = el("button", "knopf ghost", tr("settings.desktop.cancel", "Cancel"));
     nein.type = "button";
     nein.addEventListener("click", () => {
       S.wissensRegistryEntwurf = null;
@@ -3955,9 +3955,9 @@ function renderWissensRegistry() {
 
 const ANBIETER_HINWEIS = {
   key_missing: tr("app.s_1037c36c90", "Key variable not set"),
-  not_in_ladders: "in keiner Leiter der Router-Politik",
-  no_price: "mindestens ein Modell ohne Preis",
-  free_price: "Inline-Preis 0 bei api_metered (Kosten gelten als 0)",
+  not_in_ladders: tr("app.p1_2ea2f2b67a", "not in any ladder of the router policy"),
+  no_price: tr("app.p1_8907a7081c", "at least one model without pricing"),
+  free_price: tr("app.p1_be1a85ecfa", "Inline price 0 for api_metered (cost treated as 0)"),
   insecure_http: tr("app.s_5b116b46ec", "unencrypted http"),
   key_env_shadows_cli: "Variable schaltet eine Abo-CLI auf API-Abrechnung um",
   override_active: tr("app.s_11386c47e0", "Environment base URL override active"),
@@ -3979,7 +3979,7 @@ async function pruefeAnbieter() {
     const daten = await api("/api/providers/check");
     const teile = ["Registry", "Router-Politik", "Preise"].map((name, i) => {
       const t = daten && [daten.registry, daten.router, daten.prices][i];
-      return name + ": " + (t && t.ok ? "ok" : t && t.error ? "Fehler (" + t.error + ")" : tr("app.s_f8ae484ce8", "not checked"));
+      return name + ": " + (t && t.ok ? "ok" : t && t.error ? tr("app.p1_ce1d7c3e78", "Error (") + t.error + ")" : tr("app.s_f8ae484ce8", "not checked"));
     });
     S.anbieterPruefung = teile.join(" · ");
   } catch (fehler) {
@@ -3992,7 +3992,7 @@ async function zeigeAnbieter(id, ziel) {
   try {
     const d = await api("/api/providers/" + encodeURIComponent(id));
     const zahl = (n) => (typeof n === "number" ? String(n) : "unbekannt");
-    const modelle = (Array.isArray(d.models) ? d.models : []).map((m) => m.id + (m.default ? " (Standard)" : "") + ", Kontext " + zahl(m.context_tokens) + (m.priced ? ", mit Preis" : ", ohne Preis"));
+    const modelle = (Array.isArray(d.models) ? d.models : []).map((m) => m.id + (m.default ? " (Standard)" : "") + ", Kontext " + zahl(m.context_tokens) + (m.priced ? ", mit Preis" : tr("app.p1_2317395288", ", no pricing")));
     ziel.textContent = "Protokoll " + d.protocol + " · Abrechnung " + d.billing_mode + " · Dialekt " + (d.dialect ? d.dialect.usage : "?") + " · Modelle: " + (modelle.length ? modelle.join("; ") : "keine");
   } catch (fehler) {
     ziel.textContent = fehler.message;
@@ -4004,7 +4004,7 @@ function renderAnbieter() {
   if (!ziel) return;
   leeren(ziel);
   ziel.appendChild(el("h3", "", "Anbieter-Registry"));
-  ziel.appendChild(el("p", "feld-info", "Nur lesend: eingebettete Anbieter und Einträge aus providers.v1.json im Konfigurationsordner. Schlüssel stehen nie in der Datei, nur der Name der Umgebungsvariable. Eigene Einträge sind mit `kalnor run --backend <id>` lauffähig, in Router-Leitern nur, wenn router.v1.json sie nennt."));
+  ziel.appendChild(el("p", "feld-info", tr("app.p1_681b038320", "Read-only: built-in providers and entries from providers.v1.json in the config folder. Keys are never stored in the file, only the environment variable name. Custom entries run via `kalnor run --backend <id>`, and in router ladders only if listed in router.v1.json.")));
   if (S.anbieterFehler) {
     const fehler = el("p", "feld-fehler", S.anbieterFehler);
     fehler.role = "alert";
@@ -4013,7 +4013,7 @@ function renderAnbieter() {
   const liste = el("ul", "lokal-liste");
   ((S.anbieter && S.anbieter.providers) || []).forEach((p) => {
     const zeile = el("li", "lokal-zeile");
-    const schluessel = p.key ? p.key.variable + (p.key.set ? " (gesetzt)" : " (nicht gesetzt)") : tr("app.s_3e7eda4eeb", "no key");
+    const schluessel = p.key ? p.key.variable + (p.key.set ? " (gesetzt)" : tr("app.p1_59a9d80810", " (not set)")) : tr("app.s_3e7eda4eeb", "no key");
     const hinweise = (Array.isArray(p.hints) ? p.hints : []).map((h) => ANBIETER_HINWEIS[h] || h);
     zeile.appendChild(el("span", "lokal-text", p.id + " · " + (p.origin === "config" ? "eigene Datei" : "eingebettet") + " · " + p.protocol + " · " + p.host + " · " + schluessel + (hinweise.length ? " · " + hinweise.join("; ") : "")));
     const details = el("span", "feld-info", "");
@@ -4038,7 +4038,7 @@ function renderAnbieter() {
 
 /* ---------- Verwaltete llama.cpp-Server (R22L) ---------- */
 
-const LLAMA_ZUSTAND = { gestoppt: "gestoppt", startet: "startet …", bereit: tr("app.s_bf662880f5", "running"), verwaist: "verwaist (Aufsicht beendet, `kalnor recover`)" };
+const LLAMA_ZUSTAND = { gestoppt: "gestoppt", startet: tr("app.p1_e85bbbc34b", "starting ..."), bereit: tr("app.s_bf662880f5", "running"), verwaist: tr("app.p1_58d8395a5b", "orphaned (supervisor exited, `kalnor recover`)") };
 
 async function ladeLlama() {
   try {
@@ -4115,7 +4115,7 @@ function llamaMessText(daten) {
   const zeilen = [];
   (daten.results || []).forEach((e) => {
     if (!e.runs || !e.runs.length) {
-      zeilen.push(e.server + ": " + (e.hinweis || "keine Werte"));
+      zeilen.push(e.server + ": " + (e.hinweis || tr("app.p1_afe0359d12", "no values")));
       return;
     }
     const lade = typeof e.ladezeit_ms === "number" ? ", Laden " + (e.ladezeit_ms / 1000).toFixed(1) + " s" : "";
@@ -4162,7 +4162,7 @@ function renderLlama() {
   leeren(ziel);
   const daten = S.llama || { servers: [], ollama_models: [], allowed_options: [] };
   ziel.appendChild(el("h3", "", "Verwaltete llama.cpp-Server"));
-  ziel.appendChild(el("p", "feld-info", "Kalnor startet llama-server selbst (in einer abgeschotteten Hülle, Modell nur lesend) und nutzt dabei die vorhandenen Ollama-Modelle. Ein Lauf mit einem gestoppten Server startet ihn automatisch; nach der eingestellten Leerlaufzeit hält Kalnor ihn an und gibt den VRAM frei. Höchstens ein Server je GPU."));
+  ziel.appendChild(el("p", "feld-info", tr("app.p1_516ee62b7f", "Kalnor starts llama-server itself (sandboxed, read-only model) using existing Ollama models. A run targeting a stopped server starts it automatically; after the configured idle time Kalnor stops it and frees VRAM. At most one server per GPU.")));
   const liste = el("ul", "lokal-liste");
   daten.servers.forEach((s) => {
     const zeile = el("li", "lokal-zeile");
@@ -4178,10 +4178,10 @@ function renderLlama() {
     };
     const pfad = "/api/local/servers/" + encodeURIComponent(s.name);
     if (s.state === "bereit" || s.state === "startet") {
-      knopf("Stoppen", () => llamaAktion(pfad + "/stop", {}, "Server wird angehalten …"));
+      knopf(tr("app.p1_39ff84785e", "Stop"), () => llamaAktion(pfad + "/stop", {}, tr("app.p1_464b4ed792", "Stopping server ...")));
     } else {
-      knopf("Starten", () => llamaAktion(pfad + "/start", {}, "Server startet, das Modell wird geladen …"));
-      knopf("Starten (ersetzt anderen)", () => llamaAktion(pfad + "/start", { replace: true }, "Server startet, das Modell wird geladen …"));
+      knopf(tr("html.common.start", "Start"), () => llamaAktion(pfad + "/start", {}, tr("app.p1_2fba6f578a", "Server is starting, loading model ...")));
+      knopf(tr("app.p1_aa970b1540", "Start (replaces other)"), () => llamaAktion(pfad + "/start", { replace: true }, tr("app.p1_2fba6f578a", "Server is starting, loading model ...")));
     }
     knopf("Messen", () => llamaMessen(s));
     knopf("Optimieren …", () => planErzeugen({ kind: "optimize", server: s.name, target: "balanced" }));
@@ -4191,11 +4191,11 @@ function renderLlama() {
       liste.appendChild(el("li", "fussnote", s.logs_hint));
     }
   });
-  if (!daten.servers.length) liste.appendChild(el("li", "feld-info", "Noch kein verwalteter Server angelegt."));
+  if (!daten.servers.length) liste.appendChild(el("li", "feld-info", tr("app.p1_ac0f863877", "No managed server configured yet.")));
   ziel.appendChild(liste);
 
   if (S.llamaMessLauf) {
-    const abbrechen = el("button", "knopf ghost", "Messung abbrechen");
+    const abbrechen = el("button", "knopf ghost", tr("app.p1_6d1000126c", "Cancel benchmark"));
     abbrechen.type = "button";
     abbrechen.addEventListener("click", async () => {
       try {
@@ -4211,27 +4211,27 @@ function renderLlama() {
   const name = llamaFeld(form, "Name", el("input", "eingabe"), tr("app.s_d77b63ad2a", "Used as model prefix, e.g. llama."));
   name.placeholder = "llama";
   name.required = true;
-  const quelle = llamaFeld(form, "Modell", el("select", "eingabe"), "Aus der Ollama-Liste oder eine .gguf-Datei (absoluter Pfad).");
+  const quelle = llamaFeld(form, tr("html.common.model", "Model"), el("select", "eingabe"), tr("app.p1_82fad7aa09", "From the Ollama list or a .gguf file (absolute path)."));
   (daten.ollama_models || []).forEach((m) => quelle.appendChild(new Option("ollama:" + m, "ollama:" + m)));
-  quelle.appendChild(new Option("Datei …", ""));
-  const datei = llamaFeld(form, "Dateipfad", el("input", "eingabe"), "Nur bei „Datei …“.");
+  quelle.appendChild(new Option(tr("app.p1_9cd0d32fc9", "File ..."), ""));
+  const datei = llamaFeld(form, "Dateipfad", el("input", "eingabe"), tr("app.p1_2410d91fef", "Only for \"File ...\"."));
   datei.placeholder = "/pfad/zum/modell.gguf";
-  const ctx = llamaFeld(form, "Kontext (ctx)", el("input", "eingabe"), "Länge des Kontextfensters in Tokens; größer braucht mehr VRAM.");
+  const ctx = llamaFeld(form, "Kontext (ctx)", el("input", "eingabe"), tr("app.p1_06cbb02c1d", "Context window length in tokens; larger needs more VRAM."));
   ctx.type = "number"; ctx.min = "256"; ctx.value = "32768";
-  const ngl = llamaFeld(form, "Schichten auf der GPU", el("input", "eingabe"), "auto oder eine Zahl; weniger Schichten sparen VRAM, kosten Tempo.");
+  const ngl = llamaFeld(form, "Schichten auf der GPU", el("input", "eingabe"), tr("app.p1_af9e3c9b81", "auto or a number; fewer layers save VRAM but reduce speed."));
   ngl.value = "auto";
   const moe = llamaFeld(form, "Experten im RAM (cpu_moe)", el("input", "eingabe"), "Nur MoE-Modelle: Experten der ersten N Schichten bleiben im RAM; spart VRAM bei geringem Tempoverlust.");
   moe.type = "number"; moe.min = "0"; moe.value = "0";
-  const fa = llamaFeld(form, "Flash Attention", el("input", ""), "Schneller und sparsamer bei langem Kontext; für quantisierten V-Cache nötig.");
+  const fa = llamaFeld(form, "Flash Attention", el("input", ""), tr("app.p1_819b915538", "Faster and lighter on long context; required for quantized V cache."));
   fa.type = "checkbox"; fa.checked = true;
   const typen = ["", "f16", "q8_0", "q4_0"];
-  const ctk = llamaFeld(form, "Cache-Typ K", el("select", "eingabe"), "q8_0 halbiert den KV-Cache bei kaum Qualitätsverlust.");
-  typen.forEach((t) => ctk.appendChild(new Option(t || "Standard", t)));
+  const ctk = llamaFeld(form, "Cache-Typ K", el("select", "eingabe"), tr("app.p1_eae3240f3c", "q8_0 halves KV cache size with negligible quality loss."));
+  typen.forEach((t) => ctk.appendChild(new Option(t || tr("view_menu.standard", "Standard"), t)));
   const ctv = llamaFeld(form, "Cache-Typ V", el("select", "eingabe"), "Wie K; quantisiert nur mit Flash Attention.");
-  typen.forEach((t) => ctv.appendChild(new Option(t || "Standard", t)));
-  const threads = llamaFeld(form, "CPU-Threads", el("input", "eingabe"), "Leer: Standard von llama.cpp.");
+  typen.forEach((t) => ctv.appendChild(new Option(t || tr("view_menu.standard", "Standard"), t)));
+  const threads = llamaFeld(form, "CPU-Threads", el("input", "eingabe"), tr("app.p1_24edfe9ea1", "Empty: llama.cpp default."));
   threads.type = "number"; threads.min = "1";
-  const idle = llamaFeld(form, "Leerlauf bis Stopp (Minuten)", el("input", "eingabe"), tr("app.s_e1c4981b6f", "0 keeps the server running."));
+  const idle = llamaFeld(form, tr("app.p1_fc97cec555", "Idle timeout before stop (minutes)"), el("input", "eingabe"), tr("app.s_e1c4981b6f", "0 keeps the server running."));
   idle.type = "number"; idle.min = "0"; idle.value = "15";
   const draft = llamaFeld(form, "Entwurfsmodell", el("input", "eingabe"), "Optional, spekulatives Decoding: ollama:NAME:TAG oder Dateipfad.");
   draft.placeholder = "ollama:qwen3:0.6b";
@@ -4276,7 +4276,7 @@ function renderLlama() {
     if (threads.value) konfig.threads = Number(threads.value);
     if (draft.value.trim()) konfig.draft_model = draft.value.trim();
     konfig.extra_args = extra.value.split(/\s+/).filter((x) => x);
-    llamaAktion("/api/local/managed", { name: name.value.trim(), managed: konfig, replace: ersetzen.checked }, "Wird gespeichert …");
+    llamaAktion("/api/local/managed", { name: name.value.trim(), managed: konfig, replace: ersetzen.checked }, tr("app.p1_a8060ba6ff", "Saving ..."));
   });
   ziel.appendChild(form);
 
@@ -4316,7 +4316,7 @@ function quotaKarteAnhaengen(ziel, q) {
   setzeText(karte, "status", statusText(q.status));
   const werte = feld(karte, "werte");
   quotaWerteFuellen(q, werte);
-  setzeText(karte, "quelle", unbekannt(q.source) ? tr("settings.common.source_unknown", "Quelle unbekannt") : tr("settings.config.source_prefix", "Quelle: ") + q.source);
+  setzeText(karte, "quelle", unbekannt(q.source) ? tr("settings.common.source_unknown", "Source unknown") : tr("settings.config.source_prefix", "Source: ") + q.source);
   setzeText(karte, "alter", zeitRelativSekunden(typeof q.observed_at === "number" ? Math.max(0, Math.floor(Date.now() / 1000) - q.observed_at) : null));
   ziel.appendChild(karte);
 }
@@ -4331,11 +4331,11 @@ function renderKontingente() {
   const dienste = S.quota && Array.isArray(S.quota.services) ? S.quota.services : [];
   if (S.quotaFehler && !S.quota) {
     diensteBereich.hidden = true;
-    zustandKarte(ziel, { ikone: "alert", title: "Kontingente nicht ladbar", text: S.quotaFehler, error: true, action: "Erneut versuchen", beiAktion: () => ladeKontingente(true) });
+    zustandKarte(ziel, { ikone: "alert", title: tr("app.p1_4805cdefa9", "Could not load quotas"), text: S.quotaFehler, error: true, action: "Erneut versuchen", beiAktion: () => ladeKontingente(true) });
     return;
   }
   backends.forEach((q) => quotaKarteAnhaengen(ziel, q));
-  if (!backends.length) zustandKarte(ziel, { ikone: "gauge", title: "Keine Kontingentdaten", text: S.quotaFehler || "Noch keine Meldungen vorhanden.", action: "Aktualisieren", beiAktion: () => ladeKontingente(true) });
+  if (!backends.length) zustandKarte(ziel, { ikone: "gauge", title: tr("app.p1_6afbbd7b92", "No quota data"), text: S.quotaFehler || tr("app.p1_d6eee02622", "No messages yet."), action: tr("costs.quotas_refresh", "Refresh"), beiAktion: () => ladeKontingente(true) });
   diensteBereich.hidden = dienste.length === 0;
   dienste.forEach((q) => quotaKarteAnhaengen(diensteZiel, q));
 }
@@ -4348,7 +4348,7 @@ function quotaWerteFuellen(q, werte) {
     if (q.backend === "local") {
       const server = Array.isArray(v.servers) ? v.servers : [];
       server.forEach((s) => quotaWert(werte, s.name + " (" + s.kind + ")", lokalServerText(s), null, ""));
-      if (!server.length) quotaWert(werte, "Server", "Keine gefunden", null, "");
+      if (!server.length) quotaWert(werte, "Server", tr("app.p1_a434fff97d", "None found"), null, "");
       const verwalten = el("a", "knopf ghost", "Verwalten");
       verwalten.href = "#/einstellungen";
       werte.appendChild(verwalten);
@@ -4395,7 +4395,7 @@ function quotaWerteFuellen(q, werte) {
       if (Array.isArray(v.windows) && (v.primary || v.secondary)) {
         v.windows.forEach((w) => {
           if (w && w.status === "rejected") {
-            quotaWert(werte, "Abgewiesen", "Nutzungslimit erreicht", null, typeof w.resets_at === "number" ? "Reset " + resetText(w.resets_at) : "Reset unbekannt");
+            quotaWert(werte, "Abgewiesen", "Nutzungslimit erreicht", null, typeof w.resets_at === "number" ? "Reset " + resetText(w.resets_at) : tr("app.p1_de497a3b10", "Reset unknown"));
           }
         });
       }
@@ -4407,7 +4407,7 @@ function quotaWerteFuellen(q, werte) {
           ? tr("app.s_246f563291", "Last reset on ") + RESET_ZEIT.format(new Date(w.resets_at * 1000)) + tr("app.s_e8bf8a3ccd", " · updates on next run")
           : typeof w.resets_at === "number"
             ? "Reset " + resetText(w.resets_at)
-            : "Reset unbekannt";
+            : tr("app.p1_de497a3b10", "Reset unknown");
         const frei = p === null ? null : 100 - Math.max(0, Math.min(100, p));
         const balkenWert = abgelaufen ? 100 : frei;
         const wertText = abgelaufen
@@ -4434,7 +4434,7 @@ function quotaUeberblick(liste) {
      Guthaben in der Anzeigewaehrung, Lokal mit Erreichbarkeit. Einzelheiten in der Ansicht. */
   const kurzFenster = (name) => name
     .replace(/5-Stunden-Fenster/g, "5 Std.")
-    .replace(/Wochenfenster/g, "Woche")
+    .replace(/Wochenfenster/g, tr("app.p1_8a2727c044", "Week"))
     .replace(/-Fenster$/, "");
   return liste.map((q) => {
     const name = backendName(q.backend).replace(/ \(.*\)$/, "");
@@ -4473,26 +4473,26 @@ const EIN = { daten: null, fehler: null, reiter: "backends", laedt: false, pruef
 const EIN_ZUSTAND = {
   ready: ["ok", "s-ok", "Startbereit"],
   found: ["ok", "s-ok", "Gefunden"],
-  not_found: ["empty", "s-err", "Nicht gefunden"],
-  missing_key: ["empty", "s-err", "Nicht eingerichtet"],
+  not_found: ["empty", "s-err", tr("app.p1_621ca4c037", "Not found")],
+  missing_key: ["empty", "s-err", tr("app.p1_2fed0df55a", "Not configured")],
   key_rejected: ["empty", "s-err", tr("app.s_2673566b57", "Key rejected")],
   improvable: ["low", "s-wait", tr("app.s_4b7523e404", "Improvement available")],
-  unreachable: ["empty", "s-err", "Nicht erreichbar"],
+  unreachable: ["empty", "s-err", tr("app.p1_e64e882672", "Unreachable")],
   invalid: ["empty", "s-err", tr("app.s_7a123ddb46", "Invalid")],
-  unknown: ["unknown", "s-unk", "Unbekannt"]
+  unknown: ["unknown", "s-unk", tr("app.p1_276ffa1fb4", "Unknown")]
 };
 
 const EIN_PRUEFUNG = {
   ok: "In Ordnung",
   key_rejected: tr("app.s_2673566b57", "Key rejected"),
   rate_limited: tr("app.s_702b4ca3b1", "Provider overloaded (429), check again later"),
-  provider_error: "Der Anbieter meldet einen Fehler",
-  network_error: "Anbieter nicht erreichbar",
-  invalid_response: "Antwort des Anbieters nicht lesbar",
-  connection_failed: "Verbindung fehlgeschlagen"
+  provider_error: tr("app.p1_ffc4c93edd", "The provider reported an error"),
+  network_error: tr("app.p1_f9c179f56f", "Provider unreachable"),
+  invalid_response: tr("app.p1_3132f7f8c8", "Could not read provider response"),
+  connection_failed: tr("app.p1_9f5c81a587", "Connection failed")
 };
 
-const EIN_BESITZER = { self: tr("app.s_a4154427f6", "owned by you"), system: "Systemkonto", other_user: tr("app.s_3d33fccb9c", "owned by another user"), unknown: "Besitzer unbekannt" };
+const EIN_BESITZER = { self: tr("app.s_a4154427f6", "owned by you"), system: "Systemkonto", other_user: tr("app.s_3d33fccb9c", "owned by another user"), unknown: tr("app.p1_7a0504d564", "Unknown owner") };
 
 async function ladeEinstellungen(refresh) {
   EIN.laedt = true;
@@ -4531,7 +4531,7 @@ function einKopierKnopf(text) {
   knopf.type = "button";
   const slot = el("span", "knopf-ico");
   setzeIkone(slot, "copy");
-  const label = el("span", "knopf-text", "Kopieren");
+  const label = el("span", "knopf-text", tr("auth.copy", "Copy"));
   knopf.append(slot, label);
   knopf.addEventListener("click", () => kopiere(text, knopf, slot, label));
   return knopf;
@@ -4655,16 +4655,16 @@ function renderEinServer() {
   const lokal = einBackend("local");
   if (!lokal) return;
   ziel.appendChild(el("h3", "", "Erkannt und eingetragen"));
-  const modus = { env: "Die Liste kommt aus KALNOR_LOCAL_BASE_URL; Datei und Erkennung gelten nicht.", file: "Es gilt die Liste local-servers.json; erkannte, nicht eingetragene Server werden nicht genutzt.", detected: "Keine Liste eingetragen: Kalnor nutzt die automatische Erkennung." }[lokal.list_mode];
+  const modus = { env: tr("app.p1_fcab69ab5d", "The list comes from KALNOR_LOCAL_BASE_URL; file and detection are ignored."), file: tr("app.p1_c008421509", "local-servers.json is active; detected servers not listed are ignored."), detected: tr("app.p1_bf7ddfe5ca", "No list configured: Kalnor uses automatic detection.") }[lokal.list_mode];
   if (modus) ziel.appendChild(el("p", "feld-info", modus));
   const server = Array.isArray(lokal.servers) ? lokal.servers : [];
   if (!server.length) {
-    ziel.appendChild(el("p", "feld-info", "Kein lokaler Server gefunden. Kalnor sucht auf den Ports 11434, 8080, 8090 und 1234."));
+    ziel.appendChild(el("p", "feld-info", tr("app.p1_e0f34417b5", "No local server found. Kalnor checks ports 11434, 8080, 8090, and 1234.")));
   }
   const liste = el("ul", "lokal-liste");
   server.forEach((s) => {
     const zeile = el("li", "lokal-zeile");
-    const zustand = s.origin === "configured" ? "Eingetragen" : s.in_use ? "Erkannt" : "Erkannt, nicht eingetragen";
+    const zustand = s.origin === "configured" ? "Eingetragen" : s.in_use ? "Erkannt" : tr("app.p1_913119921f", "Detected, not listed");
     zeile.appendChild(el("span", "", zustand + " · " + s.name + " (" + s.kind + ") auf Port " + s.port + " · " + (s.reachable ? "erreichbar" : "nicht erreichbar") + " · " + s.model_count + " Modelle · " + (EIN_BESITZER[s.owner] || EIN_BESITZER.unknown)));
     if (s.owner === "other_user") zeile.classList.add("warn");
     liste.appendChild(zeile);
@@ -4706,12 +4706,12 @@ function renderEinstellungen() {
   });
   const karten = $("ein-karten");
   if (EIN.fehler && !EIN.daten) {
-    $("ein-zusammenfassung").textContent = "Einstellungen nicht ladbar";
-    zustandKarte(karten, { ikone: "alert", title: "Einstellungen nicht ladbar", text: EIN.fehler, error: true, action: "Erneut versuchen", beiAktion: () => ladeEinstellungen(true) });
+    $("ein-zusammenfassung").textContent = tr("app.p1_e901a69442", "Could not load settings");
+    zustandKarte(karten, { ikone: "alert", title: tr("app.p1_e901a69442", "Could not load settings"), text: EIN.fehler, error: true, action: "Erneut versuchen", beiAktion: () => ladeEinstellungen(true) });
     return;
   }
   if (!EIN.daten) {
-    $("ein-zusammenfassung").textContent = "Wird geladen …";
+    $("ein-zusammenfassung").textContent = tr("settings.loading", "Loading …");
     karten.replaceChildren(vorlage("t-skel-detail"));
     return;
   }
@@ -4724,7 +4724,7 @@ function renderEinstellungen() {
   leeren(karten);
   const backends = Array.isArray(EIN.daten.backends) ? EIN.daten.backends : [];
   if (startbar === 0) {
-    karten.appendChild(el("p", "ein-satz", "Noch kein Backend startbereit. Am schnellsten geht ein lokaler Server: Ollama installieren und starten."));
+    karten.appendChild(el("p", "ein-satz", tr("app.p1_0206dd7948", "No backend is ready yet. Fastest option is a local server: install and start Ollama.")));
   }
   backends.forEach((b) => karten.appendChild(einKarte(b)));
   renderEinHinweise();
@@ -4765,7 +4765,7 @@ async function ladeKonfigHub() {
     renderKonfigSkills(skills);
   } catch (fehler) {
     const ziel = $("konfig-orte");
-    if (ziel) ziel.replaceChildren(el("p", "feld-info fehler", fehler.message || "Konfiguration konnte nicht geladen werden"));
+    if (ziel) ziel.replaceChildren(el("p", "feld-info fehler", fehler.message || tr("app.p1_941873ed36", "Could not load configuration")));
   }
 }
 
@@ -4775,17 +4775,17 @@ function renderKonfigOrte(ws) {
   const p = (ws && ws.paths) || {};
   const grid = el("div", "konfig-orte-grid");
   [
-    [tr("settings.config.places_config", "Konfiguration"), p.config || "–"],
-    [tr("settings.config.places_state", "Laufzeitdaten & DB"), p.state || "–"],
-    [tr("settings.config.places_secrets", "Schlüsselordner (0600)"), p.secrets || "–"],
-    [tr("settings.config.places_env", "Umgebungsordner"), p.env_dir || "–"],
-    [tr("settings.config.places_knowledge", "Wissensordner"), p.knowledge || tr("settings.config.places_none", "Nicht verbunden")]
+    [tr("settings.config.places_config", "Configuration"), p.config || "–"],
+    [tr("settings.config.places_state", "Runtime data & DB"), p.state || "–"],
+    [tr("settings.config.places_secrets", "Secrets folder (0600)"), p.secrets || "–"],
+    [tr("settings.config.places_env", "Environment folder"), p.env_dir || "–"],
+    [tr("settings.config.places_knowledge", "Knowledge folder"), p.knowledge || tr("settings.config.places_none", "Not connected")]
   ].forEach(([label, val]) => {
     grid.appendChild(el("span", "konfig-orte-label", label));
     grid.appendChild(el("span", "konfig-orte-pfad", val));
   });
   ziel.replaceChildren(
-    el("h3", "ein-gruppe-titel", tr("settings.config.places_title", "Wo liegt was?")),
+    el("h3", "ein-gruppe-titel", tr("settings.config.places_title", "Where files live")),
     grid
   );
 }
@@ -4795,7 +4795,7 @@ function konfigKopf(titel, pflichtTyp) {
   kopf.appendChild(el("h3", "ein-gruppe-titel", titel));
   if (pflichtTyp) {
     const label = pflichtTyp === "pflicht"
-      ? tr("settings.badge_required", "Pflicht")
+      ? tr("settings.badge_required", "Required")
       : tr("settings.badge_optional", "Optional");
     kopf.appendChild(el("span", "konfig-pflicht-badge " + pflichtTyp, label));
   }
@@ -4832,21 +4832,21 @@ function renderKonfigWissen(ws) {
 
   const envInput = el("input", "eingabe");
   envInput.type = "text";
-  envInput.placeholder = tr("settings.config.env_dir_label", "Optionaler Profil-Ordner");
+  envInput.placeholder = tr("settings.config.env_dir_label", "Optional profile folder");
   envInput.value = s.env_dir || "";
 
-  const cbUsage = cb(tr("settings.config.usage_sync_enable", "Verbrauchs-Sync aktivieren"), us.enabled);
+  const cbUsage = cb(tr("settings.config.usage_sync_enable", "Enable usage sync"), us.enabled);
   const uPath = el("input", "eingabe");
   uPath.type = "text";
   uPath.placeholder = "~/Dokumente/kalnor-wissen/private/usage";
   uPath.value = us.path || "";
   const uMach = el("input", "eingabe");
   uMach.type = "text";
-  uMach.placeholder = tr("settings.config.machine_id_placeholder", "Maschinen-ID (z. B. laptop)");
+  uMach.placeholder = tr("settings.config.machine_id_placeholder", "Machine ID (e.g. laptop)");
   uMach.value = us.machine_id || "";
-  const cbGit = cb(tr("settings.config.git_sync", "Git-Sync"), us.git_sync);
+  const cbGit = cb(tr("settings.config.git_sync", "Git sync"), us.git_sync);
 
-  const btnConnect = el("button", "knopf primaer klein-knopf", tr("settings.config.knowledge_connect", "Verbinden / Speichern"));
+  const btnConnect = el("button", "knopf primaer klein-knopf", tr("settings.config.knowledge_connect", "Connect / Save"));
   btnConnect.type = "button";
   btnConnect.addEventListener("click", async () => {
     btnConnect.disabled = true;
@@ -4862,26 +4862,26 @@ function renderKonfigWissen(ws) {
           git_sync: cbGit.box.checked
         }
       });
-      status.textContent = tr("settings.config.saved", "Gespeichert.");
+      status.textContent = tr("settings.config.saved", "Saved.");
       ladeKonfigHub();
     } catch (err) {
-      status.textContent = err.message || tr("settings.config.save_failed", "Speichern fehlgeschlagen.");
+      status.textContent = err.message || tr("settings.config.save_failed", "Save failed.");
     } finally {
       btnConnect.disabled = false;
     }
   });
 
-  const btnInit = el("button", "knopf ghost klein-knopf", tr("settings.config.knowledge_init", "Neuen Wissensordner anlegen"));
+  const btnInit = el("button", "knopf ghost klein-knopf", tr("settings.config.knowledge_init", "Create new knowledge folder"));
   btnInit.type = "button";
   btnInit.addEventListener("click", async () => {
     const pfad = kInput.value.trim() || "~/Dokumente/kalnor-wissen";
     btnInit.disabled = true;
     try {
       await post("/api/settings/knowledge/init", { path: pfad });
-      status.textContent = tr("settings.config.knowledge_created", "Wissensordner angelegt und verbunden.");
+      status.textContent = tr("settings.config.knowledge_created", "Knowledge folder created and connected.");
       ladeKonfigHub();
     } catch (err) {
-      status.textContent = err.message || tr("settings.config.init_failed", "Initialisierung fehlgeschlagen.");
+      status.textContent = err.message || tr("settings.config.init_failed", "Initialization failed.");
     } finally {
       btnInit.disabled = false;
     }
@@ -4896,35 +4896,35 @@ function renderKonfigWissen(ws) {
 
   const wissenBlock = el("div", "konfig-feld-block");
   wissenBlock.append(
-    el("span", "konfig-feld-titel", tr("settings.config.knowledge_path", "Pfad zum Wissensordner")),
-    el("p", "ein-hilfe", tr("settings.config.knowledge_help", "Verbindet einen lokalen Markdown-Wissensordner (oder legt einen neuen an), um Notizen zu durchsuchen und im Gespräch mit @ anzuhängen.")),
+    el("span", "konfig-feld-titel", tr("settings.config.knowledge_path", "Knowledge folder path")),
+    el("p", "ein-hilfe", tr("settings.config.knowledge_help", "Connects a local Markdown knowledge folder (or creates a new one) to search notes and attach them with @ in conversations.")),
     z1
   );
 
   const scopesBlock = el("div", "konfig-feld-block");
   scopesBlock.append(
-    el("span", "konfig-feld-titel", tr("settings.config.scopes_title", "Schutzstufen (Scopes)")),
-    el("p", "ein-hilfe", tr("settings.config.scopes_help", "public: frei teilbar · work: Arbeits-/Projektnotizen · private: persönliche Daten & Infrastruktur (werden bei externen API-Backends automatisch zurückgehalten).")),
+    el("span", "konfig-feld-titel", tr("settings.config.scopes_title", "Protection scopes")),
+    el("p", "ein-hilfe", tr("settings.config.scopes_help", "public: freely shareable · work: work/project notes · private: personal data & infrastructure (automatically withheld from external API backends).")),
     scopesWrap
   );
 
   const envBlock = el("div", "konfig-feld-block");
   envBlock.append(
-    el("span", "konfig-feld-titel", tr("settings.config.env_dir_label", "Optionaler Profil-Ordner")),
-    el("p", "ein-hilfe", tr("settings.config.env_dir_help", "Optionales eigenes Git-Repo für gemeinsame Regeln, Skills und MCP-Konfiguration (environment.json). Leer lassen, um direkt ~/.config/kalnor/ zu nutzen.")),
+    el("span", "konfig-feld-titel", tr("settings.config.env_dir_label", "Optional profile folder")),
+    el("p", "ein-hilfe", tr("settings.config.env_dir_help", "Optional separate Git repo for shared rules, skills, and MCP configuration (environment.json). Leave empty to use ~/.config/kalnor/ directly.")),
     z2
   );
 
   const usageBlock = el("div", "konfig-feld-block");
   usageBlock.append(
-    el("p", "ein-hilfe", tr("settings.config.usage_sync_help", "Optionaler Verbrauchs-Abgleich über mehrere Rechner: schreibt je Maschine konfliktfreie Monatsdateien (<Pfad>/<Maschine>/<JJJJ-MM>.jsonl), auf Wunsch automatisch per Git-Sync.")),
+    el("p", "ein-hilfe", tr("settings.config.usage_sync_help", "Optional multi-machine usage sync: writes conflict-free per-machine monthly files (<path>/<machine>/<YYYY-MM>.jsonl), optionally synced automatically via Git.")),
     z3
   );
 
   const form = el("div", "konfig-form");
   form.append(wissenBlock, scopesBlock, envBlock, usageBlock, status);
   ziel.replaceChildren(
-    konfigKopf(tr("settings.config.knowledge_title", "Wissensdatenbank & Sync"), "optional"),
+    konfigKopf(tr("settings.config.knowledge_title", "Knowledge base & sync"), "optional"),
     form
   );
 }
@@ -4939,14 +4939,14 @@ function renderKonfigSchluessel(sec) {
   const zeileFuer = (file, item) => {
     const row = el("div", "konfig-eintrag");
     row.appendChild(el("span", "konfig-name", item.name));
-    row.appendChild(el("span", "konfig-badge" + (item.set ? " gesetzt" : ""), item.set ? tr("settings.config.secrets_set", "Gesetzt") : tr("settings.config.secrets_unset", "Nicht gesetzt")));
+    row.appendChild(el("span", "konfig-badge" + (item.set ? " gesetzt" : ""), item.set ? tr("settings.config.secrets_set", "Set") : tr("settings.config.secrets_unset", "Not set")));
     const inp = el("input", "eingabe");
     inp.type = "password";
     inp.autocomplete = "off";
     inp.placeholder = item.set
-      ? tr("settings.config.secret_replace_placeholder", "•••••••• (neu setzen)")
-      : tr("settings.config.secret_enter_placeholder", "Schlüsselwert eingeben …");
-    const saveBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.secrets_save", "Speichern"));
+      ? tr("settings.config.secret_replace_placeholder", "•••••••• (replace)")
+      : tr("settings.config.secret_enter_placeholder", "Enter secret value …");
+    const saveBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.secrets_save", "Save"));
     saveBtn.type = "button";
     saveBtn.addEventListener("click", async () => {
       if (!inp.value) return;
@@ -4954,26 +4954,26 @@ function renderKonfigSchluessel(sec) {
       try {
         await post("/api/settings/secrets", { file, name: item.name, value: inp.value });
         inp.value = "";
-        status.textContent = item.name + tr("settings.config.secret_saved_suffix", " gespeichert.");
+        status.textContent = item.name + tr("settings.config.secret_saved_suffix", " saved.");
         ladeKonfigHub();
       } catch (err) {
-        status.textContent = err.message || tr("settings.config.save_failed", "Speichern fehlgeschlagen.");
+        status.textContent = err.message || tr("settings.config.save_failed", "Save failed.");
       } finally {
         saveBtn.disabled = false;
       }
     });
     row.append(inp, saveBtn);
     if (item.set) {
-      const delBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.secrets_delete", "Löschen"));
+      const delBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.secrets_delete", "Delete"));
       delBtn.type = "button";
       delBtn.addEventListener("click", async () => {
         delBtn.disabled = true;
         try {
           await post("/api/settings/secrets/delete", { file, name: item.name });
-          status.textContent = item.name + tr("settings.config.secret_removed_suffix", " entfernt.");
+          status.textContent = item.name + tr("settings.config.secret_removed_suffix", " removed.");
           ladeKonfigHub();
         } catch (err) {
-          status.textContent = err.message || tr("settings.config.delete_failed", "Fehler beim Löschen.");
+          status.textContent = err.message || tr("settings.config.delete_failed", "Delete failed.");
         } finally {
           delBtn.disabled = false;
         }
@@ -4988,21 +4988,21 @@ function renderKonfigSchluessel(sec) {
 
   const cFile = el("select", "eingabe");
   cFile.id = "konfig-secret-file";
-  const optK = el("option", "", tr("settings.config.secret_file_keys", "API-Keys (keys.env)"));
+  const optK = el("option", "", tr("settings.config.secret_file_keys", "API keys (keys.env)"));
   optK.value = "keys";
-  const optM = el("option", "", tr("settings.config.secret_file_mcp", "MCP-Tokens (mcp.env)"));
+  const optM = el("option", "", tr("settings.config.secret_file_mcp", "MCP tokens (mcp.env)"));
   optM.value = "mcp";
   cFile.append(optK, optM);
   const cName = el("input", "eingabe");
   cName.id = "konfig-secret-name";
   cName.type = "text";
-  cName.placeholder = tr("settings.config.secret_name_placeholder", "z. B. CUSTOM_API_KEY");
+  cName.placeholder = tr("settings.config.secret_name_placeholder", "e.g. CUSTOM_API_KEY");
   const cVal = el("input", "eingabe");
   cVal.id = "konfig-secret-val";
   cVal.type = "password";
   cVal.autocomplete = "off";
-  cVal.placeholder = tr("settings.config.secret_value_placeholder", "Wert");
-  const cAdd = el("button", "knopf primaer klein-knopf", tr("settings.config.secrets_add", "Eigenen Schlüssel hinzufügen"));
+  cVal.placeholder = tr("settings.config.secret_value_placeholder", "Value");
+  const cAdd = el("button", "knopf primaer klein-knopf", tr("settings.config.secrets_add", "Add custom key"));
   cAdd.type = "button";
   cAdd.addEventListener("click", async () => {
     if (!cName.value.trim() || !cVal.value) return;
@@ -5011,10 +5011,10 @@ function renderKonfigSchluessel(sec) {
       await post("/api/settings/secrets", { file: cFile.value, name: cName.value.trim().toUpperCase(), value: cVal.value });
       cName.value = "";
       cVal.value = "";
-      status.textContent = tr("settings.config.secret_added", "Schlüssel hinzugefügt.");
+      status.textContent = tr("settings.config.secret_added", "Secret added.");
       ladeKonfigHub();
     } catch (err) {
-      status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+      status.textContent = err.message || tr("settings.config.error_generic", "Error.");
     } finally {
       cAdd.disabled = false;
     }
@@ -5023,9 +5023,9 @@ function renderKonfigSchluessel(sec) {
   addRow.append(cFile, cName, cVal, cAdd);
 
   ziel.replaceChildren(
-    konfigKopf(tr("settings.config.secrets_title", "Schlüssel & API-Keys"), "optional"),
-    el("p", "ein-hilfe", tr("settings.config.secrets_optional_hint", "Nur nötig für API-Anbieter (z. B. DeepSeek, Kimi, Anthropic API) oder MCP-Server mit Zugangsdaten. Abo-CLIs und lokale Modelle brauchen hier keine Schlüssel.")),
-    el("p", "ein-hilfe", tr("settings.config.secrets_hint", "Werte werden lokal mit Dateischutz (0600, nur dein Benutzerkonto) in ~/.config/kalnor/secrets/ gespeichert – nicht zusätzlich verschlüsselt. Sie werden nie wieder im Klartext angezeigt, in Werkzeug-Sandboxes ausgeblendet und vor dem Modell automatisch geschwärzt.")),
+    konfigKopf(tr("settings.config.secrets_title", "Keys & API credentials"), "optional"),
+    el("p", "ein-hilfe", tr("settings.config.secrets_optional_hint", "Only needed for API providers (e.g. DeepSeek, Kimi, Anthropic API) or MCP servers requiring credentials. Subscription CLIs and local models do not need keys here.")),
+    el("p", "ein-hilfe", tr("settings.config.secrets_hint", "Values are stored locally with file permissions 0600 (your user account only) in ~/.config/kalnor/secrets/ – not additionally encrypted. They are never shown in plaintext again, hidden from tool sandboxes, and automatically redacted before reaching the model.")),
     liste,
     addRow,
     status
@@ -5107,12 +5107,12 @@ function renderKonfigMcps(mcps) {
 
   const mName = el("input", "eingabe");
   mName.type = "text";
-  mName.placeholder = tr("settings.config.mcp_name_placeholder", "Name (z. B. mein-server)");
+  mName.placeholder = tr("settings.config.mcp_name_placeholder", "Name (e.g. my-server)");
 
   const mTransport = el("select", "eingabe konfig-mcp-transport");
   mTransport.ariaLabel = tr("settings.config.mcp_transport_label", "Transport");
   [
-    ["stdio", tr("settings.config.mcp_transport_stdio", "Stdio (lokaler Befehl)")],
+    ["stdio", tr("settings.config.mcp_transport_stdio", "Stdio (local command)")],
     ["http", tr("settings.config.mcp_transport_http", "HTTP (Streamable HTTP)")],
     ["sse", tr("settings.config.mcp_transport_sse", "SSE (Server-Sent Events)")]
   ].forEach(([val, lbl]) => {
@@ -5123,20 +5123,20 @@ function renderKonfigMcps(mcps) {
 
   const mNote = el("input", "eingabe");
   mNote.type = "text";
-  mNote.placeholder = tr("settings.config.mcp_note_placeholder", "Kurzer Hinweis (optional)");
+  mNote.placeholder = tr("settings.config.mcp_note_placeholder", "Short note (optional)");
 
   const mCmd = el("input", "eingabe");
   mCmd.type = "text";
-  mCmd.placeholder = tr("settings.config.mcp_cmd_placeholder", "Befehl (z. B. npx oder uvx)");
+  mCmd.placeholder = tr("settings.config.mcp_cmd_placeholder", "Command (e.g. npx or uvx)");
   const mArgs = el("input", "eingabe");
   mArgs.type = "text";
-  mArgs.placeholder = tr("settings.config.mcp_args_placeholder", "Argumente (leerzeichengetrennt)");
+  mArgs.placeholder = tr("settings.config.mcp_args_placeholder", "Arguments (space-separated)");
   const stdioRow = el("div", "konfig-zeile");
   stdioRow.append(mCmd, mArgs);
 
   const mUrl = el("input", "eingabe");
   mUrl.type = "text";
-  mUrl.placeholder = tr("settings.config.mcp_url_placeholder", "URL (https://… oder ${MY_MCP_URL})");
+  mUrl.placeholder = tr("settings.config.mcp_url_placeholder", "URL (https://… or ${MY_MCP_URL})");
 
   const secretList = $("konfig-mcp-secrets-list");
   if (secretList) {
@@ -5152,19 +5152,19 @@ function renderKonfigMcps(mcps) {
 
   const mAuth = $("t-konfig-mcp-auth") ? vorlage("t-konfig-mcp-auth") : el("input", "eingabe");
   mAuth.type = "text";
-  mAuth.placeholder = tr("settings.config.mcp_auth_key_placeholder", "Optionaler Auth-Schlüssel in mcp.env (z. B. REMOTE_MCP_TOKEN)");
+  mAuth.placeholder = tr("settings.config.mcp_auth_key_placeholder", "Optional auth key in mcp.env (e.g. REMOTE_MCP_TOKEN)");
   const remoteRow = el("div", "konfig-zeile");
   remoteRow.append(mUrl, mAuth);
 
   const mEnv = el("input", "eingabe");
   mEnv.type = "text";
-  mEnv.placeholder = tr("settings.config.mcp_env_placeholder", "Env-/Schlüssel-Verknüpfung (z. B. GITHUB_PERSONAL_ACCESS_TOKEN=GITHUB_TOKEN)");
+  mEnv.placeholder = tr("settings.config.mcp_env_placeholder", "Env/key links (e.g. GITHUB_PERSONAL_ACCESS_TOKEN=GITHUB_TOKEN)");
   const envRow = el("div", "konfig-zeile");
   envRow.append(mEnv);
 
-  const mAdd = el("button", "knopf primaer klein-knopf", tr("settings.config.mcps_add", "MCP-Server hinzufügen"));
+  const mAdd = el("button", "knopf primaer klein-knopf", tr("settings.config.mcps_add", "Add MCP server"));
   mAdd.type = "button";
-  const mCancel = el("button", "knopf ghost klein-knopf", tr("settings.config.mcp_cancel_edit", "Abbrechen"));
+  const mCancel = el("button", "knopf ghost klein-knopf", tr("settings.config.mcp_cancel_edit", "Cancel"));
   mCancel.type = "button";
   mCancel.hidden = true;
 
@@ -5188,7 +5188,7 @@ function renderKonfigMcps(mcps) {
     mUrl.value = "";
     mAuth.value = "";
     mEnv.value = "";
-    mAdd.textContent = tr("settings.config.mcps_add", "MCP-Server hinzufügen");
+    mAdd.textContent = tr("settings.config.mcps_add", "Add MCP server");
     mCancel.hidden = true;
     transportFelderAktualisieren();
   };
@@ -5215,8 +5215,8 @@ function renderKonfigMcps(mcps) {
     mAuth.value = extrahiereAuthKey(daten.headers);
     mEnv.value = formatMcpEnvEingabe(daten.env);
     mAdd.textContent = editModus
-      ? tr("settings.config.mcp_save_edit", "Änderungen speichern")
-      : tr("settings.config.mcps_add", "MCP-Server hinzufügen");
+      ? tr("settings.config.mcp_save_edit", "Save changes")
+      : tr("settings.config.mcps_add", "Add MCP server");
     mCancel.hidden = !editModus;
     transportFelderAktualisieren();
   };
@@ -5224,7 +5224,7 @@ function renderKonfigMcps(mcps) {
   mCancel.addEventListener("click", formularZuruecksetzen);
 
   if (!servers.length) {
-    liste.appendChild(el("p", "ein-hilfe", tr("settings.config.mcp_empty", "Noch keine MCP-Server konfiguriert.")));
+    liste.appendChild(el("p", "ein-hilfe", tr("settings.config.mcp_empty", "No MCP servers configured yet.")));
   }
   servers.forEach((s) => {
     const row = el("div", "konfig-eintrag konfig-mcp-eintrag");
@@ -5248,11 +5248,11 @@ function renderKonfigMcps(mcps) {
       keys.forEach((sk) => {
         if (!sk || !sk.name) return;
         if (sk.set) {
-          kWrap.appendChild(el("span", "konfig-badge gesetzt", tr("settings.config.mcp_secret_ok", "{name} gesetzt", { name: sk.name })));
+          kWrap.appendChild(el("span", "konfig-badge gesetzt", tr("settings.config.mcp_secret_ok", "{name} set", { name: sk.name })));
         } else {
-          const btn = el("button", "konfig-badge konfig-badge-warn", tr("settings.config.mcp_secret_missing", "{name} fehlt in mcp.env", { name: sk.name }));
+          const btn = el("button", "konfig-badge konfig-badge-warn", tr("settings.config.mcp_secret_missing", "{name} missing in mcp.env", { name: sk.name }));
           btn.type = "button";
-          btn.title = tr("settings.config.mcp_secret_jump_title", "Klick füllt den Schlüsselnamen im Bereich „Schlüssel & API-Keys“ (mcp.env) aus");
+          btn.title = tr("settings.config.mcp_secret_jump_title", "Click to pre-fill this key name in “Keys & API credentials” (mcp.env)");
           btn.addEventListener("click", () => springeZuMcpSecret(sk.name));
           kWrap.appendChild(btn);
         }
@@ -5261,13 +5261,13 @@ function renderKonfigMcps(mcps) {
     }
 
     const aktionen = el("div", "konfig-eintrag-aktionen");
-    const editBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.mcp_edit", "Bearbeiten"));
+    const editBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.mcp_edit", "Edit"));
     editBtn.type = "button";
     editBtn.addEventListener("click", () => {
       formularFuellen(s, true);
       mName.focus();
     });
-    const toggle = el("button", "knopf ghost klein-knopf", s.enabled ? tr("settings.config.mcps_enable", "Aktiv") : tr("settings.config.mcps_disable", "Pausiert"));
+    const toggle = el("button", "knopf ghost klein-knopf", s.enabled ? tr("settings.config.mcps_enable", "Enabled") : tr("settings.config.mcps_disable", "Paused"));
     toggle.type = "button";
     toggle.addEventListener("click", async () => {
       toggle.disabled = true;
@@ -5276,12 +5276,12 @@ function renderKonfigMcps(mcps) {
         ladeKonfigHub();
         ladeNeuKatalog();
       } catch (err) {
-        status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+        status.textContent = err.message || tr("settings.config.error_generic", "Error.");
       } finally {
         toggle.disabled = false;
       }
     });
-    const del = el("button", "knopf ghost klein-knopf", tr("settings.config.secrets_delete", "Löschen"));
+    const del = el("button", "knopf ghost klein-knopf", tr("settings.config.secrets_delete", "Delete"));
     del.type = "button";
     del.addEventListener("click", async () => {
       del.disabled = true;
@@ -5290,7 +5290,7 @@ function renderKonfigMcps(mcps) {
         ladeKonfigHub();
         ladeNeuKatalog();
       } catch (err) {
-        status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+        status.textContent = err.message || tr("settings.config.error_generic", "Error.");
       } finally {
         del.disabled = false;
       }
@@ -5328,7 +5328,7 @@ function renderKonfigMcps(mcps) {
     }
     const envParsed = parseMcpEnvEingabe(mEnv.value);
     if (Object.values(envParsed).some((v) => !v)) {
-      status.textContent = tr("settings.config.mcp_env_invalid", "Env-Verknüpfung ungültig (erwartet VAR=SCHLUESSEL oder SCHLUESSEL).");
+      status.textContent = tr("settings.config.mcp_env_invalid", "Invalid env link (expected VAR=KEY or KEY).");
       mEnv.focus();
       return;
     }
@@ -5348,11 +5348,11 @@ function renderKonfigMcps(mcps) {
     try {
       await post("/api/settings/mcps", body);
       formularZuruecksetzen();
-      status.textContent = tr("settings.config.mcp_saved", "MCP-Server gespeichert.");
+      status.textContent = tr("settings.config.mcp_saved", "MCP server saved.");
       ladeKonfigHub();
       ladeNeuKatalog();
     } catch (err) {
-      status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+      status.textContent = err.message || tr("settings.config.error_generic", "Error.");
     } finally {
       mAdd.disabled = false;
     }
@@ -5360,8 +5360,8 @@ function renderKonfigMcps(mcps) {
 
   const vorlagenBlock = el("div", "konfig-feld-block");
   if (templates.length) {
-    vorlagenBlock.appendChild(el("span", "konfig-feld-titel", tr("settings.config.mcp_templates_title", "Neutrale Vorlagen")));
-    vorlagenBlock.appendChild(el("p", "ein-hilfe", tr("settings.config.mcp_templates_hint", "Klick füllt das Formular mit einer neutralen Vorlage (Pfade, URLs und Schlüssel bei Bedarf anpassen).")));
+    vorlagenBlock.appendChild(el("span", "konfig-feld-titel", tr("settings.config.mcp_templates_title", "Neutral templates")));
+    vorlagenBlock.appendChild(el("p", "ein-hilfe", tr("settings.config.mcp_templates_hint", "Click a template to pre-fill the form (adjust paths, URLs, and secret keys as needed).")));
     const chips = el("div", "konfig-vorlagen");
     templates.forEach((tpl) => {
       const btn = el("button", "knopf ghost klein-knopf konfig-vorlage-knopf", (tpl.name || tpl.id) + " (" + (tpl.transport || "stdio") + ")");
@@ -5369,7 +5369,7 @@ function renderKonfigMcps(mcps) {
       btn.title = tpl.note || "";
       btn.addEventListener("click", () => {
         formularFuellen(tpl, false);
-        status.textContent = tr("settings.config.mcp_template_applied", "Vorlage „{name}“ geladen — Werte prüfen und speichern.", { name: tpl.name || tpl.id });
+        status.textContent = tr("settings.config.mcp_template_applied", "Loaded template “{name}” — review settings and save.", { name: tpl.name || tpl.id });
         (tpl.transport === "http" || tpl.transport === "sse" ? mUrl : mArgs).focus();
       });
       chips.appendChild(btn);
@@ -5388,15 +5388,15 @@ function renderKonfigMcps(mcps) {
     stdioRow,
     remoteRow,
     envRow,
-    el("p", "ein-hilfe", tr("settings.config.mcp_env_help", "Verknüpft Umgebungsvariablen mit Schlüsseln aus secrets/mcp.env (Format: VAR=SCHLUESSEL, kommagetrennt). Klartext-Tokens werden nie in environment.json gespeichert.")),
+    el("p", "ein-hilfe", tr("settings.config.mcp_env_help", "Links environment variables to keys in secrets/mcp.env (format: VAR=KEY, comma-separated). Plaintext tokens are never written to environment.json.")),
     actionRow
   );
   transportFelderAktualisieren();
 
   ziel.replaceChildren(
-    konfigKopf(tr("settings.config.mcps_title", "MCP-Server"), "optional"),
-    el("p", "ein-hilfe", tr("settings.config.mcps_help", "MCP-Server stellen Agenten zusätzliche Werkzeuge bereit (z. B. GitHub, Datenbanken oder eigene Skripte). Schreibende Aufrufe erfordern deine ausdrückliche Freigabe.")),
-    el("p", "ein-hilfe", tr("settings.config.source_prefix", "Quelle: ") + ((mcps && mcps.path) || "~/.config/kalnor/environment.json")),
+    konfigKopf(tr("settings.config.mcps_title", "MCP servers"), "optional"),
+    el("p", "ein-hilfe", tr("settings.config.mcps_help", "MCP servers provide additional tools to agents (e.g. GitHub, databases, or custom scripts). Write operations require your explicit approval.")),
+    el("p", "ein-hilfe", tr("settings.config.source_prefix", "Source: ") + ((mcps && mcps.path) || "~/.config/kalnor/environment.json")),
     liste,
     vorlagenBlock,
     formWrap,
@@ -5482,9 +5482,9 @@ function renderKonfigSkills(data) {
   const skills = (data && data.skills) || [];
 
   const toolbar = el("div", "konfig-zeile");
-  const btnNew = el("button", "knopf primaer klein-knopf", tr("settings.config.skills_new", "Neuer Skill"));
+  const btnNew = el("button", "knopf primaer klein-knopf", tr("settings.config.skills_new", "New skill"));
   btnNew.type = "button";
-  const btnImport = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_import", "SKILL.md importieren"));
+  const btnImport = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_import", "Import SKILL.md"));
   btnImport.type = "button";
   const fileInp = document.createElement("input");
   fileInp.type = "file";
@@ -5501,9 +5501,9 @@ function renderKonfigSkills(data) {
   let editOriginalSlug = "";
 
   const modeBar = el("div", "konfig-zeile");
-  const btnStruct = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_mode_structured", "Strukturiert"));
+  const btnStruct = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_mode_structured", "Structured"));
   btnStruct.type = "button";
-  const btnRaw = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_mode_raw", "Roh-Markdown (SKILL.md)"));
+  const btnRaw = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_mode_raw", "Raw Markdown (SKILL.md)"));
   btnRaw.type = "button";
   modeBar.append(btnStruct, btnRaw);
 
@@ -5512,19 +5512,19 @@ function renderKonfigSkills(data) {
 
   const sSlug = el("input", "eingabe");
   sSlug.type = "text";
-  sSlug.placeholder = tr("settings.config.skills_slug_placeholder", "Slug / Ordnername (z. B. code-review)");
+  sSlug.placeholder = tr("settings.config.skills_slug_placeholder", "Slug / folder name (e.g. code-review)");
 
   const sName = el("input", "eingabe");
   sName.type = "text";
-  sName.placeholder = tr("settings.config.skills_name_placeholder", "Anzeigename (z. B. Code Review)");
+  sName.placeholder = tr("settings.config.skills_name_placeholder", "Display name (e.g. Code Review)");
 
   const sDesc = el("input", "eingabe");
   sDesc.type = "text";
-  sDesc.placeholder = tr("settings.config.skills_desc_placeholder", "Kurze Beschreibung (wann soll der Skill genutzt werden?)");
+  sDesc.placeholder = tr("settings.config.skills_desc_placeholder", "Short description (when should this skill be used?)");
 
   const sBody = el("textarea", "eingabe konfig-skill-text");
   sBody.rows = 8;
-  sBody.placeholder = tr("settings.config.skills_body_placeholder", "# Anleitung\n\nBeschreibe Ablauf, Regeln und Kriterien …");
+  sBody.placeholder = tr("settings.config.skills_body_placeholder", "# Instructions\n\nDescribe workflow, rules, and criteria …");
 
   const structWrap = el("div", "konfig-form");
   const structTop = el("div", "konfig-zeile");
@@ -5533,7 +5533,7 @@ function renderKonfigSkills(data) {
 
   const sRaw = el("textarea", "eingabe konfig-skill-text mono");
   sRaw.rows = 11;
-  sRaw.placeholder = tr("settings.config.skills_raw_placeholder", "---\nname: mein-skill\ndescription: Kurze Beschreibung\n---\n\n# Anleitung\n");
+  sRaw.placeholder = tr("settings.config.skills_raw_placeholder", "---\nname: my-skill\ndescription: Short description\n---\n\n# Instructions\n");
   const rawWrap = el("div", "konfig-form");
   rawWrap.append(sRaw);
   rawWrap.hidden = true;
@@ -5541,11 +5541,11 @@ function renderKonfigSkills(data) {
   const owWrap = el("label", "konfig-zeile");
   const owBox = document.createElement("input");
   owBox.type = "checkbox";
-  owWrap.append(owBox, el("span", "", tr("settings.config.skills_overwrite", "Vorhandenen überschreiben")));
+  owWrap.append(owBox, el("span", "", tr("settings.config.skills_overwrite", "Overwrite existing")));
 
-  const btnSave = el("button", "knopf primaer klein-knopf", tr("settings.config.skills_save", "Skill speichern"));
+  const btnSave = el("button", "knopf primaer klein-knopf", tr("settings.config.skills_save", "Save skill"));
   btnSave.type = "button";
-  const btnCancel = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_cancel", "Schließen"));
+  const btnCancel = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_cancel", "Close"));
   btnCancel.type = "button";
   const edFoot = el("div", "konfig-zeile");
   edFoot.append(owWrap, btnSave, btnCancel);
@@ -5559,7 +5559,7 @@ function renderKonfigSkills(data) {
     } else if (neuModus === "structured" && sRaw.value.trim()) {
       const parsed = skillRohAufteilen(sRaw.value);
       if (!parsed) {
-        status.textContent = tr("settings.config.skills_raw_parse_error", "Das Roh-Markdown hat kein gültiges YAML-Frontmatter mit name: — bitte zuerst im Roh-Markdown-Modus korrigieren.");
+        status.textContent = tr("settings.config.skills_raw_parse_error", "Raw Markdown does not contain valid YAML frontmatter with name: — fix it in Raw Markdown mode first.");
         return;
       }
       sName.value = parsed.name;
@@ -5616,7 +5616,7 @@ function renderKonfigSkills(data) {
     owBox.checked = Boolean(opts && opts.overwrite);
     roNotice.hidden = !readonly;
     roNotice.textContent = readonly
-      ? tr("settings.config.skills_readonly_hint", "Dieser Skill stammt aus einem schreibgeschützten Quellordner ({source}) und kann hier nur angesehen werden.", { source: (opts && opts.source) || "" })
+      ? tr("settings.config.skills_readonly_hint", "This skill lives in a read-only source folder ({source}) and can only be viewed here.", { source: (opts && opts.source) || "" })
       : "";
     editor.hidden = false;
     aktualisiereEditorZustand();
@@ -5643,14 +5643,14 @@ function renderKonfigSkills(data) {
     const file = fileInp.files && fileInp.files[0];
     if (!file) return;
     if (file.size > 256 * 1024) {
-      status.textContent = tr("settings.config.skills_too_large", "Die Datei ist größer als 256 KiB.");
+      status.textContent = tr("settings.config.skills_too_large", "File is larger than 256 KiB.");
       return;
     }
     let text = "";
     try {
       text = await file.text();
     } catch (err) {
-      status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+      status.textContent = err.message || tr("settings.config.error_generic", "Error.");
       return;
     }
     btnImport.disabled = true;
@@ -5661,17 +5661,17 @@ function renderKonfigSkills(data) {
         overwrite: false
       });
       editor.hidden = true;
-      status.textContent = tr("settings.config.skills_imported", "Skill „{slug}“ importiert.", { slug: (res && res.slug) || "" });
+      status.textContent = tr("settings.config.skills_imported", "Skill “{slug}” imported.", { slug: (res && res.slug) || "" });
       ladeKonfigHub();
       ladeNeuKatalog();
     } catch (err) {
       if (err.status === 409 && err.daten && err.daten.code === "exists") {
         const konfliktSlug = err.daten.slug || "";
         oeffneEditor({ mode: "raw", slug: konfliktSlug, content: text, overwrite: false, readonly: false });
-        status.textContent = tr("settings.config.skills_exists_hint", "Ein Skill mit dem Slug „{slug}“ existiert bereits. Zum Überschreiben „Vorhandenen überschreiben“ aktivieren und erneut speichern oder importieren.", { slug: konfliktSlug });
+        status.textContent = tr("settings.config.skills_exists_hint", "A skill with slug “{slug}” already exists. Enable “Overwrite existing” and save or import again to replace it.", { slug: konfliktSlug });
       } else {
         oeffneEditor({ mode: "raw", content: text, overwrite: false, readonly: false });
-        status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+        status.textContent = err.message || tr("settings.config.error_generic", "Error.");
       }
     } finally {
       btnImport.disabled = false;
@@ -5699,15 +5699,15 @@ function renderKonfigSkills(data) {
     try {
       const res = await post("/api/settings/skills", payload);
       editor.hidden = true;
-      status.textContent = tr("settings.config.skills_saved", "Skill „{slug}“ gespeichert.", { slug: (res && res.slug) || payload.slug });
+      status.textContent = tr("settings.config.skills_saved", "Skill “{slug}” saved.", { slug: (res && res.slug) || payload.slug });
       ladeKonfigHub();
       ladeNeuKatalog();
     } catch (err) {
       if (err.status === 409 && err.daten && err.daten.code === "exists") {
         const konfliktSlug = err.daten.slug || payload.slug;
-        status.textContent = tr("settings.config.skills_exists_hint", "Ein Skill mit dem Slug „{slug}“ existiert bereits. Zum Überschreiben „Vorhandenen überschreiben“ aktivieren und erneut speichern oder importieren.", { slug: konfliktSlug });
+        status.textContent = tr("settings.config.skills_exists_hint", "A skill with slug “{slug}” already exists. Enable “Overwrite existing” and save or import again to replace it.", { slug: konfliktSlug });
       } else {
-        status.textContent = err.message || tr("settings.config.save_failed", "Speichern fehlgeschlagen.");
+        status.textContent = err.message || tr("settings.config.save_failed", "Save failed.");
       }
     } finally {
       btnSave.disabled = false;
@@ -5720,7 +5720,7 @@ function renderKonfigSkills(data) {
 
   const liste = el("div", "konfig-liste");
   if (!skills.length) {
-    liste.appendChild(el("p", "ein-hilfe", tr("settings.config.skills_empty", "Noch keine Skills im Skill-Ordner gefunden.")));
+    liste.appendChild(el("p", "ein-hilfe", tr("settings.config.skills_empty", "No skills found in the skills folder yet.")));
   }
   skills.forEach((s) => {
     const row = el("div", "konfig-eintrag konfig-skill-eintrag");
@@ -5739,7 +5739,7 @@ function renderKonfigSkills(data) {
     }
 
     const aktionen = el("div", "konfig-eintrag-aktionen");
-    const openBtn = el("button", "knopf ghost klein-knopf", s.editable ? tr("settings.config.skills_edit", "Bearbeiten") : tr("settings.config.skills_view", "Ansehen"));
+    const openBtn = el("button", "knopf ghost klein-knopf", s.editable ? tr("settings.config.skills_edit", "Edit") : tr("settings.config.skills_view", "View"));
     openBtn.type = "button";
     openBtn.addEventListener("click", async () => {
       openBtn.disabled = true;
@@ -5758,7 +5758,7 @@ function renderKonfigSkills(data) {
           readonly: !detail.editable
         });
       } catch (err) {
-        status.textContent = err.message || tr("settings.config.error_generic", "Fehler.");
+        status.textContent = err.message || tr("settings.config.error_generic", "Error.");
       } finally {
         openBtn.disabled = false;
       }
@@ -5766,17 +5766,17 @@ function renderKonfigSkills(data) {
     aktionen.appendChild(openBtn);
 
     if (s.editable) {
-      const delBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_delete", "Löschen"));
+      const delBtn = el("button", "knopf ghost klein-knopf", tr("settings.config.skills_delete", "Delete"));
       delBtn.type = "button";
       delBtn.addEventListener("click", async () => {
         delBtn.disabled = true;
         try {
           await post("/api/settings/skills", { action: "delete", slug: s.slug });
-          status.textContent = tr("settings.config.skills_deleted", "Skill „{slug}“ entfernt.", { slug: s.slug });
+          status.textContent = tr("settings.config.skills_deleted", "Skill “{slug}” removed.", { slug: s.slug });
           ladeKonfigHub();
           ladeNeuKatalog();
         } catch (err) {
-          status.textContent = err.message || tr("settings.config.delete_failed", "Fehler beim Löschen.");
+          status.textContent = err.message || tr("settings.config.delete_failed", "Delete failed.");
         } finally {
           delBtn.disabled = false;
         }
@@ -5790,8 +5790,8 @@ function renderKonfigSkills(data) {
 
   ziel.replaceChildren(
     konfigKopf(tr("settings.config.skills_title", "Skills (SKILL.md)"), "optional"),
-    el("p", "ein-hilfe", tr("settings.config.skills_help", "Skills liefern wiederverwendbare Anleitungen (`SKILL.md` mit YAML-Frontmatter) für Agenten-Läufe. Neue und importierte Skills landen direkt im aktiven Skill-Ordner.")),
-    el("p", "ein-hilfe", tr("settings.config.skills_folder_prefix", "Zielordner: ") + ((data && data.root) || "~/.config/kalnor/skills")),
+    el("p", "ein-hilfe", tr("settings.config.skills_help", "Skills provide reusable instructions (`SKILL.md` with YAML frontmatter) for agent runs. Newly created and imported skills are saved in the active skills folder.")),
+    el("p", "ein-hilfe", tr("settings.config.skills_folder_prefix", "Target folder: ") + ((data && data.root) || "~/.config/kalnor/skills")),
     toolbar,
     editor,
     liste,
@@ -5865,7 +5865,7 @@ async function ladeStandardsEinstellung() {
     EIN_STANDARDS.daten = await api("/api/settings/standards");
     EIN_STANDARDS.fehler = "";
   } catch (fehler) {
-    EIN_STANDARDS.fehler = fehler.message || "Standards nicht ladbar.";
+    EIN_STANDARDS.fehler = fehler.message || tr("app.p1_698c46d7b0", "Could not load standards.");
   }
   EIN_STANDARDS.laedt = false;
   renderStandards();
@@ -5881,10 +5881,10 @@ async function speichereStandards(naechste, statusText) {
   try {
     EIN_STANDARDS.daten = await post("/api/settings/standards", naechste);
     EIN_STANDARDS.fehler = "";
-    if (status) status.textContent = statusText || tr("settings.config.saved", "Gespeichert.");
+    if (status) status.textContent = statusText || tr("settings.config.saved", "Saved.");
   } catch (fehler) {
     if (EIN_STANDARDS.daten && vorher) EIN_STANDARDS.daten.standards = vorher;
-    if (status) status.textContent = tr("settings.common.not_saved_prefix", "Nicht gespeichert: ") + fehler.message;
+    if (status) status.textContent = tr("settings.common.not_saved_prefix", "Not saved: ") + fehler.message;
   }
   EIN_STANDARDS.speichert = false;
   renderStandards();
@@ -5969,8 +5969,8 @@ function renderUiProfilGenerator(aktiv) {
   const erklaerung = el("ol", "ein-ui-profil-schritte");
   [
     tr("app.s_55ab0820f8", "The defaults above apply automatically to all projects without their own file."),
-    "Nur wenn ein Projekt eigene Regeln braucht (z. B. eigene Fachbegriffe, Schriften oder Layout-Modus), passe die Felder unten an.",
-    "Speichere die JSON-Datei im Projektordner unter `.kalnor/ui-profile.json` – Kalnor liest sie ab dem nächsten Lauf und in `kalnor ui-check` automatisch."
+    tr("app.p1_9e66946408", "Only adjust the fields below if a project needs custom rules (e.g. domain terms, fonts, or layout mode)."),
+    tr("app.p1_8f208cfb4e", "Save the JSON file in your project folder as `.kalnor/ui-profile.json` - Kalnor reads it automatically on the next run and in `kalnor ui-check`.")
   ].forEach((schritt) => {
     const li = el("li", "");
     textMitCode(li, schritt);
@@ -6039,11 +6039,11 @@ function renderUiProfilGenerator(aktiv) {
   addSelect("uip-layout", "Layout-Modus", aktuellesLayout, [
     ["workspace-full", "Vollbreite (workspace-full)"],
     ["reading-centered", "Ruhig zentriert (reading-centered)"],
-    ["auto", "Automatisch (auto)"]
+    ["auto", tr("app.p1_efeee27754", "Automatic (auto)")]
   ], (v) => {
     EIN_UI_PROFIL.layout_mode = v;
   });
-  addSelect("uip-sprache", "Sprache", EIN_UI_PROFIL.language, [
+  addSelect("uip-sprache", tr("settings.language.label", "Language"), EIN_UI_PROFIL.language, [
     ["de", "Deutsch (de)"],
     ["en", "Englisch (en)"]
   ], (v) => {
@@ -6061,10 +6061,10 @@ function renderUiProfilGenerator(aktiv) {
   addInput("uip-forbid", "Verbotene Begriffe", EIN_UI_PROFIL.forbidden_terms_text, "Phase 1, Paket 1", (v) => {
     EIN_UI_PROFIL.forbidden_terms_text = v;
   });
-  addInput("uip-style-files", "CSS-/Stil-Dateien (optional)", EIN_UI_PROFIL.stildateien_text, "src/app.css", (v) => {
+  addInput("uip-style-files", tr("app.p1_b2f4a1f531", "CSS / style files (optional)"), EIN_UI_PROFIL.stildateien_text, "src/app.css", (v) => {
     EIN_UI_PROFIL.stildateien_text = v;
   });
-  addInput("uip-source-files", "UI-/HTML-Dateien (optional)", EIN_UI_PROFIL.source_files_text, "src/index.html", (v) => {
+  addInput("uip-source-files", tr("app.p1_7956567f3c", "UI / HTML files (optional)"), EIN_UI_PROFIL.source_files_text, "src/index.html", (v) => {
     EIN_UI_PROFIL.source_files_text = v;
   });
 
@@ -6074,11 +6074,11 @@ function renderUiProfilGenerator(aktiv) {
   kopierKnopf.type = "button";
   const slot = el("span", "knopf-ico");
   setzeIkone(slot, "copy");
-  const kopierLabel = el("span", "knopf-text", "JSON kopieren");
+  const kopierLabel = el("span", "knopf-text", tr("app.p1_ada8466f01", "Copy JSON"));
   kopierKnopf.append(slot, kopierLabel);
   kopierKnopf.addEventListener("click", () => kopiere(vorschau.textContent, kopierKnopf, slot, kopierLabel));
 
-  const ladenKnopf = el("button", "knopf", "Als ui-profile.json laden");
+  const ladenKnopf = el("button", "knopf", tr("app.p1_2e54fc3463", "Download as ui-profile.json"));
   ladenKnopf.type = "button";
   ladenKnopf.addEventListener("click", () => {
     const blob = new Blob([vorschau.textContent + "\n"], { type: "application/json" });
@@ -6090,7 +6090,7 @@ function renderUiProfilGenerator(aktiv) {
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    melde("ui-profile.json heruntergeladen. Im Projekt unter .kalnor/ui-profile.json ablegen.");
+    melde(tr("app.p1_c722ad5eb0", "ui-profile.json downloaded. Place it under .kalnor/ui-profile.json in your project."));
   });
   aktionen.append(kopierKnopf, ladenKnopf);
 
@@ -6148,7 +6148,7 @@ function renderStandards() {
         const gewaehlt = eintrag.optionen.find((o) => o.value === aktiv[eintrag.key]);
         if (gewaehlt) {
           optionenInfo = el("p", "ein-option-hilfe");
-          textMitCode(optionenInfo, "Aktiv: " + gewaehlt.kurz + (gewaehlt.beispiel ? " Beispiel: " + gewaehlt.beispiel : ""));
+          textMitCode(optionenInfo, tr("app.p1_dbcd135b8a", "Active: ") + gewaehlt.kurz + (gewaehlt.beispiel ? " Beispiel: " + gewaehlt.beispiel : ""));
           text.appendChild(optionenInfo);
         }
       }
@@ -6188,7 +6188,7 @@ function renderStandards() {
         cb.disabled = EIN_STANDARDS.speichert;
         cb.addEventListener("change", () => {
           const neu = Object.assign({}, aktiv, { [eintrag.key]: cb.checked });
-          speichereStandards(neu, tr("settings.config.saved", "Gespeichert."));
+          speichereStandards(neu, tr("settings.config.saved", "Saved."));
         });
         steuer.appendChild(cb);
       } else if (eintrag.typ === "select" && Array.isArray(eintrag.optionen)) {
@@ -6205,7 +6205,7 @@ function renderStandards() {
         sel.disabled = EIN_STANDARDS.speichert;
         sel.addEventListener("change", () => {
           const neu = Object.assign({}, aktiv, { [eintrag.key]: sel.value });
-          speichereStandards(neu, tr("settings.config.saved", "Gespeichert."));
+          speichereStandards(neu, tr("settings.config.saved", "Saved."));
         });
         steuer.appendChild(sel);
       }
@@ -6241,7 +6241,7 @@ async function ladeDesktopEinstellung() {
     DES.appsFehler = a && a.available === false ? "Laufende Apps nicht lesbar (KWin nicht erreichbar)." : "";
   } catch (fehler) {
     DES.laufend = [];
-    DES.appsFehler = "Laufende Apps nicht lesbar.";
+    DES.appsFehler = tr("app.p1_e9a282d7a0", "Could not read running apps.");
   }
   try {
     const i = await api("/api/settings/desktop/installed");
@@ -6269,13 +6269,13 @@ async function desktopSpeichern(body, name) {
   DES.frage = null;
   try {
     await post("/api/settings/desktop", body);
-    DES.info = tr("settings.desktop.saved_next_turn", "Gespeichert. Gilt ab dem nächsten Auftrag.");
+    DES.info = tr("settings.desktop.saved_next_turn", "Saved. Applies starting with the next turn.");
   } catch (fehler) {
     if (/confirm_release/.test(fehler.message)) {
       DES.frage = { text: desktopFreigabeFrage(name || "Diese App"), body: body };
       DES.info = "";
     } else {
-      DES.info = tr("settings.common.not_saved_prefix", "Nicht gespeichert: ") + fehler.message;
+      DES.info = tr("settings.common.not_saved_prefix", "Not saved: ") + fehler.message;
     }
   }
   await ladeDesktopEinstellung();
@@ -6389,9 +6389,9 @@ function renderDesktopEinstellung() {
     t2.appendChild(sel);
     tr.appendChild(t2);
     const t3 = el("td", "ein-desktop-aktion");
-    const weg = el("button", "knopf ghost klein-knopf", "Entfernen");
+    const weg = el("button", "knopf ghost klein-knopf", tr("archive.remove", "Remove"));
     weg.type = "button";
-    weg.ariaLabel = "Entfernen: " + name;
+    weg.ariaLabel = tr("app.p1_6af6f7f0e8", "Remove: ") + name;
     weg.addEventListener("click", () => desktopSpeichern({ apps: desktopTabelleBody(desktopOhne(apps, a.app_id)) }, name));
     t3.appendChild(weg);
     tr.appendChild(t3);
@@ -6403,7 +6403,7 @@ function renderDesktopEinstellung() {
     const stand = desktopGruppeZustand(apps, g);
     const sel = desktopZustandsWahl("gesperrt");
     sel.replaceChildren();
-    [["gesperrt", "gesperrt (Vorgabe)"], ["erlaubt", "erlaubt"]].concat(stand === "teils" ? [["teils", "teils erlaubt"]] : []).forEach((o) => {
+    [["gesperrt", tr("app.p1_b993917316", "blocked (default)")], ["erlaubt", "erlaubt"]].concat(stand === "teils" ? [["teils", "teils erlaubt"]] : []).forEach((o) => {
       const opt = el("option", "", o[1]);
       opt.value = o[0];
       opt.disabled = o[0] === "teils";
@@ -6426,7 +6426,7 @@ function renderDesktopEinstellung() {
         const t2 = el("td");
         const s2 = desktopZustandsWahl("gesperrt");
         s2.replaceChildren();
-        [["gesperrt", "gesperrt (Vorgabe)"], ["erlaubt", "erlaubt"]].forEach((o) => {
+        [["gesperrt", tr("app.p1_b993917316", "blocked (default)")], ["erlaubt", "erlaubt"]].forEach((o) => {
           const opt = el("option", "", o[1]);
           opt.value = o[0];
           s2.appendChild(opt);
@@ -6466,7 +6466,7 @@ function renderDesktopEinstellung() {
       liste.appendChild(el("li", "feld-info", DES.appsFehler));
     }
     if (!treffer.length) {
-      liste.appendChild(el("li", "feld-info", DES.suche ? "Keine App gefunden. Unter „Mehr“ kannst du eine App-ID eingeben." : "Keine weitere App zur Auswahl."));
+      liste.appendChild(el("li", "feld-info", DES.suche ? "Keine App gefunden. Unter „Mehr“ kannst du eine App-ID eingeben." : tr("app.p1_39ef1fd94b", "No other app available.")));
     }
     let letzte = "";
     treffer.slice(0, 120).forEach((a) => {
@@ -6479,7 +6479,7 @@ function renderDesktopEinstellung() {
       const k = el("button", "ein-desktop-wahl-knopf");
       k.type = "button";
       k.appendChild(el("span", "ein-desktop-name", a.name || a.app_id));
-      const rest = [a.name ? a.app_id : "", a.kategorie, a.blocked ? "gesperrt: " + a.reason : ""].filter(Boolean).join(" · ");
+      const rest = [a.name ? a.app_id : "", a.kategorie, a.blocked ? tr("app.p1_232fc63666", "blocked: ") + a.reason : ""].filter(Boolean).join(" · ");
       if (rest) {
         k.appendChild(el("span", "ein-desktop-id", rest));
       }
@@ -6498,7 +6498,7 @@ function renderDesktopEinstellung() {
   }
   $("ein-desktop-frage").hidden = !DES.frage;
   $("ein-desktop-frage-text").textContent = DES.frage ? DES.frage.text : "";
-  $("ein-desktop-info").textContent = DES.fehler ? "Nicht lesbar: " + DES.fehler : DES.info;
+  $("ein-desktop-info").textContent = DES.fehler ? tr("app.p1_2f5c88e9ff", "Unreadable: ") + DES.fehler : DES.info;
 }
 
 function desktopEinstellungVerdrahten() {
@@ -6567,7 +6567,7 @@ function ladeHardware(refresh) {
       const ziel = $("ein-hardware-inhalt");
       if (ziel) {
         leeren(ziel);
-        ziel.appendChild(el("p", "feld-fehler", "Hardware-Ansicht konnte nicht geladen werden."));
+        ziel.appendChild(el("p", "feld-fehler", tr("app.p1_b21a51ae91", "Could not load hardware view.")));
       }
     });
 }
@@ -6580,14 +6580,14 @@ const PLAN = { daten: null, anfrage: null, laeuft: false, rechnet: false, fehler
 const PLAN_TITEL = { adopt: "Erkannte Server eintragen", undo: tr("app.s_d324ad4655", "Revert change"), optimize: "Optimieren" };
 const PLAN_FLAG = {
   estimate_only: tr("app.s_d123519f0c", "Estimate, not measured"),
-  ends_autodetect: "Beendet die automatische Erkennung: ab dann gilt nur diese Liste",
+  ends_autodetect: tr("app.p1_0d2b2795fc", "Stops automatic detection: only this list will be used"),
   starts_autodetect: "Schaltet die automatische Erkennung wieder ein",
   foreign_change_seen: tr("app.s_340ff633ff", "File was modified outside Kalnor; the backup preserves this version"),
   later_changes: tr("app.s_fddcd5298a", "Also reverts later changes"),
   restarts_needed: tr("app.s_80627093cc", "The server is running: new values take effect after restart")
 };
 const PLAN_ZIEL = {
-  speed: "So viele Schichten wie möglich auf der Grafikkarte, kürzerer Kontext.",
+  speed: tr("app.p1_3a3ac1cf4f", "As many layers as possible on GPU, shorter context."),
   balanced: tr("app.s_a6ca5c187b", "32k context, rest as fast as possible."),
   context: tr("app.s_c3616d2d60", "Largest context that still fits. Slower.")
 };
@@ -6630,7 +6630,7 @@ async function planErzeugen(anfrage) {
   PLAN.anfrage = anfrage;
   PLAN.fehler = null;
   PLAN.daten = null;
-  einBand("Vorschau wird berechnet …");
+  einBand(tr("app.p1_4945d7e438", "Computing preview ..."));
   try {
     PLAN.daten = await post("/api/settings/plans", anfrage);
   } catch (fehler) {
@@ -6678,20 +6678,20 @@ function renderPlanDialog() {
   const tabelle = $("plan-tabelle");
   leeren(tabelle);
   if (PLAN.rechnet) {
-    tabelle.appendChild(el("p", "feld-info", "Wird berechnet …"));
+    tabelle.appendChild(el("p", "feld-info", tr("app.p1_195a3ac2bd", "Calculating ...")));
   } else if (ohnePlan) {
     tabelle.appendChild(el("p", "feld-info", p.text || tr("app.s_c2221f4745", "Nothing to change.")));
   }
   const t = el("table", "");
   const kopf = el("tr", "");
-  (optimieren ? ["Server", "Einstellung", "Jetzt", "Empfohlen", "Warum"] : ["Server", "Feld", "Jetzt", "Neu", "Grund"]).forEach((h) => kopf.appendChild(el("th", "", h)));
+  (optimieren ? ["Server", "Einstellung", "Jetzt", "Empfohlen", "Warum"] : ["Server", "Feld", "Jetzt", tr("app.p1_d9b1e13f3b", "New"), "Grund"]).forEach((h) => kopf.appendChild(el("th", "", h)));
   const thead = el("thead", "");
   thead.appendChild(kopf);
   t.appendChild(thead);
   const body = el("tbody", "");
   p.changes.forEach((c) => {
     const zeile = el("tr", "");
-    [["Server", c.server], ["Feld", c.field === null ? "(ganzer Server)" : c.field], ["Jetzt", planWert(c.old)], ["Neu", planWert(c.new)], ["Grund", c.reason]].forEach(([label, wert]) => {
+    [["Server", c.server], ["Feld", c.field === null ? "(ganzer Server)" : c.field], ["Jetzt", planWert(c.old)], [tr("app.p1_d9b1e13f3b", "New"), planWert(c.new)], ["Grund", c.reason]].forEach(([label, wert]) => {
       const zelle = el("td", "", wert);
       zelle.dataset.label = label;
       zeile.appendChild(zelle);
@@ -6752,12 +6752,12 @@ async function planUebernehmen() {
     : n + (n === 1 ? tr("app.s_e902c97150", " change applied.") : tr("app.s_083d8d7458", " changes applied.")) + " Ein laufender Server nutzt die neuen Werte erst nach einem Neustart.";
   const knoepfe = [
     { text: tr("app.s_1651c015ea", "Revert"), beiKlick: () => planErzeugen({ kind: "undo", change_id: antwort.change_id }) },
-    { text: "Im Verlauf ansehen", beiKlick: () => einReiter("verlauf") }
+    { text: tr("app.p1_931cd8db60", "View in history"), beiKlick: () => einReiter("verlauf") }
   ];
   /* Neu starten nur für verwaltete Server, die von der Änderung betroffen sind und laufen */
   const betroffen = new Set(p.changes.map((c) => c.server));
   const laufend = ((S.llama && S.llama.servers) || []).filter((s) => betroffen.has(s.name) && s.state === "bereit").map((s) => s.name);
-  if (laufend.length) knoepfe.push({ text: "Neu starten", beiKlick: () => einNeuStarten(laufend) });
+  if (laufend.length) knoepfe.push({ text: tr("html.common.restart", "Restart"), beiKlick: () => einNeuStarten(laufend) });
   /* Messen prueft die Schaetzung nach dem Optimieren (nur fuer verwaltete Server dieses Plans) */
   const messbar = p.kind === "optimize" ? ((S.llama && S.llama.servers) || []).find((x) => x.name === p.server) : null;
   if (messbar) knoepfe.push({ text: "Messen", beiKlick: () => llamaMessen(messbar) });
@@ -6765,14 +6765,14 @@ async function planUebernehmen() {
 }
 
 async function einNeuStarten(namen) {
-  einBand("Wird neu gestartet …");
+  einBand(tr("app.p1_8bafc622cd", "Restarting ..."));
   try {
     for (const name of namen) {
       const pfad = "/api/local/servers/" + encodeURIComponent(name);
       await post(pfad + "/stop", {});
       await post(pfad + "/start", {});
     }
-    einBand("Neu gestartet: " + namen.join(", "));
+    einBand(tr("app.p1_2dbfd52d87", "Restarted: ") + namen.join(", "));
   } catch (fehler) {
     einBand(fehler.message, { fehler: true });
   }
@@ -6791,7 +6791,7 @@ function einServerAktionen(ziel, lokal, server) {
   if (lokal.list_mode === "file" && erkanntNeu) {
     knopf(tr("app.s_a843a1591e", "Applying …"), () => planErzeugen({ kind: "adopt" }));
   } else if (lokal.list_mode === "detected" && server.some((s) => s.reachable)) {
-    knopf("Als feste Liste eintragen …", () => planErzeugen({ kind: "adopt" }));
+    knopf(tr("app.p1_74102ec79a", "Enter as fixed list ..."), () => planErzeugen({ kind: "adopt" }));
   }
   if (lokal.state === "invalid" && lokal.list_mode !== "env") {
     knopf(tr("app.s_46ea06bba9", "Restore last valid version"), () => planErzeugen({ kind: "undo" }));
@@ -6940,7 +6940,7 @@ function renderBackendBalken(ziel) {
   const je = S.report && S.report.by_backend ? S.report.by_backend : null;
   const namen = je ? Object.keys(je).sort() : [];
   if (!namen.length) {
-    ziel.appendChild(el("p", "feld-info", S.berichtFehler ? "Bericht nicht ladbar: " + S.berichtFehler : S.report ? tr("app.s_8c1845b4fa", "No prompts recorded yet.") : "Lade …"));
+    ziel.appendChild(el("p", "feld-info", S.berichtFehler ? tr("app.p1_afbe9fa1c3", "Could not load report: ") + S.berichtFehler : S.report ? tr("app.s_8c1845b4fa", "No prompts recorded yet.") : "Lade …"));
     return;
   }
   const max = Math.max.apply(null, namen.map((n) => tokensBackend(je[n])).concat([1]));
@@ -6977,11 +6977,11 @@ function gemeldetSumme(bericht) {
   return b || a || null;
 }
 
-const K_TITEL = { kosten: "Kosten", verbrauch: "Verbrauch", kontingente: "Kontingente" };
+const K_TITEL = { kosten: tr("costs.title", "Costs"), verbrauch: "Verbrauch", kontingente: "Kontingente" };
 const K_FUSSNOTE = {
-  kosten: "Berechnet: aus Tokens und Preistabelle. Gemeldet: vom Anbieter angegeben. „≥“ vor einem Betrag heißt: mindestens, für einen Teil fehlen Preisdaten. Lokale Modelle kosten nichts. Anteil: Prozent der berechneten Kosten im Zeitraum. Externe Zeilen (Claude Code und Codex außerhalb von Kalnor, auch aus dem Archiv) zeigen nur den API-Gegenwert zum Listenpreis; Abo-Nutzung kostet pro Token nichts. Zeiträume in UTC, Wochen beginnen Montag.",
-  verbrauch: "Tokens neu: frisch verarbeitete Tokens, also Eingabe ohne Cache, in den Cache geschriebene Tokens und Ausgabe; Reasoning steckt in der Ausgabe. Cache gelesen: aus dem Cache wiederverwendete Eingabe, getrennt ausgewiesen, weil sie bei Claude-Sitzungen oft über 95 % der Tokens ausmacht. Anteil und „Größter Anteil“ beziehen sich auf „Tokens neu“, umschaltbar auf „inkl. Cache“. Tokens/s: Ausgabe pro gemeldeter Nutzungsdauer; für externe Sitzungen unbekannt. Herkunft „extern“: interaktive Sitzungen von Claude Code und Codex außerhalb von Kalnor. „≥“ heißt: mindestens, für einen Teil fehlen Werte. Zeiträume in UTC, Wochen beginnen Montag.",
-  kontingente: "Guthaben fragt Kalnor live beim Anbieter ab, Abo-Fenster stammen aus der letzten Meldung der CLI. Unbekanntes bleibt unbekannt und wird nie als 0 oder 100 % gezeigt."
+  kosten: tr("app.p1_eba091f5b7", "Calculated: from tokens and price table. Reported: supplied by the provider. \">=\" before an amount means at least, because pricing is missing for part of it. Local models cost nothing. Share: percent of calculated costs in the period. External rows (Claude Code and Codex outside Kalnor, including archive) show API list-price equivalent only; subscription usage costs nothing per token. Periods are in UTC, weeks start on Monday."),
+  verbrauch: tr("app.p1_37baca155c", "New tokens: freshly processed tokens, i.e. uncached input, cache writes, and output (reasoning is included in output). Cache read: input reused from cache, listed separately because it often exceeds 95% of tokens in Claude sessions. Share and \"Largest share\" refer to \"New tokens\", switchable to \"incl. cache\". Tokens/s: output per reported duration; unknown for external sessions. Origin \"external\": interactive Claude Code and Codex sessions outside Kalnor. \">=\" means at least, because some values are missing. Periods in UTC, weeks start Monday."),
+  kontingente: tr("app.p1_150c84fa9c", "Kalnor queries balances live from providers; subscription windows come from the CLI's last report. Unknown values stay unknown and are never shown as 0 or 100%.")
 };
 
 function berichtZeilen() {
@@ -6999,7 +6999,7 @@ function zeilenName(m) {
 /* Modellzeile mit Backend und Herkunft */
 function modellZeilenName(m) {
   const b = modellBezeichnung(m);
-  if (m.source === "archive") return b.modell + " · " + b.backend + " · Archiv " + (m.machine || "");
+  if (m.source === "archive") return b.modell + " · " + b.backend + tr("app.p1_32d6789606", " · Archive ") + (m.machine || "");
   return b.modell + " · " + b.backend + (m.origin === "external" ? " · extern" : "");
 }
 
@@ -7033,7 +7033,7 @@ function aufklappKnopf(zelle, m, name) {
   const knopf = el("button", "aufklapp-knopf");
   knopf.type = "button";
   knopf.ariaExpanded = offen ? "true" : "false";
-  knopf.title = name + (offen ? ": Modelle ausblenden" : ": Modelle anzeigen");
+  knopf.title = name + (offen ? ": Modelle ausblenden" : tr("app.p1_dd36f3f11b", ": show models"));
   knopf.appendChild(el("span", "aufklapp-pfeil", offen ? "▼" : "▶"));
   knopf.appendChild(el("span", "", name));
   knopf.addEventListener("click", () => {
@@ -7086,7 +7086,7 @@ function renderKosten() {
     if (S.berichtFehler) {
       zustandKarte(bereich, {
         ikone: "alert",
-        title: "Bericht nicht ladbar",
+        title: tr("app.p1_b6c097bb2f", "Could not load report"),
         text: S.berichtFehler,
         error: true,
         action: "Erneut versuchen",
@@ -7101,9 +7101,9 @@ function renderKosten() {
   if (!zeilen.length) {
     zustandKarte(bereich, {
       ikone: "chart",
-      title: ansicht === "kosten" ? "Keine Kosten im Zeitraum" : "Kein Verbrauch im Zeitraum",
+      title: ansicht === "kosten" ? "Keine Kosten im Zeitraum" : tr("app.p1_b644329e1a", "No usage in this period"),
       text: tr("app.s_2d1b30f1ef", "Select a longer period or start a conversation."),
-      action: tr("sidebar.new_run", "Neues Gespräch"),
+      action: tr("sidebar.new_run", "New Conversation"),
       primaer: true,
       beiAktion: () => neuerAuftrag()
     });
@@ -7123,7 +7123,7 @@ function maschinenTabelle(liste) {
   wrap.className = "k-maschinen-bereich";
   const ueberschrift = document.createElement("h3");
   ueberschrift.className = "k-maschinen-titel";
-  ueberschrift.textContent = tr("costs.by_machine_title", "Nach Maschine");
+  ueberschrift.textContent = tr("costs.by_machine_title", "By Machine");
   wrap.appendChild(ueberschrift);
 
   const tabelle = document.createElement("table");
@@ -7131,10 +7131,10 @@ function maschinenTabelle(liste) {
   const thead = document.createElement("thead");
   const headRow = document.createElement("tr");
   [
-    tr("costs.col_machine", "Maschine"),
-    tr("costs.col_requests", "Anfragen"),
+    tr("costs.col_machine", "Machine"),
+    tr("costs.col_requests", "Requests"),
     tr("costs.col_tokens", "Tokens"),
-    tr("costs.col_cost", "Kosten / Gegenwert")
+    tr("costs.col_cost", "Cost / Equivalent")
   ].forEach((titel) => {
     const th = document.createElement("th");
     th.textContent = titel;
@@ -7220,12 +7220,12 @@ function renderVerlauf(ansicht) {
   leeren(ziel);
   const zeilen = S.report && Array.isArray(S.report.by_month) ? S.report.by_month : [];
   const kosten = ansicht === "kosten";
-  ziel.appendChild(el("h3", "", kosten ? "Monatsverlauf der Kosten" : "Monatsverlauf der Tokens (neu)"));
+  ziel.appendChild(el("h3", "", kosten ? "Monatsverlauf der Kosten" : tr("app.p1_1922c7b5d7", "Monthly token history (new)")));
   if (!zeilen.length) {
     ziel.appendChild(el("p", "feld-info", tr("app.s_306802092e", "No history in the selected period.")));
     return;
   }
-  ziel.appendChild(el("p", "feld-info", "Je UTC-Monat und System, im gewählten Zeitraum. Für den ganzen Verlauf „Gesamt“ wählen." + (kosten ? " Kosten sind berechnet; externe Sitzungen zeigen den API-Gegenwert." : " Cache gelesen ist nicht enthalten.")));
+  ziel.appendChild(el("p", "feld-info", tr("app.p1_6f58cfcfd0", "Per UTC month and system within the selected period. Choose \"Total\" for full history.") + (kosten ? " Kosten sind berechnet; externe Sitzungen zeigen den API-Gegenwert." : tr("app.p1_3a1210749c", " Cache read is not included."))));
   const monate = new Map();
   const systeme = new Set();
   zeilen.forEach((z) => {
@@ -7297,10 +7297,10 @@ function datumDe(tag) {
 }
 
 function archivZeitraum(m) {
-  return m.from && m.to ? datumDe(m.from) + " – " + datumDe(m.to) : "ohne Zeitraum";
+  return m.from && m.to ? datumDe(m.from) + " – " + datumDe(m.to) : tr("archive.no_range", "no date range");
 }
 
-const ARCHIV_AGENT = { claude: "Claude", codex: "Codex", kimi: "Kimi", agy: "Antigravity", deepseek: "DeepSeek", local: "Lokal" };
+const ARCHIV_AGENT = { claude: "Claude", codex: "Codex", kimi: "Kimi", agy: "Antigravity", deepseek: "DeepSeek", local: tr("privacy.local", "Local") };
 
 async function archivImportieren(datei) {
   if (!datei) return;
@@ -7319,7 +7319,7 @@ async function archivImportieren(datei) {
       headers: { "Content-Type": "application/json", "X-Kalnor": "1" },
       body: text
     });
-    toast("Archiv " + erg.machine + " importiert: " + ZAHL.format(zahlOder(erg.stored_rows, 0)) + " Zeilen");
+    toast(tr("app.p1_c8dab8e580", "Archive ") + erg.machine + " importiert: " + ZAHL.format(zahlOder(erg.stored_rows, 0)) + " Zeilen");
     S.archivBusy = false;
     await ladeArchiv();
     ladeBericht(true);
@@ -7346,7 +7346,7 @@ async function fuehreArchivWegAus() {
   try {
     await post("/api/usage/archive/" + encodeURIComponent(maschine) + "/remove", {});
     $("dlg-archiv-weg").close();
-    toast("Archiv " + maschine + " entfernt");
+    toast(tr("app.p1_c8dab8e580", "Archive ") + maschine + " entfernt");
     await ladeArchiv();
     ladeBericht(true);
   } catch (fehler) {
@@ -7359,14 +7359,14 @@ function renderArchiv() {
   const ziel = $("archiv-verwaltung");
   if (!ziel) return;
   leeren(ziel);
-  ziel.appendChild(el("h3", "", tr("archive.title", "Archiv")));
-  ziel.appendChild(el("p", "feld-info", tr("archive.intro", "Verbrauch aus dem früheren Dashboard, übernommene Altstände oder abgeglichene Daten weiterer Rechner. Für diesen Rechner zählt ein Claude- oder Codex-Tag aus dem Archiv nur, wenn die laufende Erfassung für diesen Tag nichts hat; so zählt nichts doppelt. Ein erneuter Import ersetzt die Daten der Maschine.")));
+  ziel.appendChild(el("h3", "", tr("archive.title", "Archive")));
+  ziel.appendChild(el("p", "feld-info", tr("archive.intro", "Usage from the legacy dashboard, imported history, or synced data from other machines. For this machine, a Claude or Codex day from the archive only counts if live tracking has no data for that day, preventing double-counting. Re-importing replaces that machine's rows.")));
   const syncHilfe = document.createElement("details");
   syncHilfe.className = "ein-mehr";
-  syncHilfe.appendChild(el("summary", "", tr("archive.sync_summary", "Mehrere Rechner automatisch abgleichen (optional)")));
-  syncHilfe.appendChild(el("p", "feld-info", tr("archive.sync_desc", "Ohne Konfiguration arbeitet Kalnor rein lokal. Für einen optionalen Abgleich über mehrere Rechner (z. B. Linux und Windows) ergänze in ~/.config/kalnor/sources.json den Block \"usage_sync\" mit \"path\" (frei wählbarer Ordner oder Repo), optional \"machine_id\" und \"git_sync\": true.")));
+  syncHilfe.appendChild(el("summary", "", tr("archive.sync_summary", "Sync multiple machines automatically (optional)")));
+  syncHilfe.appendChild(el("p", "feld-info", tr("archive.sync_desc", "Without configuration, Kalnor operates purely locally. For optional multi-machine sync (e.g. Linux and Windows), add the \"usage_sync\" block to ~/.config/kalnor/sources.json with \"path\" (any folder or repo), optional \"machine_id\", and \"git_sync\": true.")));
   syncHilfe.appendChild(el("pre", "ein-standards-vorschau", "\"usage_sync\": {\n  \"path\": \"/pfad/zum/sync-ordner\",\n  \"machine_id\": \"mein-rechner\",\n  \"git_sync\": true\n}"));
-  syncHilfe.appendChild(el("p", "feld-info", tr("archive.sync_commands", "Anschließend gleicht `kalnor usage sync` die Monatsdateien konfliktfrei ab. Bestehende Verlaufsdaten aus einer früheren Datenbank übernimmst du mit `kalnor usage import-ledger <DATEI> --machine <NAME>`.")));
+  syncHilfe.appendChild(el("p", "feld-info", tr("archive.sync_commands", "Then run `kalnor usage sync` to sync monthly files conflict-free. Import existing history from a previous database with `kalnor usage import-ledger <FILE> --machine <NAME>`.")));
   ziel.appendChild(syncHilfe);
   const liste = el("ul", "lokal-liste");
   (S.archiv || []).forEach((m) => {
@@ -7374,17 +7374,17 @@ function renderArchiv() {
     const agenten = Object.keys(m.agents || {}).sort().map((a) => (ARCHIV_AGENT[a] || a) + " " + ZAHL.format(zahlOder(m.agents[a].requests, 0))).join(" · ");
     const text = el("span", "archiv-text");
     text.appendChild(el("strong", "", m.machine));
-    text.appendChild(el("span", "archiv-details", archivZeitraum(m) + " · " + tr("archive.requests_label", "Anfragen:") + " " + agenten));
-    text.appendChild(el("span", "archiv-details", tr("archive.imported_at", "importiert") + " " + datumDe(m.imported_at) + " " + (m.imported_at || "").slice(11, 16) + " UTC"));
+    text.appendChild(el("span", "archiv-details", archivZeitraum(m) + " · " + tr("archive.requests_label", "Requests:") + " " + agenten));
+    text.appendChild(el("span", "archiv-details", tr("archive.imported_at", "imported") + " " + datumDe(m.imported_at) + " " + (m.imported_at || "").slice(11, 16) + " UTC"));
     zeile.appendChild(text);
-    const weg = el("button", "knopf ghost", tr("archive.remove", "Entfernen"));
+    const weg = el("button", "knopf ghost", tr("archive.remove", "Remove"));
     weg.type = "button";
-    weg.ariaLabel = tr("archive.remove_aria", "Archiv {machine} entfernen", { machine: m.machine });
+    weg.ariaLabel = tr("archive.remove_aria", "Remove archive {machine}", { machine: m.machine });
     weg.addEventListener("click", () => frageArchivWeg(m.machine));
     zeile.appendChild(weg);
     liste.appendChild(zeile);
   });
-  if (!(S.archiv || []).length) liste.appendChild(el("li", "feld-info", tr("archive.empty", "Kein Archiv importiert.")));
+  if (!(S.archiv || []).length) liste.appendChild(el("li", "feld-info", tr("archive.empty", "No archive imported.")));
   ziel.appendChild(liste);
   const datei = el("input", "sr-only");
   datei.type = "file";
@@ -7396,7 +7396,7 @@ function renderArchiv() {
     datei.value = "";
     archivImportieren(gewaehlt);
   });
-  const knopf = el("button", "knopf", S.archivBusy ? tr("archive.importing", "Import läuft …") : tr("archive.import_btn", "Archivdatei importieren"));
+  const knopf = el("button", "knopf", S.archivBusy ? tr("archive.importing", "Importing …") : tr("archive.import_btn", "Import archive file"));
   knopf.type = "button";
   knopf.disabled = !!S.archivBusy;
   knopf.addEventListener("click", () => datei.click());
@@ -7414,7 +7414,7 @@ function importFortschritt() {
   const imp = S.report && S.report.external_import;
   if (!imp || imp.complete || imp.error || S.berichtHerkunft === "kalnor") return null;
   const gesamt = zahlOder(imp.total_files, 0);
-  return gesamt > 0 ? tr("app.s_42ceb4f1a6", "Import running: ") + ZAHL.format(Math.max(0, gesamt - zahlOder(imp.pending_files, 0))) + " von " + ZAHL.format(gesamt) + tr("app.s_135a12ebe0", " files. External values are incomplete until then.") : "Import startet …";
+  return gesamt > 0 ? tr("app.s_42ceb4f1a6", "Import running: ") + ZAHL.format(Math.max(0, gesamt - zahlOder(imp.pending_files, 0))) + " von " + ZAHL.format(gesamt) + tr("app.s_135a12ebe0", " files. External values are incomplete until then.") : tr("app.p1_42834cad2d", "Starting import ...");
 }
 
 function renderImportHinweis() {
@@ -7423,7 +7423,7 @@ function renderImportHinweis() {
   const archivHinweis = overlap && S.berichtHerkunft !== "kalnor"
     ? tr("app.s_82f795a8c3", "Archive and live tracking overlap on ") + ZAHL.format(overlap.affected_agent_days)
       + tr("app.s_7b1e3986d3", " agent/UTC days. Archive portions are excluded there. Usage may be incomplete.")
-      + (overlap.local_host_known ? "" : " Lokaler Hostname unbekannt.")
+      + (overlap.local_host_known ? "" : tr("app.p1_159268c122", " Local hostname unknown."))
     : null;
   const text = [importFortschritt(), archivHinweis].filter(Boolean).join(" ");
   hinweis.hidden = !text;
@@ -7440,8 +7440,8 @@ function renderKKacheln(ansicht) {
     const berechnet = kostenAnzeige(gesamt && gesamt.cost && gesamt.cost.computed);
     const gemeldet = kostenAnzeige(gemeldetSumme(gesamt));
     kacheln.replaceChildren(
-      kachel("Heute", kostenAnzeige(heute.summe).text, heute.anzahl === 1 ? "1 Auftrag" : heute.anzahl + tr("app.s_b7d2275b57", " prompts"), kostenAnzeige(heute.summe).title),
-      kachel("Diese Woche", kostenAnzeige(woche.summe).text, woche.anzahl === 1 ? "1 Auftrag" : woche.anzahl + tr("app.s_b7d2275b57", " prompts"), kostenAnzeige(woche.summe).title),
+      kachel(tr("costs.period_today", "Today"), kostenAnzeige(heute.summe).text, heute.anzahl === 1 ? "1 Auftrag" : heute.anzahl + tr("app.s_b7d2275b57", " prompts"), kostenAnzeige(heute.summe).title),
+      kachel(tr("costs.period_week", "This week"), kostenAnzeige(woche.summe).text, woche.anzahl === 1 ? "1 Auftrag" : woche.anzahl + tr("app.s_b7d2275b57", " prompts"), kostenAnzeige(woche.summe).title),
       kachel(zr + " berechnet", gesamt ? berechnet.text : "–", gesamt ? zahlOder(gesamt.run_count, 0) + tr("app.s_15732361e2", " runs") : "", gesamt ? berechnet.title : ""),
       kachel(zr + " gemeldet", gesamt ? gemeldet.text : "–", gesamt ? ZAHL.format(zahlOder(gesamt.request_count, 0)) + " Anfragen" : "", gesamt ? gemeldet.title : "")
     );
@@ -7453,7 +7453,7 @@ function renderKKacheln(ansicht) {
   const spitze = zeilen[0];
   const summe = zeilen.reduce((x, m) => x + modellTokens(m), 0);
   kacheln.replaceChildren(
-    kachel(zr + ": Tokens neu", neu ? summeText(neu, tokenText) : "–", gesamt ? "Cache gelesen " + (cache ? summeText(cache, tokenText) : "–") + " · " + ZAHL.format(zahlOder(gesamt.request_count, 0)) + " Anfragen" : ""),
+    kachel(zr + tr("app.p1_caf3e7f681", ": new tokens"), neu ? summeText(neu, tokenText) : "–", gesamt ? "Cache gelesen " + (cache ? summeText(cache, tokenText) : "–") + " · " + ZAHL.format(zahlOder(gesamt.request_count, 0)) + " Anfragen" : ""),
     kachel(tr("app.s_84135e3309", "Runs"), gesamt ? String(zahlOder(gesamt.run_count, 0)) : "–", zr),
     kachel(tr("app.s_143df0a066", "Largest share"), spitze ? zeilenName(spitze) : "–", spitze && summe > 0 ? Math.round((modellTokens(spitze) / summe) * 100) + " % " + basisText() : "", spitze ? zeilenName(spitze) : "")
   );
@@ -7814,7 +7814,7 @@ function worktreeText(wt) {
   const d = zahlOder(wt.dirty_files, 0);
   const cText = c === 1 ? "1 Commit" : c + " Commits";
   const dText = d === 0 ? "sauber" : d === 1 ? tr("app.s_dbd3b9566b", "1 change") : d + tr("app.s_bfb98b0329", " changes");
-  return "Aufgaben-Branch: " + wt.branch + " · " + cText + " · " + dText;
+  return tr("app.p1_78549d7b54", "Task branch: ") + wt.branch + " · " + cText + " · " + dText;
 }
 
 async function fuehreWorktreeMergeAus() {
@@ -7834,7 +7834,7 @@ async function fuehreWorktreeMergeAus() {
       keep: false
     });
     const ziel = erg && erg.target_branch ? erg.target_branch : "Basis";
-    toast("Aufgaben-Branch " + (erg.branch || wt.branch) + " in " + ziel + tr("app.s_0bdb9f4343", " applied."), false, 6000);
+    toast(tr("app.p1_e5836e42f8", "Task branch ") + (erg.branch || wt.branch) + " in " + ziel + tr("app.s_0bdb9f4343", " applied."), false, 6000);
     ladeLetztenLaufNeu();
     tick(true);
   } catch (fehler) {
@@ -7854,7 +7854,7 @@ async function fuehreWorktreeDiscardAus() {
   }
   if (wtVerwerfenBestaetigt !== D.id) {
     wtVerwerfenBestaetigt = D.id;
-    $("d-wt-verwerfen").textContent = "Wirklich verwerfen?";
+    $("d-wt-verwerfen").textContent = tr("app.p1_0cfc043153", "Really discard?");
     return;
   }
   wtAktionAktiv = true;
@@ -7864,14 +7864,14 @@ async function fuehreWorktreeDiscardAus() {
   $("d-wt-verwerfen").textContent = "Verwirft …";
   try {
     const erg = await post("/api/runs/" + encodeURIComponent(D.id) + "/worktree/discard", {});
-    toast("Aufgaben-Branch " + ((erg && erg.branch) || wt.branch) + " verworfen.", false, 6000);
+    toast(tr("app.p1_e5836e42f8", "Task branch ") + ((erg && erg.branch) || wt.branch) + tr("app.p1_5a0b0cf6fd", " discarded."), false, 6000);
     ladeLetztenLaufNeu();
     tick(true);
   } catch (fehler) {
-    toast(fehler.message || "Verwerfen fehlgeschlagen", true, 9000);
+    toast(fehler.message || tr("app.p1_38e21c7556", "Discard failed"), true, 9000);
   } finally {
     wtAktionAktiv = false;
-    $("d-wt-verwerfen").textContent = "Branch verwerfen";
+    $("d-wt-verwerfen").textContent = tr("html.run.discard_branch", "Discard branch");
     ladeLetztenLaufNeu();
   }
 }
@@ -8162,7 +8162,7 @@ function liveZeichnen(r) {
     if (s.ende !== null && s.ende !== "fertig") {
       hinweis.textContent = tr("app.s_e867505575", "incomplete");
     } else if (laufend) {
-      hinweis.textContent = "Antwort entsteht …";
+      hinweis.textContent = tr("app.p1_fa9c8d0677", "Generating reply ...");
     }
     if (hinweis.textContent) {
       absatz.appendChild(hinweis);
@@ -8236,7 +8236,7 @@ function baueAnsicht() {
   z.classList.toggle("einzeln", geladen.length < 2);
   geladen.forEach((id, i) => {
     const r = D.runs.get(id);
-    setzeText(r.abschnitt, "nr", "Auftrag " + (i + 1) + " von " + geladen.length);
+    setzeText(r.abschnitt, "nr", tr("app.p1_6380152ec5", "Prompt ") + (i + 1) + " von " + geladen.length);
     fuelleBadge(feld(r.abschnitt, "badge"), r.state, id);
     const d = laufDauerMs(r.daten);
     setzeText(r.abschnitt, "dauer", d === null ? "" : dauerText(d));
@@ -8251,8 +8251,8 @@ function baueAnsicht() {
   if (!gesamt) {
     zustandKarte($("d-zustand"), {
       ikone: "clock",
-      title: "Noch keine Ereignisse",
-      text: "Der Lauf startet gerade. Neue Ereignisse erscheinen hier."
+      title: tr("app.p1_f576d25ec3", "No events yet"),
+      text: tr("app.p1_2c6c2430ea", "The run is starting. New events will appear here.")
     });
   }
   schrittnavAufbauen(geladen);
@@ -8327,31 +8327,31 @@ function aktualisiereDatenschutzBadge(runs, aktuellesBackend) {
   elBadge.hidden = false;
   if (striktLokal) {
     elBadge.className = "privacy-badge privacy-strict-local";
-    elBadge.textContent = tr("privacy.strict_local", "Strikt lokal");
-    elBadge.title = tr("privacy.strict_local_title", "Serverseitig gesperrt: Dieses Gespräch bleibt dauerhaft auf lokale Backends beschränkt. Ein Wechsel auf Online-Backends wird hart abgelehnt.");
+    elBadge.textContent = tr("privacy.strict_local", "Strict local");
+    elBadge.title = tr("privacy.strict_local_title", "Server-locked: This conversation is permanently restricted to local backends. Switching to online backends is strictly rejected.");
     if (elLock) elLock.hidden = true;
   } else if (aktuellKlasse === "local" && !warOnline) {
     elBadge.className = "privacy-badge privacy-local";
-    elBadge.textContent = tr("privacy.local", "Lokal");
-    elBadge.title = tr("privacy.local_title", "Rein lokales Gespräch — alle Daten blieben bisher auf diesem Rechner.");
+    elBadge.textContent = tr("privacy.local", "Local");
+    elBadge.title = tr("privacy.local_title", "Purely local conversation — all data has stayed on this machine so far.");
     if (elLock) {
       const rootId = listenEintragId(D.branch || D.id);
       elLock.hidden = !Boolean(rootId && eintragMitId(rootId) && gespraechIstReinLokal());
     }
   } else if (aktuellKlasse === "local" && warOnline) {
     elBadge.className = "privacy-badge privacy-mixed";
-    elBadge.textContent = tr("privacy.local_after_online", "Lokal · vorher online");
-    elBadge.title = tr("privacy.local_after_online_title", "Aktuell lokal, aber frühere Aufträge in diesem Gespräch liefen über ein Online-Backend.");
+    elBadge.textContent = tr("privacy.local_after_online", "Local · previously online");
+    elBadge.title = tr("privacy.local_after_online_title", "Currently local, but earlier turns in this conversation used an online backend.");
     if (elLock) elLock.hidden = true;
   } else if (aktuellKlasse === "subscription") {
     elBadge.className = "privacy-badge privacy-subscription";
-    elBadge.textContent = tr("privacy.subscription", "Online · Abo");
-    elBadge.title = tr("privacy.subscription_title", "Abo-Backend — Eingaben werden an den Anbieter gesendet.");
+    elBadge.textContent = tr("privacy.subscription", "Online · Subscription");
+    elBadge.title = tr("privacy.subscription_title", "Subscription backend — prompts are sent to the provider.");
     if (elLock) elLock.hidden = true;
   } else {
     elBadge.className = "privacy-badge privacy-external";
     elBadge.textContent = tr("privacy.external", "Online · API");
-    elBadge.title = tr("privacy.external_title", "Externe API — Eingaben werden an den API-Anbieter gesendet.");
+    elBadge.title = tr("privacy.external_title", "External API — prompts are sent to the API provider.");
     if (elLock) elLock.hidden = true;
   }
 }
@@ -8400,7 +8400,7 @@ async function sperreAktuellesGespraechLokal() {
   try {
     const res = await verwSenden(verwPfad(eintrag, "meta"), { local_only: true });
     if (res) {
-      toast(tr("privacy.locked_toast", "Gespräch serverseitig als „Strikt lokal“ gesperrt."));
+      toast(tr("privacy.locked_toast", "Conversation server-locked as strict local."));
       D.folgeSig = "";
       zeigeKopfKette();
       aktualisiereFolge();
@@ -8416,7 +8416,7 @@ function oeffneLokalOnlineDialog(zielBackendId, zielKlasse) {
   const dlg = $("dlg-lokal-online");
   if (!dlg) return Promise.resolve("with");
   const tier = zielKlasse === "subscription"
-    ? tr("privacy.subscription", "Online · Abo")
+    ? tr("privacy.subscription", "Online · Subscription")
     : tr("privacy.external", "Online · API");
   $("lo-text").textContent = tr(
     "dialog.local_to_online_text",
@@ -8479,7 +8479,7 @@ function zeigeKopfKette() {
   const pfadAnzeige = !unbekannt(ordner) ? ordner : "";
   if (allgemeinRaum) {
     $("d-arbeitsraum-name").textContent = ALLGEMEIN_NAME + " (Allgemein)";
-    $("d-arbeitsraum-pfad").textContent = "kein Dateizugriff";
+    $("d-arbeitsraum-pfad").textContent = tr("app.p1_70b6beeb11", "no file access");
     $("d-arbeitsraum-pfad").title = "";
     $("d-arbeitsraum-zeile").classList.remove("hat-offene");
     $("d-arbeitsraum-status").hidden = true;
@@ -8534,7 +8534,7 @@ function zeigeKopfKette() {
       $("d-arbeitsraum-ak-text").textContent = "";
       akUebernehmenEl.hidden = true;
       wtEl.textContent = worktreeText(wt);
-      wtEl.title = "Isolierter Aufgaben-Branch unter " + (wt.path_display || "") + (wt.target_branch ? " (Ziel: " + wt.target_branch + ")" : "");
+      wtEl.title = tr("app.p1_66169e30f3", "Isolated task branch under ") + (wt.path_display || "") + (wt.target_branch ? " (Ziel: " + wt.target_branch + ")" : "");
       wtEl.hidden = false;
       const aktiv = kettenLaeuft();
       const hatAend = zahlOder(wt.commits_ahead, 0) > 0 || zahlOder(wt.dirty_files, 0) > 0;
@@ -8548,7 +8548,7 @@ function zeigeKopfKette() {
         ? tr("app.s_91a239a22a", "Only available after the run finishes")
         : !hatAend
           ? tr("app.s_53348470da", "No changes in the task branch yet")
-          : "Aufgaben-Branch in " + (wt.target_branch || "HEAD") + tr("app.s_2843918b0c", " apply");
+          : tr("app.p1_a05b535f7e", "Task branch in ") + (wt.target_branch || "HEAD") + tr("app.s_2843918b0c", " apply");
       wtDiscardEl.hidden = false;
       wtDiscardEl.disabled = aktiv || wtAktionAktiv;
       if (!wtAktionAktiv) {
@@ -8556,7 +8556,7 @@ function zeigeKopfKette() {
       }
       wtDiscardEl.title = aktiv
         ? tr("app.s_91a239a22a", "Only available after the run finishes")
-        : "Aufgaben-Branch und isoliertes Verzeichnis verwerfen";
+        : tr("app.p1_22fe89b864", "Discard task branch and isolated directory");
     } else {
       wtEl.hidden = true;
       wtEl.textContent = "";
@@ -8579,7 +8579,7 @@ function zeigeKopfKette() {
         akEl.classList.remove("hat-aenderungen");
         akEl.title = hatAkDaten
           ? tr("app.s_a29e745bba", "Open workcopy (no changes yet)")
-          : "Schreibende Aufträge landen in einer isolierten Arbeitskopie; hier prüfen sobald Änderungen vorliegen";
+          : tr("app.p1_dd6f491c41", "Write runs go into an isolated working copy; review here once changes exist");
         akEl.disabled = !hatAkDaten;
         akEl.hidden = false;
         akUebernehmenEl.hidden = true;
@@ -8621,13 +8621,13 @@ function zeigeKopfKette() {
   $("d-abbrechen").hidden = !laeuft(letzt.state);
   const angefordert = abbruchAngefordert.has(letzt.id) && laeuft(letzt.state);
   $("d-abbrechen").disabled = angefordert;
-  $("d-abbrechen").querySelector(".knopf-text").textContent = angefordert ? "Abbruch angefordert …" : "Abbrechen";
+  $("d-abbrechen").querySelector(".knopf-text").textContent = angefordert ? "Abbruch angefordert …" : tr("settings.desktop.cancel", "Cancel");
 
   const kette = $("d-kette");
   const defekt = runs.find((r) => r.daten.chain_check && r.daten.chain_check.ok === false);
   kette.hidden = !defekt;
   if (defekt) {
-    kette.textContent = tr("app.s_c426489375", "Chain check failed: ") + (defekt.daten.chain_check.error || "unbekannter Fehler");
+    kette.textContent = tr("app.s_c426489375", "Chain check failed: ") + (defekt.daten.chain_check.error || tr("app.p1_98f95f61fb", "unknown error"));
   }
   /* Strukturierte Fehlerursache des letzten Laufs (Vertrag 0.20.0): Klasse, Anbieter, Reset */
   const fehlerBand = $("d-fehler");
@@ -8645,7 +8645,7 @@ function zeigeKopfKette() {
   $("d-ausgabe-unter").textContent = t.reasoning > 0 ? "Reasoning " + tokenText(t.reasoning) : "";
   $("d-tps").textContent = tpsText(t.pps);
   $("d-zahlen-titel").hidden = runs.length < 2;
-  $("d-zahlen-titel").textContent = "Gesamt, " + runs.length + tr("app.s_b7d2275b57", " prompts");
+  $("d-zahlen-titel").textContent = tr("app.p1_af5e797121", "Total, ") + runs.length + tr("app.s_b7d2275b57", " prompts");
 
   /* Kosten nur klein in der Meta-Zeile */
   const summe = { known: 0, unknown: 0 };
@@ -8707,15 +8707,15 @@ function serviceTierOptionen(backendName) {
 }
 
 function serviceTierText(tier) {
-  if (tier === "fast") return tr("composer.service_tier_fast", "Schnell (Fast)");
-  if (tier === "flex") return tr("composer.service_tier_flex", "Sparsam (Flex)");
+  if (tier === "fast") return tr("composer.service_tier_fast", "Fast");
+  if (tier === "flex") return tr("composer.service_tier_flex", "Flex (Saver)");
   return tr("composer.service_tier_default", "Standard");
 }
 
 /* Beschriftung der Option ohne Wahl: die Stufe in Klammern nur, wenn der Server sie kennt */
 function effortStandardText(modell) {
   const s = modell && typeof modell.effort_default === "string" ? modell.effort_default : "";
-  return s ? "Standard des Modells (" + (EFFORT_TEXT[s] || s) + ")" : "Standard des Modells";
+  return s ? tr("app.p1_a04bffdf48", "Model default (") + (EFFORT_TEXT[s] || s) + ")" : tr("html.new_run.model_default", "Model default");
 }
 
 /* Effort-Stufen je Backend (wie docs/funktionen.md, `kalnor run --effort`):
@@ -9001,13 +9001,13 @@ function aktualisiereWarteschlange() {
   const box = $("folge-queue");
   box.hidden = liste.length === 0;
   if (!liste.length) {
-    $("folge-queue-titel").textContent = "Warteschlange (0)";
+    $("folge-queue-titel").textContent = tr("html.queue.title_zero", "Queue (0)");
     $("folge-queue-leeren").hidden = true;
     delete $("folge-queue-liste").dataset.signatur;
     leeren($("folge-queue-liste"));
     return;
   }
-  $("folge-queue-titel").textContent = "Warteschlange (" + liste.length + ")";
+  $("folge-queue-titel").textContent = tr("app.p1_cf4347fe0d", "Queue (") + liste.length + ")";
   $("folge-queue-leeren").hidden = liste.length < 2;
   $("folge-queue-leeren").disabled = WARTESCHLANGE.aendert;
   const ul = $("folge-queue-liste");
@@ -9056,14 +9056,14 @@ function aktualisiereWarteschlange() {
       k.type = "button";
       k.dataset.eintrag = String(e.id);
       k.dataset.aktion = aktion;
-      k.ariaLabel = "Eingereihten Auftrag " + (idx + 1) + " " + label;
+      k.ariaLabel = tr("app.p1_a16c0aaa14", "Queued prompt ") + (idx + 1) + " " + label;
       k.title = label;
       k.disabled = WARTESCHLANGE.aendert;
       k.addEventListener("click", tun);
       aktionen.appendChild(k);
       return k;
     };
-    knopf("bearbeiten", "Bearbeiten", "bearbeiten", () => bearbeiteWarteschlangenEintrag(e.id));
+    knopf("bearbeiten", tr("settings.config.mcp_edit", "Edit"), "bearbeiten", () => bearbeiteWarteschlangenEintrag(e.id));
     if (liste.length > 1) {
       const hoch = knopf("hoch", "↑", "nach oben verschieben", () => verschiebeWarteschlangenEintrag(e.id, -1));
       hoch.disabled = WARTESCHLANGE.aendert || idx === 0;
@@ -9075,16 +9075,16 @@ function aktualisiereWarteschlange() {
     sofort.dataset.eintrag = String(e.id);
     sofort.dataset.aktion = "sofort";
     sofort.disabled = WARTESCHLANGE.aendert;
-    sofort.title = "Laufendes Modell unterbrechen und diesen Auftrag sofort starten";
-    sofort.ariaLabel = "Eingereihten Auftrag " + (idx + 1) + " sofort starten";
+    sofort.title = tr("app.p1_a9dad6cf1f", "Interrupt running model and start this prompt immediately");
+    sofort.ariaLabel = tr("app.p1_a16c0aaa14", "Queued prompt ") + (idx + 1) + tr("app.p1_2e617a180f", " start immediately");
     sofort.addEventListener("click", () => starteWarteschlangenEintragSofort(e.id));
     aktionen.appendChild(sofort);
-    const weg = el("button", "knopf ghost klein-knopf folge-queue-weg", "Entfernen");
+    const weg = el("button", "knopf ghost klein-knopf folge-queue-weg", tr("archive.remove", "Remove"));
     weg.type = "button";
     weg.dataset.eintrag = String(e.id);
     weg.dataset.aktion = "weg";
     weg.disabled = WARTESCHLANGE.aendert;
-    weg.ariaLabel = "Eingereihten Auftrag " + (idx + 1) + " entfernen";
+    weg.ariaLabel = tr("app.p1_a16c0aaa14", "Queued prompt ") + (idx + 1) + tr("app.p1_8b86f1224b", " remove");
     weg.addEventListener("click", () => loescheWarteschlangenEintrag(e.id));
     aktionen.appendChild(weg);
     li.appendChild(aktionen);
@@ -9114,7 +9114,7 @@ async function verschiebeWarteschlangenEintrag(entryId, richtung) {
     if (ketteWurzelId() === chainId) {
       D.queued = antwort.queued;
       aktualisiereFolge();
-      melde("Auftrag verschoben");
+      melde(tr("app.p1_37460f69dd", "Prompt moved"));
     }
   } catch (f) {
     toast(f.message, true);
@@ -9141,7 +9141,7 @@ async function bearbeiteWarteschlangenEintrag(entryId) {
   $("queue-bearbeiten-prompt").disabled = true;
   $("queue-bearbeiten-speichern").disabled = true;
   $("queue-bearbeiten-fehler").textContent = "";
-  $("queue-bearbeiten-hinweis").textContent = "Auftrag wird geladen …";
+  $("queue-bearbeiten-hinweis").textContent = tr("app.p1_af10376168", "Loading prompt ...");
   dialog.showModal();
   try {
     const antwort = await api("/api/chains/" + encodeURIComponent(chainId) + "/queue/" + encodeURIComponent(entryId));
@@ -9190,7 +9190,7 @@ async function speichereWarteschlangenEintrag(ereignis) {
       aktualisiereFolge();
     }
     if (WARTESCHLANGE.editor === editor) $("dlg-queue-bearbeiten").close();
-    melde("Auftrag gespeichert");
+    melde(tr("app.p1_98dab5fe8c", "Prompt saved"));
     tick(true);
   } catch (f) {
     if (WARTESCHLANGE.editor === editor) $("queue-bearbeiten-fehler").textContent = f.message;
@@ -9291,7 +9291,7 @@ function zeigeAuftragImVersand() {
     z.imVersand = null;
   }
   box.hidden = !z.imVersand;
-  box.textContent = z.imVersand ? (z.imVersand.runId ? "Angenommen · " : "Wird gesendet · ") + z.imVersand.text : "";
+  box.textContent = z.imVersand ? (z.imVersand.runId ? "Angenommen · " : tr("app.p1_1366cb70b8", "Sending · ")) + z.imVersand.text : "";
 }
 
 function folgeStartAusstehend(z) {
@@ -9345,7 +9345,7 @@ function aktualisiereFolge() {
   let grund = "";
   let nichtFort = false;
   if (startAusstehend) {
-    grund = "Der angenommene Auftrag wird geladen. Deine Eingabe bleibt erhalten.";
+    grund = tr("app.p1_1b060c63f0", "Loading the accepted prompt. Your input is preserved.");
   } else if (laeuftKette) {
     if (queueVoll) {
       grund = tr("app.s_e0147da1a2", "Queue full (at most 10 pending prompts)");
@@ -9382,11 +9382,11 @@ function aktualisiereFolge() {
   $("folge-zugriff").disabled = gesperrt;
   const sendenText = $("folge-senden").querySelector(".knopf-text");
   if (sendenText) {
-    sendenText.textContent = laeuftKette ? "Einreihen" : "Senden";
+    sendenText.textContent = laeuftKette ? "Einreihen" : tr("html.common.send", "Send");
   }
   $("folge-senden").title = laeuftKette
-    ? "In die Warteschlange stellen – startet automatisch nach dem laufenden Auftrag"
-    : "Folgeauftrag senden";
+    ? tr("app.p1_978f816f3b", "Queue it - starts automatically after the current run")
+    : tr("app.p1_27de109625", "Send follow-up prompt");
   const hatInhalt = auftragHatInhalt("f", $("folge-prompt").value);
   $("folge-senden").disabled = gesperrt || Boolean(visionFehler) || Boolean(anhangFehler) || !hatInhalt;
   const unterbrechenKnopf = $("folge-unterbrechen");
@@ -9398,7 +9398,7 @@ function aktualisiereFolge() {
     }
     unterbrechenKnopf.title = hatInhalt
       ? tr("app.s_c52b5f59a6", "Interrupt run and restart the prompt with this supplement (Alt+Enter)")
-      : "Laufendes Modell sofort anhalten";
+      : tr("app.p1_2958c2dab5", "Stop running model immediately");
     unterbrechenKnopf.disabled = startAusstehend || z.sendet || (hatInhalt
       ? Boolean(visionFehler) || Boolean(anhangFehler)
       : abbruchAngefordert.has(r.id));
@@ -9424,7 +9424,7 @@ function aktualisiereFolge() {
       backends.forEach((b) => {
         const lokalGesperrt = striktLokal && backendDatenschutzKlasse(b.backend) !== "local";
         const suffix = lokalGesperrt
-          ? tr("privacy.locked_option_suffix", " (gesperrt: Nur lokal)")
+          ? tr("privacy.locked_option_suffix", " (locked: Local only)")
           : (b.startable === false ? " (nicht startbar)" : "");
         const o = new Option(backendName(b.backend) + suffix, b.backend);
         o.disabled = lokalGesperrt || (b.startable === false && b.backend !== eff.prevBackend);
@@ -9436,7 +9436,7 @@ function aktualisiereFolge() {
     } else if (eff.backend) {
       bSel.appendChild(new Option(backendName(eff.backend), eff.backend));
     }
-    if (!eff.backend) bSel.prepend(new Option("Wie im laufenden Auftrag", "", true, true));
+    if (!eff.backend) bSel.prepend(new Option(tr("app.p1_64834d1133", "Same as current run"), "", true, true));
     if (eff.backend) {
       bSel.value = eff.backend;
     }
@@ -9448,7 +9448,7 @@ function aktualisiereFolge() {
         mSel.appendChild(new Option(modellName(eff.modell), eff.modell));
         mSel.value = eff.modell;
       } else {
-        mSel.appendChild(new Option("Standard der CLI", ""));
+        mSel.appendChild(new Option(tr("app.p1_cfe3cedd30", "CLI default"), ""));
         mSel.value = "";
       }
     } else {
@@ -9471,7 +9471,7 @@ function aktualisiereFolge() {
       if (eff.modell && !zielModelle.some((m) => m.id === eff.modell)) {
         mSel.appendChild(new Option(modellName(eff.modell), eff.modell));
       }
-      if (!eff.modell) mSel.prepend(new Option("Wie im laufenden Auftrag", "", true, true));
+      if (!eff.modell) mSel.prepend(new Option(tr("app.p1_64834d1133", "Same as current run"), "", true, true));
       if (eff.modell) {
         mSel.value = eff.modell;
       }
@@ -9491,9 +9491,9 @@ function aktualisiereFolge() {
     if (tSel) {
       leeren(tSel);
       tSel.hidden = zielTiers.length === 0;
-      tSel.title = tr("composer.service_tier_label", "Tempo");
+      tSel.title = tr("composer.service_tier_label", "Speed tier");
       if (zielTiers.length) {
-        tSel.appendChild(new Option(tr("composer.service_tier_label", "Tempo") + ": " + serviceTierText(""), ""));
+        tSel.appendChild(new Option(tr("composer.service_tier_label", "Speed tier") + ": " + serviceTierText(""), ""));
         zielTiers.forEach((tier) => tSel.appendChild(new Option(serviceTierText(tier), tier)));
         tSel.value = zielTiers.indexOf(z.serviceTier) !== -1 ? z.serviceTier : "";
       }
@@ -9577,7 +9577,7 @@ function zeigeFreigabe(offen) {
   if (aktuelleFreigabe?.run_id === offen?.run_id && aktuelleFreigabe?.approval_id === offen?.approval_id) {
     return;
   }
-  aktuelleFreigabe = offen && { run_id: offen.run_id, approval_id: offen.approval_id, sendet: false, unvollstaendig: offen.json.includes("[geschwärzt:") };
+  aktuelleFreigabe = offen && { run_id: offen.run_id, approval_id: offen.approval_id, sendet: false, unvollstaendig: offen.json.includes(tr("app.p1_91997426a6", "[redacted:")) };
   const dlg = $("dlg-freigabe");
   if (dlg.open) {
     dlg.close();
@@ -9709,11 +9709,11 @@ const LOKALE_SLASH_BEFEHLE = {
   "/terminal": { aktion: "terminal" },
   "/wissen": { aktion: "wissen" },
   "/help": { aktion: "hilfe" },
-  "/exit": { aktion: "hinweis", text: "Zum Beenden eines laufenden Auftrags bitte den Stopp-Knopf nutzen." },
-  "/quit": { aktion: "hinweis", text: "Zum Beenden eines laufenden Auftrags bitte den Stopp-Knopf nutzen." },
+  "/exit": { aktion: "hinweis", text: tr("app.p1_864d1cec2b", "Please use the Stop button to end a running task.") },
+  "/quit": { aktion: "hinweis", text: tr("app.p1_864d1cec2b", "Please use the Stop button to end a running task.") },
   "/login": { aktion: "hinweis", text: tr("app.s_82e1dde36f", "Please sign in and out directly in the terminal (claude, codex, or agy login).") },
   "/logout": { aktion: "hinweis", text: tr("app.s_82e1dde36f", "Please sign in and out directly in the terminal (claude, codex, or agy login).") },
-  "/schedule": { aktion: "hinweis", text: "Zeitpläne funktionieren im Einzelaufruf nicht. Nutze dafür einen Systemd-Timer oder eine Aufgabe." }
+  "/schedule": { aktion: "hinweis", text: tr("app.p1_a65af60c79", "Schedules do not work in single-run mode. Use a systemd timer or a task instead.") }
 };
 
 function parseLokalerSlashBefehl(prompt) {
@@ -9799,7 +9799,7 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
     oeffneGlossar(cmd.argument || "");
   } else if (cmd.aktion === "terminal") {
     if (!TERM.erlaubt) {
-      const msg = "Terminal ist in den Einstellungen ausgeschaltet.";
+      const msg = tr("app.p1_a6e3793923", "Terminal is disabled in Settings.");
       hinweisZeigen(msg);
       melde(msg);
     } else if (terminalGedockt()) {
@@ -9825,7 +9825,7 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
   } else if (cmd.aktion === "wissen") {
     geheZu(S.ansicht === "detail" ? reiterHash("wissen") : "#/wissen");
   } else if (cmd.aktion === "hilfe") {
-    const msg = "Lokale Befehle (unterbrechen keinen Lauf): /usage, /cost, /status, /diff, /model, /terminal, /wissen, /mcp, /clear, /glossar, /erklaere, /help — tippe / für die volle Liste.";
+    const msg = tr("app.p1_5c99d5adb3", "Local commands (do not interrupt a run): /usage, /cost, /status, /diff, /model, /terminal, /wissen, /mcp, /clear, /glossar, /erklaere, /help - type / for the full list.");
     hinweisZeigen(msg);
     melde(msg);
   } else if (cmd.aktion === "hinweis" && cmd.text) {
@@ -9869,7 +9869,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
     return;
   }
   if (prompt.trim().startsWith("-")) {
-    setzeFolgeFehler(z, key, "Der Auftrag darf nicht mit „-“ beginnen.");
+    setzeFolgeFehler(z, key, tr("app.p1_e1e3d4563a", "The prompt must not start with '-'."));
     return;
   }
   if (Array.from(prompt).length > MAX_PROMPT) {
@@ -9903,7 +9903,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
       z.modelGewaehlt = false;
       z.effortGewaehlt = false;
       D.folgeSig = "";
-      setzeFolgeFehler(z, key, tr("privacy.locked_error", "Dieses Gespräch ist als „Nur lokal“ gesperrt. Ein Wechsel auf ein Online-Backend ist nicht erlaubt."));
+      setzeFolgeFehler(z, key, tr("privacy.locked_error", "This conversation is locked to local only. Switching to an online backend is not allowed."));
       aktualisiereFolge();
       return;
     }
@@ -9940,7 +9940,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
     }
   }
   const einreihen = !unterbrechen && kettenLaeuft();
-  const versandText = prompt.trim() ? prompt : "Anhang ohne Text";
+  const versandText = prompt.trim() ? prompt : tr("app.p1_6014ef7842", "Attachment without text");
   z.imVersand = { text: versandText, runId: null };
   zeigeAuftragImVersand();
   z.sendet = true;
@@ -10073,7 +10073,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
       z.effortGewaehlt = false;
       z.lokalOnlineWahl = null;
       D.folgeSig = "";
-      setzeFolgeFehler(z, key, f.message || tr("privacy.locked_error", "Dieses Gespräch ist als „Nur lokal“ gesperrt. Ein Wechsel auf ein Online-Backend ist nicht erlaubt."));
+      setzeFolgeFehler(z, key, f.message || tr("privacy.locked_error", "This conversation is locked to local only. Switching to an online backend is not allowed."));
       ladeVerwaltungDaten().then(() => {
         if (D.gen === gen) {
           zeigeKopfKette();
@@ -10100,7 +10100,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
 
 function verlaufsschritt(ev, knoten) {
   if (ev.type === "assistant_text") {
-    return { knoten, art: "antwort", titel: "Antwort", text: ev.payload.text };
+    return { knoten, art: "antwort", titel: tr("palette.badge.reply", "Reply"), text: ev.payload.text };
   }
   const sichtbar = ["tool_call", "tool_result", "approval_requested", "approval_decided", "changes_applied", "changes_discarded"];
   if (!sichtbar.includes(ev.type) && !(ev.type === "run_finished" && ev.payload.status !== "completed")) return null;
@@ -10164,7 +10164,7 @@ function schrittVorschau(index) {
   if (!ziel) return;
   const antwort = ziel.art === "auftrag" ? ziel.lauf?.daten?.last_answer : "";
   const mitAntwort = !unbekannt(antwort);
-  $("d-schritt-position").textContent = "Schritt " + (index + 1) + " von " + D.schrittZiele.length + (mitAntwort ? " · Auftrag" : "");
+  $("d-schritt-position").textContent = tr("app.p1_c0f684317a", "Step ") + (index + 1) + " von " + D.schrittZiele.length + (mitAntwort ? " · Auftrag" : "");
   $("d-schritt-titel").textContent = mitAntwort ? kuerzen(ersteZeile(ziel.text), 100) : ziel.titel;
   const auszug = $("d-schritt-auszug");
   auszug.textContent = mitAntwort ? kuerzen(antwort, 220) : schrittAuszug(ziel);
@@ -10413,7 +10413,7 @@ function schrittnavWaehlen(index) {
     ziel.durchSprungOffen = true;
   }
   k.classList.add("schritt-gewaehlt");
-  $("d-schritt-status").textContent = "Schritt " + (index + 1) + " von " + D.schrittZiele.length + " · " + ziel.titel;
+  $("d-schritt-status").textContent = tr("app.p1_c0f684317a", "Step ") + (index + 1) + " von " + D.schrittZiele.length + " · " + ziel.titel;
   schrittspurMarkieren(index);
   aktualisiereUntenKnopf();
   const h = $("haupt");
@@ -10508,12 +10508,12 @@ function renderCompactTrenner(r, daten) {
   const box = el("div", "compact-trenner" + (fehlgeschlagen ? " compact-trenner-fehler" : ""));
   const kopf = el("div", "compact-trenner-kopf");
   const labelText = laeuftGerade
-    ? tr("conversation.compact_running", "Kontext wird komprimiert …")
+    ? tr("conversation.compact_running", "Compacting context …")
     : ok
-      ? tr("conversation.compact_divider", "Kontext komprimiert · frische Sitzung ab hier")
+      ? tr("conversation.compact_divider", "Context compacted · fresh session from here")
       : abgebrochen
-        ? tr("conversation.compact_canceled", "Komprimierung abgebrochen · bisheriger Verlauf bleibt aktiv")
-        : tr("conversation.compact_failed", "Komprimierung fehlgeschlagen · bisheriger Verlauf bleibt aktiv");
+        ? tr("conversation.compact_canceled", "Compaction canceled · previous history remains active")
+        : tr("conversation.compact_failed", "Compaction failed · previous history remains active");
   kopf.append(
     el("span", "compact-trenner-linie"),
     el("span", "compact-trenner-label", labelText),
@@ -10522,7 +10522,7 @@ function renderCompactTrenner(r, daten) {
   box.appendChild(kopf);
   if (ok) {
     const det = el("details", "compact-summary");
-    det.appendChild(el("summary", "", tr("conversation.compact_summary_toggle", "Zusammenfassung anzeigen")));
+    det.appendChild(el("summary", "", tr("conversation.compact_summary_toggle", "Show summary")));
     const inhalt = el("div", "compact-summary-inhalt nachricht-text");
     baueAntwortText(inhalt, antwort, { run_id: r.id, seq: 0 });
     det.appendChild(inhalt);
@@ -10567,9 +10567,9 @@ function haengeEreignisseAn(r, daten) {
     try {
       const auftragstext = unbekannt(daten.task) ? "" : String(daten.task);
       r.auftragNode = baueAuftrag(auftragstext, daten.attachments, daten.started_at, daten.task_images, daten.notes, daten.withheld_notes);
-      beitragVerknuepfen(r.auftragNode, "Auftrag " + r.id, () => daten.task);
+      beitragVerknuepfen(r.auftragNode, tr("app.p1_6380152ec5", "Prompt ") + r.id, () => daten.task);
       r.events.prepend(r.auftragNode);
-      r.schrittZiele.unshift({ knoten: r.auftragNode, art: "auftrag", titel: "Auftrag", text: daten.task, lauf: r });
+      r.schrittZiele.unshift({ knoten: r.auftragNode, art: "auftrag", titel: tr("palette.badge.prompt", "Prompt"), text: daten.task, lauf: r });
     } catch (fehler) {
       r.auftragNode = null;
     }
@@ -10581,7 +10581,7 @@ function haengeEreignisseAn(r, daten) {
       knoten = baueEreignis(ereignis);
     } catch (fehler) {
       try {
-        knoten = ereignisKnoten(ereignis, String(ereignis.type || "Ereignis"), "alert", { dim: true, target: "Darstellung fehlgeschlagen" });
+        knoten = ereignisKnoten(ereignis, String(ereignis.type || tr("app.p1_af9e77ea91", "Event")), "alert", { dim: true, target: tr("app.p1_16151d826f", "Rendering failed") });
       } catch (zweiter) {
         knoten = null;
       }
@@ -10690,7 +10690,7 @@ function schliesseOffeneWerkzeuge(r, daten) {
     }
     k.aufruf.offenMarkiert = true;
     const status = feld(k, "status");
-    status.textContent = "ohne Ergebnis";
+    status.textContent = tr("app.p1_faf2b97be4", "no result");
     status.classList.remove("z-run");
     status.classList.add(fehlerEnde ? "z-err" : "z-stop");
     aktualisiereWerkzeugDetail(k);
@@ -10752,7 +10752,7 @@ function aktualisiereLebend() {
   const still = Date.now() - ts;
   box.hidden = still < 4000;
   $("d-lebend-text").textContent =
-    (abbruchAngefordert.has(r.id) ? "Abbruch angefordert, warte auf das Ende … " : "Modell arbeitet … ") + dauerText(still);
+    (abbruchAngefordert.has(r.id) ? "Abbruch angefordert, warte auf das Ende … " : tr("app.p1_01d1c751dd", "Model is working ... ")) + dauerText(still);
 }
 
 /* Auftrag: Text mit erhaltenen Zeilenumbrüchen, lange Aufträge eingeklappt */
@@ -10811,7 +10811,7 @@ function baueAuftrag(text, anhaenge, ts, bilder, notizen, zurueckgehalten) {
     mehr.hidden = false;
     mehr.addEventListener("click", () => {
       const zu = k.classList.toggle("eingeklappt");
-      mehr.textContent = zu ? "Mehr anzeigen" : "Weniger anzeigen";
+      mehr.textContent = zu ? "Mehr anzeigen" : tr("app.p1_2f11e0e6d3", "Show less");
     });
   }
   return k;
@@ -10851,7 +10851,7 @@ async function kopiere(text, knopf, ikoneSlot, label) {
     toast(tr("app.s_d5bb0cb3b2", "Could not copy"), true);
   } else {
     setzeIkone(ikoneSlot, "check");
-    label.textContent = "Kopiert";
+    label.textContent = tr("apply.conflict_branch_copied", "Copied");
     knopf.classList.add("ok");
   }
   window.setTimeout(() => {
@@ -10983,7 +10983,7 @@ async function antwortWiederholen(runId, wahl) {
   }
   const striktLokal = gespraechIstLocalOnly();
   if (striktLokal && wahl && wahl.backend && backendDatenschutzKlasse(wahl.backend) !== "local") {
-    toast(tr("privacy.locked_error", "Dieses Gespräch ist als „Nur lokal“ gesperrt. Ein Wechsel auf ein Online-Backend ist nicht erlaubt."), true);
+    toast(tr("privacy.locked_error", "This conversation is locked to local only. Switching to an online backend is not allowed."), true);
     return;
   }
   D.wiederholt = true;
@@ -11078,7 +11078,7 @@ async function antwortWiederholen(runId, wahl) {
       return;
     }
     if (fehler.status === 409 && fehler.daten && (fehler.daten.code === "local_only_locked" || fehler.daten.reason === "local_only_locked")) {
-      $("d-fehler").textContent = fehler.message || tr("privacy.locked_error", "Dieses Gespräch ist als „Nur lokal“ gesperrt. Ein Wechsel auf ein Online-Backend ist nicht erlaubt.");
+      $("d-fehler").textContent = fehler.message || tr("privacy.locked_error", "This conversation is locked to local only. Switching to an online backend is not allowed.");
       $("d-fehler").hidden = false;
       melde($("d-fehler").textContent);
       ladeVerwaltungDaten().then(() => {
@@ -11088,7 +11088,7 @@ async function antwortWiederholen(runId, wahl) {
         }
       });
     } else {
-      $("d-fehler").textContent = fehler.message || "Antwort konnte nicht neu erzeugt werden";
+      $("d-fehler").textContent = fehler.message || tr("app.p1_8df7e83624", "Could not regenerate reply");
       $("d-fehler").hidden = false;
       melde($("d-fehler").textContent);
     }
@@ -11132,12 +11132,12 @@ function jsonText(wert, max) {
   if (text === undefined) {
     text = "";
   }
-  return text.length > max ? text.slice(0, max) + "\n… gekürzt (" + ZAHL.format(text.length) + " Zeichen)" : text;
+  return text.length > max ? text.slice(0, max) + tr("app.p1_bd375a0f34", "\\n... truncated (") + ZAHL.format(text.length) + " Zeichen)" : text;
 }
 
 function kuerzenBlock(text, max) {
   const s = String(text);
-  return s.length > max ? s.slice(0, max) + "\n… gekürzt (" + ZAHL.format(s.length) + " Zeichen)" : s;
+  return s.length > max ? s.slice(0, max) + tr("app.p1_bd375a0f34", "\\n... truncated (") + ZAHL.format(s.length) + " Zeichen)" : s;
 }
 
 /* Lazy: Inhalte schwerer Blöcke erst beim Aufklappen erzeugen */
@@ -11266,18 +11266,18 @@ function uebersetzeEnde(detail) {
 
 /* Feste Kurztexte der Kategorien (wie `llama::Kategorie::meldung`; ein Rust-Test prüft den Gleichstand) */
 const LLAMA_KATEGORIEN = {
-  model_unreadable: "Modell-Datei nicht lesbar oder nicht bindbar",
-  model_invalid: "Modell-Datei ungültig (keine geprüfte GGUF-Datei)",
-  clone_lock_busy: "Modell-Klon wird gerade von einem anderen Start verwaltet",
-  reflink_missing: "Modell liegt in einem beschreibbaren Ordner ohne Reflink-Unterstützung",
-  filesystem: "Dateisystemfehler bei Modell-Bindung oder Klon",
-  server_start_failed: "Server-Start fehlgeschlagen",
+  model_unreadable: tr("app.p1_77656c636b", "Model file unreadable or cannot be mounted"),
+  model_invalid: tr("app.p1_1451a66d4c", "Invalid model file (not a verified GGUF file)"),
+  clone_lock_busy: tr("app.p1_640b080cfa", "Model clone is currently managed by another start"),
+  reflink_missing: tr("app.p1_458e7d3298", "Model resides in a writable directory without reflink support"),
+  filesystem: tr("app.p1_b884de4a0f", "Filesystem error during model binding or clone"),
+  server_start_failed: tr("app.p1_ad65287a11", "Server start failed"),
   timeout: "Frist abgelaufen",
-  aborted: "Abgebrochen",
-  config_invalid: "Konfiguration oder Eingabe ungültig",
-  server_unknown: "Server unbekannt oder nicht verwaltet",
+  aborted: tr("sidebar.filter_canceled", "Canceled"),
+  config_invalid: tr("app.p1_4a6d1186a0", "Invalid configuration or input"),
+  server_unknown: tr("app.p1_0c7bd3a2f6", "Server unknown or not managed"),
   busy: "Port oder GPU ist belegt",
-  unknown: "Aktion fehlgeschlagen"
+  unknown: tr("app.p1_3a20cc65d8", "Action failed")
 };
 /* Namen vor dem Namensnachzug (P1): nur zum Anzeigen alter, gespeicherter Lauf-Ereignisse */
 const LLAMA_KATEGORIEN_ALT = {
@@ -11297,18 +11297,18 @@ const LLAMA_KATEGORIEN_ALT = {
 
 const ENDE_TEXTE = {
   completed: { text: "Abgeschlossen", kind: "ok" },
-  error: { text: "Mit Fehler beendet", kind: "err" },
+  error: { text: tr("app.p1_a8690e6d0c", "Ended with error"), kind: "err" },
   rate_limited: { text: "Limit erreicht", kind: "unk" },
-  killed: { text: "Abgebrochen", kind: "stop" },
-  timeout: { text: "Zeitlimit erreicht", kind: "err" },
+  killed: { text: tr("sidebar.filter_canceled", "Canceled"), kind: "stop" },
+  timeout: { text: tr("app.p1_407e1a8d17", "Timeout reached"), kind: "err" },
   orphaned: { text: "Verwaist", kind: "unk" },
   crashed: { text: tr("app.s_8076ab5a0a", "Crashed"), kind: "err" },
-  unknown: { text: "Unklar beendet", kind: "unk" }
+  unknown: { text: tr("app.p1_a35dcc7910", "Ended in unknown state"), kind: "unk" }
 };
 
 const LIMIT_TEXTE = {
   allowed: "frei",
-  allowed_warning: "Warnung",
+  allowed_warning: tr("app.p1_48078085b7", "Warning"),
   rejected: "abgelehnt",
   unknown: "unbekannt"
 };
@@ -11330,7 +11330,7 @@ function baueEreignis(ev) {
       if (!unbekannt(p.model)) {
         teile.push(modellName(p.model));
       }
-      return ereignisKnoten(ev, "Lauf gestartet", "flag", { dim: true, target: teile.join(" · ") });
+      return ereignisKnoten(ev, tr("app.p1_0417e0a59b", "Run started"), "flag", { dim: true, target: teile.join(" · ") });
     }
     case "usage": {
       const teile = [];
@@ -11362,8 +11362,8 @@ function baueEreignis(ev) {
       });
     }
     case "run_finished": {
-      const e = ENDE_TEXTE[p.status] || { text: String(p.status || "Beendet"), kind: "unk" };
-      return ereignisKnoten(ev, "Lauf beendet: " + e.text, "flag", {
+      const e = ENDE_TEXTE[p.status] || { text: String(p.status || tr("terminal.ended", "Ended")), kind: "unk" };
+      return ereignisKnoten(ev, tr("app.p1_8724a0faa9", "Run finished: ") + e.text, "flag", {
         class: "ende z-" + e.kind,
         target: unbekannt(p.detail) ? "" : kuerzen(uebersetzeEnde(String(p.detail)), 160)
       });
@@ -11379,7 +11379,7 @@ function baueEreignis(ev) {
       }
       return ereignisKnoten(
         ev,
-        tr("app.s_822878c941", "Changes applied: ") + n(p.files_new) + " neu, " + n(p.files_changed) + tr("app.s_8bd29e40f2", " changed, ") + n(p.files_deleted) + tr("app.s_34affbfba2", " deleted"),
+        tr("app.s_822878c941", "Changes applied: ") + n(p.files_new) + tr("app.p1_44567e7e88", " new, ") + n(p.files_changed) + tr("app.s_8bd29e40f2", " changed, ") + n(p.files_deleted) + tr("app.s_34affbfba2", " deleted"),
         "check",
         { class: "ende aend-ev z-ok", target: ziel.join(" · ") }
       );
@@ -11389,14 +11389,14 @@ function baueEreignis(ev) {
       return ereignisKnoten(ev, tr("app.s_7e40f6bf3a", "Changes discarded (") + n + (n === 1 ? " Datei)" : " Dateien)"), "ban", { class: "ende aend-ev z-stop" });
     }
     case "approval_requested":
-      return ereignisKnoten(ev, "Freigabe angefragt", "alert", {
+      return ereignisKnoten(ev, tr("app.p1_4b72d1c9be", "Approval requested"), "alert", {
         class: "ende z-wait",
         target: String(p.server || "") + " / " + String(p.tool || "")
       });
     case "approval_decided": {
       const erlaubt = p.decision === "allow";
-      const von = { terminal: "Terminal", cli: "CLI", web: tr("app.s_bf7e1a0699", "Workspace"), timeout: "Frist abgelaufen", policy: "ohne Entscheider" }[p.decided_by] || String(p.decided_by || "");
-      return ereignisKnoten(ev, erlaubt ? "Freigabe erteilt" : "Freigabe abgelehnt", erlaubt ? "check" : "ban", {
+      const von = { terminal: "Terminal", cli: "CLI", web: tr("app.s_bf7e1a0699", "Workspace"), timeout: "Frist abgelaufen", policy: tr("app.p1_e4ce0cdf8c", "no decider") }[p.decided_by] || String(p.decided_by || "");
+      return ereignisKnoten(ev, erlaubt ? "Freigabe erteilt" : tr("app.p1_eb7bbdf5e5", "Approval denied"), erlaubt ? "check" : "ban", {
         class: "ende " + (erlaubt ? "z-ok" : "z-stop"),
         target: von
       });
@@ -11412,9 +11412,9 @@ function baueEreignis(ev) {
         target: [p.state, p.reason].filter((x) => !unbekannt(x)).join(" · ")
       });
     case "unknown":
-      return ereignisKnoten(ev, "Unbekanntes Ereignis", "alert", { dim: true, target: unbekannt(p.reason) ? "" : String(p.reason) });
+      return ereignisKnoten(ev, tr("app.p1_a6db6a18c2", "Unknown event"), "alert", { dim: true, target: unbekannt(p.reason) ? "" : String(p.reason) });
     default:
-      return ereignisKnoten(ev, String(ev.type || "Ereignis"), "list", { dim: true });
+      return ereignisKnoten(ev, String(ev.type || tr("app.p1_af9e77ea91", "Event")), "list", { dim: true });
   }
 }
 
@@ -11626,10 +11626,10 @@ function werkzeugAnzeige(name, input) {
     return { istBefehl: false, label: "Arbeitsschritte", target: schritteZusammenfassung(input, name) };
   }
   if (name === "send_message" || name === "SendMessage" || name === "send_input") {
-    return { istBefehl: false, label: "Nachricht", target: nachrichtZiel(input) };
+    return { istBefehl: false, label: tr("app.p1_53367bc652", "Message"), target: nachrichtZiel(input) };
   }
   if (name === "post_message" || name === "read_board" || name === "swarm_wait") {
-    const label = { post_message: "Schwarmnachricht", read_board: "Schwarmnachrichten lesen", swarm_wait: "Wartet auf Nachricht" }[name];
+    const label = { post_message: "Schwarmnachricht", read_board: "Schwarmnachrichten lesen", swarm_wait: tr("app.p1_c35f143bb6", "Waiting for message") }[name];
     return { istBefehl: false, label, target: input && input.channel ? "#" + input.channel : "" };
   }
   if (name === "swarm" && (!input || typeof input !== "object" || input.action !== "add")) {
@@ -11722,7 +11722,7 @@ function akteurNameAufloesen(roh, idMap) {
     return "Koordinator";
   }
   if (s === "all") {
-    return "Alle";
+    return tr("sidebar.filter_all", "All");
   }
   return idMap.get(s) || s;
 }
@@ -11739,7 +11739,7 @@ function codexAgentenstand(events, laufAktiv, aktiveLaeufe) {
   const agenten = new Map();
   const gemeldet = new Set();
   const nachrichten = [];
-  const aktionen = { spawn_agent: "Delegation", send_input: "Nachricht", wait: "Statusabfrage", close_agent: tr("app.s_44424b1870", "Close") };
+  const aktionen = { spawn_agent: "Delegation", send_input: tr("app.p1_53367bc652", "Message"), wait: "Statusabfrage", close_agent: tr("app.s_44424b1870", "Close") };
   for (const ev of events) {
     if (ev?.codex_collaboration !== true || !Array.isArray(ev.codex_agents) || !ev.payload) continue;
     const call = ev.type === "tool_call";
@@ -11983,13 +11983,13 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
           status: status,
           startTs: ts,
           endeTs: erg ? erg.ts : "",
-          letzteAktion: istSwarmAdd ? "Im Schwarm gestartet" : "Gestartet"
+          letzteAktion: istSwarmAdd ? "Im Schwarm gestartet" : tr("app.p1_4cd1f51c44", "Started")
         });
         if (t && dauerMs !== null) {
           t.dauerMs = dauerMs;
         }
         const promptText = String(s.brief || s.prompt || (input && (input.Prompt || input.prompt || input.brief || input.message)) || "").trim();
-        const metaTeile = [typ ? "Typ/Modell: " + typ : "", ort ? "Workspace: " + ort : "", s.fork ? "Fork: " + s.fork : ""].filter(Boolean);
+        const metaTeile = [typ ? tr("app.p1_8260fad702", "Type/model: ") + typ : "", ort ? "Workspace: " + ort : "", s.fork ? "Fork: " + s.fork : ""].filter(Boolean);
         if (name !== "subagent_info" || promptText || convId) {
           const sender = akteurNameAufloesen(ev.actor_id, idZuName) || "Koordinator";
           fuegeNachrichtHinzu({
@@ -12000,7 +12000,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
             an: rolle,
             art: "start",
             artText: istSwarmAdd ? "Schwarm-Start" : "Delegation",
-            kurz: promptText ? reinesKuerzen(promptText, 140) : (typ ? rolle + " (" + typ + ") gestartet" : rolle + " gestartet"),
+            kurz: promptText ? reinesKuerzen(promptText, 140) : (typ ? rolle + " (" + typ + ") gestartet" : rolle + tr("app.p1_cc30a4479c", " started")),
             inhalt: promptText,
             meta: metaTeile.join(" · "),
             dauerMs: null,
@@ -12030,7 +12030,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
       const an = akteurNameAufloesen(obj.Recipient || obj.to || obj.id || obj.target || "Subagent", idZuName);
       const inhalt = String(obj.Message || obj.message || obj.content || obj.text || "").trim();
       const summary = String(obj.summary || "").trim();
-      const kurz = summary || reinesKuerzen(inhalt, 140) || "Nachricht gesendet";
+      const kurz = summary || reinesKuerzen(inhalt, 140) || tr("app.p1_2a8049c731", "Message sent");
       fuegeNachrichtHinzu({
         seq: seq,
         ts: ts,
@@ -12038,10 +12038,10 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
         von: von,
         an: an,
         art: "nachricht",
-        artText: "Nachricht",
+        artText: tr("app.p1_53367bc652", "Message"),
         kurz: kurz,
         inhalt: inhalt || summary,
-        meta: erg && erg.fehler && erg.output ? "Fehler: " + reinesKuerzen(erg.output, 120) : "",
+        meta: erg && erg.fehler && erg.output ? tr("app.p1_60efe70adb", "Error: ") + reinesKuerzen(erg.output, 120) : "",
         dauerMs: null,
         callId: callId
       });
@@ -12071,7 +12071,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
             s.status = "fertig";
           }
         });
-        sicherTeilnehmer(ziel, { status: "fertig", endeTs: ts, letzteAktion: "Beendet" });
+        sicherTeilnehmer(ziel, { status: "fertig", endeTs: ts, letzteAktion: tr("terminal.ended", "Ended") });
         fuegeNachrichtHinzu({
           seq: seq,
           ts: ts,
@@ -12079,8 +12079,8 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
           von: von,
           an: ziel,
           art: "steuerung",
-          artText: "Beendet",
-          kurz: ziel + " aus Schwarm beendet",
+          artText: tr("terminal.ended", "Ended"),
+          kurz: ziel + tr("app.p1_83488bf876", " exited swarm"),
           inhalt: "",
           meta: "",
           dauerMs: null,
@@ -12098,7 +12098,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
           an: ziel,
           art: "steuerung",
           artText: "Modellwechsel",
-          kurz: modell ? "Modell gewechselt: " + modell : "Modell gewechselt",
+          kurz: modell ? tr("app.p1_bf78225c59", "Model changed: ") + modell : tr("app.p1_e50aa24600", "Model changed"),
           inhalt: modell,
           meta: "",
           dauerMs: null,
@@ -12110,7 +12110,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
       if (aktion === "kill" || aktion === "kill_all") {
         const ids = Array.isArray(input.ConversationIds) ? input.ConversationIds : [];
         const zielNamen = aktion === "kill_all"
-          ? ["Alle"]
+          ? [tr("sidebar.filter_all", "All")]
           : ids.map((cid) => akteurNameAufloesen(cid, idZuName));
         subagenten.forEach((s) => {
           if (aktion === "kill_all" || ids.indexOf(s.id) !== -1 || zielNamen.indexOf(s.rolle) !== -1) {
@@ -12119,7 +12119,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
         });
         zielNamen.forEach((z) => {
           if (z !== "Alle") {
-            sicherTeilnehmer(z, { status: "fertig", endeTs: ts, letzteAktion: "Beendet" });
+            sicherTeilnehmer(z, { status: "fertig", endeTs: ts, letzteAktion: tr("terminal.ended", "Ended") });
           }
         });
         fuegeNachrichtHinzu({
@@ -12129,8 +12129,8 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
           von: "Koordinator",
           an: zielNamen.join(", ") || "Subagenten",
           art: "steuerung",
-          artText: "Beendet",
-          kurz: aktion === "kill_all" ? "Alle Subagenten beendet" : "Subagent beendet",
+          artText: tr("terminal.ended", "Ended"),
+          kurz: aktion === "kill_all" ? "Alle Subagenten beendet" : tr("app.p1_0766025c1b", "Subagent exited"),
           inhalt: "",
           meta: "",
           dauerMs: null,
@@ -12205,9 +12205,9 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
    bleibt beim Eintreffen neuer Ereignisse desselben Gesprächs erhalten. */
 function aktivitaetsAuftrag(runs, letzter) {
   const wahl = $("d-akt-lauf");
-  const optionen = runs.length > 1 ? [["", "Neuester Auftrag"], ...runs.map((r, i) => {
+  const optionen = runs.length > 1 ? [["", tr("app.p1_28f36963a6", "Newest prompt")], ...runs.map((r, i) => {
     const task = r.daten.task;
-    return [r.id, "Auftrag " + (i + 1) + (unbekannt(task) ? "" : " · " + kuerzen(ersteZeile(String(task)), 64))];
+    return [r.id, tr("app.p1_6380152ec5", "Prompt ") + (i + 1) + (unbekannt(task) ? "" : " · " + kuerzen(ersteZeile(String(task)), 64))];
   })] : [];
   if (optionen.length !== wahl.options.length || optionen.some(([id, name], i) => wahl.options[i].value !== id || wahl.options[i].text !== name)) {
     const vorher = wahl.value;
@@ -12242,7 +12242,7 @@ function aktualisiereWerkzeugliste(lauf, unvollstaendig) {
   $("d-akt-werkzeuge").textContent = n === 1 ? "1 Werkzeug" : ZAHL.format(n) + " Werkzeuge";
   const leer = $("d-akt-werkzeug-leer");
   leer.hidden = n > 0;
-  leer.textContent = !lauf ? "Werkzeugdaten werden geladen." : unvollstaendig ? "Keine auswertbaren Werkzeugaufrufe." : "Keine Werkzeugaufrufe protokolliert.";
+  leer.textContent = !lauf ? "Werkzeugdaten werden geladen." : unvollstaendig ? "Keine auswertbaren Werkzeugaufrufe." : tr("app.p1_f016494c9c", "No tool calls logged.");
   const letztes = $("d-akt-letztes");
   letztes.hidden = !n;
   if (!n) letztes.textContent = "";
@@ -12291,7 +12291,7 @@ function leereAktivitaet() {
 }
 
 const SUBAGENT_STATUS_TEXT = {
-  unbekannt: { text: "Status unbekannt", klasse: "schritt-offen", ikone: "t-open" },
+  unbekannt: { text: tr("app.p1_19b3e98cbf", "Status unknown"), klasse: "schritt-offen", ikone: "t-open" },
   nicht_gefunden: { text: "zuletzt nicht gefunden", klasse: "schritt-offen", ikone: "t-open" },
   zuletzt_aktiv: { text: "zuletzt aktiv", klasse: "schritt-offen", ikone: "t-open" },
   beendet: { text: "beendet", klasse: "schritt-erledigt", ikone: "t-done" },
@@ -12318,7 +12318,7 @@ function aktualisiereArbeitLeiste(letzt, aktInput) {
   const akt = aktInput || extrahierenAktivitaet(letzt.daten.events, aktiv);
   const workEl = $("d-arbeit-status");
   if (aktiv) {
-    $("d-arbeit-text").textContent = akt.workingLabel || "Modell arbeitet …";
+    $("d-arbeit-text").textContent = akt.workingLabel || tr("app.p1_dd008affba", "Model is working ...");
     workEl.hidden = false;
   } else {
     workEl.hidden = true;
@@ -12326,7 +12326,7 @@ function aktualisiereArbeitLeiste(letzt, aktInput) {
   }
   const aufgabenKnopf = $("d-arbeit-aufgaben");
   if (akt.schritte.length) {
-    const suffix = akt.aktiverSchritt ? " · " + kuerzen(akt.aktiverSchritt, 36) : " Aufgaben";
+    const suffix = akt.aktiverSchritt ? " · " + kuerzen(akt.aktiverSchritt, 36) : tr("app.p1_3363f8292a", " tasks");
     $("d-arbeit-aufgaben-text").textContent = akt.schritteErledigt + "/" + akt.schritte.length + suffix;
     $("d-arbeit-balken").className = "fortschritt-fuellung " + fortschrittKlasse(akt.schritteErledigt, akt.schritte.length);
     aufgabenKnopf.hidden = false;
@@ -12354,7 +12354,7 @@ function aktualisiereAktivitaet(letzt) {
   const akt = extrahierenAktivitaet(letzt.daten.events, aktiv);
   const workEl = $("d-akt-working");
   if (aktiv) {
-    $("d-akt-working-text").textContent = akt.workingLabel || "Modell arbeitet …";
+    $("d-akt-working-text").textContent = akt.workingLabel || tr("app.p1_dd008affba", "Model is working ...");
     workEl.hidden = false;
   } else {
     workEl.hidden = true;
@@ -12407,7 +12407,7 @@ function aktualisiereAktivitaet(letzt) {
   const fokus = subUl.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.agent : null;
   leeren(subUl);
   if (akt.subagenten.length) {
-    $("d-akt-sub-meta").textContent = akt.subAktiv > 0 ? akt.subAktiv + " aktiv · " + akt.subagenten.length : String(akt.subagenten.length);
+    $("d-akt-sub-meta").textContent = akt.subAktiv > 0 ? akt.subAktiv + tr("app.p1_35442f9f42", " active · ") + akt.subagenten.length : String(akt.subagenten.length);
     const laufende = akt.subagenten.filter((s) => s.status === "laeuft");
     const erledigte = akt.subagenten.filter((s) => s.status !== "laeuft");
     const haengSub = (s) => {
@@ -12428,7 +12428,7 @@ function aktualisiereAktivitaet(letzt) {
         const summary = el("summary");
         summary.append(...Array.from(li.childNodes));
         details.appendChild(summary);
-        for (const [label, wert] of [["Auftrag", s.auftrag], ["Letzte Aktion des Koordinators", s.aktion], ["Letzte Agentenmeldung", s.meldung], ["Arbeitsordner", s.ort], ["Kennung", s.id]]) {
+        for (const [label, wert] of [[tr("palette.badge.prompt", "Prompt"), s.auftrag], [tr("app.p1_49aa74bd2a", "Last coordinator action"), s.aktion], [tr("app.p1_24a77e4dbd", "Last agent message"), s.meldung], ["Arbeitsordner", s.ort], ["Kennung", s.id]]) {
           if (wert) details.append(el("strong", "d-akt-agent-label", label), el("pre", "roh", wert));
         }
         li.appendChild(details);
@@ -12438,7 +12438,7 @@ function aktualisiereAktivitaet(letzt) {
       if (fokus && li.firstElementChild?.dataset.agent === fokus) li.querySelector("summary")?.focus({ preventScroll: true });
     };
     if (laufende.length && erledigte.length) {
-      subUl.appendChild(el("li", "schritt-gruppe-label", "Aktiv · " + laufende.length));
+      subUl.appendChild(el("li", "schritt-gruppe-label", tr("app.p1_5c836b3ae0", "Active · ") + laufende.length));
       laufende.forEach(haengSub);
       subUl.appendChild(el("li", "schritt-gruppe-label", "Weitere · " + erledigte.length));
       erledigte.forEach(haengSub);
@@ -12449,7 +12449,7 @@ function aktualisiereAktivitaet(letzt) {
     $("d-akt-sub-leer").hidden = true;
   } else {
     $("d-akt-sub-meta").textContent = unvollstaendig ? "–" : "0";
-    $("d-akt-sub-leer").textContent = unvollstaendig ? "Die Ereignisse enthalten keine auswertbaren Subagentendaten." : "Keine Subagenten protokolliert.";
+    $("d-akt-sub-leer").textContent = unvollstaendig ? "Die Ereignisse enthalten keine auswertbaren Subagentendaten." : tr("app.p1_964ab03d9f", "No subagents logged.");
     subUl.hidden = true;
     $("d-akt-sub-leer").hidden = false;
   }
@@ -12629,7 +12629,7 @@ function aktualisiereSchwarm(runs) {
   }
   filter.replaceChildren();
   for (const name of ["", ...[...namen].sort()]) {
-    const option = el("option", "", name || "Alle Beteiligten");
+    const option = el("option", "", name || tr("html.swarm.all_participants", "All participants"));
     option.value = name;
     filter.appendChild(option);
   }
@@ -12647,8 +12647,8 @@ function zeigeSchwarmPosts() {
   for (const post of posts) {
     const li = el("li", "schwarm-post");
     const ziel = post.ziele.length ? post.ziele.join(", ") : post.kanal ? "#" + post.kanal : "Board";
-    li.appendChild(el("strong", "schwarm-weg", (post.von || "Absender unbekannt") + " → " + ziel));
-    const zeit = uhrzeit(post.zeit) || post.zeit || (post.gelesen ? "Gelesen " + uhrzeit(post.gelesen) : "Zeit unbekannt");
+    li.appendChild(el("strong", "schwarm-weg", (post.von || tr("app.p1_eae8ee51a3", "Unknown sender")) + " → " + ziel));
+    const zeit = uhrzeit(post.zeit) || post.zeit || (post.gelesen ? "Gelesen " + uhrzeit(post.gelesen) : tr("app.p1_7a74efd286", "Time unknown"));
     const meta = el("span", "d-akt-meta", [zeit, post.kanal && post.ziele.length ? "#" + post.kanal : "", post.status].filter(Boolean).join(" · "));
     meta.title = post.zeit || post.gelesen || "";
     li.appendChild(meta);
@@ -12681,15 +12681,15 @@ function werkzeugMetadaten(k) {
   liste.hidden = false;
   const felder = [
     ["Werkzeug", start?.payload?.name],
-    ["Auftrag", erstes.run_id],
+    [tr("palette.badge.prompt", "Prompt"), erstes.run_id],
     ["Aufruf", erstes.payload?.call_id],
     ["Status", feld(k, "status").textContent],
     ["Start", start?.ts],
-    ["Ergebnis um", ende?.ts],
+    [tr("app.p1_827e2f702c", "Result at"), ende?.ts],
     ["Akteur", start?.actor_id || ende?.actor_id]
   ];
   if (start?.actor_id && ende?.actor_id && start.actor_id !== ende.actor_id) {
-    felder.push(["Ergebnis von", ende.actor_id]);
+    felder.push([tr("app.p1_d44ebe67e9", "Result from"), ende.actor_id]);
   }
   liste.replaceChildren();
   for (const [label, wert] of felder) {
@@ -12742,7 +12742,7 @@ function fuelleWerkzeugKoerper(k) {
   werkzeugMetadaten(k);
   const eingabeText = typeof a.input === "string" ? a.input : jsonText(a.input, Infinity);
   const befehl = k.istBefehl && befehlText(a.input);
-  werkzeugKopie(k, "eingabe", befehl ? "Befehl kopieren" : "Eingabe kopieren", befehl || eingabeText);
+  werkzeugKopie(k, "eingabe", befehl ? "Befehl kopieren" : tr("html.msg.copy_input", "Copy input"), befehl || eingabeText);
   const eingabeBlock = feld(k, "eingabe-block");
   const struktur = feld(k, "struktur");
   const eingabePre = feld(k, "eingabe");
@@ -12819,12 +12819,12 @@ function fuelleWerkzeugKoerper(k) {
   const ergebnisBlock = feld(k, "ergebnis-block");
   ergebnisBlock.hidden = false;
   const ausgabe = a.result;
-  werkzeugKopie(k, "ergebnis", "Ergebnis kopieren", ausgabe);
+  werkzeugKopie(k, "ergebnis", tr("html.msg.copy_result", "Copy result"), ausgabe);
   const hinweis = setzeText(k, "ergebnis-hinweis", a.hinweis || "");
   hinweis.hidden = !a.hinweis;
   feld(k, "ergebnis").textContent = ausgabe === null
-    ? a.offenMarkiert ? "Kein Ergebnis aufgezeichnet." : "Ergebnis steht noch aus."
-    : ausgabe || "Keine Textausgabe aufgezeichnet.";
+    ? a.offenMarkiert ? "Kein Ergebnis aufgezeichnet." : tr("app.p1_373435afc0", "Result pending.")
+    : ausgabe || tr("app.p1_046a4d6012", "No text output recorded.");
 }
 
 const BEFEHL_ZEILEN = 12;
@@ -12854,7 +12854,7 @@ function behandleErgebnis(ev, p) {
   const code = Number.isSafeInteger(p.exit_code) ? p.exit_code : Number.isSafeInteger(codeErste) ? codeErste : null;
   const fehler = zeitlimit || p.is_error === true || (code !== null && code !== 0);
   const bekannt = fehler || code !== null || p.is_error === false;
-  const statusText = zeitlimit ? "Zeitlimit" : fehler ? "Fehler" : bekannt ? "ok" : "Ergebnis vorhanden";
+  const statusText = zeitlimit ? "Zeitlimit" : fehler ? "Fehler" : bekannt ? "ok" : tr("app.p1_a4149be36d", "Result available");
   const statusKlasse = fehler ? "z-err" : bekannt ? "z-ok" : "z-unk";
   if (!k) {
     const solo = ereignisKnoten(ev, "Werkzeugergebnis", "terminal", {
@@ -13380,7 +13380,7 @@ function baueCodeblock(sprache, inhalt, quelle, index) {
   kopieren.type = "button";
   const kSlot = el("span", "ikone-slot");
   kSlot.appendChild(ikone("copy"));
-  const kLabel = el("span", "knopf-text", "Kopieren");
+  const kLabel = el("span", "knopf-text", tr("auth.copy", "Copy"));
   kopieren.appendChild(kSlot);
   kopieren.appendChild(kLabel);
   kopieren.addEventListener("click", () => kopiere(inhalt, kopieren, kSlot, kLabel));
@@ -13393,7 +13393,7 @@ function baueCodeblock(sprache, inhalt, quelle, index) {
     const lSlot = el("span", "ikone-slot");
     lSlot.appendChild(ikone("down"));
     laden.appendChild(lSlot);
-    laden.appendChild(el("span", "knopf-text", "Als Datei herunterladen"));
+    laden.appendChild(el("span", "knopf-text", tr("app.p1_a64f168f93", "Download as file")));
     knoepfe.appendChild(laden);
   }
   kopf.appendChild(knoepfe);
@@ -13410,7 +13410,7 @@ function baueCodeblock(sprache, inhalt, quelle, index) {
   block.appendChild(pre);
   if (inhalt.split("\n").length >= CODE_FALTEN) {
     block.classList.add("eingeklappt");
-    const mehr = el("button", "knopf ghost klein-knopf codeblock-mehr", "Ganzen Code anzeigen");
+    const mehr = el("button", "knopf ghost klein-knopf codeblock-mehr", tr("app.p1_4d26586d14", "Show full code"));
     mehr.type = "button";
     mehr.addEventListener("click", () => {
       const zu = block.classList.toggle("eingeklappt");
@@ -13455,7 +13455,7 @@ function absenderText(r) {
   if (kurz) {
     teile.push(kurz);
   }
-  return teile.length ? teile.join(" · ") : "Antwort";
+  return teile.length ? teile.join(" · ") : tr("palette.badge.reply", "Reply");
 }
 
 function baueNachricht(ev, p) {
@@ -13471,7 +13471,7 @@ function baueNachricht(ev, p) {
     }
     k.classList.add("nachricht-teil");
   }
-  beitragVerknuepfen(k, "Antwort " + ev.run_id + "/" + ev.seq, () => k.antwortText);
+  beitragVerknuepfen(k, tr("app.p1_342b8c22a8", "Reply ") + ev.run_id + "/" + ev.seq, () => k.antwortText);
   verdrahteKopieren(k);
   verdrahteWiederholen(k);
   baueAntwortText(feld(k, "text"), k.antwortText, { run_id: ev.run_id, seq: ev.seq });
@@ -13663,7 +13663,7 @@ function renderSwarmReiter() {
   if (sel.dataset.sig !== sig) {
     sel.dataset.sig = sig;
     leeren(sel);
-    const optAlle = el("option", "", "Alle Beteiligten");
+    const optAlle = el("option", "", tr("html.swarm.all_participants", "All participants"));
     optAlle.value = "";
     sel.appendChild(optAlle);
     namen.forEach((name) => {
@@ -13926,7 +13926,7 @@ function aktualisiereReiter() {
   const sichtbar = Array.from(document.querySelectorAll("#d-reiter [role=tab]")).filter((k) => !k.hidden);
   $("arbeit-leer").textContent = sichtbar.length
     ? tr("app.s_404f4607b0", "Choose a tab above: ") + sichtbar.map((k) => k.firstElementChild ? k.firstElementChild.textContent : k.textContent).join(", ") + "."
-    : "Änderungen, Vorschau und Ergebnisse des gewählten Laufs erscheinen hier, sobald es sie gibt.";
+    : tr("app.p1_02ac7bad87", "Changes, preview, and outputs for the selected run will appear here once available.");
   if (D.reiter === "aenderungen" && !hatAend && D.aend.geladen) {
     geheZu(verlaufHash());
   } else if (D.reiter === "vorschau" && !D.v.files.length && D.v.geladen) {
@@ -14019,7 +14019,7 @@ async function terminalZeigen() {
   try {
     modul = await terminalModul();
   } catch (fehler) {
-    $("t-status").textContent = "Die Terminal-Anzeige konnte nicht geladen werden.";
+    $("t-status").textContent = tr("terminal.load_failed", "Could not load terminal view.");
     return;
   }
   if (D.reiter !== "terminal" && !terminalGedocktOffen()) {
@@ -14113,7 +14113,7 @@ function wissenMetaText(n, mitStand) {
   if (n.kind === "aktuell") {
     teile.push(n.project ? tr("app.s_dbf0767414", "belongs to ") + n.project + (n.project_set ? "" : " (abgeleitet)") : "Allgemein");
   } else {
-    teile.push("nur lesbar, nicht aktuell");
+    teile.push(tr("app.p1_5cb98f367c", "read-only, outdated"));
   }
   if (n.outdated) {
     teile.push("veraltet");
@@ -14414,7 +14414,7 @@ async function wissenAuswahlVerwerfen() {
     W.anker = "";
     const commits = Array.isArray(a.commits) ? a.commits : [];
     const anzahl = items.length;
-    const text = (anzahl === 1 ? "1 Notiz" : anzahl + " Notizen") + " verworfen";
+    const text = (anzahl === 1 ? "1 Notiz" : anzahl + " Notizen") + tr("app.p1_22d554e8d6", " discarded");
     if (commits.length) {
       wissenMerke(text, commits);
     }
@@ -14439,7 +14439,7 @@ function wissenZeile(n, woerter, snippet) {
     haken.type = "checkbox";
     haken.className = "w-haken";
     haken.checked = W.auswahl.has(n.id);
-    haken.ariaLabel = "Notiz " + n.title + tr("app.s_5cb859fc5b", " select");
+    haken.ariaLabel = tr("app.p1_df7efab02c", "Note ") + n.title + tr("app.s_5cb859fc5b", " select");
     haken.addEventListener("click", (ereignis) => {
       ereignis.stopPropagation();
       if (ereignis.shiftKey) {
@@ -14569,7 +14569,7 @@ function wissenUebersichtBauen(ziel) {
   const nurLesbar = alle.filter((n) => n.kind !== "aktuell").sort(wissenNachStand);
   if (nurLesbar.length) {
     ziel.appendChild(
-      wissenGruppe("Tagesnotizen und Archiv", nurLesbar.length, "nur lesbar, nicht aktuell", W.archivAuf, () => {
+      wissenGruppe(tr("app.p1_ac1b2bb888", "Daily notes and archive"), nurLesbar.length, tr("app.p1_5cb98f367c", "read-only, outdated"), W.archivAuf, () => {
         W.archivAuf = !W.archivAuf;
         renderWissen();
       }, (ul) => nurLesbar.forEach((n) => ul.appendChild(wissenZeile(n, null, ""))))
@@ -14601,7 +14601,7 @@ function wissenSucheBauen(ziel) {
   });
   if (nurLesbar.length) {
     ziel.appendChild(
-      wissenGruppe("Tagesnotizen und Archiv", nurLesbar.length, "nur lesbar, nicht aktuell", W.sucheArchivAuf, () => {
+      wissenGruppe(tr("app.p1_ac1b2bb888", "Daily notes and archive"), nurLesbar.length, tr("app.p1_5cb98f367c", "read-only, outdated"), W.sucheArchivAuf, () => {
         W.sucheArchivAuf = !W.sucheArchivAuf;
         renderWissen();
       }, (ul) => nurLesbar.forEach((n) => ul.appendChild(wissenZeile(n, ws, n.snippet))))
@@ -14650,12 +14650,12 @@ function wissenBrotkrume() {
     }
   };
   if (!e || e.v === "uebersicht") {
-    teil("Wissen", null, true);
+    teil(tr("nav.knowledge", "Knowledge"), null, true);
     return;
   }
-  teil("Wissen", () => wissenGehe({ v: "uebersicht" }), false);
+  teil(tr("nav.knowledge", "Knowledge"), () => wissenGehe({ v: "uebersicht" }), false);
   if (e.v === "neu") {
-    teil("Neue Notiz", null, true);
+    teil(tr("html.knowledge.new_note", "New note"), null, true);
     return;
   }
   const n = W.notiz && W.notiz.id === e.id ? W.notiz : wissenNotizen().find((x) => x.id === e.id);
@@ -14666,12 +14666,12 @@ function wissenBrotkrume() {
       wissenGehe({ v: "uebersicht" });
     }, false);
   } else if (n && n.kind !== "aktuell") {
-    teil("Tagesnotizen und Archiv", () => {
+    teil(tr("app.p1_ac1b2bb888", "Daily notes and archive"), () => {
       W.archivAuf = true;
       wissenGehe({ v: "uebersicht" });
     }, false);
   }
-  teil(n ? kuerzen(n.title, 60) : "Notiz", null, true);
+  teil(n ? kuerzen(n.title, 60) : tr("app.p1_74b487d9d2", "Note"), null, true);
 }
 
 /* Wiki-Links [[name]] in Textknoten durch Links auf die Notiz ersetzen (nie in Code) */
@@ -14711,7 +14711,7 @@ function wissenVerweise(wurzel, scope) {
         frag.appendChild(k);
       } else {
         const s = el("span", "w-link-fehlt", label);
-        s.title = "Diese Notiz gibt es noch nicht";
+        s.title = tr("app.p1_1985dd1979", "This note does not exist yet");
         frag.appendChild(s);
       }
       letzt = m.index + m[0].length;
@@ -14769,7 +14769,7 @@ function wissenNotizBauen() {
   wissenVerweise(ziel, n.id.split("/")[0]);
   wissenWidersprueche(ziel, n, null, $("w-fehler"));
   if (!n.text.trim()) {
-    ziel.appendChild(el("p", "feld-info", "Diese Notiz hat noch keinen Text."));
+    ziel.appendChild(el("p", "feld-info", tr("app.p1_cc0efbbfe9", "This note has no text yet.")));
   }
   wissenAktionenBauen(n);
   const ed = $("w-editor");
@@ -14817,7 +14817,7 @@ function renderWissen() {
       $("w-meta").hidden = false;
     } else if (W.notizFehler) {
       W.notizSig = "";
-      t.textContent = "Notiz nicht lesbar";
+      t.textContent = tr("app.p1_76111d8106", "Could not read note");
       $("w-meta").hidden = true;
       $("w-aktionen").hidden = true;
       leeren($("w-editor"));
@@ -14827,7 +14827,7 @@ function renderWissen() {
       $("w-text").appendChild(wissenZustandKarte(W.notizFehler, "", tr("app.s_90d08e27d5", "Back to overview"), () => wissenGehe({ v: "uebersicht" })));
     } else {
       W.notizSig = "";
-      t.textContent = "Notiz wird geladen …";
+      t.textContent = tr("app.p1_ef5b0c9c8e", "Loading note ...");
       $("w-meta").hidden = true;
       $("w-aktionen").hidden = true;
       $("w-text").hidden = false;
@@ -14852,18 +14852,18 @@ function renderWissen() {
   if (!W.daten) {
     zustand.appendChild(
       W.fehler
-        ? wissenZustandKarte("Wissen nicht erreichbar", W.fehler, "Erneut versuchen", () => ladeWissen(true))
-        : el("p", "feld-info", "Wissen wird geladen …")
+        ? wissenZustandKarte(tr("app.p1_9b20576fcf", "Knowledge base unreachable"), W.fehler, "Erneut versuchen", () => ladeWissen(true))
+        : el("p", "feld-info", tr("app.p1_d833a3e3f2", "Loading knowledge ..."))
     );
     return;
   }
   if (!W.daten.configured) {
-    zustand.appendChild(wissenZustandKarte("Registry nicht eingerichtet", "Den Ordner mit dem Wissen legst du in den Einstellungen fest.", tr("app.s_dd5e857e5d", "Open settings"), () => geheZu("#/einstellungen")));
+    zustand.appendChild(wissenZustandKarte(tr("app.p1_c41f30c30d", "Registry not configured"), tr("app.p1_e60fe0c7e3", "You configure the knowledge folder in Settings."), tr("app.s_dd5e857e5d", "Open settings"), () => geheZu("#/einstellungen")));
     return;
   }
   if (W.fehler) {
     const alt = W.zeit ? new Date(W.zeit).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "";
-    zustand.appendChild(wissenZustandKarte("Wissen nicht erreichbar", "Letzter Stand " + alt + ". " + W.fehler, "Erneut versuchen", () => ladeWissen(true)));
+    zustand.appendChild(wissenZustandKarte(tr("app.p1_9b20576fcf", "Knowledge base unreachable"), "Letzter Stand " + alt + ". " + W.fehler, "Erneut versuchen", () => ladeWissen(true)));
   }
   if (W.daten.denied_text) {
     zustand.appendChild(el("p", "feld-info", W.daten.denied_text));
@@ -14871,7 +14871,7 @@ function renderWissen() {
   const q = W.filter.trim();
   if (q) {
     if (W.sucheFehler) {
-      zustand.appendChild(wissenZustandKarte("Suche fehlgeschlagen", W.sucheFehler, "", null));
+      zustand.appendChild(wissenZustandKarte(tr("app.p1_268275cc04", "Search failed"), W.sucheFehler, "", null));
     } else if (!W.suche) {
       zustand.appendChild(el("p", "feld-info", tr("app.s_6cb94f7c58", "Searching …")));
     } else if (!wissenSucheBauen(gruppen)) {
@@ -14895,7 +14895,7 @@ function renderWissen() {
   const schreibbar = Array.isArray(W.daten.writable) && W.daten.writable.length > 0;
   $("w-werkzeuge").hidden = !schreibbar;
   if (!alle.length) {
-    zustand.appendChild(el("p", "feld-info", "Es gibt noch keine Notiz."));
+    zustand.appendChild(el("p", "feld-info", tr("app.p1_b2483e468b", "There is no note yet.")));
     wissenAuswahlAnwenden();
     return;
   }
@@ -15517,7 +15517,7 @@ async function wissenSpeichern() {
       b.konflikt = fehler.daten.current;
       b.vergleich = false;
     } else {
-      b.fehler = fehler.message || tr("settings.config.save_failed", "Speichern fehlgeschlagen.");
+      b.fehler = fehler.message || tr("settings.config.save_failed", "Save failed.");
     }
     wissenEditorStatus();
   }
@@ -16250,7 +16250,7 @@ function renderBrowserReiter() {
       text.appendChild(el("span", "b-url mono", kuerzen(s.url, 160)));
     }
     li.appendChild(text);
-    li.appendChild(el("span", "b-status", s.ok === null ? tr("app.s_3e4dd76dfa", "running…") : s.ok ? "ok" : "Fehler"));
+    li.appendChild(el("span", "b-status", s.ok === null ? tr("app.s_3e4dd76dfa", "running …") : s.ok ? "ok" : "Fehler"));
     if (s.profil) {
       li.appendChild(el("span", "b-profil", "mit Anmeldungen"));
     }
@@ -16381,7 +16381,7 @@ function renderDesktopReiter() {
     const text = el("span", "b-text");
     text.appendChild(el("span", "b-titel", x.text));
     li.appendChild(text);
-    li.appendChild(el("span", "b-status", x.ok === null ? tr("app.s_3e4dd76dfa", "running…") : x.ok ? "ok" : "Fehler"));
+    li.appendChild(el("span", "b-status", x.ok === null ? tr("app.s_3e4dd76dfa", "running …") : x.ok ? "ok" : "Fehler"));
     liste.appendChild(li);
   });
   $("dt-leer").hidden = schritte.length > 0;
@@ -17175,7 +17175,7 @@ function fuelleUebernehmen() {
   const k = aendKlassen(D.aend.daten);
   const n = k.bereit.length;
   const basis = D.aend.daten.base_display || "dem Arbeitsordner";
-  $("ue-titel").textContent = tr("dialog.apply_changes", "Änderungen übernehmen?");
+  $("ue-titel").textContent = tr("dialog.apply_changes", "Apply changes?");
   $("ue-text").textContent =
     n === 0
       ? tr("app.s_fb91589c47", "There is nothing left to apply.")
@@ -17197,7 +17197,7 @@ function fuelleUebernehmen() {
   $("ue-ja").hidden = n === 0;
   $("ue-ja").className = hatKonflikt ? "knopf gefahr" : "knopf primaer";
   $("ue-ja").textContent = hatKonflikt
-    ? tr("apply.conflict_overwrite_all", "Alle überschreiben")
+    ? tr("apply.conflict_overwrite_all", "Overwrite all")
     : n === 1
       ? tr("app.s_0dd6d9ef58", "Apply 1 file")
       : n + tr("app.s_26083fc465", " files to apply");
@@ -17232,11 +17232,11 @@ function zeigeKonfliktBox(pfade) {
   const branchHinweis = $("ue-branch-hinweis");
   if (branchBtn) {
     branchBtn.disabled = !istGit;
-    branchBtn.textContent = tr("apply.conflict_save_branch", "In neuen Git-Branch sichern");
+    branchBtn.textContent = tr("apply.conflict_save_branch", "Save to new Git branch");
   }
   if (branchHinweis) {
     branchHinweis.hidden = istGit;
-    branchHinweis.textContent = istGit ? "" : tr("apply.conflict_no_git", "Kein Git-Repository — Branch-Sicherung nicht verfügbar.");
+    branchHinweis.textContent = istGit ? "" : tr("apply.conflict_no_git", "Not a Git repository — branch save unavailable.");
   }
   const ohneBtn = $("ue-ohne-konflikte");
   if (ohneBtn && D.aend.daten) {
@@ -17245,12 +17245,12 @@ function zeigeKonfliktBox(pfade) {
     const konfliktfreie = k.bereit.filter((e) => !e.conflict && !konfliktMenge.has(e.path));
     ohneBtn.disabled = konfliktfreie.length === 0;
     ohneBtn.textContent = konfliktfreie.length > 0
-      ? tr("apply.conflict_only_clean", "Nur konfliktfreie Dateien übernehmen ({count})", { count: konfliktfreie.length })
-      : tr("apply.conflict_none_clean", "Keine konfliktfreien Dateien");
+      ? tr("apply.conflict_only_clean", "Apply conflict-free files only ({count})", { count: konfliktfreie.length })
+      : tr("apply.conflict_none_clean", "No conflict-free files");
   }
   if (!COCKPIT_PARTIAL) {
     $("ue-ja").className = "knopf gefahr";
-    $("ue-ja").textContent = tr("apply.conflict_overwrite_all", "Alle überschreiben");
+    $("ue-ja").textContent = tr("apply.conflict_overwrite_all", "Overwrite all");
   }
 }
 
@@ -17264,7 +17264,7 @@ async function fuehreBranchSichernAus() {
   aktualisiereAendAktionen();
   if (branchBtn) {
     branchBtn.disabled = true;
-    branchBtn.textContent = tr("apply.conflict_save_branch_busy", "Sichert Branch …");
+    branchBtn.textContent = tr("apply.conflict_save_branch_busy", "Saving branch …");
   }
   if (ohneBtn) ohneBtn.disabled = true;
   if (jaBtn) jaBtn.disabled = true;
@@ -17285,11 +17285,11 @@ async function fuehreBranchSichernAus() {
     if (ergebnisBox) {
       $("ue-branch-ergebnis-text").textContent = tr(
         "apply.conflict_branch_done_text",
-        "Branch {branch} (Commit {commit}, {files}) wurde ab HEAD angelegt. Dein aktueller Arbeitsordner blieb unverändert. Zum Zusammenführen:",
+        "Branch {branch} (commit {commit}, {files}) was created from HEAD. Your working folder was left untouched. To merge:",
         { branch: branch, commit: commit, files: dateienText(nDateien) }
       );
       $("ue-branch-cmd").textContent = "git merge " + branch;
-      $("ue-branch-kopieren").textContent = tr("apply.conflict_branch_copy", "Befehl kopieren");
+      $("ue-branch-kopieren").textContent = tr("apply.conflict_branch_copy", "Copy command");
       ergebnisBox.hidden = false;
     }
     toast("Branch " + branch + " angelegt (" + dateienText(nDateien) + ").", false, 7000);
@@ -17311,7 +17311,7 @@ async function fuehreBranchSichernAus() {
     if (branchBtn) {
       const istGit = Boolean(D.aend.daten && D.aend.daten.git && D.aend.daten.git.repo === true);
       branchBtn.disabled = !istGit;
-      branchBtn.textContent = tr("apply.conflict_save_branch", "In neuen Git-Branch sichern");
+      branchBtn.textContent = tr("apply.conflict_save_branch", "Save to new Git branch");
     }
     pruefeUebernehmen();
     if (ohneBtn && D.aend.daten) {
@@ -19955,7 +19955,7 @@ function neuPromptGrund(prompt) {
     return "Der Auftrag darf nicht mit „-“ beginnen.";
   }
   if (laenge > MAX_PROMPT) {
-    return tr("app.s_5193ea4e58", "The prompt is too long (max ") + ZAHL.format(MAX_PROMPT) + " Zeichen).";
+    return tr("app.s_5193ea4e58", "The prompt is too long (at most ") + ZAHL.format(MAX_PROMPT) + " Zeichen).";
   }
   return "";
 }
@@ -19985,7 +19985,7 @@ function pruefeNeu() {
     teile.push(C.notizen.length + (C.notizen.length === 1 ? " Notiz" : " Notizen"));
   }
   if (localOnlyMoeglich() && N.localOnly) {
-    teile.push(tr("privacy.strict_local", "Strikt lokal"));
+    teile.push(tr("privacy.strict_local", "Strict local"));
   }
   teile.push(ZEIT_TEXTE[zeit] || zeit + " s");
   $("neu-summe").textContent = teile.join(" · ");
@@ -20472,7 +20472,7 @@ function composerAktualisieren() {
   if ($("c-tier")) {
     $("c-tier").hidden = !tierOptionen.length;
     if (tierOptionen.length) {
-      $("c-tier-text").textContent = tr("composer.service_tier_label", "Tempo") + " " + serviceTierText(N.serviceTier);
+      $("c-tier-text").textContent = tr("composer.service_tier_label", "Speed tier") + " " + serviceTierText(N.serviceTier);
     }
   }
   const stufe = N.access;
@@ -20511,8 +20511,8 @@ function composerAktualisieren() {
     const loText = $("c-local-only-text");
     if (loText) {
       loText.textContent = aktivLo
-        ? tr("composer.local_only_chip_active", "Strikt lokal")
-        : tr("composer.local_only_chip", "Nur lokal");
+        ? tr("composer.local_only_chip_active", "Strict local")
+        : tr("composer.local_only_chip", "Local only");
     }
   }
   browserChipAktualisieren();
@@ -20738,7 +20738,7 @@ function composerFuelle(name) {
       });
     });
   } else if (name === "tier") {
-    const label = tr("composer.service_tier_label", "Tempo");
+    const label = tr("composer.service_tier_label", "Speed tier");
     const g = composerGruppe(pop, label);
     const optionen = [""].concat(serviceTierOptionen(N.backend ? N.backend.backend : ""));
     const aktuell = optionen.indexOf(N.serviceTier) !== -1 ? N.serviceTier : "";
@@ -25421,14 +25421,14 @@ function ketteUrteilInfo(s, laeuftK, angefordert) {
               kind: erledigt === "übernommen" ? "ok" : "stop",
               titel: erledigt === "übernommen" ? tr("app.s_8a6d19cde4", "Applied (without review)") : "Verworfen (ohne Review)",
               text:
-                tr("acceptance.fast_verdict_text", "Alle automatischen Prüfbefehle sind grün. Im Fast-Modus wurde kein unabhängiges Review ausgeführt.") +
+                tr("acceptance.fast_verdict_text", "All automated checks passed. No independent review was executed in fast mode.") +
                 " " +
                 (erledigt === "übernommen" ? tr("app.s_cf9a3bbf0f", "The changes are saved in the project folder.") : tr("app.s_156d569de6", "The changes were discarded; the project folder is unchanged."))
             }
           : {
               kind: "wait",
-              titel: tr("acceptance.fast_verdict_title", "Automatisch geprüft (ohne Review)"),
-              text: tr("acceptance.fast_verdict_text", "Alle automatischen Prüfbefehle sind grün. Im Fast-Modus wurde kein unabhängiges Review ausgeführt.")
+              titel: tr("acceptance.fast_verdict_title", "Checks passed (no review)"),
+              text: tr("acceptance.fast_verdict_text", "All automated checks passed. No independent review was executed in fast mode.")
             };
       } else {
         info = erledigt
@@ -25502,7 +25502,7 @@ function renderKetteAbnahme(s) {
     return null;
   }
   const box = el("section", "k-abnahme");
-  box.appendChild(el("h4", "k-abnahme-titel", tr("acceptance.title", "Abnahme & Belege")));
+  box.appendChild(el("h4", "k-abnahme-titel", tr("acceptance.title", "Acceptance & Evidence")));
   const liste = el("dl", "k-abnahme-liste");
 
   const zeile = (name, kind, wertText, veraltet) => {
@@ -25514,7 +25514,7 @@ function renderKetteAbnahme(s) {
     }
     dd.appendChild(el("span", "", wertText));
     if (veraltet) {
-      dd.appendChild(el("span", "k-abnahme-badge", tr("acceptance.stale_badge", "Veraltet (neuer Stand)")));
+      dd.appendChild(el("span", "k-abnahme-badge", tr("acceptance.stale_badge", "Stale (new diff)")));
     }
     row.appendChild(dd);
     liste.appendChild(row);
@@ -25525,7 +25525,7 @@ function renderKetteAbnahme(s) {
   const candKurz = ketteKurzHash(rev.candidate_sha256);
   if (basisKurz || candKurz) {
     const revText = basisKurz && candKurz ? basisKurz + " → " + candKurz : candKurz || basisKurz;
-    zeile(tr("acceptance.revision", "Prüfstand"), "", revText, false);
+    zeile(tr("acceptance.revision", "Revision"), "", revText, false);
   }
 
   const chk = acc.checks || {};
@@ -25533,24 +25533,24 @@ function renderKetteAbnahme(s) {
   const chkGreen = zahlOder(chk.green, 0);
   const chkRed = zahlOder(chk.red, 0);
   let chkKind = "wait";
-  let chkText = tr("acceptance.checks_none", "Keine Prüfbefehle ausgeführt");
+  let chkText = tr("acceptance.checks_none", "No checks executed");
   if (chkTotal > 0 && chkRed === 0) {
     chkKind = chk.stale ? "wait" : "ok";
-    chkText = tr("acceptance.checks_green", "{green}/{total} grün", { green: chkGreen, total: chkTotal });
+    chkText = tr("acceptance.checks_green", "{green}/{total} passed", { green: chkGreen, total: chkTotal });
   } else if (chkRed > 0) {
     chkKind = "err";
-    chkText = tr("acceptance.checks_red", "{red} von {total} fehlgeschlagen", { red: chkRed, total: chkTotal });
+    chkText = tr("acceptance.checks_red", "{red} of {total} failed", { red: chkRed, total: chkTotal });
   }
-  zeile(tr("acceptance.checks", "Automatische Prüfungen"), chkKind, chkText, Boolean(chk.stale));
+  zeile(tr("acceptance.checks", "Automated checks"), chkKind, chkText, Boolean(chk.stale));
 
   const rv = acc.review || {};
   let rvKind = "wait";
-  let rvText = tr("acceptance.review_missing", "Noch kein unabhängiges Review");
+  let rvText = tr("acceptance.review_missing", "No independent review yet");
   if (rv.mode === "independent") {
     const revName = rv.reviewer || "–";
     if (rv.verdict === "pass") {
       rvKind = rv.stale ? "wait" : "ok";
-      rvText = tr("acceptance.review_independent_pass", "Bestätigt ({reviewer})", { reviewer: revName });
+      rvText = tr("acceptance.review_independent_pass", "Approved ({reviewer})", { reviewer: revName });
     } else {
       rvKind = "err";
       rvText = tr("acceptance.review_independent_other", "{verdict} ({reviewer})", {
@@ -25560,18 +25560,18 @@ function renderKetteAbnahme(s) {
     }
   } else if (rv.mode === "fast_host_only") {
     rvKind = "wait";
-    rvText = tr("acceptance.review_fast_only", "Nicht ausgeführt (Fast-Modus, nur automatische Prüfungen)");
+    rvText = tr("acceptance.review_fast_only", "Not executed (fast mode, automated checks only)");
   } else if (rv.mode === "invalid") {
     rvKind = "err";
-    rvText = tr("acceptance.review_invalid", "Ungültige Review-Antwort");
+    rvText = tr("acceptance.review_invalid", "Invalid review output");
   }
-  zeile(tr("acceptance.review", "Unabhängiges Review"), rvKind, rvText, Boolean(rv.stale));
+  zeile(tr("acceptance.review", "Independent review"), rvKind, rvText, Boolean(rv.stale));
 
   const critTotal = zahlOder(rv.criteria_total, 0);
   if (critTotal > 0 && rv.mode === "independent") {
     const critOk = zahlOder(rv.criteria_satisfied, 0);
     zeile(
-      tr("acceptance.criteria", "Abnahmekriterien"),
+      tr("acceptance.criteria", "Acceptance criteria"),
       critOk === critTotal ? "ok" : "err",
       critOk + " / " + critTotal,
       false
@@ -25583,16 +25583,16 @@ function renderKetteAbnahme(s) {
   const offen = Array.isArray(acc.missing_evidence) ? acc.missing_evidence : [];
   if (offen.length) {
     const evMap = {
-      no_checks: tr("acceptance.ev_no_checks", "Keine Prüfbefehle ausgeführt"),
-      checks_failed: tr("acceptance.ev_checks_failed", "Mindestens ein Prüfbefehl ist fehlgeschlagen"),
-      checks_stale: tr("acceptance.ev_checks_stale", "Prüfergebnisse gehören zu einem älteren Stand"),
-      no_independent_review_fast: tr("acceptance.ev_no_independent_review_fast", "Kein unabhängiges Review im Fast-Modus"),
-      review_missing: tr("acceptance.ev_review_missing", "Unabhängiges Review steht aus"),
-      review_invalid: tr("acceptance.ev_review_invalid", "Reviewer hat keine gültige Bewertung geliefert"),
-      review_stale: tr("acceptance.ev_review_stale", "Review gehört zu einem älteren Stand (neuer Diff)")
+      no_checks: tr("acceptance.ev_no_checks", "No automated checks executed"),
+      checks_failed: tr("acceptance.ev_checks_failed", "At least one automated check failed"),
+      checks_stale: tr("acceptance.ev_checks_stale", "Check results belong to an older revision"),
+      no_independent_review_fast: tr("acceptance.ev_no_independent_review_fast", "No independent review in fast mode"),
+      review_missing: tr("acceptance.ev_review_missing", "Independent review is missing"),
+      review_invalid: tr("acceptance.ev_review_invalid", "Reviewer did not return a valid verdict"),
+      review_stale: tr("acceptance.ev_review_stale", "Review belongs to an older revision (new diff)")
     };
     const wrap = el("div", "k-abnahme-offen");
-    wrap.appendChild(el("strong", "", tr("acceptance.missing", "Offene Nachweise") + ": "));
+    wrap.appendChild(el("strong", "", tr("acceptance.missing", "Missing evidence") + ": "));
     wrap.appendChild(el("span", "", offen.map((k) => evMap[k] || k).join(" · ")));
     box.appendChild(wrap);
   }
@@ -25644,7 +25644,7 @@ function renderKetteUrteil(s) {
     ketteDatenFeld(
       daten,
       "Reviewer",
-      istFast ? tr("acceptance.review_fast_only", "Nicht ausgeführt (Fast-Modus, nur automatische Prüfungen)") : ketteRolleText(s.roles.review)
+      istFast ? tr("acceptance.review_fast_only", "Not executed (fast mode, automated checks only)") : ketteRolleText(s.roles.review)
     );
   }
   box.appendChild(daten);
@@ -27465,10 +27465,10 @@ function installieren() {
       if (!cmd) return;
       try {
         await navigator.clipboard.writeText(cmd);
-        $("ue-branch-kopieren").textContent = tr("apply.conflict_branch_copied", "Kopiert");
+        $("ue-branch-kopieren").textContent = tr("apply.conflict_branch_copied", "Copied");
         window.setTimeout(() => {
           if ($("ue-branch-kopieren")) {
-            $("ue-branch-kopieren").textContent = tr("apply.conflict_branch_copy", "Befehl kopieren");
+            $("ue-branch-kopieren").textContent = tr("apply.conflict_branch_copy", "Copy command");
           }
         }, 1800);
       } catch (e) {
@@ -28417,7 +28417,7 @@ function renderGlossar(abfrage) {
   const exakt = q ? glossarFindeBegriff(q) : null;
   G.aktuellesWort = q;
   if (q && (!exakt || !treffer.length)) {
-    $("glossar-unbekannt-text").textContent = tr("glossar.not_found", "„{word}“ steht noch nicht als eigener Eintrag im Glossar.", { word: q });
+    $("glossar-unbekannt-text").textContent = tr("glossar.not_found", "\"{word}\" does not have a dedicated glossary entry yet.", { word: q });
     unbekannt.hidden = false;
   } else {
     unbekannt.hidden = true;
@@ -28491,7 +28491,7 @@ async function ladeHandbuch() {
     return;
   }
   leeren(box);
-  box.appendChild(el("p", "feld-info", tr("glossar.guide_loading", "Handbuch wird geladen …")));
+  box.appendChild(el("p", "feld-info", tr("glossar.guide_loading", "Loading user guide …")));
   try {
     const res = await fetch("/i18n/guide/" + encodeURIComponent(lang), { credentials: "same-origin" });
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -28503,7 +28503,7 @@ async function ladeHandbuch() {
     }
   } catch (_) {
     leeren(box);
-    box.appendChild(el("p", "feld-fehler", tr("glossar.guide_error", "Handbuch konnte nicht geladen werden.")));
+    box.appendChild(el("p", "feld-fehler", tr("glossar.guide_error", "Could not load user guide.")));
   }
 }
 
