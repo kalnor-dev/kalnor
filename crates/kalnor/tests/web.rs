@@ -7080,7 +7080,7 @@ fn sendetaste_regel_enter_umschalt_strg_und_komposition() {
     fs::write(
         &datei,
         format!(
-            "/* ---------- Sendetaste: Logik ----------{logik}\n{}",
+            "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n/* ---------- Sendetaste: Logik ----------{logik}\n{}",
             include_str!("js/sendetaste.js")
         ),
     )
@@ -11308,14 +11308,14 @@ LIVE.run = "R";
 [{{ t: "start", seg: 0 }}, {{ t: "text", seg: 0, d: "Ich lese <img src=x onerror=alert(1)>" }}, {{ t: "ende", seg: 0, grund: "fertig" }},
  {{ t: "start", seg: 1 }}, {{ t: "text", seg: 1, d: "Antwort teil" }}].forEach(liveEreignis);
 liveZeichnen(lauf);
-assert.deepStrictEqual(sichtbar(), ["Ich lese <img src=x onerror=alert(1)>|Antwort entsteht …", "Antwort teil|Antwort entsteht …"]);
+assert.deepStrictEqual(sichtbar(), ["Ich lese <img src=x onerror=alert(1)>|Generating reply ...", "Antwort teil|Generating reply ..."]);
 assert.strictEqual(events.kinder[events.kinder.length - 1], LIVE.knoten, "Live-Block ist das letzte Kind");
 
 // Der erste assistant_text des Ledgers ersetzt Segment 0; Segment 1 bleibt sichtbar.
 ledger("Ich lese <img src=x onerror=alert(1)>");
 liveNachfuehren(lauf);
 liveZeichnen(lauf);
-assert.deepStrictEqual(sichtbar(), ["Antwort teil|Antwort entsteht …"]);
+assert.deepStrictEqual(sichtbar(), ["Antwort teil|Generating reply ..."]);
 assert.strictEqual(LIVE.gesetzt, 1);
 
 // Der zweite Ledger-Text ersetzt Segment 1 erst, wenn dessen Ende gelesen wurde.
@@ -18732,7 +18732,8 @@ fn folge_basis_behalt_backend_und_modell_vor_run_started() {
     let slice_end = js.find("function folgeEffektiv(").expect("folgeEffektiv");
     let folge_logic = &js[slice_start..slice_end];
     let script = format!(
-        "const D = {{ id: 'run_1', wurzel: 'run_1', ids: ['run_1', 'run_2'], runs: new Map(), queued: [], extra: [] }};\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
+         const D = {{ id: 'run_1', wurzel: 'run_1', ids: ['run_1', 'run_2'], runs: new Map(), queued: [], extra: [] }};\n\
          const listen = new Map();\n\
          function unbekannt(v) {{ return v === undefined || v === null || v === 'unknown'; }}\n\
          function listenLauf(id) {{ return listen.get(id) || {{}}; }}\n\
@@ -18760,10 +18761,10 @@ fn folge_basis_behalt_backend_und_modell_vor_run_started() {
          if (JSON.stringify(agyNeonStufen) !== JSON.stringify(['low', 'medium', 'high', 'xhigh'])) {{\n\
            throw new Error('agy modellbezogene effortStufen falsch: ' + JSON.stringify(agyNeonStufen));\n\
          }}\n\
-         if (effortStandardText({{ id: 'gemini-4-neon', effort_default: 'medium' }}) !== 'Standard des Modells (Mittel)') {{\n\
+         if (effortStandardText({{ id: 'gemini-4-neon', effort_default: 'medium' }}) !== 'Model default (Mittel)') {{\n\
            throw new Error('Standardstufe fehlt in der Beschriftung');\n\
          }}\n\
-         if (effortStandardText({{ id: 'claude-haiku-5-5' }}) !== 'Standard des Modells' || effortStandardText(null) !== 'Standard des Modells') {{\n\
+         if (effortStandardText({{ id: 'claude-haiku-5-5' }}) !== 'Model default' || effortStandardText(null) !== 'Model default') {{\n\
            throw new Error('unbekannte Standardstufe darf nicht erfunden werden');\n\
          }}\n\
          // 0b) Konkreter agy-Slug aus run_started wird auf Basismodell + Effort normalisiert.\n\
@@ -18966,8 +18967,8 @@ fn quota_darstellung_und_usage_befehl() {
          if (!feld(werte.children[0], 'fuellung').classList.has('b75') || feld(werte.children[0], 'fuellung').classList.has('stufe-warn') || feld(werte.children[0], 'fuellung').classList.has('stufe-kritisch')) {{\n\
            throw new Error('Balkenklasse b75 / ohne Warnstufe erwartet');\n\
          }}\n\
-         if (feld(werte.children[2], 'reset').textContent !== 'Reset unbekannt') {{\n\
-           throw new Error('erwartet Reset unbekannt, war: ' + feld(werte.children[2], 'reset').textContent);\n\
+         if (feld(werte.children[2], 'reset').textContent !== 'Reset unknown') {{\n\
+           throw new Error('erwartet Reset unknown, war: ' + feld(werte.children[2], 'reset').textContent);\n\
          }}\n\
          if (!feld(werte.children[2], 'wert').textContent.includes('100 % frei')) {{\n\
            throw new Error('0%-Grenzfall unerwartet: ' + feld(werte.children[2], 'wert').textContent);\n\
@@ -18982,10 +18983,10 @@ fn quota_darstellung_und_usage_befehl() {
            throw new Error('72% muss stufe-warn (nicht stufe-kritisch) tragen');\n\
          }}\n\
          const tip = JSON.stringify(quotaUeberblick([qAgy]));\n\
-         if (!tip.includes('Gemini Models · 5 Std.') || !tip.includes('Gemini Models · Woche')) {{\n\
+         if (!tip.includes('Gemini Models · 5 Std.') || !tip.includes('Gemini Models · Week')) {{\n\
            throw new Error('Topfname im Tooltip verloren: ' + tip);\n\
          }}\n\
-         if (!tip.includes('74 % frei') || !tip.includes('Reset unbekannt')) {{\n\
+         if (!tip.includes('74 % frei') || !tip.includes('Reset unknown')) {{\n\
            throw new Error('falscher Reset-Zusatz im Tooltip: ' + tip);\n\
          }}\n"
     );

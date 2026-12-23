@@ -85,24 +85,22 @@ impl Kategorie {
         }
     }
 
-    /// Fester deutscher Kurztext, ohne Pfade und Dateinamen.
+    /// Fixed English short message without paths or file names.
     #[must_use]
     pub fn meldung(self) -> &'static str {
         match self {
-            Self::ModellNichtLesbar => "Modell-Datei nicht lesbar oder nicht bindbar",
-            Self::ModellUngueltig => "Modell-Datei ungültig (keine geprüfte GGUF-Datei)",
-            Self::KlonsperreBelegt => "Modell-Klon wird gerade von einem anderen Start verwaltet",
-            Self::ReflinkFehlt => {
-                "Modell liegt in einem beschreibbaren Ordner ohne Reflink-Unterstützung"
-            }
-            Self::Dateisystem => "Dateisystemfehler bei Modell-Bindung oder Klon",
-            Self::ServerStartfehler => "Server-Start fehlgeschlagen",
-            Self::Frist => "Frist abgelaufen",
-            Self::Abgebrochen => "Abgebrochen",
-            Self::KonfigUngueltig => "Konfiguration oder Eingabe ungültig",
-            Self::ServerUnbekannt => "Server unbekannt oder nicht verwaltet",
-            Self::Belegt => "Port oder GPU ist belegt",
-            Self::Unbekannt => "Aktion fehlgeschlagen",
+            Self::ModellNichtLesbar => "Model file unreadable or cannot be mounted",
+            Self::ModellUngueltig => "Invalid model file (not a verified GGUF file)",
+            Self::KlonsperreBelegt => "Model clone is currently managed by another start",
+            Self::ReflinkFehlt => "Model resides in a writable directory without reflink support",
+            Self::Dateisystem => "Filesystem error during model binding or clone",
+            Self::ServerStartfehler => "Server start failed",
+            Self::Frist => "Timed out",
+            Self::Abgebrochen => "Canceled",
+            Self::KonfigUngueltig => "Invalid configuration or input",
+            Self::ServerUnbekannt => "Server unknown or not managed",
+            Self::Belegt => "Port or GPU is busy",
+            Self::Unbekannt => "Action failed",
         }
     }
 }

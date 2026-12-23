@@ -58,8 +58,8 @@ assert.deepStrictEqual(listeZuNormal("x"), []);
 assert.strictEqual(fensterTitel(0, 0), "Kalnor");
 assert.strictEqual(fensterTitel(0, 1), "Kalnor · 1 running");
 assert.strictEqual(fensterTitel(0, 2), "Kalnor · 2 laufen");
-assert.strictEqual(fensterTitel(1, 0), "Kalnor · 1 wartet");
-assert.strictEqual(fensterTitel(1, 1), "Kalnor · 1 running · 1 wartet");
+assert.strictEqual(fensterTitel(1, 0), "Kalnor · 1 waiting");
+assert.strictEqual(fensterTitel(1, 1), "Kalnor · 1 running · 1 waiting");
 
 // ---------- Verwaltung: Projekte, Pins, Ablage, Ungelesen (P2a) ----------
 {

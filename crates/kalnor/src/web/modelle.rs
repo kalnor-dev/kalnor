@@ -607,11 +607,11 @@ async fn lokal_modelle() -> (Result<Vec<lokal::ServerStatus>, String>, Vec<Model
         Ok(Err(fehler)) => {
             let k = crate::llama::kategorie(&fehler);
             return (
-                Err(format!("Lokale Server: {} ({})", k.meldung(), k.name())),
+                Err(format!("Local servers: {} ({})", k.meldung(), k.name())),
                 Vec::new(),
             );
         }
-        Err(_) => return (Err("Abfrage abgebrochen".to_owned()), Vec::new()),
+        Err(_) => return (Err("Query canceled".to_owned()), Vec::new()),
     };
     let mut modelle = Vec::new();
     for status in &stati {

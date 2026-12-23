@@ -54,7 +54,7 @@ assert.strictEqual(sendeAktion(null, neu), "");
 assert.strictEqual(sendeAktion(taste({}), undefined), "senden", "ohne Optionen gilt die neue Belegung");
 
 // ---------- Hinweistexte ----------
-assert.strictEqual(sendeHinweis(false), "Enter sendet · Umschalt+Enter neue Zeile");
+assert.strictEqual(sendeHinweis(false), "Enter sends · Shift+Enter new line");
 assert.strictEqual(sendeHinweis(true), "Strg+Enter sendet · Enter neue Zeile");
 
 console.log("sendetaste ok");
