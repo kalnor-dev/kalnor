@@ -46,13 +46,13 @@ pub(super) async fn suchen(
             "Suchabfrage ungültig",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: Suchabfrage");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: search query");
     };
 
     let q = abfrage.q.trim().to_owned();
     if q.is_empty() {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Suchanfrage leer", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Suchanfrage darf nicht leer sein");
+        return json_fehler(StatusCode::BAD_REQUEST, "Search query must not be empty");
     }
     if q.chars().count() > MAX_SUCH_LAENGE {
         audit_abgewiesen(
@@ -63,7 +63,7 @@ pub(super) async fn suchen(
         );
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            format!("Suchanfrage zu lang (höchstens {MAX_SUCH_LAENGE} Zeichen)"),
+            format!("Search query too long (at most {MAX_SUCH_LAENGE} characters)"),
         );
     }
     if q.chars().any(char::is_control) {
@@ -75,7 +75,7 @@ pub(super) async fn suchen(
         );
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "Eingabe ungültig: Steuerzeichen in q",
+            "Invalid input: control character in q",
         );
     }
 
@@ -84,7 +84,7 @@ pub(super) async fn suchen(
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "limit ungültig", PFAD);
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            format!("Eingabe ungültig: limit muss zwischen 1 und {MAX_SUCH_LIMIT} liegen"),
+            format!("Invalid input: limit must be between 1 and {MAX_SUCH_LIMIT}"),
         );
     }
 
@@ -93,7 +93,7 @@ pub(super) async fn suchen(
         Some(wert) => {
             if wert.chars().count() > MAX_BACKEND_LAENGE || wert.chars().any(char::is_control) {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "backend ungültig", PFAD);
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: backend");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
             }
             Some(wert.to_owned())
         }
@@ -104,7 +104,7 @@ pub(super) async fn suchen(
         Some(wert) => {
             if wert.chars().count() > MAX_PROJEKT_LAENGE || wert.chars().any(char::is_control) {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "project ungültig", PFAD);
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: project");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: project");
             }
             Some(wert.to_owned())
         }

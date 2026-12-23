@@ -250,7 +250,7 @@ pub(super) async fn workspace_lesen() -> Response {
         Ok(Err(grund)) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund),
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Workspace-Status konnte nicht gelesen werden",
+            "Could not read workspace status",
         ),
     }
 }
@@ -367,7 +367,7 @@ pub(super) async fn sources_setzen(
     const PFAD: &str = "/api/settings/sources";
     let Ok(Json(form)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let ergebnis = tokio::task::spawn_blocking(move || {
         let home = home_pfad().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -395,7 +395,7 @@ pub(super) async fn sources_setzen(
         }
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "sources.json konnte nicht gespeichert werden",
+            "Could not save sources.json",
         ),
     }
 }
@@ -484,7 +484,7 @@ pub(super) async fn wissen_init(
     const PFAD: &str = "/api/settings/knowledge/init";
     let Ok(Json(form)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let ergebnis = tokio::task::spawn_blocking(move || {
         let home = home_pfad().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -519,7 +519,7 @@ pub(super) async fn wissen_init(
         }
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Wissensordner konnte nicht initialisiert werden",
+            "Could not initialize knowledge folder",
         ),
     }
 }
@@ -655,7 +655,7 @@ pub(super) async fn geheimnisse_lesen() -> Response {
         Ok(Err(grund)) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund),
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Geheimnisstatus konnte nicht gelesen werden",
+            "Could not read secret status",
         ),
     }
 }
@@ -691,7 +691,7 @@ pub(super) async fn geheimnisse_setzen(
     const PFAD: &str = "/api/settings/secrets";
     let Ok(Json(form)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name = form.name.trim().to_owned();
     let file_key = form.file.trim().to_owned();
@@ -699,7 +699,7 @@ pub(super) async fn geheimnisse_setzen(
     if !gueltiger_secret_name(&name) {
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "Schlüsselname ungültig (z. B. MY_API_KEY)",
+            "Invalid key name (e.g. MY_API_KEY)",
         );
     }
     if value.is_empty()
@@ -708,10 +708,10 @@ pub(super) async fn geheimnisse_setzen(
         || value.contains('\r')
         || value.contains('\0')
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Schlüsselwert ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid key value");
     }
     let Ok(dateiname) = secret_dateiname(&file_key) else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Ungültige Geheimnisdatei");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid secret file");
     };
 
     let name_audit = name.clone();
@@ -747,10 +747,7 @@ pub(super) async fn geheimnisse_setzen(
             );
             json_fehler(status, grund)
         }
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Schlüssel konnte nicht gespeichert werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save key"),
     }
 }
 
@@ -762,15 +759,15 @@ pub(super) async fn geheimnisse_loeschen(
     const PFAD: &str = "/api/settings/secrets/delete";
     let Ok(Json(form)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name = form.name.trim().to_owned();
     let file_key = form.file.trim().to_owned();
     if !gueltiger_secret_name(&name) {
-        return json_fehler(StatusCode::BAD_REQUEST, "Schlüsselname ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid key name");
     }
     let Ok(dateiname) = secret_dateiname(&file_key) else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Ungültige Geheimnisdatei");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid secret file");
     };
     let name_audit = name.clone();
     let ergebnis = tokio::task::spawn_blocking(move || {
@@ -796,10 +793,7 @@ pub(super) async fn geheimnisse_loeschen(
             Json(json!({ "ok": true, "file": file_key, "name": name_audit })).into_response()
         }
         Ok(Err((status, grund))) => json_fehler(status, grund),
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Schlüssel konnte nicht gelöscht werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not delete key"),
     }
 }
 
@@ -1023,7 +1017,7 @@ pub(super) async fn mcps_lesen() -> Response {
         Ok(Err(grund)) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund),
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "MCP-Konfiguration konnte nicht gelesen werden",
+            "Could not read MCP configuration",
         ),
     }
 }
@@ -1342,7 +1336,7 @@ pub(super) async fn mcps_setzen(
     const PFAD: &str = "/api/settings/mcps";
     let Ok(Json(form)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name_audit = form.name.trim().to_owned();
     let ergebnis = tokio::task::spawn_blocking(move || {
@@ -1377,7 +1371,7 @@ pub(super) async fn mcps_setzen(
         }
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "MCP-Konfiguration konnte nicht gespeichert werden",
+            "Could not save MCP configuration",
         ),
     }
 }
@@ -1850,10 +1844,7 @@ pub(super) async fn skills_lesen() -> Response {
     match antwort {
         Ok(Ok(wert)) => Json(wert).into_response(),
         Ok(Err(grund)) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund),
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Skills konnten nicht gelesen werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not read skills"),
     }
 }
 
@@ -1872,10 +1863,7 @@ pub(super) async fn skill_lesen(AxumPfad(slug): AxumPfad<String>) -> Response {
     match antwort {
         Ok(Ok(wert)) => Json(wert).into_response(),
         Ok(Err((status, grund))) => json_fehler(status, grund),
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Skill konnte nicht gelesen werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not read skill"),
     }
 }
 
@@ -1887,7 +1875,7 @@ pub(super) async fn skills_setzen(
     const PFAD: &str = "/api/settings/skills";
     let Ok(Json(form)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let aktion_audit = form.action.clone();
     let slug_audit = form.slug.trim().to_owned();
@@ -1941,10 +1929,7 @@ pub(super) async fn skills_setzen(
             );
             json_fehler(status, grund)
         }
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Skill konnte nicht gespeichert werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save skill"),
     }
 }
 

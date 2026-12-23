@@ -866,7 +866,7 @@ fn report_nimmt_role_model_nicht_an() {
     let web = web_starten(&u);
     let (status, wert) = web.json("/api/chains/report?by=role_model");
     assert_eq!(status, 400);
-    assert_eq!(wert["error"], "Eingabe ungültig: by");
+    assert_eq!(wert["error"], "Invalid input: by");
 }
 
 #[test]
@@ -1089,7 +1089,7 @@ fn ordnerlauf_mit_zu_grosser_datei_ist_ein_bedienfehler_in_cli_und_web() {
     let (status, wert) = web.json(&format!("/api/chains/route?cwd={}", url_kodiert(&cwd)));
     assert_eq!(status, 400);
     let meldung = wert["error"].as_str().unwrap();
-    assert!(meldung.starts_with("Eingabe ungültig: cwd"), "{meldung}");
+    assert!(meldung.starts_with("Invalid input: cwd"), "{meldung}");
     assert!(!meldung.contains(cwd.to_str().unwrap()), "{meldung}");
 }
 
@@ -1134,7 +1134,7 @@ fn web_prueft_anmeldung_und_parameter() {
         let (status, wert) = web.json(pfad);
         assert_eq!(status, 400, "{pfad}");
         let text = wert["error"].as_str().unwrap();
-        assert!(text.starts_with("Eingabe ungültig: "), "{pfad}: {text}");
+        assert!(text.starts_with("Invalid input: "), "{pfad}: {text}");
         for roh in ["geheim", "relativ", "2020", "fehlt"] {
             assert!(!text.contains(roh), "{pfad}: Rohtext {roh} in {text}");
         }
@@ -1567,7 +1567,7 @@ fn route_explain_lehnt_ungueltige_flags_in_cli_und_web_gleich_ab() {
         assert_eq!(status, 400, "{query}: {wert}");
         let text = wert["error"].as_str().unwrap();
         assert!(
-            text.starts_with(&format!("Eingabe ungültig: {feld}")),
+            text.starts_with(&format!("Invalid input: {feld}")),
             "{query}: {text}"
         );
         assert!(text.contains(teil), "{query}: {text}");

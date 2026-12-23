@@ -9,7 +9,7 @@ pub(super) async fn warteschlange_eintrag_lesen(
     AxumPfad((chain_id, entry_id)): AxumPfad<(String, u64)>,
 ) -> Response {
     if RunId::parse(&chain_id).is_err() {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: chain_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let karte = zustand.warteschlange.innere.lock().await;
     let eintrag = karte
@@ -18,7 +18,7 @@ pub(super) async fn warteschlange_eintrag_lesen(
     let Some(eintrag) = eintrag else {
         return json_fehler(
             StatusCode::NOT_FOUND,
-            "Der Auftrag wurde bereits gestartet oder entfernt.",
+            "The task was already started or removed.",
         );
     };
     let prompt = kalnor_geheimnis::filtern(&eintrag.formular.prompt);
@@ -42,14 +42,14 @@ pub(super) async fn warteschlange_eintrag_bearbeiten(
     formular: Result<Json<WarteschlangenBearbeitung>, JsonRejection>,
 ) -> Response {
     if RunId::parse(&chain_id).is_err() {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: chain_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let Json(formular) = match formular {
         Ok(formular) => formular,
-        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig"),
+        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Invalid input"),
     };
     if formular.prompt.trim_start().starts_with('-') || enthaelt_nul(&formular.prompt) {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);
     let _ketten_guard = sperre.lock().await;
@@ -57,23 +57,23 @@ pub(super) async fn warteschlange_eintrag_bearbeiten(
     let Some(q) = karte.get_mut(&chain_id) else {
         return json_fehler(
             StatusCode::NOT_FOUND,
-            "Der Auftrag wurde bereits gestartet oder entfernt.",
+            "The task was already started or removed.",
         );
     };
     let Some(eintrag) = q.eintraege.iter_mut().find(|e| e.id == entry_id) else {
         return json_fehler(
             StatusCode::NOT_FOUND,
-            "Der Auftrag wurde bereits gestartet oder entfernt.",
+            "The task was already started or removed.",
         );
     };
     if eintrag.revision != formular.revision {
         return json_fehler(
             StatusCode::CONFLICT,
-            "Der Auftrag wurde inzwischen bearbeitet. Bitte die Bearbeitung erneut öffnen.",
+            "The task was modified in the meantime. Please reopen the editor.",
         );
     }
     if !auftrag_inhalt_gueltig(&formular.prompt, &eintrag.formular.attachments) {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     eintrag.ansicht.prompt_preview = kalnor_geheimnis::filtern(&kuerzen_zeichen(
         &formular
@@ -94,11 +94,11 @@ pub(super) async fn warteschlange_eintrag_verschieben(
     formular: Result<Json<WarteschlangenVerschiebung>, JsonRejection>,
 ) -> Response {
     if RunId::parse(&chain_id).is_err() {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: chain_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let Json(formular) = match formular {
         Ok(formular) => formular,
-        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig"),
+        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Invalid input"),
     };
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);
     let _ketten_guard = sperre.lock().await;
@@ -106,19 +106,19 @@ pub(super) async fn warteschlange_eintrag_verschieben(
     let Some(q) = karte.get_mut(&chain_id) else {
         return json_fehler(
             StatusCode::NOT_FOUND,
-            "Der Auftrag wurde bereits gestartet oder entfernt.",
+            "The task was already started or removed.",
         );
     };
     let Some(pos) = q.eintraege.iter().position(|e| e.id == entry_id) else {
         return json_fehler(
             StatusCode::NOT_FOUND,
-            "Der Auftrag wurde bereits gestartet oder entfernt.",
+            "The task was already started or removed.",
         );
     };
     let Some(ziel) = q.eintraege.iter().position(|e| e.id == formular.anchor_id) else {
         return json_fehler(
             StatusCode::CONFLICT,
-            "Die Warteschlange hat sich inzwischen geändert. Bitte erneut verschieben.",
+            "The queue changed in the meantime. Please move again.",
         );
     };
     if pos != ziel {
@@ -142,7 +142,7 @@ pub(super) async fn warteschlange_eintrag_entfernen(
             "ungültige Ketten-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: chain_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let Ok(entry_id) = entry_id_str.parse::<u64>() else {
         audit_abgewiesen(
@@ -151,7 +151,7 @@ pub(super) async fn warteschlange_eintrag_entfernen(
             "ungültige Eintrags-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: entry_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: entry_id");
     };
     {
         let karte = zustand.warteschlange.innere.lock().await;
@@ -159,17 +159,17 @@ pub(super) async fn warteschlange_eintrag_entfernen(
             .get(&chain_id)
             .is_some_and(|q| q.eintraege.iter().any(|e| e.id == entry_id));
         if !existiert {
-            return json_fehler(StatusCode::NOT_FOUND, "Warteschlangeneintrag unbekannt");
+            return json_fehler(StatusCode::NOT_FOUND, "Unknown queue entry");
         }
     }
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);
     let _ketten_guard = sperre.lock().await;
     let mut karte = zustand.warteschlange.innere.lock().await;
     let Some(q) = karte.get_mut(&chain_id) else {
-        return json_fehler(StatusCode::NOT_FOUND, "Warteschlangeneintrag unbekannt");
+        return json_fehler(StatusCode::NOT_FOUND, "Unknown queue entry");
     };
     let Some(pos) = q.eintraege.iter().position(|e| e.id == entry_id) else {
-        return json_fehler(StatusCode::NOT_FOUND, "Warteschlangeneintrag unbekannt");
+        return json_fehler(StatusCode::NOT_FOUND, "Unknown queue entry");
     };
     q.eintraege.remove(pos);
     Json(json!({
@@ -191,7 +191,7 @@ pub(super) async fn warteschlange_leeren(
             "ungültige Ketten-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: chain_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     };
     let arbeit = zustand.clone();
     let existiert = tokio::task::spawn_blocking(move || {
@@ -203,7 +203,7 @@ pub(super) async fn warteschlange_leeren(
     .await
     .unwrap_or(false);
     if !existiert {
-        return json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt");
+        return json_fehler(StatusCode::NOT_FOUND, "Unknown run");
     }
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);
     let _ketten_guard = sperre.lock().await;
@@ -230,7 +230,7 @@ pub(super) async fn warteschlange_eintrag_sofort(
             "ungültige Ketten-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: chain_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let Ok(entry_id) = entry_id_str.parse::<u64>() else {
         audit_abgewiesen(
@@ -239,7 +239,7 @@ pub(super) async fn warteschlange_eintrag_sofort(
             "ungültige Eintrags-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: entry_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: entry_id");
     };
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);
     let _ketten_guard = sperre.lock().await;
@@ -251,7 +251,7 @@ pub(super) async fn warteschlange_eintrag_sofort(
             .get(&chain_id)
             .and_then(|q| q.eintraege.iter().find(|e| e.id == entry_id))
         else {
-            return json_fehler(StatusCode::NOT_FOUND, "Warteschlangeneintrag unbekannt");
+            return json_fehler(StatusCode::NOT_FOUND, "Unknown queue entry");
         };
         let Ok(ziel) = RunId::parse(&eintrag.ansicht.target_run_id) else {
             return folge_konflikt("not_resumable");

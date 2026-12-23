@@ -144,7 +144,7 @@ async fn plan_erzeugen(
     const PFAD: &str = "/api/settings/plans";
     let Ok(Json(anfrage)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let kind = anfrage.kind.clone();
     let ergebnis = tokio::task::spawn_blocking(move || match anfrage.kind.as_str() {
@@ -206,7 +206,7 @@ async fn plan_erzeugen(
         }
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Der Vorschlag konnte nicht berechnet werden",
+            "Could not compute suggestion",
         ),
     }
 }
@@ -223,7 +223,7 @@ async fn plan_lesen(
         }
         Ok(Ok(p)) => Json(p.ansicht()).into_response(),
         Ok(Err(f)) => schreib_antwort(&f),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Plan nicht lesbar"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Plan unreadable"),
     }
 }
 
@@ -244,7 +244,7 @@ async fn plan_uebernehmen(
     const PFAD: &str = "/api/settings/plans/{plan_id}/apply";
     let Ok(Json(anfrage)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let id = plan_id.clone();
     let ergebnis = tokio::task::spawn_blocking(move || {
@@ -281,7 +281,7 @@ async fn plan_uebernehmen(
         }
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Der Vorschlag konnte nicht übernommen werden",
+            "Could not apply suggestion",
         ),
     }
 }
@@ -291,7 +291,7 @@ async fn verlauf(State(zustand): State<AppState>) -> Response {
     let daten = zustand.daten.clone();
     match tokio::task::spawn_blocking(move || schreiber::verlauf_json(&daten)).await {
         Ok(j) => Json(j).into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Verlauf nicht lesbar"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "History unreadable"),
     }
 }
 
@@ -312,6 +312,6 @@ async fn verlauf_zeigen(
     match tokio::task::spawn_blocking(move || schreiber::verlauf_zeigen(&daten, &change_id)).await {
         Ok(Ok(j)) => Json::<Value>(j).into_response(),
         Ok(Err(f)) => schreib_antwort(&f),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Verlauf nicht lesbar"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "History unreadable"),
     }
 }

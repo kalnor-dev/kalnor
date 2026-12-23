@@ -43,7 +43,7 @@ pub(super) async fn einstellungen(
         .as_deref()
         .is_some_and(|wert| !matches!(wert, "0" | "1"))
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: refresh");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: refresh");
     }
     let daten = zustand.daten.clone();
     let refresh = query.refresh.as_deref() == Some("1");
@@ -53,10 +53,7 @@ pub(super) async fn einstellungen(
     .await
     {
         Ok(lagebild) => Json(lagebild.json).into_response(),
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Einstellungen konnten nicht gelesen werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not read settings"),
     }
 }
 
@@ -78,11 +75,11 @@ pub(super) async fn einstellungen_hardware(Query(query): Query<HardwareQuery>) -
         .as_deref()
         .is_some_and(|wert| !matches!(wert, "0" | "1"))
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: refresh");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: refresh");
     }
     let gpu = query.gpu.unwrap_or(0);
     if gpu > 15 {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: gpu");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: gpu");
     }
     let refresh = query.refresh.as_deref() == Some("1");
     match tokio::task::spawn_blocking(move || {
@@ -93,7 +90,7 @@ pub(super) async fn einstellungen_hardware(Query(query): Query<HardwareQuery>) -
         Ok(bild) => Json(bild.json()).into_response(),
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Hardware konnte nicht gelesen werden",
+            "Could not read hardware info",
         ),
     }
 }
@@ -223,7 +220,7 @@ pub(super) async fn einstellungen_pruefung(
         }
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Die Prüfung konnte nicht ausgeführt werden",
+            "Check could not be executed",
         ),
     }
 }
@@ -241,7 +238,7 @@ pub(super) fn anbieter_fehler(zustand: &AppState, pfad: &str, text: &str) -> Res
     audit_fehler(zustand, "provider_registry", text, Some(pfad));
     json_fehler(
         StatusCode::INTERNAL_SERVER_ERROR,
-        format!("Die Anbieter-Registry ist nicht nutzbar: {text}"),
+        format!("Provider registry is unavailable: {text}"),
     )
 }
 
@@ -272,7 +269,7 @@ pub(super) async fn anbieter_zeige(
     match anbieter_ansicht().await {
         Ok(ansicht) => match ansicht.zeige_json(&id) {
             Some(wert) => Json(wert).into_response(),
-            None => json_fehler(StatusCode::NOT_FOUND, "Anbieter unbekannt"),
+            None => json_fehler(StatusCode::NOT_FOUND, "Unknown provider"),
         },
         Err(text) => anbieter_fehler(&zustand, "/api/providers/{id}", &text),
     }
@@ -285,7 +282,7 @@ pub(super) async fn lokal_liste() -> Response {
         Ok(Err(fehler)) => llama::fehler_ohne_freitext(&fehler),
         Err(_) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Lokale Server konnten nicht abgefragt werden",
+            "Could not query local servers",
         ),
     }
 }
@@ -310,7 +307,7 @@ pub(super) async fn lokal_hinzu(
     const PFAD: &str = "/api/local/servers";
     let Ok(Json(formular)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let server = lokal::Server {
         name: formular.name,
@@ -342,7 +339,7 @@ pub(super) async fn lokal_hinzu(
             );
             json_fehler(
                 StatusCode::CONFLICT,
-                "Ein Server mit diesem Namen existiert bereits; zum Ersetzen „Vorhandenen ersetzen“ ankreuzen",
+                "A server with this name already exists; check Replace existing to overwrite it",
             )
         }
         Ok(Err(lokal::HinzuFehler::Anderer(fehler))) => {
@@ -350,10 +347,7 @@ pub(super) async fn lokal_hinzu(
             if let crate::fehler::Fehler::Schreiben(f) = &fehler {
                 return schreiben::schreib_antwort(f);
             }
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server konnte nicht gespeichert werden",
-            )
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save server")
         }
         Ok(Ok(_)) => {
             audit_lokal(&zustand, "local_add", "ok", &name, None);
@@ -361,10 +355,7 @@ pub(super) async fn lokal_hinzu(
         }
         Err(_) => {
             audit_lokal_fehler(&zustand, "local_add", &name, None);
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server konnte nicht gespeichert werden",
-            )
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save server")
         }
     }
 }
@@ -395,24 +386,18 @@ pub(super) async fn lokal_weg(
                 &gesucht,
                 Some(("reason", "Server nicht in der Konfiguration")),
             );
-            json_fehler(StatusCode::NOT_FOUND, "Server nicht in der Konfiguration")
+            json_fehler(StatusCode::NOT_FOUND, "Server not in configuration")
         }
         Ok(Err(fehler)) => {
             audit_lokal_fehler(&zustand, "local_remove", &gesucht, Some(&fehler));
             if let crate::fehler::Fehler::Schreiben(f) = &fehler {
                 return schreiben::schreib_antwort(f);
             }
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server konnte nicht entfernt werden",
-            )
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not remove server")
         }
         Err(_) => {
             audit_lokal_fehler(&zustand, "local_remove", &gesucht, None);
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server konnte nicht entfernt werden",
-            )
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not remove server")
         }
     }
 }
@@ -432,7 +417,7 @@ pub(super) async fn kontingente(
         .as_deref()
         .is_some_and(|wert| !matches!(wert, "0" | "1"))
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: refresh");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: refresh");
     }
     let quelle = zustand.kontingente.clone();
     match tokio::task::spawn_blocking(move || quelle.laden(query.refresh.as_deref() == Some("1")))
@@ -442,11 +427,8 @@ pub(super) async fn kontingente(
         // Der Grund steht in der Meldung (gefiltert, ohne Geheimnisse).
         Ok(Err(fehler)) => json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("Kontingente konnten nicht geladen werden: {fehler}"),
+            format!("Could not load quotas: {fehler}"),
         ),
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Kontingente konnten nicht geladen werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not load quotas"),
     }
 }

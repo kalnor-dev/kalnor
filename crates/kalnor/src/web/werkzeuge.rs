@@ -327,9 +327,9 @@ pub(super) async fn katalog() -> Response {
         Ok(Ok(wert)) => Json(wert).into_response(),
         Ok(Err(fehler)) => json_fehler(
             StatusCode::SERVICE_UNAVAILABLE,
-            format!("Katalog nicht verfügbar: {fehler}"),
+            format!("Catalog unavailable: {fehler}"),
         ),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -348,7 +348,7 @@ pub(super) async fn freigabe_entscheiden(
     let pfad = format!("/api/runs/{id}/approvals/{aid}");
     let Ok(Json(formular)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
     };
     let Ok(run_id) = RunId::parse(&id) else {
         audit_abgewiesen(
@@ -357,7 +357,7 @@ pub(super) async fn freigabe_entscheiden(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     if !freigabe::id_gueltig(&aid) {
         audit_abgewiesen(
@@ -366,7 +366,7 @@ pub(super) async fn freigabe_entscheiden(
             "ungültige Freigabe-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: approval_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: approval_id");
     }
     let entscheidung = match formular.decision.as_str() {
         "allow" => FreigabeEntscheidung::Allow,
@@ -378,7 +378,7 @@ pub(super) async fn freigabe_entscheiden(
                 "decision ungültig",
                 &pfad,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: decision");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: decision");
         }
     };
     let daten = zustand.daten.clone();
@@ -395,13 +395,12 @@ pub(super) async fn freigabe_entscheiden(
         }))
         .into_response(),
         Ok(Err(FreigabeFehler::Unbekannt)) => {
-            json_fehler(StatusCode::NOT_FOUND, "Keine offene Freigabe mit dieser ID")
+            json_fehler(StatusCode::NOT_FOUND, "No pending approval with this ID")
         }
-        Ok(Err(FreigabeFehler::SchonEntschieden)) => json_fehler(
-            StatusCode::CONFLICT,
-            "Die Freigabe wurde bereits entschieden",
-        ),
-        Ok(Err(_)) | Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Ok(Err(FreigabeFehler::SchonEntschieden)) => {
+            json_fehler(StatusCode::CONFLICT, "Approval has already been decided")
+        }
+        Ok(Err(_)) | Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 

@@ -123,7 +123,7 @@ pub(super) async fn liste(State(zustand): State<AppState>) -> Response {
     match ergebnis {
         Ok(Ok(wert)) => Json(wert).into_response(),
         Ok(Err(f)) => fehler_antwort(&zustand, "local_list", &f),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Abfrage abgebrochen"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Query cancelled"),
     }
 }
 
@@ -149,7 +149,7 @@ pub(super) async fn anlegen(
     const PFAD: &str = "/api/local/managed";
     let Ok(Json(formular)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name = formular.name.clone();
     let probe = Server {
@@ -192,7 +192,7 @@ pub(super) async fn anlegen(
             );
             json_fehler(
                 StatusCode::CONFLICT,
-                "Ein Server mit diesem Namen existiert bereits; zum Ersetzen „Vorhandenen ersetzen“ ankreuzen",
+                "A server with this name already exists; check Replace existing to overwrite it",
             )
         }
         Ok(Err(crate::lokal::HinzuFehler::Anderer(f))) => {
@@ -205,10 +205,7 @@ pub(super) async fn anlegen(
         }
         Err(_) => {
             super::audit_lokal_fehler(&zustand, "local_add", &name, None);
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server konnte nicht gespeichert werden",
-            )
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save server")
         }
     }
 }
@@ -227,7 +224,7 @@ pub(super) async fn starten(
     koerper: Result<Json<StartFormular>, JsonRejection>,
 ) -> Response {
     let Ok(Json(formular)) = koerper else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let ergebnis = tokio::task::spawn_blocking(move || -> Result<StartErgebnis, Fehler> {
         let (server, _) = lauf::verwalteten_laden(&name)?;
@@ -243,7 +240,7 @@ pub(super) async fn starten(
             Json(json!({"ok": true, "started": false})).into_response()
         }
         Ok(Err(f)) => fehler_antwort(&zustand, "local_start", &f),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Start abgebrochen"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Start cancelled"),
     }
 }
 
@@ -263,7 +260,7 @@ pub(super) async fn stoppen(
             Json(json!({"ok": true, "was_running": lief})).into_response()
         }
         Ok(Err(f)) => fehler_antwort(&zustand, "local_stop", &f),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Stopp abgebrochen"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Stop cancelled"),
     }
 }
 
@@ -305,7 +302,7 @@ pub(super) async fn bench(
     koerper: Result<Json<BenchFormular>, JsonRejection>,
 ) -> Response {
     let Ok(Json(f)) = koerper else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let model = match f.model {
         Some(m) => m,
@@ -313,7 +310,7 @@ pub(super) async fn bench(
             let [name] = f.servers.as_slice() else {
                 return json_fehler(
                     StatusCode::BAD_REQUEST,
-                    "Eingabe ungültig: model fehlt (oder genau einen verwalteten Server angeben)",
+                    "Invalid input: model missing (or specify exactly one managed server)",
                 );
             };
             let name = name.clone();
@@ -322,7 +319,7 @@ pub(super) async fn bench(
                 Ok(Ok((_, konfig))) => konfig.model,
                 Ok(Err(fehler)) => return fehler_antwort(&zustand, "local_bench", &fehler),
                 Err(_) => {
-                    return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Messung abgebrochen");
+                    return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Benchmark cancelled");
                 }
             }
         }
@@ -338,7 +335,7 @@ pub(super) async fn bench(
     {
         let mut slot = auftrag_lesen();
         if slot.as_ref().is_some_and(|a| a.state == "running") {
-            return json_fehler(StatusCode::CONFLICT, "Es läuft bereits eine Messung");
+            return json_fehler(StatusCode::CONFLICT, "A benchmark is already running");
         }
         *slot = Some(Messauftrag {
             state: "running",
@@ -402,7 +399,7 @@ pub(super) async fn bench_abbrechen(State(zustand): State<AppState>) -> Response
             audit(&zustand, "local_bench", "cancel");
             Json(json!({"ok": true})).into_response()
         }
-        None => json_fehler(StatusCode::CONFLICT, "Es läuft keine Messung"),
+        None => json_fehler(StatusCode::CONFLICT, "No benchmark is running"),
     }
 }
 
@@ -423,10 +420,10 @@ pub(super) async fn vorschlag(
 ) -> Response {
     let cache = q.cache_type.unwrap_or_else(|| "q8_0".to_owned());
     if !matches!(cache.as_str(), "f16" | "q8_0") {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: cache_type");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cache_type");
     }
     if q.ctx.is_some_and(|c| !(256..=4_194_304).contains(&c)) {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: ctx");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: ctx");
     }
     let ergebnis = tokio::task::spawn_blocking(move || {
         llama_befehl::empfehlen(&q.model, &cache, q.gpu.unwrap_or(0), q.ctx)
@@ -435,7 +432,7 @@ pub(super) async fn vorschlag(
     match ergebnis {
         Ok(Ok(e)) => Json(llama_befehl::empfehlung_json(&e)).into_response(),
         Ok(Err(f)) => fehler_antwort(&zustand, "local_suggest", &f),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Empfehlung abgebrochen"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Suggestion cancelled"),
     }
 }
 

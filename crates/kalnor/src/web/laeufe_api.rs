@@ -182,14 +182,14 @@ pub(super) async fn lauf_detail(
                 "ungültige Lauf-ID",
                 &pfad,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
         }
     };
     let Query(query) = match abfrage {
         Ok(query) => query,
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültige Query", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
         }
     };
     let branch_id = match query.branch.as_deref() {
@@ -202,7 +202,7 @@ pub(super) async fn lauf_detail(
                     "branch enthaelt NUL",
                     &pfad,
                 );
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: branch");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: branch");
             }
             match RunId::parse(wert) {
                 Ok(bid) => Some(bid),
@@ -213,7 +213,7 @@ pub(super) async fn lauf_detail(
                         "ungültige branch-ID",
                         &pfad,
                     );
-                    return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: branch");
+                    return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: branch");
                 }
             }
         }
@@ -227,7 +227,7 @@ pub(super) async fn lauf_detail(
     .unwrap_or_else(|fehler| Err(DetailFehler::Intern(fehler.to_string())))
     {
         Ok(wert) => Json(wert).into_response(),
-        Err(DetailFehler::NichtGefunden) => json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"),
+        Err(DetailFehler::NichtGefunden) => json_fehler(StatusCode::NOT_FOUND, "Unknown run"),
         Err(DetailFehler::Ungueltig(meldung)) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, meldung, &pfad);
             json_fehler(StatusCode::BAD_REQUEST, meldung)
@@ -453,15 +453,15 @@ pub(super) async fn bericht(
         .as_deref()
         .is_some_and(|group| !matches!(group, "model" | "backend" | "system" | "month"))
     {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: group");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: group");
     }
     let zeitraum = match crate::bericht::zeitraum(query.period.as_deref()) {
         Ok(zeitraum) => zeitraum,
-        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: period"),
+        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: period"),
     };
     let herkunft = match crate::bericht::herkunft(query.origin.as_deref()) {
         Ok(herkunft) => herkunft,
-        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: origin"),
+        Err(_) => return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: origin"),
     };
     if query.group.is_some() || query.period.is_some() || query.origin.is_some() {
         let ergebnis = tokio::task::spawn_blocking(move || -> Result<Value, String> {

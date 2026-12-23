@@ -61,7 +61,7 @@ pub(super) async fn mergen(
         Ok(f) => f,
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     if RunId::parse(&id).is_err() {
@@ -71,7 +71,7 @@ pub(super) async fn mergen(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let mut args = vec!["worktree", "merge", id.as_str(), "--json"];
     if formular.commit_dirty {
@@ -95,7 +95,7 @@ pub(super) async fn verwerfen(
             "ungültige Lauf-ID",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let args = vec!["worktree", "discard", id.as_str(), "--json"];
     worktree_kind(&zustand, &id, &pfad, &args, "worktree_discard").await
@@ -112,7 +112,7 @@ async fn worktree_kind(
         Ok(programm) => programm,
         Err(fehler) => {
             audit_fehler(zustand, aktion, &fehler, Some(pfad));
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
         }
     };
     let start = Instant::now();
@@ -120,7 +120,7 @@ async fn worktree_kind(
         Ok(ergebnis) => ergebnis,
         Err(fehler) => {
             audit_fehler(zustand, aktion, &fehler, Some(pfad));
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
         }
     };
     let dauer_ms = start.elapsed().as_millis();
@@ -141,7 +141,7 @@ async fn worktree_kind(
         audit_wert["result"] = json!("timed_out");
         audit_wert["detail"] = json!("Frist 120 s abgelaufen");
         audit_json(zustand, audit_wert);
-        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
     }
     let code = ergebnis.code;
     audit_wert["result"] = json!(match code {
@@ -165,7 +165,7 @@ async fn worktree_kind(
             super::gitstand::zuruecksetzen();
             match parsed {
                 Some(wert) => Json(wert).into_response(),
-                None => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+                None => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
             }
         }
         Some(2) => {
@@ -186,6 +186,6 @@ async fn worktree_kind(
                 parsed.unwrap_or_else(|| json!({"error": "Lauf aktiv", "reason": "run_active"}));
             (StatusCode::CONFLICT, Json(body)).into_response()
         }
-        _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }

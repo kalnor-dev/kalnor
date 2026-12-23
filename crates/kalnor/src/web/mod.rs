@@ -2360,7 +2360,7 @@ async fn anzeige_filtern_antwort_mit(antwort: Response, grenze: usize) -> Respon
     let Ok(bytes) = axum::body::to_bytes(body, grenze).await else {
         return json_fehler(
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Antwort zu groß für den Geheimnisfilter (über 32 MiB); sie wird nicht ungefiltert angezeigt",
+            "Response too large for secret filter (over 32 MiB); refusing to display unfiltered",
         );
     };
     // JSON stringweise filtern: Schluesselreihenfolge, Zahlen und Leerraum
@@ -2487,7 +2487,7 @@ async fn index(State(state): State<AppState>) -> Response {
     let Ok(Ok((appearance, configured))) = preference else {
         return json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Design-Einstellung konnte nicht gelesen werden",
+            "Could not read appearance settings",
         );
     };
     // All interpolated identifiers have already crossed the canonical allowlist validator.
@@ -2538,7 +2538,7 @@ async fn schrift(AxumPfad(name): AxumPfad<String>) -> Response {
         return text_antwort("text/plain; charset=utf-8", SCHRIFT_LIZENZ);
     }
     let Some((_, daten)) = SCHRIFTEN.iter().find(|(datei, _)| *datei == name) else {
-        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "not found");
     };
     let mut antwort = Response::new(Body::from(*daten));
     antwort
@@ -2550,7 +2550,7 @@ async fn schrift(AxumPfad(name): AxumPfad<String>) -> Response {
 /// Terminal-Client und xterm.js (eingebettet, nur feste Namen, kein Dateisystemzugriff).
 async fn terminal_datei(AxumPfad(name): AxumPfad<String>) -> Response {
     let Some((typ, daten)) = shell::asset(&name) else {
-        return json_fehler(StatusCode::NOT_FOUND, "nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "not found");
     };
     let mut antwort = Response::new(Body::from(daten));
     antwort
@@ -2588,11 +2588,11 @@ async fn anmelden(
         TokenPruefung::Abgelaufen => {
             let _ = std::fs::remove_file(&zustand.token_pfad);
             audit_anmeldung(&zustand, "failed", "Token abgelaufen");
-            return json_fehler(StatusCode::UNAUTHORIZED, "Anmeldung fehlgeschlagen");
+            return json_fehler(StatusCode::UNAUTHORIZED, "Login failed");
         }
         TokenPruefung::Ungueltig => {
             audit_anmeldung(&zustand, "failed", "Token ungültig oder bereits verwendet");
-            return json_fehler(StatusCode::UNAUTHORIZED, "Anmeldung fehlgeschlagen");
+            return json_fehler(StatusCode::UNAUTHORIZED, "Login failed");
         }
         TokenPruefung::Gueltig => {}
     }
@@ -2634,7 +2634,7 @@ async fn abmelden(State(zustand): State<AppState>, kopf: HeaderMap) -> Response 
             audit(&zustand, "logout", "failed");
             json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Abmeldung konnte nicht dauerhaft gespeichert werden.",
+                "Sign-out could not be persisted.",
             )
         }
     };
@@ -2672,7 +2672,7 @@ async fn start_lauf(
         }
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", PFAD);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
 
@@ -2683,11 +2683,11 @@ async fn start_lauf(
             "prompt enthaelt NUL",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.cwd.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "cwd enthaelt NUL", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: cwd");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd");
     }
     if formular.modell.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -2696,7 +2696,7 @@ async fn start_lauf(
             "modell enthaelt NUL",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: modell");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell");
     }
     if formular.zugriff.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -2705,7 +2705,7 @@ async fn start_lauf(
             "zugriff enthaelt NUL",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: zugriff");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: zugriff");
     }
     if formular.agent.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -2714,7 +2714,7 @@ async fn start_lauf(
             "agent enthaelt NUL",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: agent");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: agent");
     }
     if formular.backend.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -2723,7 +2723,7 @@ async fn start_lauf(
             "backend enthaelt NUL",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: backend");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
     }
     if formular.project_id.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -2732,7 +2732,7 @@ async fn start_lauf(
             "project_id enthaelt NUL",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: project_id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: project_id");
     }
     if let Some(branch) = formular.worktree_branch.as_deref() {
         if enthaelt_nul(branch) || !crate::git_worktree::branch_name_gueltig(branch) {
@@ -2742,7 +2742,7 @@ async fn start_lauf(
                 "worktree_branch ungültig",
                 PFAD,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: worktree_branch");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: worktree_branch");
         }
         if !formular.worktree {
             audit_abgewiesen(
@@ -2751,7 +2751,7 @@ async fn start_lauf(
                 "worktree_branch ohne worktree",
                 PFAD,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: worktree_branch");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: worktree_branch");
         }
     }
 
@@ -2760,7 +2760,7 @@ async fn start_lauf(
             Ok(backend) => Some(backend),
             Err(_) => {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "backend unbekannt", PFAD);
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: backend");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
             }
         },
         None => None,
@@ -2775,7 +2775,7 @@ async fn start_lauf(
                 "project_id ungültig",
                 PFAD,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: project_id");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: project_id");
         }
         let daten = zustand.daten.clone();
         let pid_suche = pid.to_owned();
@@ -2787,7 +2787,7 @@ async fn start_lauf(
             Ok(Ok(Some(p))) => projekt_kontext = Some(p),
             Ok(Ok(None)) => {
                 audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Projekt unbekannt", PFAD);
-                return json_fehler(StatusCode::BAD_REQUEST, "Projekt unbekannt");
+                return json_fehler(StatusCode::BAD_REQUEST, "Unknown project");
             }
             _ => {
                 audit_fehler(&zustand, "start_lauf", "Projekte nicht lesbar", Some(PFAD));
@@ -2800,7 +2800,7 @@ async fn start_lauf(
         Some(home) => PathBuf::from(home),
         None => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "HOME fehlt", PFAD);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: cwd");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd");
         }
     };
     let cwd_roh = formular
@@ -2826,7 +2826,7 @@ async fn start_lauf(
                 );
                 return json_fehler(
                     StatusCode::BAD_REQUEST,
-                    "Eingabe ungültig: cwd fehlt; ohne Arbeitsordner (Allgemein) gilt nur access none",
+                    "Invalid input: cwd missing; without a workspace folder (General) only access none is allowed",
                 );
             }
             match allgemein::wurzel(&home, &zustand.daten) {
@@ -2881,7 +2881,7 @@ async fn start_lauf(
                 Some(backend) => backend,
                 None => {
                     audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "backend unbekannt", PFAD);
-                    return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: backend");
+                    return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
                 }
             }
         }
@@ -2896,7 +2896,7 @@ async fn start_lauf(
         );
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "„Nur lokal sperren“ ist nur mit einem lokalen Backend möglich.",
+            "Strict local lock is only available with a local backend.",
         );
     }
     if !auftrag_inhalt_gueltig(&formular.prompt, &formular.attachments) {
@@ -2906,7 +2906,7 @@ async fn start_lauf(
             "prompt fehlt ohne Anhang oder überschreitet 20000 Zeichen",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.prompt.starts_with('-') {
         audit_abgewiesen(
@@ -2915,7 +2915,7 @@ async fn start_lauf(
             "prompt beginnt mit '-'",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     let zugriff = formular
         .zugriff
@@ -2933,7 +2933,7 @@ async fn start_lauf(
             "zugriff für Backend unbekannt",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: zugriff");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: zugriff");
     }
     if formular.modell.is_none()
         && let Some(ref projekt) = projekt_kontext
@@ -2956,7 +2956,7 @@ async fn start_lauf(
         && (modell.is_empty() || modell.starts_with('-') || modell.chars().count() > 128)
     {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "modell ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: modell");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell");
     }
 
     let verfügbare_modelle = modelle::modelle_fuer(backend, &zustand.preise).await;
@@ -2977,7 +2977,7 @@ async fn start_lauf(
             "modell nicht in der Backend-Liste",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: modell");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell");
     }
 
     if let Some(timeout_s) = formular.timeout_s
@@ -2989,7 +2989,7 @@ async fn start_lauf(
             "timeout_s außerhalb 1..86400",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: timeout_s");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: timeout_s");
     }
     // Effort: `reasoning` ist bei local ein Alias; Abbildung und Fehler wie `kalnor run`.
     let effort = match backend {
@@ -3001,7 +3001,7 @@ async fn start_lauf(
                 Ok(wert) => wert,
                 Err(_) => {
                     audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "effort ungültig", PFAD);
-                    return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: effort");
+                    return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort");
                 }
             }
         }
@@ -3013,7 +3013,7 @@ async fn start_lauf(
                     "reasoning ungültig",
                     PFAD,
                 );
-                return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: reasoning");
+                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning");
             }
             formular.effort.clone()
         }
@@ -3022,7 +3022,7 @@ async fn start_lauf(
         && crate::effort::pruefen_modell(backend, formular.modell.as_deref(), stufe).is_err()
     {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "effort ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: effort");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort");
     }
     if let Some(stufe) = &effort
         && let Some(modell) = &modell_zum_pruefen
@@ -3030,7 +3030,7 @@ async fn start_lauf(
         && !eintrag.effort_erlaubt(stufe)
     {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "effort ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: effort");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort");
     }
     if backend == Backend::Agy {
         formular.modell = modelle::agy_modell_aufloesen(
@@ -3099,7 +3099,7 @@ async fn start_lauf(
                 "reasoning ungültig",
                 PFAD,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: reasoning");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning");
         }
     }
 
@@ -3126,7 +3126,7 @@ async fn start_lauf(
                 "Werkzeugauswahl ungültig",
                 PFAD,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {feld}"));
+            return json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"));
         }
     };
     if let Err(feld) = werkzeug_wahl.desktop_setzen(formular.desktop_session.take(), backend) {
@@ -3136,7 +3136,7 @@ async fn start_lauf(
             "Desktop-Sitzung ungültig",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {feld}"));
+        return json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"));
     }
     if let Err(feld) = werkzeug_wahl.target_setzen(formular.target_session.take(), backend) {
         audit_abgewiesen(
@@ -3145,7 +3145,7 @@ async fn start_lauf(
             "Ziel-Sitzung ungültig",
             PFAD,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, format!("Eingabe ungültig: {feld}"));
+        return json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"));
     }
     if matches!(zugriff, "none" | "read") && !werkzeug_wahl.mcp_schreiben.is_empty() {
         audit_abgewiesen(
@@ -3156,7 +3156,7 @@ async fn start_lauf(
         );
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "Eingabe ungültig: mcp_write braucht access write oder exec (read ist eine Schreibobergrenze)",
+            "Invalid input: mcp_write requires access write or exec (read is a write ceiling)",
         );
     }
     if formular.research_browser {
@@ -3182,7 +3182,7 @@ async fn start_lauf(
         );
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "Eingabe ungültig: none heißt keine Werkzeuge (mcp, skills)",
+            "Invalid input: none means no tools (mcp, skills)",
         );
     }
     if let Err(meldung) = werkzeug_wahl.pruefen(backend, &cwd).await {
@@ -3328,7 +3328,7 @@ async fn folge(
         }
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
 
@@ -3341,7 +3341,7 @@ async fn folge(
                 "ungültige Lauf-ID",
                 &pfad,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
         }
     };
 
@@ -3352,7 +3352,7 @@ async fn folge(
             "prompt enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.zugriff.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3361,7 +3361,7 @@ async fn folge(
             "zugriff enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: zugriff");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: zugriff");
     }
     if formular.backend.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3370,7 +3370,7 @@ async fn folge(
             "backend enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: backend");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
     }
     if formular.modell.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3379,7 +3379,7 @@ async fn folge(
             "modell enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: modell");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell");
     }
     if formular.effort.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3388,7 +3388,7 @@ async fn folge(
             "effort enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: effort");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort");
     }
     if formular.agent.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3397,7 +3397,7 @@ async fn folge(
             "agent enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: agent");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: agent");
     }
     if formular.reasoning.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3406,7 +3406,7 @@ async fn folge(
             "reasoning enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: reasoning");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning");
     }
     if !auftrag_inhalt_gueltig(&formular.prompt, &formular.attachments) {
         audit_abgewiesen(
@@ -3415,7 +3415,7 @@ async fn folge(
             "prompt fehlt ohne Anhang oder überschreitet 20000 Zeichen",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.prompt.starts_with('-') {
         audit_abgewiesen(
@@ -3424,7 +3424,7 @@ async fn folge(
             "prompt beginnt mit '-'",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.enqueue && formular.interrupt {
         audit_abgewiesen(
@@ -3435,7 +3435,7 @@ async fn folge(
         );
         return json_fehler(
             StatusCode::BAD_REQUEST,
-            "Eingabe ungültig: enqueue und interrupt schließen sich aus",
+            "Invalid input: enqueue and interrupt are mutually exclusive",
         );
     }
 
@@ -3506,7 +3506,7 @@ async fn folge(
         );
         return json_fehler(
             StatusCode::TOO_MANY_REQUESTS,
-            "Warteschlange voll (höchstens 10 ausstehende Aufträge)",
+            "Queue full (at most 10 pending tasks)",
         );
     }
 
@@ -3627,7 +3627,7 @@ async fn folge(
             );
             return json_fehler(
                 StatusCode::TOO_MANY_REQUESTS,
-                "Warteschlange voll (höchstens 10 ausstehende Aufträge)",
+                "Queue full (at most 10 pending tasks)",
             );
         }
         let beobachte_extern = q.eintraege.is_empty()
@@ -3683,7 +3683,7 @@ async fn fork_lauf(
         }
         Err(_) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: body");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
 
@@ -3696,7 +3696,7 @@ async fn fork_lauf(
                 "ungültige Lauf-ID",
                 &pfad,
             );
-            return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
         }
     };
 
@@ -3707,7 +3707,7 @@ async fn fork_lauf(
             "prompt enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.zugriff.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3716,7 +3716,7 @@ async fn fork_lauf(
             "zugriff enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: zugriff");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: zugriff");
     }
     if formular.backend.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3725,7 +3725,7 @@ async fn fork_lauf(
             "backend enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: backend");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
     }
     if formular.modell.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3734,7 +3734,7 @@ async fn fork_lauf(
             "modell enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: modell");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell");
     }
     if formular.effort.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3743,7 +3743,7 @@ async fn fork_lauf(
             "effort enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: effort");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort");
     }
     if formular.agent.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3752,7 +3752,7 @@ async fn fork_lauf(
             "agent enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: agent");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: agent");
     }
     if formular.reasoning.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(
@@ -3761,7 +3761,7 @@ async fn fork_lauf(
             "reasoning enthaelt NUL",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: reasoning");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning");
     }
     if !auftrag_inhalt_gueltig(&formular.prompt, &formular.attachments) {
         audit_abgewiesen(
@@ -3770,7 +3770,7 @@ async fn fork_lauf(
             "prompt fehlt ohne Anhang oder überschreitet 20000 Zeichen",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
     if formular.prompt.starts_with('-') {
         audit_abgewiesen(
@@ -3779,7 +3779,7 @@ async fn fork_lauf(
             "prompt beginnt mit '-'",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: prompt");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
 
     let home = std::env::var_os("HOME")
@@ -3795,11 +3795,11 @@ async fn fork_lauf(
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
         };
         let lauf = ledger
             .zustand(&run_id)
-            .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"))?;
+            .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Unknown run"))?;
         let ereignisse = ledger.ereignisse(&run_id).map_err(|detail| {
             audit_fehler(&arbeit, "fork", &detail.to_string(), Some(&pfad_kopie));
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
@@ -3813,7 +3813,7 @@ async fn fork_lauf(
             let basis_id = RunId::parse(basis_str).map_err(|_| folge_konflikt("not_resumable"))?;
             let basis_lauf = ledger
                 .zustand(&basis_id)
-                .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Vorgängerlauf unbekannt"))?;
+                .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Unknown predecessor run"))?;
             if !ist_terminal_zustand(&basis_lauf.zustand) {
                 audit_abgewiesen(
                     &arbeit,
@@ -3916,10 +3916,10 @@ async fn folge_chain_id(
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
         };
         if ledger.zustand(&run_id).is_err() {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
         }
         let kette = vorfahren_ids(&ledger, &run_id)
             .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER))?;
@@ -3950,7 +3950,7 @@ async fn folge_kettenstand(
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
         };
         // Eingereihte Auftraege behalten ihr Ziel auch bei einem spaeteren
         // Fork ab diesem Lauf. Regulaere Folgen verwenden das Ende des Zweigs.
@@ -3968,7 +3968,7 @@ async fn folge_kettenstand(
         let id = letzter.as_str().to_owned();
         let lauf = ledger
             .zustand(&letzter)
-            .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"))?;
+            .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Unknown run"))?;
         let ereignisse = ledger.ereignisse(&letzter).map_err(|detail| {
             audit_fehler(&arbeit, "folge", &detail.to_string(), Some(&pfad));
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
@@ -4116,7 +4116,7 @@ async fn folge_unterbrechen_und_starten(
                 );
                 return json_fehler(
                     StatusCode::BAD_REQUEST,
-                    "Auftrag und Ergänzung dürfen zusammen höchstens 20.000 Zeichen enthalten.",
+                    "Prompt and supplement together may contain at most 20,000 characters.",
                 );
             }
         }

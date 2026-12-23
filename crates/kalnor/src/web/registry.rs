@@ -50,10 +50,7 @@ pub(super) async fn lesen() -> Response {
     .await;
     match antwort {
         Ok(wert) => Json(wert).into_response(),
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Registry konnte nicht gelesen werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not read registry"),
     }
 }
 
@@ -147,13 +144,13 @@ pub(super) async fn setzen(
 ) -> Response {
     let Ok(Json(formular)) = koerper else {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let Some(home) = std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
     else {
-        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "HOME nicht gesetzt");
+        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "HOME is not set");
     };
     let ergebnis = tokio::task::spawn_blocking(move || {
         let repo = repo_pruefen(&formular.path, &home).map_err(|e| (StatusCode::BAD_REQUEST, e))?;
@@ -187,9 +184,6 @@ pub(super) async fn setzen(
             );
             json_fehler(status, grund)
         }
-        Err(_) => json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Registry konnte nicht gespeichert werden",
-        ),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save registry"),
     }
 }
