@@ -1,0 +1,18 @@
+# Default owner for everything in the repository.
+* @andreas-hafner
+
+# Governance, CI, and automation
+/.github/ @andreas-hafner
+/CONTRIBUTING.md @andreas-hafner
+/SECURITY.md @andreas-hafner
+/AGENTS.md @andreas-hafner
+
+# Security-critical areas
+/crates/sandbox/ @andreas-hafner
+/crates/geheimnis/ @andreas-hafner
+/crates/desktop/ @andreas-hafner
+/crates/kalnor/src/web/ @andreas-hafner
+
+# Contracts and packaging
+/schemas/ @andreas-hafner
+/packaging/ @andreas-hafner

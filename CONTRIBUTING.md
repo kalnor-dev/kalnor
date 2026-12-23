@@ -2,6 +2,20 @@
 
 Thank you for your interest in contributing to Kalnor!
 
+## Before Writing Code (Issue-First Policy)
+
+- **Non-trivial changes** (new features, architectural changes, new dependencies, or breaking changes) require an issue first so scope and design are aligned before implementation.
+- **Small fixes** (isolated bug fixes, typos, documentation updates) can go directly to a pull request.
+- Keep pull requests small, focused, and easy to review.
+
+## AI-Assisted Contributions
+
+AI coding tools are allowed, but contributions must remain human-owned:
+
+- Disclose AI tool usage in the pull request template.
+- You are fully responsible for every line submitted: review, understand, and locally verify all changes before opening a PR.
+- Unreviewed or unverified drive-by AI pull requests will be closed.
+
 ## Prerequisites & Local Checks
 
 Before opening a pull request, please ensure the following checks pass from the repository root:
@@ -12,10 +26,11 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-For changes touching `desktop-shell/`:
+For changes touching `desktop-shell/` or packaging scripts:
 
 ```sh
-node --test desktop-shell/*.test.js
+(cd desktop-shell && npm ci && npm audit --omit=dev && node --test appearance.test.js tray.test.js)
+node --test scripts/package.test.mjs
 ```
 
 ## Architecture & Code Rules
@@ -30,16 +45,15 @@ Please read [docs/architektur.md](docs/architektur.md) and [AGENTS.md](AGENTS.md
 - **Strict Web CSP:** No inline scripts, no inline styles, no `setAttribute` style injections; DOM text must use `textContent`.
 - **Schema conformance:** Keep `schemas/` (JSON Schema 2020-12) and Rust types synchronized via `testdaten/` conformance tests.
 
-## Language Convention
+## Language & Localization Convention
 
-- Public CLI commands, flags, HTTP routes, JSON fields, and user-facing documentation should be in English (with German translations where applicable, e.g., `crates/kalnor/src/web/i18n/`).
-- Existing internal Rust identifiers and specification files are historically German; keep changes consistent with their surrounding module.
+- All **new** code, identifiers, comments, error messages, CLI output, HTTP routes, JSON fields, and Conventional Commit titles (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`) must be in **English** (ASCII for code, identifiers, and commits).
+- All **user-facing UI texts** (Web workspace and Desktop shell) must ship with **complete English (default) and German (`en` + `de`)** translations in the same pull request.
+- Existing legacy German internal Rust identifiers are being migrated incrementally; do not introduce new German code identifiers.
 
-## Privacy & Secrets
+## Privacy, Security & Licensing
 
 - Never commit `.env` files, API keys, tokens, personal paths, or real user data.
 - Use synthetic test fixtures (`example.com`, `example.invalid`, `127.0.0.1`) in tests and documentation.
-
-## Licensing
-
-Kalnor is licensed under `AGPL-3.0-or-later`. By submitting a contribution, you agree that your contribution will be licensed under the same `AGPL-3.0-or-later` license.
+- Do not open public issues for security vulnerabilities — follow [SECURITY.md](SECURITY.md) instead.
+- Kalnor is licensed under `AGPL-3.0-or-later`. By submitting a contribution, you agree that your contribution will be licensed under the same `AGPL-3.0-or-later` license.
