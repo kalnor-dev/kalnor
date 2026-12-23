@@ -618,7 +618,7 @@ mod tests {
         // Mehrere Arrays zaehlen zusammen.
         let mut b = kopf(3, &[]);
         b[16..24].copy_from_slice(&2u64.to_le_bytes());
-        for schluessel in [b'x', b'y'] {
+        for schluessel in *b"xy" {
             b.extend(1u64.to_le_bytes());
             b.push(schluessel);
             b.extend(9u32.to_le_bytes());

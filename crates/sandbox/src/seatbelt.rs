@@ -163,12 +163,14 @@ impl SeatbeltProfil {
                 sbpl_literal(&plan.home)?
             );
         }
+        let home_basis = plan.home.to_string_lossy();
+        let home_sauber = home_basis.trim_end_matches('/');
         for unter in SENSITIVE_HOME_ORDNER {
-            let voll = plan.home.join(unter);
+            let voll = format!("{home_sauber}/{unter}");
             let _ = writeln!(
                 sbpl,
                 "(deny file-read* file-write* (subpath \"{}\"))",
-                sbpl_literal(&voll)?
+                sbpl_escape(&voll)?
             );
         }
         for pfad in &plan.verbotene_pfade {
@@ -222,7 +224,7 @@ fn pruefe_aufruf_pfad(pfad: &Path) -> Result<(), SeatbeltFehler> {
     let text = pfad.to_string_lossy();
     if text.is_empty()
         || text.starts_with('-')
-        || !pfad.is_absolute()
+        || !text.starts_with('/')
         || text.chars().any(char::is_control)
     {
         return Err(SeatbeltFehler::ProfilPfadUngueltig(pfad.to_path_buf()));

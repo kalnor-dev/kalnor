@@ -22,6 +22,8 @@ use crate::llama::hardware::{self as llama_hw, GpuAbfrage, Hardware};
 
 /// Debug-Haken fuer Tests: Wurzelordner statt `/sys/class/drm` (nur Debug-Build).
 pub const DRM_WURZEL_ENV: &str = "KALNOR_DRM_ROOT";
+/// Debug-Haken fuer Tests: Datei statt `/proc/meminfo` (nur Debug-Build).
+pub const MEMINFO_ENV: &str = "KALNOR_MEMINFO";
 /// Lebensdauer des Zwischenspeichers der Web-Route.
 const TTL: Duration = Duration::from_secs(10);
 
@@ -199,6 +201,15 @@ fn drm_wurzel() -> PathBuf {
     PathBuf::from("/sys/class/drm")
 }
 
+fn meminfo_pfad() -> PathBuf {
+    if cfg!(debug_assertions)
+        && let Some(p) = std::env::var_os(MEMINFO_ENV).filter(|p| !p.is_empty())
+    {
+        return PathBuf::from(p);
+    }
+    PathBuf::from("/proc/meminfo")
+}
+
 fn frei_bytes(pfad: &Path) -> Option<u64> {
     let s = rustix::fs::statvfs(pfad).ok()?;
     s.f_bavail.checked_mul(s.f_frsize)
@@ -282,7 +293,7 @@ pub fn erkennen(gpu: u32) -> HardwareBild {
         });
     }
     let (ram_gesamt_mib, ram_verfuegbar_mib) =
-        llama_hw::meminfo_parsen(&std::fs::read_to_string("/proc/meminfo").unwrap_or_default());
+        llama_hw::meminfo_parsen(&std::fs::read_to_string(meminfo_pfad()).unwrap_or_default());
     let ersatz = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
     let cpu = cpuinfo_parsen(
         &std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default(),

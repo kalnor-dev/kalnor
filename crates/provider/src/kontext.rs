@@ -9,13 +9,13 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::werkzeug::INHALT_GRENZE;
-use crate::werkzeug_modus::{MAX_LESE_ZEILEN, STANDARD_LESE_ZEILEN};
+use crate::werkzeug::{INHALT_GRENZE, MAX_LESE_ZEILEN, STANDARD_LESE_ZEILEN};
 
 /// Hoechstzahl Schritte in einem `update_plan`-Aufruf.
 pub const MAX_PLAN_SCHRITTE: usize = 16;
@@ -692,14 +692,18 @@ impl SpillSpeicher {
             if meta.file_type().is_symlink() || !meta.is_dir() {
                 return Err("Spill-Ordner ist kein reguläres Verzeichnis".to_owned());
             }
+            #[cfg(unix)]
             let _ = fs::set_permissions(&self.ordner, fs::Permissions::from_mode(0o700));
             return Ok(());
         }
         let mut builder = fs::DirBuilder::new();
-        builder.recursive(true).mode(0o700);
+        builder.recursive(true);
+        #[cfg(unix)]
+        builder.mode(0o700);
         builder
             .create(&self.ordner)
             .map_err(|f| format!("Spill-Ordner nicht anlegbar: {f}"))?;
+        #[cfg(unix)]
         fs::set_permissions(&self.ordner, fs::Permissions::from_mode(0o700))
             .map_err(|f| format!("Spill-Ordner-Rechte nicht setzbar: {f}"))?;
         Ok(())
@@ -716,10 +720,11 @@ impl SpillSpeicher {
         {
             let _ = fs::remove_file(&tmp);
         }
-        let mut datei = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
+        let mut optionen = OpenOptions::new();
+        optionen.write(true).create_new(true);
+        #[cfg(unix)]
+        optionen.mode(0o600);
+        let mut datei = optionen
             .open(&tmp)
             .map_err(|f| format!("Temp-Datei nicht anlegbar: {f}"))?;
         if let Err(fehler) = datei
@@ -731,6 +736,7 @@ impl SpillSpeicher {
         }
         drop(datei);
         // Rechte explizit pruefen/setzen (unabhaengig von Prozess-umask).
+        #[cfg(unix)]
         if let Err(fehler) = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)) {
             let _ = fs::remove_file(&tmp);
             return Err(format!("Spill-Dateirechte nicht setzbar: {fehler}"));
@@ -944,6 +950,7 @@ mod tests {
         kuerze_alte_werkzeugausgaben, schaetze_verlauf_tokens,
     };
     use serde_json::{Value, json};
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
@@ -1256,12 +1263,18 @@ mod tests {
         );
 
         // Datei auf Platte pruefen: 0700 Ordner, 0600 Datei, Geheimnis vor Schreiben geschwaerzt!
-        let dir_mode = std::fs::metadata(&spill_dir).unwrap().permissions().mode() & 0o777;
-        assert_eq!(dir_mode, 0o700);
+        #[cfg(unix)]
+        {
+            let dir_mode = std::fs::metadata(&spill_dir).unwrap().permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700);
+        }
         let datei_pfad = spill_dir.join("tool-001-execute_command.log");
         assert!(datei_pfad.is_file());
-        let file_mode = std::fs::metadata(&datei_pfad).unwrap().permissions().mode() & 0o777;
-        assert_eq!(file_mode, 0o600);
+        #[cfg(unix)]
+        {
+            let file_mode = std::fs::metadata(&datei_pfad).unwrap().permissions().mode() & 0o777;
+            assert_eq!(file_mode, 0o600);
+        }
         let auf_platte = std::fs::read_to_string(&datei_pfad).unwrap();
         assert!(
             !auf_platte.contains(geheim),

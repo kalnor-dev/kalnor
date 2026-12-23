@@ -3985,6 +3985,7 @@ async fn folge_kettenstand(
     })
 }
 
+#[allow(clippy::result_large_err)]
 async fn folge_vorbereiten(
     zustand: &AppState,
     run_id: &RunId,
@@ -4221,6 +4222,7 @@ async fn folge_unterbrechen_und_starten(
     }
 }
 
+#[allow(clippy::result_large_err)]
 async fn folge_anhaenge_notizen_werkzeuge(
     zustand: &AppState,
     plan: &mut StartPlan,
@@ -4491,6 +4493,7 @@ async fn folge_plan_mit_home_und_option(
     Ok(plan)
 }
 
+#[allow(clippy::result_large_err)]
 async fn folge_plan_aus_vorgabe(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -4511,6 +4514,7 @@ async fn folge_plan_aus_vorgabe(
     .await
 }
 
+#[allow(clippy::result_large_err)]
 async fn folge_plan_aus_vorgabe_mit_modus(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -5271,6 +5275,7 @@ fn baue_gespraechskontext(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::result_large_err)]
 async fn notizen_fuer_auftrag(
     zustand: &AppState,
     pfad: &str,
@@ -5377,6 +5382,7 @@ async fn starte_lauf_kind(zustand: &AppState, plan: StartPlan, pfad: &str) -> Re
     }
 }
 
+#[allow(clippy::result_large_err)]
 async fn starte_lauf_kind_intern(
     zustand: &AppState,
     plan: StartPlan,

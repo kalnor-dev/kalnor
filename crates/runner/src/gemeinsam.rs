@@ -464,6 +464,7 @@ pub(crate) struct KernSpez {
 }
 
 /// Traegt den Loopback-Egress-Proxy und NO_PROXY in `env_explizit` ein.
+#[cfg(target_os = "linux")]
 pub(crate) fn setze_egress_proxy_env(env: &mut BTreeMap<String, String>, proxy_url: Option<&str>) {
     let Some(url) = proxy_url.filter(|u| !u.is_empty()) else {
         return;
@@ -483,6 +484,7 @@ pub(crate) fn setze_egress_proxy_env(env: &mut BTreeMap<String, String>, proxy_u
 
 /// Prueft gesetzte Proxy-Variablen: zulaessig ist ausschliesslich `http://127.0.0.1:<port>`
 /// mit gueltigem Port > 0, ohne Pfad/Query/Userinfo.
+#[cfg(target_os = "linux")]
 pub(crate) fn pruefe_egress_proxy_env(env: &BTreeMap<String, String>) -> Vec<String> {
     let mut verstoesse = Vec::new();
     for var in [

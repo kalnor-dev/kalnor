@@ -63,7 +63,7 @@ impl Huelle {
         self.argumente[0] == "-f"
             && !profil_text.is_empty()
             && !profil_text.starts_with('-')
-            && Path::new(&self.argumente[1]).is_absolute()
+            && profil_text.starts_with('/')
             && self.argumente[2] == "--"
             && self.argumente.ends_with(&innen)
     }

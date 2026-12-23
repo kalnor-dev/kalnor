@@ -811,17 +811,13 @@ fn ist_url_platzhalter(wert: &str) -> bool {
     if wert.bytes().all(|b| b == b'x' || b == b'X') || wert.bytes().all(|b| b == b'*') {
         return true;
     }
-    if (k.starts_with('<') && k.ends_with('>'))
+    (k.starts_with('<') && k.ends_with('>'))
         || (k.starts_with('%') && k.ends_with('%'))
         || (k.starts_with("${") && k.ends_with('}'))
         || (k.starts_with('$')
             && k[1..]
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_'))
-    {
-        return true;
-    }
-    false
 }
 
 fn scanne_url_passwoerter(name: &str, text: &str, aus: &mut Vec<String>) {

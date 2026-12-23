@@ -174,7 +174,7 @@ fn kollaboration_bleibt_vom_codex_strom_bis_zum_ledger_erhalten() {
     // letzte wait-Ergebnis muss einen eindeutig zugeordneten Aufruf haben.
     assert_eq!(werkzeuge.len(), 6);
     let kind = "00000000-0000-4000-8000-000000000003";
-    for (paar, (id, name, stand)) in werkzeuge.chunks_exact(2).zip([
+    for (paar, (id, name, stand)) in werkzeuge.as_chunks::<2>().0.iter().zip([
         ("item_0", "spawn_agent", "running"),
         ("item_5", "wait", "completed"),
         ("item_16", "wait", "not_found"),

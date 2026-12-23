@@ -375,10 +375,7 @@ fn ist_wurzel(pfad: &Path) -> bool {
         return true;
     }
     // Windows-Laufwerkswurzel z. B. ["c:"] oder ["C:"].
-    if komp.len() == 1 && komp[0].len() == 2 && komp[0].as_bytes()[1] == b':' {
-        return true;
-    }
-    false
+    komp.len() == 1 && komp[0].len() == 2 && komp[0].as_bytes()[1] == b':'
 }
 
 fn pfad_komponenten(pfad: &Path, case_insensitive: bool) -> Vec<String> {

@@ -53,6 +53,12 @@ pub fn befehl_timeout_s(angefordert: Option<u64>) -> u64 {
 /// Obergrenze fuer den Inhalt des Schreibwerkzeugs (1 MiB).
 pub const INHALT_GRENZE: usize = 1024 * 1024;
 
+/// Standard-Zeilenanzahl fuer `read_file` ohne explizites `limit`.
+pub const STANDARD_LESE_ZEILEN: u64 = 250;
+
+/// Hoechstzahl Zeilen pro `read_file`-Aufruf.
+pub const MAX_LESE_ZEILEN: u64 = 2000;
+
 /// Eine Anfrage an ein einzelnes Werkzeug.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

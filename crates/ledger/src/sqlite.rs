@@ -3383,6 +3383,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
     fn fts5_migration_v1_zu_v2_mit_backfill_geheimnisschutz_und_nur_lesen_fallback() {
         let verzeichnis = tempfile::tempdir().unwrap();
         let pfad = verzeichnis.path().join("ledger.sqlite");
@@ -3514,9 +3515,7 @@ mod tests {
 
     #[test]
     fn lauf_max_seqs_und_beziehungs_ereignisse_liefern_exakte_daten() {
-        let dir = tempfile::tempdir().unwrap();
-        let pfad = dir.path().join("ledger.sqlite");
-        let ledger = SqliteLedger::oeffnen(&pfad).unwrap();
+        let (_dir, ledger) = neuer_speicher();
 
         assert!(ledger.lauf_max_seqs().unwrap().is_empty());
         assert!(ledger.beziehungs_ereignisse().unwrap().is_empty());

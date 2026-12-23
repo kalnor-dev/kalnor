@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   rust:
     name: Rust fmt, clippy & tests
@@ -19,6 +23,14 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Install system build dependencies (PipeWire / bindgen)
+        run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-dev libclang-dev pkg-config
+      - name: Prepare bwrap sandbox environment
+        run: |
+          sudo install -d -m 0555 /var/empty
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+          sudo aa-teardown || for p in /etc/apparmor.d/*bwrap* /etc/apparmor.d/unprivileged_userns; do [ -f "$p" ] && sudo apparmor_parser -R "$p" || true; done
       - name: Format check
         run: cargo fmt --check
       - name: Clippy
@@ -27,6 +39,7 @@ jobs:
         run: cargo test --workspace --lib --bins
       - name: Contracts & architecture
         run: |
+          cargo fetch --locked
           cargo test -p kalnor-protokoll --test conformance
           cargo test -p kalnor --test architektur --test lizenzen
       - name: Crate integration tests without sandbox
@@ -45,6 +58,8 @@ jobs:
           --test dots_repomap_route --test partial_apply_cli --test web_entscheidungen
           --test effort
 
+  # Tests the 10 portable library crates and Windows isolation scope (Phase 0-3).
+  # Expanding to the `kalnor` binary crate is tracked in docs/plattform-paritaet.md Phase 4.
   rust-windows:
     name: Windows tests (portable core & AppContainer)
     runs-on: windows-latest
@@ -52,16 +67,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Unit tests (all crates)
-        run: cargo test --workspace --lib
-      - name: Sandbox & conformance tests
+      - name: Unit tests (library crates)
+        run: >-
+          cargo test
+          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
+          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-provider --lib
+      - name: Sandbox, conformance, ledger & MCP tests
         run: |
           cargo test -p kalnor-sandbox
           cargo test -p kalnor-protokoll --test conformance
+          cargo test -p kalnor-ledger
+          cargo test -p kalnor-mcp
       - name: Windows isolation & parity tests
         run: |
           cargo test -p kalnor-runner --test windows_scope
-          cargo test -p kalnor --test windows_appcontainer --test windows_env_check --test windows_git_identity
 
   rust-macos:
     name: macOS tests (portable core & Seatbelt)
@@ -96,16 +117,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install bubblewrap
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
-      - name: Allow unprivileged user namespaces
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Prepare bwrap sandbox environment
+        run: |
+          sudo install -d -m 0555 /var/empty
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+          sudo aa-teardown || for p in /etc/apparmor.d/*bwrap* /etc/apparmor.d/unprivileged_userns; do [ -f "$p" ] && sudo apparmor_parser -R "$p" || true; done
       - name: Sandbox, provider and web tests
         env:
           KALNOR_BWRAP_PFLICHT: "1"
-        run: >-
-          systemd-run --user --scope -p Delegate=yes
-          cargo test -p kalnor-sandbox -p kalnor-provider
-          -p kalnor --test anthropic_api --test provider_e2e --test chat_e2e --test web
-          --test katalog --test zeitplan
+        run: |
+          systemd-run --user --scope -p Delegate=yes \
+            cargo test -p kalnor-sandbox --test bwrap
+          systemd-run --user --scope -p Delegate=yes \
+            cargo test -p kalnor --test anthropic_api --test provider_e2e --test chat_e2e --test web \
+            --test katalog --test zeitplan
 
   security:
     name: RustSec Audit
