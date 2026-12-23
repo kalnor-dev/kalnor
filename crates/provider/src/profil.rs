@@ -435,42 +435,16 @@ fn lokal_basis_url() -> String {
 /// Sicherheitsgrenze der Klasse `local`: alles andere wird abgelehnt, auch
 /// URLs mit Zugangsdaten (`http://127.0.0.1@example.com/`).
 pub fn loopback_url_pruefen(url: &str) -> Result<(), String> {
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .ok_or_else(|| format!("Adresse {url} ist nicht http(s)"))?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') {
-        return Err(format!("Adresse {url} enthält Zugangsdaten"));
-    }
-    let (host, port) = if let Some(innen) = authority.strip_prefix('[') {
-        let (host, nach) = innen
-            .split_once(']')
-            .ok_or_else(|| format!("Adresse {url} ist ungültig"))?;
-        (host, nach.strip_prefix(':'))
-    } else {
-        match authority.rsplit_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (authority, None),
+    use kalnor_geheimnis::net::{AuthorityError, is_loopback_host, parse_authority};
+    let auth = parse_authority(url).map_err(|err| match err {
+        AuthorityError::MissingScheme | AuthorityError::InvalidScheme => {
+            format!("Adresse {url} ist nicht http(s)")
         }
-    };
-    if let Some(port) = port
-        && port.parse::<u16>().is_err()
-    {
-        return Err(format!("Adresse {url} hat einen ungültigen Port"));
-    }
-    let loopback = if host.eq_ignore_ascii_case("localhost") {
-        true
-    } else {
-        match host.parse::<std::net::IpAddr>() {
-            Ok(std::net::IpAddr::V4(ip)) => ip.is_loopback(),
-            Ok(std::net::IpAddr::V6(ip)) => {
-                ip.is_loopback() || ip.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
-            }
-            Err(_) => false,
-        }
-    };
-    if loopback {
+        AuthorityError::ContainsUserinfo => format!("Adresse {url} enthält Zugangsdaten"),
+        AuthorityError::InvalidPort => format!("Adresse {url} hat einen ungültigen Port"),
+        _ => format!("Adresse {url} ist ungültig"),
+    })?;
+    if is_loopback_host(&auth.host) {
         Ok(())
     } else {
         Err(format!(
@@ -481,19 +455,15 @@ pub fn loopback_url_pruefen(url: &str) -> Result<(), String> {
 
 /// Ob eine Adresse ein privates Literal ist (RFC 1918, `fd00::/8`); Namen zaehlen nie.
 fn privates_literal(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("http://") else {
+    let Ok(auth) = kalnor_geheimnis::net::parse_authority(url) else {
         return false;
     };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = match authority.strip_prefix('[') {
-        Some(innen) => innen.split(']').next().unwrap_or_default(),
-        None => authority.rsplit_once(':').map_or(authority, |(h, _)| h),
-    };
-    match host.parse::<std::net::IpAddr>() {
-        Ok(std::net::IpAddr::V4(ip)) => ip.is_private(),
-        Ok(std::net::IpAddr::V6(ip)) => ip.segments()[0] & 0xff00 == 0xfd00,
-        Err(_) => false,
+    if auth.scheme != "http" {
+        return false;
     }
+    auth.host
+        .parse::<std::net::IpAddr>()
+        .is_ok_and(kalnor_geheimnis::net::is_lan_literal_ip)
 }
 
 /// S1 fuer Ziele der Klasse `external`: `https` Pflicht; `http` nur an Loopback (auch mit
