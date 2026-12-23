@@ -1787,6 +1787,7 @@ dependencies = [
 name = "kalnor-sandbox"
 version = "0.1.0"
 dependencies = [
+ "kalnor-geheimnis",
  "serde",
  "serde_json",
  "tempfile",

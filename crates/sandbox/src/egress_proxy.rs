@@ -305,29 +305,7 @@ fn vermerke(
 /// Link-Local/Metadata-Ziel ist.
 #[must_use]
 pub fn ist_privates_ziel(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_multicast()
-                || v4.is_broadcast()
-                || v4.octets()[0] == 0
-                || (v4.octets()[0] == 100 && (v4.octets()[1] & 0b1100_0000) == 64)
-        }
-        IpAddr::V6(v6) => {
-            if let Some(mapped) = v6.to_ipv4_mapped() {
-                return ist_privates_ziel(IpAddr::V4(mapped));
-            }
-            let seg = v6.segments();
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (seg[0] & 0xfe00) == 0xfc00
-                || (seg[0] & 0xffc0) == 0xfe80
-        }
-    }
+    kalnor_geheimnis::net::is_private_ip(ip)
 }
 
 fn pruefe_und_aufloesen(

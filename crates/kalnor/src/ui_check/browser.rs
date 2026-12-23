@@ -105,25 +105,17 @@ struct RoherText {
 /// Prueft, dass die Ziel-URL ausschliesslich Loopback HTTP ohne Userinfo ist.
 pub fn pruefe_loopback_url(url: &str) -> Result<(), Fehler> {
     let sauber = url.trim();
-    let Some(rest) = sauber.strip_prefix("http://") else {
+    let auth = kalnor_geheimnis::net::parse_authority(sauber)
+        .map_err(|err| Fehler::Bedienung(format!("ui-check: {err}: {sauber}")))?;
+    if auth.scheme != "http" {
         return Err(Fehler::Bedienung(format!(
             "ui-check: nur Loopback-http:// erlaubt, abgelehnt: {sauber}"
         )));
-    };
-    let autoritaet = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if autoritaet.is_empty() || autoritaet.contains('@') {
-        return Err(Fehler::Bedienung(format!(
-            "ui-check: ungueltiger Host in URL: {sauber}"
-        )));
     }
-    let host = if let Some(h) = autoritaet.strip_prefix('[') {
-        h.split(']').next().unwrap_or("")
-    } else {
-        autoritaet.split(':').next().unwrap_or("")
-    };
-    if !matches!(host, "127.0.0.1" | "localhost" | "::1") {
+    if !kalnor_geheimnis::net::is_loopback_host(&auth.host) {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: nur Loopback-Ziele (127.0.0.1, localhost, [::1]) erlaubt, nicht `{host}`"
+            "ui-check: nur Loopback-Ziele (127.0.0.1, localhost, [::1]) erlaubt, nicht `{}`",
+            auth.host
         )));
     }
     Ok(())
