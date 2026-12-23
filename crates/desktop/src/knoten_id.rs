@@ -33,6 +33,7 @@ impl fmt::Display for NodeIdError {
 
 impl std::error::Error for NodeIdError {}
 
+/// Geparste Elementkennung fuer UI-Automation- und AXUIElement-Backends.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KnotenId {
     /// Fenster-Handle (Windows) oder Prozesskennung (macOS).
@@ -55,6 +56,7 @@ pub fn pruefsumme(rolle: &str, name: &str) -> u32 {
 }
 
 impl KnotenId {
+    /// Erzeugt eine neue Elementkennung samt FNV-1a-Pruefsumme aus Rolle und Name.
     #[must_use]
     pub fn neu(anker: u64, weg: Vec<u32>, rolle: &str, name: &str) -> Self {
         Self {

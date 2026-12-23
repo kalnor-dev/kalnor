@@ -20,6 +20,7 @@ impl Melder {
     }
 }
 
+/// Session-Bus-Anbindung fuer KWin-Skriptabfragen und Fensteraktivierung.
 pub struct Kwin {
     verbindung: Connection,
     name: String,
@@ -84,6 +85,11 @@ fn sicher(s: &str) -> bool {
 
 impl Kwin {
     /// Verbindet mit dem Session-Bus und belegt den Dienstnamen.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn der Session-Bus nicht erreichbar ist,
+    /// `XDG_RUNTIME_DIR` fehlt oder der Skriptordner nicht angelegt werden kann.
     pub async fn verbinden() -> Ergebnis<Self> {
         let (tx, empfang) = mpsc::unbounded_channel();
         static LFD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -113,6 +119,11 @@ impl Kwin {
     }
 
     /// Alle Fenster, das aktive mit `aktiv=true`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei ungueltigem Namen/Nonce, Schreibfehlern,
+    /// KWin-Skript-/DBus-Fehlern oder ungueltiger JSON-Antwort.
     pub async fn fenster(&mut self) -> Ergebnis<Vec<Fenster>> {
         self.zaehler += 1;
         let nonce = format!("n{}x{}", std::process::id(), self.zaehler);
@@ -131,6 +142,11 @@ impl Kwin {
 
     /// Aktiviert das Fenster mit dieser UUID und holt es nach vorn. Ob KWin es
     /// danach als aktiv meldet, prueft der Aufrufer per Abfrage (Fokus ist asynchron).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei ungueltiger UUID, Schreib-/DBus-Fehlern, wenn das
+    /// Fenster minimiert ist oder nicht gefunden wurde.
     pub async fn aktivieren(&mut self, uuid: &str) -> Ergebnis<()> {
         if !sicher_uuid(uuid) {
             return Err(fehler("Fenster-UUID ungueltig"));

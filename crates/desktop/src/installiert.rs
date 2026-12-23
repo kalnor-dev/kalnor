@@ -35,12 +35,18 @@ const HAUPTKATEGORIEN: &[&str] = &[
     "Utility",
 ];
 
+/// Beschreibung einer auf dem System gefundenen Anwendung (ohne Ausfuehrungspfad).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallierteApp {
+    /// Kanonische, kleingeschriebene App-Kennung.
     pub id: String,
+    /// Abweichende Fensterklasse (`StartupWMClass` unter Linux), falls vorhanden.
     pub alias: Option<String>,
+    /// Bereinigter Anzeigename der Anwendung.
     pub name: String,
+    /// Icon-Name laut Desktop-Eintrag (leer, falls nicht ermittelt).
     pub icon: String,
+    /// Normalisierte Hauptkategorie (leer, falls unbekannt).
     pub kategorie: String,
 }
 

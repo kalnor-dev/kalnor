@@ -36,18 +36,51 @@ use kalnor_protocol::{Ereignis, NeuesEreignis, RunId};
 /// den Ereignis-Vertrag geprueft.
 pub trait EventStore {
     /// Haengt ein neues Ereignis an den Lauf an und liefert das gespeicherte.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::UngueltigesEreignis`, wenn der Umschlag den
+    /// Vertrag verletzt, `EventStoreFehler::Sqlite` bei Speicherfehlern,
+    /// `EventStoreFehler::Serialisierung` bei JSON-/Hash-Fehlern oder
+    /// `EventStoreFehler::Intern` bei Sperr- oder Ueberlauffehlern.
     fn anhaengen(
         &self,
         run_id: &RunId,
         ereignis: &NeuesEreignis,
     ) -> Result<Ereignis, EventStoreFehler>;
     /// Liefert alle Ereignisse des Laufs in `seq`-Reihenfolge.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Speicherfehlern,
+    /// `EventStoreFehler::Serialisierung` bei JSON-Fehlern oder
+    /// `EventStoreFehler::Intern`, wenn der Verbindungs-Mutex vergiftet ist.
     fn ereignisse(&self, run_id: &RunId) -> Result<Vec<Ereignis>, EventStoreFehler>;
     /// Liefert den Kopf des Laufs, falls Ereignisse existieren.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Speicherfehlern oder
+    /// `EventStoreFehler::Intern` bei Sperr- oder Konvertierungsfehlern.
     fn kopf(&self, run_id: &RunId) -> Result<Option<LaufKopf>, EventStoreFehler>;
     /// Liefert alle Lauf-IDs, fuer die Ereignisse oder ein Kopf existieren.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Speicherfehlern oder
+    /// `EventStoreFehler::Intern` bei vergiftetem Mutex oder ungueltiger
+    /// Lauf-ID in der Datenbank.
     fn lauf_ids(&self) -> Result<Vec<RunId>, EventStoreFehler>;
     /// Prueft die Kette auf Manipulation, Umordnung und Abschneiden am Ende.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::LaufFehlt` oder `EventStoreFehler::KopfFehlt`
+    /// bei fehlenden Eintraegen, `EventStoreFehler::NichtKanonisch`,
+    /// `EventStoreFehler::FremdeRunId`, `EventStoreFehler::Abschneiden`,
+    /// `EventStoreFehler::Kette` oder `EventStoreFehler::KopfHashStimmtNicht`
+    /// bei Integritaetsverletzungen sowie `EventStoreFehler::Sqlite`,
+    /// `EventStoreFehler::Serialisierung` oder `EventStoreFehler::Intern`.
     fn pruefe_lauf(&self, run_id: &RunId) -> Result<(), EventStoreFehler>;
 }
 
@@ -58,10 +91,27 @@ pub trait EventStore {
 /// Schreiber den Lease halten muss. Das Uebergangsprotokoll ist append-only.
 pub trait StateStore {
     /// Legt einen Lauf im Ausgangszustand der Lebenszyklus-Tabelle an.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::Existiert`, wenn der Lauf bereits angelegt ist,
+    /// `ZustandsFehler::Lebenszyklus`, `ZustandsFehler::Sqlite` oder
+    /// `ZustandsFehler::Intern`.
     fn anlegen(&self, run_id: &RunId) -> Result<(), ZustandsFehler>;
     /// Liefert den aktuellen Zustand inklusive Lease.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, wenn der Lauf unbekannt ist,
+    /// sowie `ZustandsFehler::Sqlite` oder `ZustandsFehler::Intern`.
     fn zustand(&self, run_id: &RunId) -> Result<LaufZustand, ZustandsFehler>;
     /// Nimmt den Lease fuer `owner`; die Epoche steigt um eins.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, `ZustandsFehler::Beendet`,
+    /// `ZustandsFehler::LeaseBelegt`, `ZustandsFehler::Lebenszyklus`,
+    /// `ZustandsFehler::Sqlite` oder `ZustandsFehler::Intern`.
     fn lease_nehmen(
         &self,
         run_id: &RunId,
@@ -69,6 +119,13 @@ pub trait StateStore {
         lease_ms: u64,
     ) -> Result<Lease, ZustandsFehler>;
     /// Verlaengert einen gehaltenen Lease.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, `ZustandsFehler::Beendet`,
+    /// `ZustandsFehler::VeralteteEpoche`, `ZustandsFehler::LeaseBelegt`,
+    /// `ZustandsFehler::Lebenszyklus`, `ZustandsFehler::Sqlite` oder
+    /// `ZustandsFehler::Intern`.
     fn lease_erneuern(
         &self,
         run_id: &RunId,
@@ -77,9 +134,21 @@ pub trait StateStore {
         lease_ms: u64,
     ) -> Result<Lease, ZustandsFehler>;
     /// Gibt einen gehaltenen Lease ab.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, `ZustandsFehler::VeralteteEpoche`,
+    /// `ZustandsFehler::LeaseBelegt`, `ZustandsFehler::Sqlite` oder
+    /// `ZustandsFehler::Intern`.
     fn lease_abgeben(&self, run_id: &RunId, owner: &str, epoche: u64)
     -> Result<(), ZustandsFehler>;
     /// Uebernimmt einen freien oder abgelaufenen Lease.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, `ZustandsFehler::Beendet`,
+    /// `ZustandsFehler::LeaseBelegt`, `ZustandsFehler::Lebenszyklus`,
+    /// `ZustandsFehler::Sqlite` oder `ZustandsFehler::Intern`.
     fn lease_uebernehmen(
         &self,
         run_id: &RunId,
@@ -88,6 +157,12 @@ pub trait StateStore {
     ) -> Result<Lease, ZustandsFehler>;
     /// Bricht einen Lease eines nachweislich toten Owners: CAS auf den alten
     /// Owner, die Epoche steigt um eins, unabhaengig vom Ablauf.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, `ZustandsFehler::Beendet`,
+    /// `ZustandsFehler::LeaseBelegt`, `ZustandsFehler::Lebenszyklus`,
+    /// `ZustandsFehler::Sqlite` oder `ZustandsFehler::Intern`.
     fn lease_brechen(
         &self,
         run_id: &RunId,
@@ -96,6 +171,14 @@ pub trait StateStore {
         lease_ms: u64,
     ) -> Result<Lease, ZustandsFehler>;
     /// Fuehrt einen erlaubten Uebergang aus und protokolliert ihn.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::LaufFehlt`, `ZustandsFehler::Beendet`,
+    /// `ZustandsFehler::Revisionskonflikt`, `ZustandsFehler::VeralteteEpoche`,
+    /// `ZustandsFehler::LeaseBelegt`, `ZustandsFehler::VerbotenerUebergang`,
+    /// `ZustandsFehler::Lebenszyklus`, `ZustandsFehler::Sqlite` oder
+    /// `ZustandsFehler::Intern`.
     fn uebergang(
         &self,
         run_id: &RunId,
@@ -105,6 +188,11 @@ pub trait StateStore {
         owner: &str,
     ) -> Result<u64, ZustandsFehler>;
     /// Liefert das Uebergangsprotokoll des Laufs.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::Sqlite` bei Speicherfehlern oder
+    /// `ZustandsFehler::Intern` bei Sperr- oder Konvertierungsfehlern.
     fn uebergaenge(&self, run_id: &RunId) -> Result<Vec<Uebergang>, ZustandsFehler>;
 }
 
@@ -112,6 +200,13 @@ pub trait StateStore {
 /// Uebergang in derselben Schreibtransaktion aus. Zwischen beiden Schritten
 /// gibt es keinen beobachtbaren Zustand.
 pub trait LaufSpeicher: EventStore + StateStore {
+    /// Haengt `ereignis` an und wechselt den Zustand atomar nach `nach`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `LaufFehler::Event` bei Fehlern beim Anhaengen des Ereignisses
+    /// oder `LaufFehler::Zustand` bei CAS-, Lease-, Uebergangs- oder
+    /// Speicherfehlern.
     fn uebergang_mit_ereignis(
         &self,
         run_id: &RunId,

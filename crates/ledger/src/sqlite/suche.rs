@@ -156,52 +156,8 @@ pub(super) fn indexiere_ereignis(
         return Ok(());
     };
 
-    let mut meta_geaendert = false;
-    if doc.started_ts.is_empty() && !aenderung.ts.is_empty() {
-        doc.started_ts.clone_from(&aenderung.ts);
-        meta_geaendert = true;
-    }
-    if doc.updated_ts != aenderung.ts && !aenderung.ts.is_empty() {
-        doc.updated_ts.clone_from(&aenderung.ts);
-        meta_geaendert = true;
-    }
-    if let Some(backend) = &aenderung.backend
-        && !backend.is_empty()
-        && doc.backend != *backend
-    {
-        doc.backend.clone_from(backend);
-        meta_geaendert = true;
-    }
-    if let Some(model) = &aenderung.model
-        && !model.is_empty()
-        && doc.model != *model
-    {
-        doc.model.clone_from(model);
-        meta_geaendert = true;
-    }
-    if let Some(cwd) = &aenderung.cwd
-        && !cwd.is_empty()
-        && doc.cwd != *cwd
-    {
-        doc.cwd.clone_from(cwd);
-        meta_geaendert = true;
-    }
-
-    let mut text_geaendert = false;
-    if aenderung.hat_text() {
-        if let Some(task) = &aenderung.task {
-            text_geaendert |= text_anhaengen(&mut doc.task, task, MAX_TASK_ZEICHEN);
-        }
-        if let Some(text) = &aenderung.assistant_text {
-            text_geaendert |= text_anhaengen(&mut doc.assistant_text, text, MAX_ASSISTENT_ZEICHEN);
-        }
-        if let Some(tool) = &aenderung.tool_text {
-            text_geaendert |= text_anhaengen(&mut doc.tool_text, tool, MAX_TOOL_ZEICHEN);
-        }
-        if let Some(fehler) = &aenderung.error_text {
-            text_geaendert |= text_anhaengen(&mut doc.error_text, fehler, MAX_FEHLER_ZEICHEN);
-        }
-    }
+    let meta_geaendert = aktualisiere_such_meta(&mut doc, &aenderung);
+    let text_geaendert = aktualisiere_such_text(&mut doc, &aenderung);
 
     if text_geaendert {
         verbindung.execute(
@@ -241,6 +197,137 @@ pub(super) fn indexiere_ereignis(
     Ok(())
 }
 
+fn aktualisiere_such_meta(doc: &mut SuchDokument, aenderung: &crate::suche::SuchAenderung) -> bool {
+    let mut geaendert = false;
+    if doc.started_ts.is_empty() && !aenderung.ts.is_empty() {
+        doc.started_ts.clone_from(&aenderung.ts);
+        geaendert = true;
+    }
+    if doc.updated_ts != aenderung.ts && !aenderung.ts.is_empty() {
+        doc.updated_ts.clone_from(&aenderung.ts);
+        geaendert = true;
+    }
+    for (ziel, quelle) in [
+        (&mut doc.backend, aenderung.backend.as_deref()),
+        (&mut doc.model, aenderung.model.as_deref()),
+        (&mut doc.cwd, aenderung.cwd.as_deref()),
+    ] {
+        if let Some(wert) = quelle
+            && !wert.is_empty()
+            && ziel.as_str() != wert
+        {
+            ziel.clear();
+            ziel.push_str(wert);
+            geaendert = true;
+        }
+    }
+    geaendert
+}
+
+fn aktualisiere_such_text(doc: &mut SuchDokument, aenderung: &crate::suche::SuchAenderung) -> bool {
+    if !aenderung.hat_text() {
+        return false;
+    }
+    let mut geaendert = false;
+    if let Some(task) = &aenderung.task {
+        geaendert |= text_anhaengen(&mut doc.task, task, MAX_TASK_ZEICHEN);
+    }
+    if let Some(text) = &aenderung.assistant_text {
+        geaendert |= text_anhaengen(&mut doc.assistant_text, text, MAX_ASSISTENT_ZEICHEN);
+    }
+    if let Some(tool) = &aenderung.tool_text {
+        geaendert |= text_anhaengen(&mut doc.tool_text, tool, MAX_TOOL_ZEICHEN);
+    }
+    if let Some(fehler) = &aenderung.error_text {
+        geaendert |= text_anhaengen(&mut doc.error_text, fehler, MAX_FEHLER_ZEICHEN);
+    }
+    geaendert
+}
+
+fn lade_suchdokumente(verbindung: &Connection) -> Result<Vec<SuchDokument>, EventStoreFehler> {
+    let mut stmt =
+        verbindung.prepare("SELECT run_id, kanonisch FROM ereignis ORDER BY run_id, seq")?;
+    let mut zeilen = stmt.query([])?;
+    let mut docs: Vec<SuchDokument> = Vec::new();
+    let mut aktuell: Option<SuchDokument> = None;
+    while let Some(zeile) = zeilen.next()? {
+        let run_id: String = zeile.get(0)?;
+        let kanonisch: String = zeile.get(1)?;
+        let Some(ereignis) = ereignis_gefiltert_parsen(&kanonisch) else {
+            continue;
+        };
+        let Some(aenderung) = aenderung_aus_ereignis(&ereignis) else {
+            continue;
+        };
+        if aktuell.as_ref().is_some_and(|d| d.run_id != run_id)
+            && let Some(fertig) = aktuell.take()
+        {
+            docs.push(fertig);
+        }
+        let doc = aktuell.get_or_insert_with(|| SuchDokument::neu(run_id));
+        doc.uebernehme(&aenderung);
+    }
+    if let Some(fertig) = aktuell {
+        docs.push(fertig);
+    }
+    Ok(docs)
+}
+
+fn dokument_zu_treffer(
+    doc: SuchDokument,
+    woerter: &[String],
+    zustaende: &std::collections::HashMap<String, String>,
+) -> Option<SuchTreffer> {
+    let gesamt = format!(
+        "{}\n{}\n{}\n{}\n{}",
+        doc.run_id, doc.task, doc.assistant_text, doc.tool_text, doc.error_text
+    )
+    .to_lowercase();
+    if !woerter.iter().all(|w| gesamt.contains(w.as_str())) {
+        return None;
+    }
+    let (feld, quelle) = [
+        ("task", doc.task.as_str()),
+        ("assistant_text", doc.assistant_text.as_str()),
+        ("tool_text", doc.tool_text.as_str()),
+        ("error_text", doc.error_text.as_str()),
+        ("run_id", doc.run_id.as_str()),
+    ]
+    .into_iter()
+    .find(|(_, text)| {
+        let klein = text.to_lowercase();
+        woerter.iter().any(|w| klein.contains(w.as_str()))
+    })
+    .unwrap_or(("task", doc.task.as_str()));
+    let snippet = kalnor_security::filtern(&auftrag_vorschau(quelle));
+    let task_preview = kalnor_security::filtern(&auftrag_vorschau(&doc.task));
+    let state = zustaende
+        .get(&doc.run_id)
+        .cloned()
+        .unwrap_or_else(|| "unknown".to_owned());
+    Some(SuchTreffer {
+        run_id: doc.run_id,
+        backend: if doc.backend.is_empty() {
+            "unknown".to_owned()
+        } else {
+            doc.backend
+        },
+        model: if doc.model.is_empty() {
+            "unknown".to_owned()
+        } else {
+            doc.model
+        },
+        cwd: doc.cwd,
+        state,
+        started_ts: doc.started_ts,
+        updated_ts: doc.updated_ts,
+        task_preview,
+        snippet,
+        matched_field: feld.to_owned(),
+        rank_score: 1000,
+    })
+}
+
 /// Schreibfreier Fallback fuer nur-lesend geoeffnete v1-Datenbanken ohne `run_search_fts`.
 pub(super) fn suche_ohne_fts(
     verbindung: &Connection,
@@ -267,94 +354,18 @@ pub(super) fn suche_ohne_fts(
         }
     }
 
-    let mut stmt =
-        verbindung.prepare("SELECT run_id, kanonisch FROM ereignis ORDER BY run_id, seq")?;
-    let mut zeilen = stmt.query([])?;
-    let mut docs: Vec<SuchDokument> = Vec::new();
-    let mut aktuell: Option<SuchDokument> = None;
-    while let Some(zeile) = zeilen.next()? {
-        let run_id: String = zeile.get(0)?;
-        let kanonisch: String = zeile.get(1)?;
-        let Some(ereignis) = ereignis_gefiltert_parsen(&kanonisch) else {
-            continue;
-        };
-        let Some(aenderung) = aenderung_aus_ereignis(&ereignis) else {
-            continue;
-        };
-        if aktuell.as_ref().is_some_and(|d| d.run_id != run_id)
-            && let Some(fertig) = aktuell.take()
-        {
-            docs.push(fertig);
-        }
-        let doc = aktuell.get_or_insert_with(|| SuchDokument::neu(run_id));
-        doc.uebernehme(&aenderung);
-    }
-    if let Some(fertig) = aktuell {
-        docs.push(fertig);
-    }
-
+    let docs = lade_suchdokumente(verbindung)?;
     let projekt_klein = projekt_filter.map(str::to_lowercase);
-    let mut treffer = Vec::new();
-    for doc in docs {
-        if let Some(b) = backend_filter
-            && !doc.backend.eq_ignore_ascii_case(b)
-        {
-            continue;
-        }
-        if let Some(p) = &projekt_klein
-            && !doc.cwd.to_lowercase().contains(p.as_str())
-        {
-            continue;
-        }
-        let gesamt = format!(
-            "{}\n{}\n{}\n{}\n{}",
-            doc.run_id, doc.task, doc.assistant_text, doc.tool_text, doc.error_text
-        )
-        .to_lowercase();
-        if !woerter.iter().all(|w| gesamt.contains(w.as_str())) {
-            continue;
-        }
-        let (feld, quelle) = [
-            ("task", doc.task.as_str()),
-            ("assistant_text", doc.assistant_text.as_str()),
-            ("tool_text", doc.tool_text.as_str()),
-            ("error_text", doc.error_text.as_str()),
-            ("run_id", doc.run_id.as_str()),
-        ]
+    let mut treffer: Vec<SuchTreffer> = docs
         .into_iter()
-        .find(|(_, text)| {
-            let klein = text.to_lowercase();
-            woerter.iter().any(|w| klein.contains(w.as_str()))
+        .filter(|doc| {
+            backend_filter.is_none_or(|b| doc.backend.eq_ignore_ascii_case(b))
+                && projekt_klein
+                    .as_deref()
+                    .is_none_or(|p| doc.cwd.to_lowercase().contains(p))
         })
-        .unwrap_or(("task", doc.task.as_str()));
-        let snippet = kalnor_security::filtern(&auftrag_vorschau(quelle));
-        let task_preview = kalnor_security::filtern(&auftrag_vorschau(&doc.task));
-        let state = zustaende
-            .get(&doc.run_id)
-            .cloned()
-            .unwrap_or_else(|| "unknown".to_owned());
-        treffer.push(SuchTreffer {
-            run_id: doc.run_id,
-            backend: if doc.backend.is_empty() {
-                "unknown".to_owned()
-            } else {
-                doc.backend
-            },
-            model: if doc.model.is_empty() {
-                "unknown".to_owned()
-            } else {
-                doc.model
-            },
-            cwd: doc.cwd,
-            state,
-            started_ts: doc.started_ts,
-            updated_ts: doc.updated_ts,
-            task_preview,
-            snippet,
-            matched_field: feld.to_owned(),
-            rank_score: 1000,
-        });
-    }
+        .filter_map(|doc| dokument_zu_treffer(doc, &woerter, &zustaende))
+        .collect();
     treffer.sort_by(|a, b| {
         b.updated_ts
             .cmp(&a.updated_ts)

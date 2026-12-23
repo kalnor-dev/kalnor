@@ -29,8 +29,80 @@ struct Daten {
     format: spa::param::video::VideoInfoRaw,
 }
 
+fn baue_format_pod() -> Ergebnis<Vec<u8>> {
+    let obj = spa::pod::object!(
+        spa::utils::SpaTypes::ObjectParamFormat,
+        spa::param::ParamType::EnumFormat,
+        spa::pod::property!(
+            spa::param::format::FormatProperties::MediaType,
+            Id,
+            spa::param::format::MediaType::Video
+        ),
+        spa::pod::property!(
+            spa::param::format::FormatProperties::MediaSubtype,
+            Id,
+            spa::param::format::MediaSubtype::Raw
+        ),
+        spa::pod::property!(
+            spa::param::format::FormatProperties::VideoFormat,
+            Choice,
+            Enum,
+            Id,
+            spa::param::video::VideoFormat::BGRx,
+            spa::param::video::VideoFormat::BGRx,
+            spa::param::video::VideoFormat::BGRA,
+            spa::param::video::VideoFormat::RGBx,
+            spa::param::video::VideoFormat::RGBA,
+            spa::param::video::VideoFormat::RGB,
+            spa::param::video::VideoFormat::BGR,
+        ),
+        spa::pod::property!(
+            spa::param::format::FormatProperties::VideoSize,
+            Choice,
+            Range,
+            Rectangle,
+            spa::utils::Rectangle {
+                width: 640,
+                height: 480
+            },
+            spa::utils::Rectangle {
+                width: 1,
+                height: 1
+            },
+            spa::utils::Rectangle {
+                width: 8192,
+                height: 8192
+            }
+        ),
+        spa::pod::property!(
+            spa::param::format::FormatProperties::VideoFramerate,
+            Choice,
+            Range,
+            Fraction,
+            spa::utils::Fraction { num: 25, denom: 1 },
+            spa::utils::Fraction { num: 0, denom: 1 },
+            spa::utils::Fraction {
+                num: 1000,
+                denom: 1
+            }
+        ),
+    );
+    Ok(spa::pod::serialize::PodSerializer::serialize(
+        std::io::Cursor::new(Vec::new()),
+        &spa::pod::Value::Object(obj),
+    )
+    .map_err(|e| fehler(format!("Pod: {e:?}")))?
+    .0
+    .into_inner())
+}
+
 /// Blockierend (eigener Thread, `spawn_blocking`). Genau ein Frame oder Fehler
 /// nach `frist`.
+///
+/// # Errors
+///
+/// Liefert `Fehler` bei PipeWire-/Pod-/Timer-Fehlern, nicht unterstuetztem
+/// Pixelformat, ungueltiger Frame-Groesse oder Ablauf von `frist`.
 pub fn einzelbild(fd: OwnedFd, node: u32, frist: Duration) -> Ergebnis<Frame> {
     pw::init();
     let pw_fehler = |e: pw::Error| fehler(format!("PipeWire: {e}"));
@@ -112,70 +184,7 @@ pub fn einzelbild(fd: OwnedFd, node: u32, frist: Duration) -> Ergebnis<Frame> {
         .register()
         .map_err(pw_fehler)?;
 
-    let obj = spa::pod::object!(
-        spa::utils::SpaTypes::ObjectParamFormat,
-        spa::param::ParamType::EnumFormat,
-        spa::pod::property!(
-            spa::param::format::FormatProperties::MediaType,
-            Id,
-            spa::param::format::MediaType::Video
-        ),
-        spa::pod::property!(
-            spa::param::format::FormatProperties::MediaSubtype,
-            Id,
-            spa::param::format::MediaSubtype::Raw
-        ),
-        spa::pod::property!(
-            spa::param::format::FormatProperties::VideoFormat,
-            Choice,
-            Enum,
-            Id,
-            spa::param::video::VideoFormat::BGRx,
-            spa::param::video::VideoFormat::BGRx,
-            spa::param::video::VideoFormat::BGRA,
-            spa::param::video::VideoFormat::RGBx,
-            spa::param::video::VideoFormat::RGBA,
-            spa::param::video::VideoFormat::RGB,
-            spa::param::video::VideoFormat::BGR,
-        ),
-        spa::pod::property!(
-            spa::param::format::FormatProperties::VideoSize,
-            Choice,
-            Range,
-            Rectangle,
-            spa::utils::Rectangle {
-                width: 640,
-                height: 480
-            },
-            spa::utils::Rectangle {
-                width: 1,
-                height: 1
-            },
-            spa::utils::Rectangle {
-                width: 8192,
-                height: 8192
-            }
-        ),
-        spa::pod::property!(
-            spa::param::format::FormatProperties::VideoFramerate,
-            Choice,
-            Range,
-            Fraction,
-            spa::utils::Fraction { num: 25, denom: 1 },
-            spa::utils::Fraction { num: 0, denom: 1 },
-            spa::utils::Fraction {
-                num: 1000,
-                denom: 1
-            }
-        ),
-    );
-    let bytes: Vec<u8> = spa::pod::serialize::PodSerializer::serialize(
-        std::io::Cursor::new(Vec::new()),
-        &spa::pod::Value::Object(obj),
-    )
-    .map_err(|e| fehler(format!("Pod: {e:?}")))?
-    .0
-    .into_inner();
+    let bytes = baue_format_pod()?;
     let mut params = [spa::pod::Pod::from_bytes(&bytes).ok_or_else(|| fehler("Pod ungueltig"))?];
 
     stream

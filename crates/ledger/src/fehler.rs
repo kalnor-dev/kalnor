@@ -12,23 +12,47 @@ pub enum EventStoreFehler {
     /// Der vollstaendige Umschlag verletzt den Ereignis-Vertrag.
     UngueltigesEreignis(String),
     /// Zum Lauf existieren keine Ereignisse.
-    LaufFehlt { run_id: String },
+    LaufFehlt {
+        /// Kennung des gesuchten Laufs.
+        run_id: String,
+    },
     /// Ereignisse existieren, aber der zugehoerige Kopf fehlt.
-    KopfFehlt { run_id: String },
+    KopfFehlt {
+        /// Kennung des betroffenen Laufs.
+        run_id: String,
+    },
     /// Die Kette ist ungueltig (Manipulation oder Umordnung).
     Kette(KettenFehler),
     /// Die Ereignisse gehoeren nicht zum angefragten Lauf.
-    FremdeRunId { erwartet: String, ist: String },
+    FremdeRunId {
+        /// Angefragte Lauf-ID.
+        erwartet: String,
+        /// Im Ereignis gefundene Lauf-ID.
+        ist: String,
+    },
     /// Der gespeicherte Text ist nicht die kanonische Form.
     NichtKanonisch {
+        /// Sequenznummer des betroffenen Ereignisses.
         seq: u64,
+        /// Erwartete kanonische Darstellung.
         erwartet: String,
+        /// Tatsaechlich gespeicherter Text.
         ist: String,
     },
     /// Die Kette wurde am Ende abgeschnitten.
-    Abschneiden { erwartet: u64, ist: u64 },
+    Abschneiden {
+        /// Laut Kopf erwartete Anzahl oder letzte `seq`.
+        erwartet: u64,
+        /// Tatsaechlich gefundene Anzahl oder letzte `seq`.
+        ist: u64,
+    },
     /// Der Kopf-Hash passt nicht zum letzten Ereignis.
-    KopfHashStimmtNicht { erwartet: String, ist: String },
+    KopfHashStimmtNicht {
+        /// Im Kopf gespeicherter Hash.
+        erwartet: String,
+        /// Aus dem letzten Ereignis berechneter Hash.
+        ist: String,
+    },
     /// JSON liess sich nicht (de)serialisieren.
     Serialisierung(String),
     /// Interner Fehler.
@@ -88,19 +112,46 @@ pub enum ZustandsFehler {
     /// SQLite meldete einen Fehler.
     Sqlite(String),
     /// Der Lauf wurde noch nicht angelegt.
-    LaufFehlt { run_id: String },
+    LaufFehlt {
+        /// Kennung des gesuchten Laufs.
+        run_id: String,
+    },
     /// Der Lauf existiert bereits.
-    Existiert { run_id: String },
+    Existiert {
+        /// Kennung des bereits vorhandenen Laufs.
+        run_id: String,
+    },
     /// Der Lauf ist beendet; Schreiben ist verboten.
-    Beendet { run_id: String },
+    Beendet {
+        /// Kennung des beendeten Laufs.
+        run_id: String,
+    },
     /// Der Lease wird von jemand anderem gehalten oder ist abgelaufen.
-    LeaseBelegt { run_id: String },
+    LeaseBelegt {
+        /// Kennung des betroffenen Laufs.
+        run_id: String,
+    },
     /// Die erwartete Epoche stimmt nicht mit der aktuellen ueberein.
-    VeralteteEpoche { erwartet: u64, ist: u64 },
+    VeralteteEpoche {
+        /// Vom Aufrufer erwartete Epoche.
+        erwartet: u64,
+        /// Aktuelle Epoche in der Datenbank.
+        ist: u64,
+    },
     /// Die erwartete Revision stimmt nicht mit der aktuellen ueberein.
-    Revisionskonflikt { erwartet: u64, ist: u64 },
+    Revisionskonflikt {
+        /// Vom Aufrufer erwartete Revision.
+        erwartet: u64,
+        /// Aktuelle Revision in der Datenbank.
+        ist: u64,
+    },
     /// Der Uebergang ist laut Lebenszyklus-Tabelle verboten.
-    VerbotenerUebergang { von: String, nach: String },
+    VerbotenerUebergang {
+        /// Aktueller Ausgangszustand.
+        von: String,
+        /// Angeforderter Zielzustand.
+        nach: String,
+    },
     /// Der Zielzustand ist unbekannt.
     ZustandUnbekannt(String),
     /// Die Lebenszyklus-Tabelle liess sich nicht laden.
@@ -188,9 +239,17 @@ pub enum LedgerFehler {
     /// Die Datenbank liess sich nicht oeffnen.
     Oeffnen(String),
     /// Die Datenbank existiert nicht.
-    Fehlt { pfad: String },
+    Fehlt {
+        /// Erwarteter Dateipfad der Datenbank.
+        pfad: String,
+    },
     /// Die Datenbank hat eine neuere Schema-Version.
-    ZuNeueDatenbank { version: i64, unterstuetzt: i64 },
+    ZuNeueDatenbank {
+        /// Gefundene Schema-Version (`PRAGMA user_version`).
+        version: i64,
+        /// Hoechste von dieser Version unterstuetzte Schema-Version.
+        unterstuetzt: i64,
+    },
     /// Das Schema liess sich nicht einrichten.
     Einrichten(String),
 }

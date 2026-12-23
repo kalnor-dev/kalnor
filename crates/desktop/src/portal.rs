@@ -27,6 +27,7 @@ struct Offen {
     knoten: u32,
 }
 
+/// Linux-Backend ueber XDG-Portal (RemoteDesktop + ScreenCast), KWin und AT-SPI.
 #[derive(Default)]
 pub struct PortalBackend {
     kwin: Option<Kwin>,
@@ -39,6 +40,7 @@ fn pf(e: ashpd::Error) -> crate::fehler::Fehler {
 }
 
 impl PortalBackend {
+    /// Erzeugt ein noch unverbundenes Portal-Backend.
     #[must_use]
     pub fn neu() -> Self {
         Self::default()

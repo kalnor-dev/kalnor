@@ -27,9 +27,13 @@ pub use listen::{FEST_MACOS, FEST_WINDOWS, VORGABE_MACOS, VORGABE_WINDOWS};
 
 /// Eine Gruppe von Apps: exakte App-IDs und Praefixe (klein geschrieben).
 pub struct Gruppe {
+    /// Kurzer Konfigurationsschluessel der Gruppe.
     pub name: &'static str,
+    /// Menschenlesbarer Titel fuer Meldungen und Einstellungen.
     pub titel: &'static str,
+    /// Exakt abzugleichende, kleingeschriebene App-IDs.
     pub exakt: &'static [&'static str],
+    /// Kleingeschriebene Praefixe fuer App-IDs dieser Gruppe.
     pub praefix: &'static [&'static str],
 }
 
@@ -329,7 +333,9 @@ const ALLE_SYSTEME: [System; 3] = [System::Linux, System::Windows, System::MacOs
 /// Welche Stufe gesperrt hat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stufe {
+    /// Im Code fest hinterlegte, nicht aufhebbare Sperre.
     Fest,
+    /// Standardmaessig gesperrte Gruppe (per App-Tabelle freigebbar).
     Vorgabe,
     /// Ausdruecklich `gesperrt` in der App-Tabelle.
     Eigene,
@@ -338,6 +344,7 @@ pub enum Stufe {
 }
 
 impl Stufe {
+    /// Liefert den stabilen Namen der Sperrstufe.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -352,7 +359,9 @@ impl Stufe {
 /// Eine Sperre mit lesbarem Grund.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sperre {
+    /// Stufe, die die Sperre ausgeloest hat.
     pub stufe: Stufe,
+    /// Menschenlesbare Begruendung.
     pub grund: String,
 }
 
@@ -448,6 +457,11 @@ pub fn ausdruecklich_erlaubt(k: &Konfig, id: &str) -> bool {
 
 /// Zentrale Pruefung fuer den Start einer Sitzung, die Auftragsfreigabe, die Einstellungen und den
 /// Chip: Sperre und, bei nicht gelisteten Apps, der Modus.
+///
+/// # Errors
+///
+/// Liefert `Err(Sperre)`, wenn die App fest, per Vorgabe, per eigener Regel
+/// oder im Allowlist-Modus gesperrt ist.
 pub fn app_pruefen(k: &Konfig, id: &str) -> Result<(), Sperre> {
     match entscheiden(k, id) {
         Entscheid::Gesperrt(s) => Err(s),
@@ -481,6 +495,7 @@ pub fn fenster_blockiert(k: &Konfig, f: &Fenster) -> Option<Sperre> {
 pub struct Einstufung {
     /// App-ID, mit der `desktop_start` gerufen wird (leer bei Fenstern ohne Kennung).
     pub app_id: String,
+    /// Aktive Sperre dieses Fensters, oder `None`, wenn bedienbar.
     pub sperre: Option<Sperre>,
 }
 

@@ -96,7 +96,9 @@ fn werkzeuge() -> Value {
     ])
 }
 
+/// JSON-RPC-MCP-Server ueber einer konkreten [`Sitzung`].
 pub struct Server<B: Backend> {
+    /// Die von diesem Server bediente Desktop-Sitzung.
     pub sitzung: Sitzung<B>,
 }
 
@@ -106,6 +108,7 @@ fn arg_f(a: &Value, k: &str) -> Ergebnis<f64> {
 }
 
 impl<B: Backend> Server<B> {
+    /// Erzeugt einen neuen MCP-Server fuer die uebergebene Sitzung.
     pub fn neu(sitzung: Sitzung<B>) -> Self {
         Self { sitzung }
     }
@@ -210,6 +213,11 @@ impl<B: Backend> Server<B> {
 
 /// Hauptschleife: stdin-Zeilen, Ticker (Not-Aus/Fristen), SIGTERM/SIGINT beenden,
 /// SIGUSR1 (Unix) ist Not-Aus (Sitzung zu, bis der Server neu startet).
+///
+/// # Errors
+///
+/// Liefert `std::io::Error`, wenn Signal-Handler nicht registriert werden koennen
+/// oder das Lesen/Schreiben von stdin/stdout fehlschlaegt.
 pub async fn laufen<B: Backend>(
     mut server: Server<B>,
     notaus_signal: Arc<AtomicBool>,

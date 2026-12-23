@@ -19,6 +19,7 @@
 
 use super::Gruppe;
 
+/// Feste, nicht aufhebbare Sperrgruppen fuer Windows.
 pub const FEST_WINDOWS: &[Gruppe] = &[
     Gruppe {
         name: "kalnor",
@@ -136,6 +137,7 @@ pub const FEST_WINDOWS: &[Gruppe] = &[
     },
 ];
 
+/// Standardmaessig gesperrte, einzeln freigebbare Gruppen fuer Windows.
 pub const VORGABE_WINDOWS: &[Gruppe] = &[
     Gruppe {
         name: "browser",
@@ -258,6 +260,7 @@ pub const VORGABE_WINDOWS: &[Gruppe] = &[
     },
 ];
 
+/// Feste, nicht aufhebbare Sperrgruppen fuer macOS.
 pub const FEST_MACOS: &[Gruppe] = &[
     Gruppe {
         name: "kalnor",
@@ -340,6 +343,7 @@ pub const FEST_MACOS: &[Gruppe] = &[
     },
 ];
 
+/// Standardmaessig gesperrte, einzeln freigebbare Gruppen fuer macOS.
 pub const VORGABE_MACOS: &[Gruppe] = &[
     Gruppe {
         name: "browser",

@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+/// Einheitlicher Fehlertyp (Text fuer das Modell, nie Geheimnisse).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fehler(pub String);
 
@@ -18,4 +19,5 @@ pub fn fehler(text: impl Into<String>) -> Fehler {
     Fehler(text.into())
 }
 
+/// Ergebnis-Alias mit [`Fehler`] als Fehlertyp.
 pub type Ergebnis<T> = Result<T, Fehler>;

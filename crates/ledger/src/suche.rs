@@ -35,9 +35,13 @@ const MAX_VORSCHAU_ZEICHEN: usize = 160;
 /// Parameter fuer eine Volltextsuche ueber alle Laeufe im Ledger.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuchAnfrage {
+    /// Freitext-Suchanfrage des Nutzers (wird fuer FTS5 bereinigt).
     pub query: String,
+    /// Maximale Anzahl zurueckgegebener Treffer (wird auf `1..=MAX_SUCH_LIMIT` begrenzt).
     pub limit: usize,
+    /// Optionaler Filter auf den normalisierten Backend-Namen.
     pub backend: Option<String>,
+    /// Optionaler Teilstring-Filter auf das Arbeitsverzeichnis (`cwd`).
     pub projekt: Option<String>,
 }
 
@@ -57,15 +61,25 @@ impl SuchAnfrage {
 /// Ein Treffer der Volltextsuche (ein Lauf je Treffer, ohne Gleitkommazahlen).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SuchTreffer {
+    /// Kennung des gefundenen Laufs.
     pub run_id: String,
+    /// Normalisierter Backend-Name oder `"unknown"`.
     pub backend: String,
+    /// Modellname oder `"unknown"`.
     pub model: String,
+    /// Arbeitsverzeichnis des Laufs.
     pub cwd: String,
+    /// Aktueller Laufzustand oder `"unknown"`.
     pub state: String,
+    /// Zeitstempel des ersten indexierten Ereignisses.
     pub started_ts: String,
+    /// Zeitstempel des letzten indexierten Ereignisses.
     pub updated_ts: String,
+    /// Gekuerzte, geheimnisgefilterte Vorschau des Auftrags.
     pub task_preview: String,
+    /// Ausgewaehlter, geheimnisgefilterter Trefferausschnitt.
     pub snippet: String,
+    /// Name des Felds, aus dem `snippet` stammt.
     pub matched_field: String,
     /// Relevanzwert als Ganzzahl (hoeher = relevanter; skaliertes `-bm25 * 1000`).
     pub rank_score: i64,
@@ -291,36 +305,10 @@ pub(crate) fn aenderung_aus_ereignis(ereignis: &Ereignis) -> Option<SuchAenderun
                 Some(kuerze_text(&ergebnis.output, MAX_TOOL_FEHLER_JE_EREIGNIS)?);
         }
         Payload::RunFinished(beendet) => {
-            let mut teile = Vec::new();
-            if let Some(detail) = beendet.detail.bekannt().and_then(|d| nicht_leer(d)) {
-                teile.push(detail);
-            }
-            if let Some(fehler) = &beendet.failure {
-                teile.push(fehler.class.name().to_owned());
-                teile.push(fehler.class.beschreibung().to_owned());
-                if let Some(code) = fehler.code.bekannt().and_then(|c| nicht_leer(c)) {
-                    teile.push(code);
-                }
-            }
-            if teile.is_empty() {
-                return None;
-            }
-            aenderung.error_text = Some(kuerze_text(
-                &teile.join(" — "),
-                MAX_TOOL_FEHLER_JE_EREIGNIS,
-            )?);
+            aenderung.error_text = Some(run_finished_fehlertext(beendet)?);
         }
         Payload::RunResolved(aufgeloest) => {
-            let zustand = match aufgeloest.state {
-                kalnor_protocol::ereignis::Aufloesungszustand::Cancelled => "cancelled",
-                kalnor_protocol::ereignis::Aufloesungszustand::CancelledByOperator => {
-                    "cancelled-by-operator"
-                }
-                kalnor_protocol::ereignis::Aufloesungszustand::Tombstoned => "tombstoned",
-                kalnor_protocol::ereignis::Aufloesungszustand::Superseded => "superseded",
-            };
-            let text = format!("{zustand}: {}", aufgeloest.reason);
-            aenderung.error_text = Some(kuerze_text(&text, MAX_TOOL_FEHLER_JE_EREIGNIS)?);
+            aenderung.error_text = Some(run_resolved_fehlertext(aufgeloest)?);
         }
         Payload::ApprovalRequested(freigabe) => {
             let name = format!("{}:{}", freigabe.server, freigabe.tool);
@@ -336,10 +324,7 @@ pub(crate) fn aenderung_aus_ereignis(ereignis: &Ereignis) -> Option<SuchAenderun
                 .map(|e| e.path.as_str())
                 .filter(|p| !p.trim().is_empty())
                 .collect();
-            if pfade.is_empty() {
-                return None;
-            }
-            aenderung.tool_text = Some(kuerze_text(&pfade.join(" "), MAX_TOOL_ZIEL_JE_EREIGNIS)?);
+            aenderung.tool_text = Some(kuerze_pfade(&pfade)?);
         }
         Payload::ChainPlanRejected(abgelehnt) => {
             aenderung.error_text =
@@ -354,7 +339,7 @@ pub(crate) fn aenderung_aus_ereignis(ereignis: &Ereignis) -> Option<SuchAenderun
                 .filter(|p| !p.trim().is_empty())
                 .collect();
             if !pfade.is_empty() {
-                aenderung.tool_text = kuerze_text(&pfade.join(" "), MAX_TOOL_ZIEL_JE_EREIGNIS);
+                aenderung.tool_text = kuerze_pfade(&pfade);
             }
             if let Some(notiz) = bereit.note.as_deref() {
                 aenderung.error_text = kuerze_text(notiz, MAX_TOOL_FEHLER_JE_EREIGNIS);
@@ -388,6 +373,46 @@ pub(crate) fn aenderung_aus_ereignis(ereignis: &Ereignis) -> Option<SuchAenderun
         | Payload::ChainStepReset(_) => return None,
     }
     Some(aenderung)
+}
+
+fn run_finished_fehlertext(beendet: &kalnor_protocol::ereignis::LaufBeendet) -> Option<String> {
+    let mut teile = Vec::new();
+    if let Some(detail) = beendet.detail.bekannt().and_then(|d| nicht_leer(d)) {
+        teile.push(detail);
+    }
+    if let Some(fehler) = &beendet.failure {
+        teile.push(fehler.class.name().to_owned());
+        teile.push(fehler.class.beschreibung().to_owned());
+        if let Some(code) = fehler.code.bekannt().and_then(|c| nicht_leer(c)) {
+            teile.push(code);
+        }
+    }
+    if teile.is_empty() {
+        return None;
+    }
+    kuerze_text(&teile.join(" — "), MAX_TOOL_FEHLER_JE_EREIGNIS)
+}
+
+fn run_resolved_fehlertext(
+    aufgeloest: &kalnor_protocol::ereignis::LaufAufgeloest,
+) -> Option<String> {
+    let zustand = match aufgeloest.state {
+        kalnor_protocol::ereignis::Aufloesungszustand::Cancelled => "cancelled",
+        kalnor_protocol::ereignis::Aufloesungszustand::CancelledByOperator => {
+            "cancelled-by-operator"
+        }
+        kalnor_protocol::ereignis::Aufloesungszustand::Tombstoned => "tombstoned",
+        kalnor_protocol::ereignis::Aufloesungszustand::Superseded => "superseded",
+    };
+    let text = format!("{zustand}: {}", aufgeloest.reason);
+    kuerze_text(&text, MAX_TOOL_FEHLER_JE_EREIGNIS)
+}
+
+fn kuerze_pfade(pfade: &[&str]) -> Option<String> {
+    if pfade.is_empty() {
+        return None;
+    }
+    kuerze_text(&pfade.join(" "), MAX_TOOL_ZIEL_JE_EREIGNIS)
 }
 
 /// Schluessel in `tool_call.input`, die relevante Ziele (Pfade, Befehle, Suchmuster,
