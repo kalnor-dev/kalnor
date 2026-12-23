@@ -1792,5 +1792,18 @@
   "app.p1_c722ad5eb0": "ui-profile.json heruntergeladen. Im Projekt unter .kalnor/ui-profile.json ablegen.",
   "app.p1_98f95f61fb": "unbekannter Fehler",
   "app.p1_58d8395a5b": "verwaist (Aufsicht beendet, `kalnor recover`)",
-  "app.p1_02ac7bad87": "Änderungen, Vorschau und Ergebnisse des gewählten Laufs erscheinen hier, sobald es sie gibt."
+  "app.p1_02ac7bad87": "Änderungen, Vorschau und Ergebnisse des gewählten Laufs erscheinen hier, sobald es sie gibt.",
+  "llama.prefix": "Lokaler Server: ",
+  "llama.model_unreadable": "Modell-Datei nicht lesbar oder nicht bindbar",
+  "llama.model_invalid": "Modell-Datei ungültig (keine geprüfte GGUF-Datei)",
+  "llama.clone_lock_busy": "Modell-Klon wird gerade von einem anderen Start verwaltet",
+  "llama.reflink_missing": "Modell liegt in einem beschreibbaren Ordner ohne Reflink-Unterstützung",
+  "llama.filesystem": "Dateisystemfehler bei Modell-Bindung oder Klon",
+  "llama.server_start_failed": "Server-Start fehlgeschlagen",
+  "llama.timeout": "Frist abgelaufen",
+  "llama.aborted": "Abgebrochen",
+  "llama.config_invalid": "Konfiguration oder Eingabe ungültig",
+  "llama.server_unknown": "Server unbekannt oder nicht verwaltet",
+  "llama.busy": "Port oder GPU ist belegt",
+  "llama.unknown": "Aktion fehlgeschlagen"
 }

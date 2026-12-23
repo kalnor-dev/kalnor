@@ -11256,7 +11256,8 @@ function uebersetzeEnde(detail) {
       } else if (/^llama:[a-z_]+$/.test(teil)) {
         // Autostart des lokalen Servers gescheitert: feste Kategorie, nie Freitext
         const kategorie = teil.slice(6);
-        teile.push("Lokaler Server: " + (LLAMA_KATEGORIEN[LLAMA_KATEGORIEN_ALT[kategorie] || kategorie] || LLAMA_KATEGORIEN.unknown));
+        const normKey = LLAMA_KATEGORIEN_ALT[kategorie] || (Object.prototype.hasOwnProperty.call(LLAMA_KATEGORIEN, kategorie) ? kategorie : "unknown");
+        teile.push(tr("llama.prefix", "Local server: ") + tr("llama." + normKey, LLAMA_KATEGORIEN[normKey]));
       } else if (!/^abbruch(:.*)?$/.test(teil)) {
         teile.push(teil);
       }
@@ -11266,18 +11267,18 @@ function uebersetzeEnde(detail) {
 
 /* Feste Kurztexte der Kategorien (wie `llama::Kategorie::meldung`; ein Rust-Test prüft den Gleichstand) */
 const LLAMA_KATEGORIEN = {
-  model_unreadable: tr("app.p1_77656c636b", "Model file unreadable or cannot be mounted"),
-  model_invalid: tr("app.p1_1451a66d4c", "Invalid model file (not a verified GGUF file)"),
-  clone_lock_busy: tr("app.p1_640b080cfa", "Model clone is currently managed by another start"),
-  reflink_missing: tr("app.p1_458e7d3298", "Model resides in a writable directory without reflink support"),
-  filesystem: tr("app.p1_b884de4a0f", "Filesystem error during model binding or clone"),
-  server_start_failed: tr("app.p1_ad65287a11", "Server start failed"),
-  timeout: "Frist abgelaufen",
-  aborted: tr("sidebar.filter_canceled", "Canceled"),
-  config_invalid: tr("app.p1_4a6d1186a0", "Invalid configuration or input"),
-  server_unknown: tr("app.p1_0c7bd3a2f6", "Server unknown or not managed"),
-  busy: "Port oder GPU ist belegt",
-  unknown: tr("app.p1_3a20cc65d8", "Action failed")
+  model_unreadable: "Model file unreadable or cannot be mounted",
+  model_invalid: "Invalid model file (not a verified GGUF file)",
+  clone_lock_busy: "Model clone is currently managed by another start",
+  reflink_missing: "Model resides in a writable directory without reflink support",
+  filesystem: "Filesystem error during model binding or clone",
+  server_start_failed: "Server start failed",
+  timeout: "Timed out",
+  aborted: "Canceled",
+  config_invalid: "Invalid configuration or input",
+  server_unknown: "Server unknown or not managed",
+  busy: "Port or GPU is busy",
+  unknown: "Action failed"
 };
 /* Namen vor dem Namensnachzug (P1): nur zum Anzeigen alter, gespeicherter Lauf-Ereignisse */
 const LLAMA_KATEGORIEN_ALT = {

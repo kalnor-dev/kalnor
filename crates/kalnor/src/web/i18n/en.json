@@ -1792,5 +1792,18 @@
   "app.p1_c722ad5eb0": "ui-profile.json downloaded. Place it under .kalnor/ui-profile.json in your project.",
   "app.p1_98f95f61fb": "unknown error",
   "app.p1_58d8395a5b": "orphaned (supervisor exited, `kalnor recover`)",
-  "app.p1_02ac7bad87": "Changes, preview, and outputs for the selected run will appear here once available."
+  "app.p1_02ac7bad87": "Changes, preview, and outputs for the selected run will appear here once available.",
+  "llama.prefix": "Local server: ",
+  "llama.model_unreadable": "Model file unreadable or cannot be mounted",
+  "llama.model_invalid": "Invalid model file (not a verified GGUF file)",
+  "llama.clone_lock_busy": "Model clone is currently managed by another start",
+  "llama.reflink_missing": "Model resides in a writable directory without reflink support",
+  "llama.filesystem": "Filesystem error during model binding or clone",
+  "llama.server_start_failed": "Server start failed",
+  "llama.timeout": "Timed out",
+  "llama.aborted": "Canceled",
+  "llama.config_invalid": "Invalid configuration or input",
+  "llama.server_unknown": "Server unknown or not managed",
+  "llama.busy": "Port or GPU is busy",
+  "llama.unknown": "Action failed"
 }
