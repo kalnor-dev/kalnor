@@ -43,7 +43,7 @@ pub(super) async fn suchen(
         audit_abgewiesen(
             &zustand,
             StatusCode::BAD_REQUEST,
-            "Suchabfrage ungültig",
+            "Invalid search query",
             PFAD,
         );
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: search query");
@@ -51,7 +51,12 @@ pub(super) async fn suchen(
 
     let q = abfrage.q.trim().to_owned();
     if q.is_empty() {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Suchanfrage leer", PFAD);
+        audit_abgewiesen(
+            &zustand,
+            StatusCode::BAD_REQUEST,
+            "Search query is empty",
+            PFAD,
+        );
         return json_fehler(StatusCode::BAD_REQUEST, "Search query must not be empty");
     }
     if q.chars().count() > MAX_SUCH_LAENGE {
@@ -81,7 +86,7 @@ pub(super) async fn suchen(
 
     let limit = abfrage.limit.unwrap_or(STANDARD_SUCH_LIMIT);
     if limit == 0 || limit > MAX_SUCH_LIMIT {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "limit ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid limit", PFAD);
         return json_fehler(
             StatusCode::BAD_REQUEST,
             format!("Invalid input: limit must be between 1 and {MAX_SUCH_LIMIT}"),
@@ -92,7 +97,7 @@ pub(super) async fn suchen(
         None | Some("") => None,
         Some(wert) => {
             if wert.chars().count() > MAX_BACKEND_LAENGE || wert.chars().any(char::is_control) {
-                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "backend ungültig", PFAD);
+                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid backend", PFAD);
                 return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend");
             }
             Some(wert.to_owned())
@@ -103,7 +108,7 @@ pub(super) async fn suchen(
         None | Some("") => None,
         Some(wert) => {
             if wert.chars().count() > MAX_PROJEKT_LAENGE || wert.chars().any(char::is_control) {
-                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "project ungültig", PFAD);
+                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid project", PFAD);
                 return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: project");
             }
             Some(wert.to_owned())

@@ -89,7 +89,7 @@ pub(super) fn routen() -> Router<AppState> {
 
 fn lauf_id(zustand: &AppState, id: &str, pfad: &str) -> Result<RunId, Response> {
     RunId::parse(id).map_err(|_| {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
         json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
     })
 }
@@ -289,12 +289,7 @@ fn bericht_parameter(
     zustand: &AppState,
 ) -> Result<HashMap<String, String>, Response> {
     let abweisen = |feld: &str| {
-        audit_abgewiesen(
-            zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültiger Parameter",
-            pfad,
-        );
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid parameter", pfad);
         json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     let Ok(Query(parameter)) = abfrage else {
@@ -368,12 +363,7 @@ async fn bericht_gesamt(
         Err(antwort) => return antwort,
     };
     let abweisen = |feld: &str| {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültiger Parameter",
-            PFAD,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid parameter", PFAD);
         json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     let since = match parameter.get("since") {
@@ -507,12 +497,7 @@ fn route_fehler_antwort(zustand: &AppState, pfad: &str, fehler: RouteFehler) -> 
             )
         }
         RouteFehler::Vorgabe(feld, text) => {
-            audit_abgewiesen(
-                zustand,
-                StatusCode::BAD_REQUEST,
-                "ungültiger Parameter",
-                pfad,
-            );
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid parameter", pfad);
             ungueltig(&feld, text)
         }
         RouteFehler::Ordner(text) => {
@@ -536,12 +521,7 @@ async fn route_erklaerung(
         Err(antwort) => return antwort,
     };
     let abweisen = |feld: &str| {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültiger Parameter",
-            PFAD,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid parameter", PFAD);
         json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     if parameter.values().any(|w| enthaelt_nul(w)) {
@@ -574,12 +554,7 @@ async fn route_erklaerung(
     let vorgaben = match route_vorgaben_parsen(&parameter) {
         Ok(v) => v,
         Err(antwort) => {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::BAD_REQUEST,
-                "ungültiger Parameter",
-                PFAD,
-            );
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid parameter", PFAD);
             return antwort;
         }
     };
@@ -998,7 +973,7 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
     let home = std::env::var_os("HOME")
         .filter(|w| !w.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| ungueltig("cwd", "HOME fehlt"))?;
+        .ok_or_else(|| ungueltig("cwd", "HOME is not set"))?;
     let cwd = pruefe_cwd(&formular.cwd, &home, &zustand.daten).map_err(|g| ungueltig("cwd", g))?;
     let zeichen = formular.prompt.chars().count();
     if !(1..=20_000).contains(&zeichen) {
@@ -1191,7 +1166,7 @@ async fn kette_kind_starten(
             audit_abgewiesen(
                 zustand,
                 StatusCode::TOO_MANY_REQUESTS,
-                "zu viele laufende Kinder",
+                "Too many running child processes",
                 pfad,
             );
             return Err(json_fehler(
@@ -1266,13 +1241,13 @@ async fn starten(
             audit_abgewiesen(
                 &zustand,
                 StatusCode::PAYLOAD_TOO_LARGE,
-                "Body über dem Limit",
+                "Request body exceeds limit",
                 PFAD,
             );
             return json_fehler(StatusCode::PAYLOAD_TOO_LARGE, MELDUNG_ANFRAGE_ZU_GROSS);
         }
         Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", PFAD);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", PFAD);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
@@ -1544,6 +1519,53 @@ struct ProceedFormular {
     note: Option<String>,
 }
 
+fn parse_proceed_form(
+    zustand: &AppState,
+    pfad: &str,
+    koerper: Result<Bytes, BytesRejection>,
+) -> Result<ProceedFormular, Response> {
+    let bytes = match koerper {
+        Ok(bytes) => bytes,
+        Err(BytesRejection::FailedToBufferBody(FailedToBufferBody::LengthLimitError(_))) => {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "Request body exceeds limit",
+                pfad,
+            );
+            return Err(json_fehler(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                MELDUNG_ANFRAGE_ZU_GROSS,
+            ));
+        }
+        Err(_) => {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::BAD_REQUEST,
+                "Invalid request body",
+                pfad,
+            );
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body"));
+        }
+    };
+    let formular: ProceedFormular = if bytes.is_empty() {
+        ProceedFormular::default()
+    } else {
+        match serde_json::from_slice(&bytes) {
+            Ok(f) => f,
+            Err(_) => {
+                audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid JSON", pfad);
+                return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body"));
+            }
+        }
+    };
+    if formular.note.as_deref().is_some_and(enthaelt_nul) {
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "NUL byte in note", pfad);
+        return Err(ungueltig("note", "NUL byte in text"));
+    }
+    Ok(formular)
+}
+
 async fn fortsetzen(
     State(zustand): State<AppState>,
     AxumPfad(id): AxumPfad<String>,
@@ -1554,37 +1576,10 @@ async fn fortsetzen(
         Ok(run) => run,
         Err(antwort) => return antwort,
     };
-    let bytes = match koerper {
-        Ok(bytes) => bytes,
-        Err(BytesRejection::FailedToBufferBody(FailedToBufferBody::LengthLimitError(_))) => {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Body über dem Limit",
-                &pfad,
-            );
-            return json_fehler(StatusCode::PAYLOAD_TOO_LARGE, MELDUNG_ANFRAGE_ZU_GROSS);
-        }
-        Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiger Body", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
-        }
+    let formular = match parse_proceed_form(&zustand, &pfad, koerper) {
+        Ok(formular) => formular,
+        Err(antwort) => return antwort,
     };
-    let formular: ProceedFormular = if bytes.is_empty() {
-        ProceedFormular::default()
-    } else {
-        match serde_json::from_slice(&bytes) {
-            Ok(f) => f,
-            Err(_) => {
-                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
-                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
-            }
-        }
-    };
-    if formular.note.as_deref().is_some_and(enthaelt_nul) {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "NUL im Hinweis", &pfad);
-        return ungueltig("note", "NUL im Text");
-    }
     let arbeit = zustand.clone();
     let pruef_run = run.clone();
     let note = formular.note;
@@ -1619,28 +1614,28 @@ async fn fortsetzen(
         }
         Err(ProceedFehler::Unbekannt) => json_fehler(StatusCode::NOT_FOUND, "Unknown chain"),
         Err(ProceedFehler::Ungueltig(text)) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Hinweis ungültig", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid note", &pfad);
             ungueltig("note", text)
         }
         Err(fehler @ ProceedFehler::FalscherZustand(_)) => {
             audit_abgewiesen(
                 &zustand,
                 StatusCode::CONFLICT,
-                "Kette wartet nicht auf Plan-Freigabe",
+                "Chain is not waiting for plan approval",
                 &pfad,
             );
             konflikt("invalid_state", &fehler.to_string(), Some(&id))
         }
         Err(fehler @ ProceedFehler::Abgebrochen) => {
-            audit_abgewiesen(&zustand, StatusCode::CONFLICT, "Abbruch angefordert", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::CONFLICT, "Cancel requested", &pfad);
             konflikt("cancelled", &fehler.to_string(), Some(&id))
         }
         Err(fehler @ ProceedFehler::SupervisorTot) => {
-            audit_abgewiesen(&zustand, StatusCode::CONFLICT, "Supervisor tot", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::CONFLICT, "Supervisor gone", &pfad);
             konflikt("supervisor_gone", &fehler.to_string(), Some(&id))
         }
         Err(fehler @ ProceedFehler::BereitsFreigegeben) => {
-            audit_abgewiesen(&zustand, StatusCode::CONFLICT, "bereits freigegeben", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::CONFLICT, "Already proceeded", &pfad);
             konflikt("already_proceeded", &fehler.to_string(), Some(&id))
         }
         Err(ProceedFehler::Intern(detail)) => {

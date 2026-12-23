@@ -168,10 +168,10 @@ pub(super) async fn einstellungen_pruefung(
     use crate::kontingente::{ProbeAblehnung, pruefen};
     const PFAD: &str = "/api/settings/backends/{backend}/check";
     if backend.len() > 32 || !ue::backend_bekannt(&backend) {
-        audit_abgewiesen(&zustand, StatusCode::NOT_FOUND, "Backend unbekannt", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::NOT_FOUND, "Unknown backend", PFAD);
         return json_fehler_code(
             StatusCode::NOT_FOUND,
-            ue::fehler_json(&backend, "backend_unknown", "Backend unbekannt"),
+            ue::fehler_json(&backend, "backend_unknown", "Unknown backend"),
         );
     }
     let mut sperre = match pruefung_reservieren(&backend) {
@@ -306,7 +306,7 @@ pub(super) async fn lokal_hinzu(
 ) -> Response {
     const PFAD: &str = "/api/local/servers";
     let Ok(Json(formular)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let server = lokal::Server {

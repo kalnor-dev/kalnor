@@ -148,7 +148,7 @@ pub(super) async fn anlegen(
 ) -> Response {
     const PFAD: &str = "/api/local/managed";
     let Ok(Json(formular)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name = formular.name.clone();

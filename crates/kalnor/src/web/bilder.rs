@@ -34,12 +34,7 @@ pub(super) async fn bild(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/bilder/{n}");
     let Ok(run_id) = RunId::parse(&id) else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     let Some(nr) = nummer(&n) else {
@@ -63,12 +58,7 @@ pub(super) async fn eingabe_bild(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/input-images/{n}");
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let Some(nr) = nummer(&n) else {

@@ -194,7 +194,7 @@ fn lauf_und_ledger(
     pfad: &str,
 ) -> Result<(SqliteLedger, RunId), Response> {
     let Ok(run_id) = RunId::parse(id) else {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
         return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id"));
     };
     match ledger_lesen(&zustand.daten) {
@@ -297,7 +297,7 @@ pub(super) async fn datei(
         let _platz = platz;
         let pfad = format!("/api/runs/{id}/results/file");
         let Some(relativ) = parameter.get("path").filter(|p| !p.is_empty()) else {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "pfad fehlt", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "path is missing", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: path");
         };
         let inline = parameter.get("disposition").is_some_and(|d| d == "inline");
@@ -314,7 +314,7 @@ pub(super) async fn datei(
                         audit_abgewiesen(
                             &zustand,
                             StatusCode::NOT_FOUND,
-                            "Ergebnisdatei unbekannt",
+                            "Unknown output file",
                             &pfad,
                         );
                     }

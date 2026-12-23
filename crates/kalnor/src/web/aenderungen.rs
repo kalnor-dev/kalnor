@@ -88,8 +88,8 @@ pub(super) async fn diff(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/changes/diff");
     let Some(relativ) = parameter.get("path").filter(|wert| !wert.is_empty()) else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "pfad fehlt", &pfad);
-        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: pfad");
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "path is missing", &pfad);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: path");
     };
     let relativ = relativ.clone();
     match tokio::task::spawn_blocking(move || diff_sync(zustand, id, pfad, relativ)).await {
@@ -152,7 +152,12 @@ fn auswahl_args_bauen(
         ));
     }
     if dateien.len().saturating_add(hunks.len()) > MAX_AUSWAHL_PFADE {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Auswahl zu groß", pfad);
+        audit_abgewiesen(
+            zustand,
+            StatusCode::BAD_REQUEST,
+            "Selection too large",
+            pfad,
+        );
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Invalid input: selection too large",
@@ -164,7 +169,7 @@ fn auswahl_args_bauen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::BAD_REQUEST,
-                "ungültiger Dateipfad in Auswahl",
+                "Invalid file path in selection",
                 pfad,
             );
             return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: files"));
@@ -177,7 +182,7 @@ fn auswahl_args_bauen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::BAD_REQUEST,
-                "ungültiger Dateipfad in Hunk-Auswahl",
+                "Invalid file path in hunk selection",
                 pfad,
             );
             return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: hunks"));
@@ -186,7 +191,7 @@ fn auswahl_args_bauen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::BAD_REQUEST,
-                "Pfad doppelt in files und hunks",
+                "Duplicate path in files and hunks",
                 pfad,
             );
             return Err(json_fehler(
@@ -203,7 +208,7 @@ fn auswahl_args_bauen(
         }
         gesamt_hunks = gesamt_hunks.saturating_add(indizes.len());
         if gesamt_hunks > MAX_AUSWAHL_HUNKS {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "zu viele Hunks", pfad);
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Too many hunks", pfad);
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Invalid input: too many hunks",
@@ -231,17 +236,12 @@ pub(super) async fn uebernehmen(
     let Json(formular) = match koerper {
         Ok(formular) => formular,
         Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     if formular.stand.len() != 64
@@ -638,17 +638,12 @@ pub(super) async fn uebernehmen_branch(
     let formular = match koerper {
         Ok(Json(f)) => f,
         Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     if let Some(ref stand) = formular.stand
@@ -735,12 +730,7 @@ pub(super) async fn verwerfen(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/changes/discard");
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
@@ -755,12 +745,7 @@ pub(super) async fn uebernehmen_rueckgaengig(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/changes/apply/undo");
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
@@ -782,12 +767,7 @@ pub(super) async fn verwerfen_rueckgaengig(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/changes/discard/undo");
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
@@ -1196,7 +1176,7 @@ fn arbeitskopie_kontext(
     pfad: &str,
 ) -> Result<Option<(String, String, PathBuf)>, Response> {
     let run_id = RunId::parse(id).map_err(|_| {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
         json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
     })?;
     let Some(ledger) = ledger_lesen(&zustand.daten).map_err(|detail| {
@@ -1214,7 +1194,7 @@ fn arbeitskopie_kontext(
         json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
     })?;
     if kette.is_empty() {
-        audit_fehler(zustand, "changes", "Unterhaltung leer", Some(pfad));
+        audit_fehler(zustand, "changes", "Conversation is empty", Some(pfad));
         return Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Server error",
@@ -1254,7 +1234,7 @@ fn arbeitskopie_kontext(
         audit_abgewiesen(
             zustand,
             StatusCode::CONFLICT,
-            "Lauf hat kein run_started",
+            "Run has no run_started event",
             pfad,
         );
         return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
@@ -1273,7 +1253,7 @@ pub(super) fn gepruefte_cwd(wert: &str, zustand: &AppState) -> Result<PathBuf, S
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| "HOME fehlt".to_owned())?;
+        .ok_or_else(|| "HOME is not set".to_owned())?;
     pruefe_cwd(wert, &home, &zustand.daten)
 }
 

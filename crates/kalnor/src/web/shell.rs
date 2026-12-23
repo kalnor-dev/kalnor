@@ -195,7 +195,7 @@ pub(super) async fn verbinden(
         audit_abgewiesen(
             &zustand,
             StatusCode::TOO_MANY_REQUESTS,
-            "zu viele Terminals",
+            "Too many terminals",
             PFAD,
         );
         return json_fehler(

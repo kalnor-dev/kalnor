@@ -504,7 +504,7 @@ pub(in crate::web) async fn skills_setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/skills";
     let Ok(Json(form)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let aktion_audit = form.action.clone();

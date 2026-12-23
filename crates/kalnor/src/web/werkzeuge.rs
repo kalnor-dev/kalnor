@@ -347,23 +347,18 @@ pub(super) async fn freigabe_entscheiden(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/approvals/{aid}");
     let Ok(Json(formular)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
     };
     let Ok(run_id) = RunId::parse(&id) else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     if !freigabe::id_gueltig(&aid) {
         audit_abgewiesen(
             &zustand,
             StatusCode::BAD_REQUEST,
-            "ungültige Freigabe-ID",
+            "Invalid approval ID",
             &pfad,
         );
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: approval_id");
@@ -372,12 +367,7 @@ pub(super) async fn freigabe_entscheiden(
         "allow" => FreigabeEntscheidung::Allow,
         "deny" => FreigabeEntscheidung::Deny,
         _ => {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::BAD_REQUEST,
-                "decision ungültig",
-                &pfad,
-            );
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid decision", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: decision");
         }
     };

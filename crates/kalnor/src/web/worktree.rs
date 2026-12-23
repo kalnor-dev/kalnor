@@ -60,17 +60,12 @@ pub(super) async fn mergen(
     let Json(formular) = match koerper {
         Ok(f) => f,
         Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let mut args = vec!["worktree", "merge", id.as_str(), "--json"];
@@ -89,12 +84,7 @@ pub(super) async fn verwerfen(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/worktree/discard");
     if RunId::parse(&id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let args = vec!["worktree", "discard", id.as_str(), "--json"];

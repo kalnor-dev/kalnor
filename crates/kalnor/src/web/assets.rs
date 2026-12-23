@@ -200,6 +200,11 @@ mod tests {
         for (k, v) in &en {
             assert!(!v.trim().is_empty(), "en.json hat leeren Wert fuer {k}");
             assert!(de.contains_key(k), "Schluessel {k} fehlt in de.json");
+            assert!(
+                !v.chars()
+                    .any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'Ä' | 'Ö' | 'Ü' | 'ß')),
+                "en.json enthaelt deutschen Umlaut in {k}: {v}"
+            );
         }
 
         let html = include_str!("index.html");
@@ -246,7 +251,10 @@ mod tests {
             }
         }
 
-        let mut js_sources: Vec<(&str, &str)> = vec![("app.js", include_str!("app.js"))];
+        let mut js_sources: Vec<(&str, &str)> = vec![
+            ("app.js", include_str!("app.js")),
+            ("terminal.js", include_str!("terminal.js")),
+        ];
         js_sources.extend_from_slice(APP_JS_DATEIEN);
         for (name, src) in js_sources {
             for call in ["tr(\"", "KalnorI18n.t(\""] {
@@ -301,11 +309,14 @@ mod tests {
                 "json_fehler(",
                 "fehler_antwort(",
                 "fehler_mit_code(",
+                "audit_abgewiesen(",
+                "audit_fehler(",
                 "Fehl::eingabe(",
                 "Fehl::nicht_gefunden(",
                 "Fehl::konflikt(",
                 "Fehl::intern(",
                 "Fehler::Ungueltig(",
+                "DetailFehler::",
             ] {
                 let mut rest = prod;
                 while let Some(pos) = rest.find(helper) {
@@ -335,6 +346,77 @@ mod tests {
                     );
                     rest = &after[end..];
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn index_html_enthaelt_keine_unuebersetzten_deutschen_ui_begriffe() {
+        let html = include_str!("index.html");
+        let mut no_comments = String::with_capacity(html.len());
+        let mut scan = html;
+        while let Some(start) = scan.find("<!--") {
+            no_comments.push_str(&scan[..start]);
+            let after = &scan[start + 4..];
+            if let Some(end) = after.find("-->") {
+                scan = &after[end + 3..];
+            } else {
+                scan = "";
+                break;
+            }
+        }
+        no_comments.push_str(scan);
+
+        let forbidden = [
+            "Abbrechen",
+            "Speichern",
+            "Papierkorb",
+            "Zur Liste",
+            "Archiv",
+            "Warteschlange",
+            "Freigabe",
+            "Verwerfen",
+            "Auftrag",
+            "Spracheingabe",
+            "Vorschau",
+            "Auswahl",
+            "Kette",
+        ];
+        for line in no_comments.lines() {
+            if line.contains("data-i18n") {
+                continue;
+            }
+            for attr in ["title=\"", "aria-label=\"", "placeholder=\""] {
+                let mut rest = line;
+                while let Some(pos) = rest.find(attr) {
+                    rest = &rest[pos + attr.len()..];
+                    let Some(end) = rest.find('"') else {
+                        break;
+                    };
+                    let val = &rest[..end];
+                    for word in forbidden {
+                        assert!(
+                            !val.contains(word),
+                            "index.html attribute {attr} contains untranslated German word {word:?}: {val}"
+                        );
+                    }
+                    rest = &rest[end + 1..];
+                }
+            }
+            let mut rest = line;
+            while let Some(start) = rest.find('>') {
+                rest = &rest[start + 1..];
+                let Some(end) = rest.find('<') else {
+                    break;
+                };
+                let text = rest[..end].trim();
+                for word in forbidden {
+                    assert!(
+                        !text.contains(word),
+                        "index.html text node contains untranslated German word {word:?}: {text}"
+                    );
+                }
+                rest = &rest[end..];
             }
         }
     }

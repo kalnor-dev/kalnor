@@ -77,7 +77,7 @@ pub(super) async fn importieren(
         audit_abgewiesen(
             &zustand,
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "Content-Type nicht application/json",
+            "Content-Type must be application/json",
             PFAD,
         );
         return json_fehler(
@@ -95,7 +95,7 @@ pub(super) async fn importieren(
         audit_abgewiesen(
             &zustand,
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Archiv zu groß",
+            "Archive too large",
             PFAD,
         );
         return json_fehler(StatusCode::PAYLOAD_TOO_LARGE, "Archive file exceeds 64 MiB");
@@ -115,7 +115,7 @@ pub(super) async fn importieren(
             Json(ergebnis).into_response()
         }
         Ok(Err((status, text))) if status == StatusCode::BAD_REQUEST => {
-            audit_abgewiesen(&zustand, status, "Archiv ungültig", PFAD);
+            audit_abgewiesen(&zustand, status, "Invalid archive", PFAD);
             json_fehler(status, text)
         }
         _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER),

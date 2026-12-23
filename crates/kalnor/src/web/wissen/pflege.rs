@@ -62,7 +62,7 @@ impl From<WissenFehler> for Fehler {
             WissenFehler::Ungueltig(t) => Fehler::Ungueltig(t),
             WissenFehler::NichtGefunden => Fehler::NichtGefunden,
             WissenFehler::Verweigert => Fehler::Verweigert(
-                "Dieses Wissen ist auf diesem Rechner nicht für Änderungen freigegeben.".into(),
+                "This knowledge base is not enabled for edits on this machine.".into(),
             ),
             WissenFehler::ZuGross => Fehler::Ungueltig("Note is too large to edit".into()),
             WissenFehler::Intern(t) => Fehler::Intern(t),
@@ -304,7 +304,7 @@ fn projekt_pruefen(roh: &str) -> Result<Option<String>, Fehler> {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
     {
         return Err(Fehler::Ungueltig(
-            "Projektname: nur a-z, Ziffern, Punkt, Binde- und Unterstrich".into(),
+            "Project name: only a-z, digits, dot, hyphen, and underscore".into(),
         ));
     }
     Ok(Some(p))
@@ -745,7 +745,7 @@ fn gelesen(w: &Wurzeln, id: &str) -> Result<Gelesen, Fehler> {
         Err(_) => return Err(Fehler::NichtGefunden),
     };
     let text = String::from_utf8(bytes.clone()).map_err(|_| {
-        Fehler::Ungueltig("Die Notiz ist nicht UTF-8 und wird nicht angefasst.".into())
+        Fehler::Ungueltig("Note is not valid UTF-8 and will not be modified.".into())
     })?;
     let teile_ref: Vec<&str> = teile.iter().map(String::as_str).collect();
     let n = notiz_bauen(scope, &teile_ref, Some(bytes.clone()), &heute());
@@ -1142,7 +1142,7 @@ pub(in crate::web) struct VerwerfenBatchAnfrage {
 
 fn op_verwerfen_batch(a: VerwerfenBatchAnfrage) -> Result<Value, Fehler> {
     if a.items.is_empty() {
-        return Err(Fehler::Ungueltig("Keine Notiz angegeben.".into()));
+        return Err(Fehler::Ungueltig("No note specified.".into()));
     }
     if a.items.len() > MAX_BATCH {
         return Err(Fehler::Ungueltig(format!(
@@ -1278,7 +1278,7 @@ fn op_klaeren(a: KlaerenAnfrage) -> Result<Value, Fehler> {
     let bloecke = kopf::widersprueche(&g.z.text);
     let Some(block) = bloecke.get(a.block) else {
         return Err(Fehler::Ungueltig(
-            "Dieser Widerspruch ist nicht mehr da.".into(),
+            "This contradiction no longer exists.".into(),
         ));
     };
     let (ersatz, verworfen, was) = match a.choice.as_str() {
@@ -1302,9 +1302,7 @@ fn op_klaeren(a: KlaerenAnfrage) -> Result<Value, Fehler> {
         "neu" => {
             let t = a.text.clone().unwrap_or_default();
             if t.trim().is_empty() {
-                return Err(Fehler::Ungueltig(
-                    "Neu formulieren braucht einen Text.".into(),
-                ));
+                return Err(Fehler::Ungueltig("Rephrasing requires text.".into()));
             }
             (
                 t.trim().to_owned(),
@@ -1382,7 +1380,7 @@ fn op_zuordnen(a: ZuordnungAnfrage) -> Result<Value, Fehler> {
     sha_pruefen(&g, &a.sha256)?;
     if g.z.kopf.is_none() {
         return Err(Fehler::Ungueltig(
-            "Diese Notiz hat keine Kopfdaten; die Zuordnung bleibt abgeleitet.".into(),
+            "This note has no frontmatter; its assignment remains derived.".into(),
         ));
     }
     let alt_projekt = g.z.kopf.as_deref().and_then(|k| kopf::wert(k, "projekt"));
@@ -1459,12 +1457,10 @@ fn festhalten_eingabe_pruefen(
     let titel = titel.replace('"', "'");
     if titel.is_empty() || titel.chars().count() > MAX_TITEL || titel.chars().any(char::is_control)
     {
-        return Err(Fehler::Ungueltig(
-            "Der Titel fehlt oder ist zu lang.".into(),
-        ));
+        return Err(Fehler::Ungueltig("Title is missing or too long.".into()));
     }
     if a.text.trim().is_empty() {
-        return Err(Fehler::Ungueltig("Der Text fehlt.".into()));
+        return Err(Fehler::Ungueltig("Text is required.".into()));
     }
     text_pruefen(&a.text)?;
     text_pruefen(&titel)?;
@@ -1649,7 +1645,7 @@ fn rueckgaengig_repo_finden(w: &Wurzeln, commit: &str) -> Result<Git, Fehler> {
     }
     gefunden
         .map(|(_, git)| git)
-        .ok_or_else(|| Fehler::Ungueltig("Diese Handlung ist nicht mehr auffindbar.".into()))
+        .ok_or_else(|| Fehler::Ungueltig("This action can no longer be found.".into()))
 }
 
 fn rueckgaengig_commit_pruefen(
@@ -1658,16 +1654,14 @@ fn rueckgaengig_commit_pruefen(
 ) -> Result<(usize, Vec<String>, Vec<String>), Fehler> {
     let seither = |t: &str| {
         Fehler::Seither(format!(
-            "Rückgängig nicht möglich: {t} Nichts wurde überschrieben."
+            "Undo is not possible: {t} Nothing was overwritten."
         ))
     };
     let nachricht = git
         .text(&["log", "-1", "--format=%B", commit])
         .unwrap_or_default();
     if !nachricht.contains(TRAILER) || !nachricht.starts_with("docs(wissen):") {
-        return Err(Fehler::Ungueltig(
-            "Das war keine Handlung aus dem Werkbuch.".into(),
-        ));
+        return Err(Fehler::Ungueltig("Not an action from the journal.".into()));
     }
     if !git
         .lauf(&["merge-base", "--is-ancestor", commit, "HEAD"])
@@ -1705,9 +1699,7 @@ fn rueckgaengig_commit_pruefen(
             .iter()
             .position(|(o, _)| p.starts_with(&format!("{o}/")))
     }) else {
-        return Err(Fehler::Ungueltig(
-            "Das war keine Handlung aus dem Werkbuch.".into(),
-        ));
+        return Err(Fehler::Ungueltig("Not an action from the journal.".into()));
     };
     vorpruefung(git, &pfade)?;
     let notiz_pfade: Vec<String> = pfade
@@ -1847,7 +1839,7 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
     }
     let seither = |t: &str| {
         Fehler::Seither(format!(
-            "Rückgängig nicht möglich: {t} Nichts wurde überschrieben."
+            "Undo is not possible: {t} Nothing was overwritten."
         ))
     };
     let _s = sperre();

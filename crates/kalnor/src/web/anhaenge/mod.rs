@@ -58,7 +58,7 @@ const TEXT_ENDUNGEN: [&str; 6] = ["txt", "md", "markdown", "csv", "json", "log"]
 const BILD_ENDUNGEN: [&str; 11] = [
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif",
 ];
-const MELDUNG_MODELL_OHNE_VISION: &str = "Das gewählte Modell unterstützt keine Bilder.";
+const MELDUNG_MODELL_OHNE_VISION: &str = "The selected model does not support images.";
 
 pub(super) fn routen() -> Router<AppState> {
     Router::new()

@@ -327,7 +327,7 @@ pub(super) fn kette_und_zweige(
     let wurzel = vorfahren_basis
         .first()
         .cloned()
-        .ok_or_else(|| DetailFehler::Intern("Unterhaltung leer".to_owned()))?;
+        .ok_or_else(|| DetailFehler::Intern("Conversation is empty".to_owned()))?;
 
     let vorfahren_zweig = if let Some(branch_id) = branch {
         if ledger.zustand(branch_id).is_err() {

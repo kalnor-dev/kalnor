@@ -35,7 +35,7 @@ pub(super) async fn setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/appearance";
     let Ok(Json(appearance)) = koerper else {
-        audit_abgewiesen(&state, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&state, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: appearance");
     };
     let data_dir = state.daten.clone();
@@ -54,7 +54,7 @@ pub(super) async fn setzen(
             audit_abgewiesen(
                 &state,
                 StatusCode::BAD_REQUEST,
-                "Design-Auswahl ungültig",
+                "Invalid appearance selection",
                 PFAD,
             );
             json_fehler(StatusCode::BAD_REQUEST, "Invalid input: appearance")

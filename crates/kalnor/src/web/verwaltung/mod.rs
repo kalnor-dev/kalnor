@@ -246,7 +246,7 @@ fn datei_lesen<T: for<'a> Deserialize<'a>>(pfad: &Path) -> Ergebnis<Option<T>> {
             .map(Some)
             .map_err(|_| Fehl::intern("Management file is invalid; nothing was overwritten")),
         Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(Fehl::intern("Verwaltungsdatei nicht lesbar")),
+        Err(_) => Err(Fehl::intern("Could not read management file")),
     }
 }
 
@@ -333,7 +333,7 @@ pub(super) fn ist_local_only(
         }
         let ereignisse = ledger
             .ereignisse_gefiltert(&aktuell)
-            .map_err(|_| "Ledger nicht lesbar")?;
+            .map_err(|_| "Could not read ledger")?;
         let Some(eltern) = super::vorgaenger_id(&ereignisse) else {
             return Ok(false);
         };
@@ -369,14 +369,14 @@ pub(super) fn local_only_setzen(daten: &Path, run_id: &str) -> Ergebnis<()> {
 
 fn datei_schreiben<T: Serialize>(pfad: &Path, wert: &T) -> Ergebnis<()> {
     let mut text = serde_json::to_string_pretty(wert)
-        .map_err(|_| Fehl::intern("Verwaltungsdatei nicht schreibbar"))?;
+        .map_err(|_| Fehl::intern("Could not write management file"))?;
     text.push('\n');
     if let Some(ordner) = pfad.parent() {
         std::fs::create_dir_all(ordner)
-            .map_err(|_| Fehl::intern("Verwaltungsdatei nicht schreibbar"))?;
+            .map_err(|_| Fehl::intern("Could not write management file"))?;
     }
     crate::kette::dateien::atomar_schreiben(pfad, text.as_bytes())
-        .map_err(|_| Fehl::intern("Verwaltungsdatei nicht schreibbar"))
+        .map_err(|_| Fehl::intern("Could not write management file"))
 }
 
 /// Liest die Gespraechsdatei; fehlt sie, entsteht sie mit der Baseline `jetzt`.

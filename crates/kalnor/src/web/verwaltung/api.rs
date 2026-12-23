@@ -18,7 +18,7 @@ pub(super) async fn blockieren<T: Send + 'static>(
 ) -> Ergebnis<T> {
     tokio::task::spawn_blocking(f)
         .await
-        .unwrap_or_else(|_| Err(Fehl::intern("Verwaltung fehlgeschlagen")))
+        .unwrap_or_else(|_| Err(Fehl::intern("Management operation failed")))
 }
 
 pub(super) fn koerper_objekt(
@@ -387,7 +387,7 @@ pub(super) fn projekt_anlegen(ort: &Ort, body: &Map<String, Value>) -> Ergebnis<
     }
     projekte_aendern(&ort.projekte, |ps| {
         if ps.projects.len() >= MAX_PROJEKTE {
-            return Err(Fehl::konflikt("Zu viele Projekte"));
+            return Err(Fehl::konflikt("Too many projects"));
         }
         let mut p = Projekt {
             id: projekt_id_neu(ps),
@@ -425,7 +425,7 @@ pub(super) fn projekt_aendern(ort: &Ort, id: &str, body: &Map<String, Value>) ->
     }
     projekte_aendern(&ort.projekte, |ps| {
         let Some(pos) = ps.projects.iter().position(|p| p.id == id) else {
-            return Err(Fehl::nicht_gefunden("Projekt nicht gefunden"));
+            return Err(Fehl::nicht_gefunden("Project not found"));
         };
         projekt_aus(&mut ps.projects[pos], body, &ort.daten)?;
         if let Some(r) = body.get("move") {
@@ -452,7 +452,7 @@ pub(super) fn projekt_loeschen(ort: &Ort, id: &str) -> Ergebnis<Value> {
     let t = jetzt();
     let (projekt, index) = projekte_aendern(&ort.projekte, |ps| {
         let Some(pos) = ps.projects.iter().position(|p| p.id == id) else {
-            return Err(Fehl::nicht_gefunden("Projekt nicht gefunden"));
+            return Err(Fehl::nicht_gefunden("Project not found"));
         };
         Ok((ps.projects.remove(pos), pos))
     })?;
@@ -524,7 +524,7 @@ pub(super) fn projekt_wiederherstellen(ort: &Ort, body: &Map<String, Value>) -> 
     let id = projekt.id.clone();
     projekte_aendern(&ort.projekte, |ps| {
         if ps.projects.iter().any(|p| p.id == projekt.id) {
-            return Err(Fehl::konflikt("Projekt existiert schon"));
+            return Err(Fehl::konflikt("Project already exists"));
         }
         let pos = index.min(ps.projects.len());
         ps.projects.insert(

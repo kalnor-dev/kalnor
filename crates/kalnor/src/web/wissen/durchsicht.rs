@@ -439,7 +439,11 @@ pub(in crate::web) async fn durchsicht_einstellung(
             "10" => 10,
             "25" => 25,
             "alle" => 0,
-            _ => return Err(Fehler::Ungueltig("Portion: 10, 25 oder alle".into())),
+            _ => {
+                return Err(Fehler::Ungueltig(
+                    "Batch size must be 10, 25, or all".into(),
+                ));
+            }
         };
         let _s = sperre();
         let mut z = Zustand::laden();
@@ -478,14 +482,14 @@ pub(in crate::web) async fn spaeter(
     };
     mutieren(&zustand, "knowledge_later", move || {
         if a.id.is_some() && !a.ids.is_empty() {
-            return Err(Fehler::Ungueltig("Entweder id oder ids angeben.".into()));
+            return Err(Fehler::Ungueltig("Provide either id or ids.".into()));
         }
         let liste = match a.id {
             Some(id) => vec![id],
             None => a.ids,
         };
         if liste.is_empty() {
-            return Err(Fehler::Ungueltig("Keine Notiz angegeben.".into()));
+            return Err(Fehler::Ungueltig("No note specified.".into()));
         }
         if liste.len() > MAX_BATCH {
             return Err(Fehler::Ungueltig(format!(

@@ -372,7 +372,7 @@ pub(super) async fn starten(
     let Json(formular) = match koerper {
         Ok(formular) => formular,
         Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültiges JSON", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
         }
     };
@@ -399,10 +399,10 @@ pub(super) async fn starten(
         audit_abgewiesen(
             &zustand,
             StatusCode::BAD_REQUEST,
-            "datei nicht in der Vorschau-Liste",
+            "File is not in the preview list",
             &pfad,
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: datei");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: file");
     }
     if let Some(skripte) = formular.skripte
         && let Err(detail) = zustand.vorschauen.waehle_skripte(&unterhaltung, skripte)
@@ -514,7 +514,7 @@ fn vorschau_kette(
     pfad: &str,
 ) -> Result<(kalnor_ledger::SqliteLedger, Vec<String>), Response> {
     let run_id = RunId::parse(id).map_err(|_| {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "ungültige Lauf-ID", pfad);
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
         json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
     })?;
     let Some(ledger) = ledger_lesen(&zustand.daten).map_err(|detail| {
@@ -532,7 +532,7 @@ fn vorschau_kette(
         json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
     })?;
     if kette.is_empty() {
-        audit_fehler(zustand, "preview", "Unterhaltung leer", Some(pfad));
+        audit_fehler(zustand, "preview", "Conversation is empty", Some(pfad));
         return Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
             MELDUNG_SERVERFEHLER,
@@ -555,7 +555,7 @@ fn vorschau_quelle(
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
         .ok_or_else(|| {
-            audit_abgewiesen(zustand, StatusCode::CONFLICT, "HOME fehlt", pfad);
+            audit_abgewiesen(zustand, StatusCode::CONFLICT, "HOME is not set", pfad);
             json_fehler(StatusCode::CONFLICT, "Run cannot be resumed")
         })?;
     let mut hat_start = false;
@@ -608,9 +608,9 @@ fn vorschau_quelle(
     }
     let Some((cwd, gesperrt)) = juengster_start else {
         let grund = if hat_start {
-            "Lauf hat keinen cwd"
+            "Run has no cwd"
         } else {
-            "Lauf hat kein run_started"
+            "Run has no run_started event"
         };
         audit_abgewiesen(zustand, StatusCode::CONFLICT, grund, pfad);
         return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));

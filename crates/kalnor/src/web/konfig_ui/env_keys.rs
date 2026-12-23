@@ -135,7 +135,7 @@ pub(in crate::web) async fn geheimnisse_setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/secrets";
     let Ok(Json(form)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name = form.name.trim().to_owned();
@@ -203,7 +203,7 @@ pub(in crate::web) async fn geheimnisse_loeschen(
 ) -> Response {
     const PFAD: &str = "/api/settings/secrets/delete";
     let Ok(Json(form)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name = form.name.trim().to_owned();

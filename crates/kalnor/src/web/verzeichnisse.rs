@@ -219,11 +219,11 @@ fn basis(zustand: &AppState) -> Result<(PathBuf, PathBuf), VerzeichnisFehler> {
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| VerzeichnisFehler::Ungueltig("HOME fehlt".to_owned()))?;
+        .ok_or_else(|| VerzeichnisFehler::Ungueltig("HOME is not set".to_owned()))?;
     let home = std::fs::canonicalize(home)
         .map_err(|fehler| VerzeichnisFehler::Ungueltig(format!("Invalid HOME: {fehler}")))?;
     let daten = std::fs::canonicalize(&zustand.daten)
-        .map_err(|fehler| VerzeichnisFehler::Intern(format!("KALNOR_DATA ungültig: {fehler}")))?;
+        .map_err(|fehler| VerzeichnisFehler::Intern(format!("Invalid KALNOR_DATA: {fehler}")))?;
     Ok((home, daten))
 }
 
@@ -238,11 +238,11 @@ fn pruefe_verzeichnis(
             .any(|teil| matches!(teil, std::path::Component::ParentDir))
     {
         return Err(VerzeichnisFehler::Ungueltig(
-            "Pfad ist nicht absolut oder enthaelt ..".to_owned(),
+            "Path is not absolute or contains ..".to_owned(),
         ));
     }
     let kanonisch = std::fs::canonicalize(pfad).map_err(|fehler| {
-        VerzeichnisFehler::Ungueltig(format!("Verzeichnis nicht kanonisierbar: {fehler}"))
+        VerzeichnisFehler::Ungueltig(format!("Could not canonicalize directory: {fehler}"))
     })?;
     if !kanonisch.is_dir() || !eintrag_erlaubt(&kanonisch, home, daten) {
         return Err(VerzeichnisFehler::Ungueltig(

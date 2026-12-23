@@ -12,7 +12,7 @@ pub(super) async fn schutz(
         audit_abgewiesen(
             &zustand,
             StatusCode::MISDIRECTED_REQUEST,
-            "Host-Header ungültig",
+            "Invalid Host header",
             &pfad,
         );
         return abweisung_haupt(&zustand, StatusCode::MISDIRECTED_REQUEST, MELDUNG_HOST);
@@ -30,12 +30,7 @@ pub(super) async fn schutz(
             zustand.sitzungen.pruefen_und_verlaengern(wert)
         });
         if !ok {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::UNAUTHORIZED,
-                "nicht angemeldet",
-                &pfad,
-            );
+            audit_abgewiesen(&zustand, StatusCode::UNAUTHORIZED, "Not signed in", &pfad);
             return abweisung_haupt(&zustand, StatusCode::UNAUTHORIZED, MELDUNG_NICHT_ANGEMELDET);
         }
         if let (Some(wert), Some(max_age)) = (sitzung, neue_max_age)
@@ -54,7 +49,7 @@ pub(super) async fn schutz(
         audit_abgewiesen(
             &zustand,
             StatusCode::FORBIDDEN,
-            "fehlender X-Kalnor-Header oder fremder Origin",
+            "Missing X-Kalnor header or disallowed Origin",
             &pfad,
         );
         return abweisung_haupt(&zustand, StatusCode::FORBIDDEN, MELDUNG_ABGELEHNT);
@@ -64,7 +59,7 @@ pub(super) async fn schutz(
         audit_abgewiesen(
             &zustand,
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Body über dem Limit",
+            "Request body exceeds limit",
             &pfad,
         );
         return abweisung_haupt(

@@ -2834,7 +2834,7 @@ fn drosselung_der_401_audits() {
     let audit = fs::read_to_string(audit_pfad(&daten)).expect("Audit");
     let zeilen = audit
         .lines()
-        .filter(|zeile| zeile.contains("\"reason\":\"nicht angemeldet\""))
+        .filter(|zeile| zeile.contains("\"reason\":\"Not signed in\""))
         .count();
     assert_eq!(zeilen, 60, "zu viele oder zu wenige 401-Zeilen");
     assert!(!audit.contains("unterdrueckt"));
@@ -7356,7 +7356,7 @@ fn desktop_chip_hat_chip_bestaetigung_und_keine_zweite_mcp_logik() {
     ] {
         assert!(html.contains(id), "index.html ohne {id}");
     }
-    assert!(html.contains("Ja, nur dieses Mal"));
+    assert!(html.contains("Yes, just this once"));
     assert!(js.contains("Der Lauf darf \" + name + \" \" + n + (n === 1 ? \" Minute\" : \" Minuten\") + tr(\"app.s_2d2bb11c17\"") || js.contains("const DESKTOP_FRAGE") || js.contains("Allow for this task only?"));
     assert!(js.contains("api(\"/api/settings/desktop\")"));
     assert!(!js.contains("window.confirm(") && !js.contains("confirm(\""));
@@ -7427,7 +7427,7 @@ fn desktop_reiter_hat_liste_stopp_und_zustimmung_je_auftrag() {
         !panel.contains("<img") && !panel.contains("data:") && !panel.contains("<iframe"),
         "Panel zeigt nie Bilder"
     );
-    assert!(panel.contains("Stopp") && panel.contains("class=\"knopf gefahr-voll\""));
+    assert!(panel.contains("Stop") && panel.contains("class=\"knopf gefahr-voll\""));
     let render = js
         .split("function renderDesktopReiter()")
         .nth(1)
@@ -7868,7 +7868,7 @@ fn startansicht_hat_composer_mit_chips_und_gemeinsamer_tastenregel() {
         assert!(!start.contains(weg), "Startansicht enthaelt noch {weg}");
     }
     assert_eq!(start.matches("aria-haspopup=\"listbox\"").count(), 9);
-    assert!(start.contains("placeholder=\"Auftrag eingeben\""));
+    assert!(start.contains("placeholder=\"Enter a prompt\""));
     // Icons aus Templates/Symbolen, nie als Text eingebettet
     assert!(!start.contains("<img"));
 
@@ -10800,7 +10800,7 @@ fn router_vorschau_ist_nur_lesend_setzt_texte_nur_als_text_und_kennt_alle_filter
         "nur die Definition, kein weiterer Aufruf"
     );
     let html = include_str!("../src/web/index.html");
-    assert!(html.contains("Router-Vorschau") && html.contains("Vorschau laden"));
+    assert!(html.contains("Router preview") && html.contains("Load preview"));
     assert!(html.contains("The preview starts nothing and does not change the run"));
 }
 
@@ -13381,7 +13381,7 @@ fn anhang_bild_upload_preview_und_vision_pruefung() {
     assert_eq!(ohne_vision.status().as_u16(), 400);
     assert_eq!(
         json_antwort(ohne_vision)["error"],
-        "Das gewählte Modell unterstützt keine Bilder."
+        "The selected model does not support images."
     );
 
     // 7. Modell mit Vision + Bestaetigung -> 202, Bild nicht als Text im Prompt.
@@ -13690,7 +13690,7 @@ fn wissen_ohne_registry_und_ohne_firmenfreigabe_sagt_es_klar() {
         liste["message"]
             .as_str()
             .unwrap()
-            .contains("Registry nicht eingerichtet")
+            .contains("Registry is not configured")
     );
     for pfad in [
         "/api/knowledge/note?id=private/a.md",
@@ -13704,7 +13704,7 @@ fn wissen_ohne_registry_und_ohne_firmenfreigabe_sagt_es_klar() {
             w["error"]
                 .as_str()
                 .unwrap()
-                .contains("Registry nicht eingerichtet")
+                .contains("Registry is not configured")
         );
     }
     server.stoppen();
@@ -13731,7 +13731,7 @@ fn wissen_ohne_registry_und_ohne_firmenfreigabe_sagt_es_klar() {
         liste["denied_text"]
             .as_str()
             .unwrap()
-            .contains("nicht freigegeben")
+            .contains("not enabled")
     );
     assert!(!liste.to_string().contains("work/"));
     assert_eq!(
@@ -14817,7 +14817,7 @@ fn wissen_verwerfen_archiviert_und_rueckgaengig_stellt_her() {
         u["error"]
             .as_str()
             .unwrap()
-            .starts_with("Rückgängig nicht möglich")
+            .starts_with("Undo is not possible")
     );
     assert!(
         fs::read_to_string(wurzel.join(id))
@@ -19275,8 +19275,8 @@ fn sprung_zum_anfang_der_letzten_antwort() {
         "id=\"d-sprung\"",
         "id=\"d-antwort-anfang\"",
         "id=\"d-unten\"",
-        "Letzte Antwort",
-        "Zum Ende",
+        "Last reply",
+        "Jump to end",
     ] {
         assert!(html.contains(erwartet), "index.html ohne {erwartet}");
     }

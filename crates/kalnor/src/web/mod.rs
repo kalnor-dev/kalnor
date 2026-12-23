@@ -150,7 +150,7 @@ const COMPACT_PROMPT_ANWEISUNG: &str = "\n\n[Komprimierung] Fasse den bisherigen
 const MELDUNG_QUEUE_GESTOPPT: &str =
     "Warteschlange gestoppt, da der laufende Auftrag nicht regulär abgeschlossen wurde.";
 
-const MELDUNG_NICHT_ANGEMELDET: &str = "nicht angemeldet";
+const MELDUNG_NICHT_ANGEMELDET: &str = "Not signed in";
 const MELDUNG_HOST: &str = "ungültiger Host-Header";
 const MELDUNG_ABGELEHNT: &str = "Aktion abgelehnt";
 const MELDUNG_START_FEHLGESCHLAGEN: &str = "Start fehlgeschlagen";

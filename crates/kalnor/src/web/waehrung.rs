@@ -46,11 +46,11 @@ pub(super) async fn setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/currency";
     let Ok(Json(formular)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: currency");
     };
     if !allgemein::WAEHRUNGEN.contains(&formular.currency.as_str()) {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Währung unbekannt", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Unknown currency", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: currency");
     }
     let neu = formular.currency.clone();
