@@ -90,3 +90,15 @@ test("workspace has no CDP endpoint and browser commands require a bearer", { ti
   assert.equal(tabs.length, 1);
   assert.equal(tabs[0].url, url);
 });
+
+test("main.js guards shell IPC senders, aborts oversized bodies, and blocks webviews", () => {
+  const source = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
+  const handlers = [...source.matchAll(/ipcMain\.handle\("(shell:[^"]+)",([\s\S]*?)\n  \}\);/g)];
+  assert.ok(handlers.length >= 13, `expected at least 13 shell IPC handlers, got ${handlers.length}`);
+  for (const [, name, body] of handlers) {
+    assert.match(body, /isTrustedChrome\(/, `IPC handler ${name} must check isTrustedChrome`);
+  }
+  assert.match(source, /Buffer\.byteLength|buf\.byteLength/, "readJsonBody must count UTF-8 bytes");
+  assert.match(source, /req\.destroy\(\)/, "readJsonBody must abort oversized requests");
+  assert.match(source, /will-attach-webview/, "must block <webview> attachment globally");
+});
