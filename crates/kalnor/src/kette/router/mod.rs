@@ -260,11 +260,19 @@ impl Politik {
     /// Schema pruefen, Regeln C1 bis C7 pruefen, Hash bilden. Fehlertexte sind
     /// deutsch, beginnen mit `router.v1.json: ` und geben keine Inhalte der Datei
     /// woertlich wieder.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn JSON, Schema oder die Politikregeln C1 bis C7 verletzt sind.
     pub fn laden(text: &str) -> Result<Politik, String> {
         parsen(text, PolitikQuelle::Override)
     }
 
     /// Die eingebettete Politik (Quelle: eingebettet), ohne Datei.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die eingebettete Politik-Datei nicht validiert werden kann.
     pub fn standard() -> Result<Politik, String> {
         parsen(konfig::router_eingebettet(), PolitikQuelle::Eingebettet)
     }

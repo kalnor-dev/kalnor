@@ -183,6 +183,10 @@ impl Laeuft {
 }
 
 /// Stellt die Freigabe fuer einen Schritt aus.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn keine neue `RunId` erzeugt werden kann oder [`freigabe_ausstellen`] fehlschlaegt.
 pub fn vorbereiten(
     umgebung: &Umgebung<'_>,
     rolle_name: &str,
@@ -256,6 +260,10 @@ fn kind_schreiben(ordner: &Path, name: &str, inhalt: &str) -> Result<(), String>
 /// `<schritt>.child` entsteht **vor** dem Start (Status `starting`, erwarteter
 /// cgroup-Pfad, atomar mit fsync) und wird nach dem Start um PID und Startzeit ergaenzt.
 /// Jeder Schreibfehler bricht ab, ein bereits gestartetes Kind wird beendet.
+///
+/// # Errors
+///
+/// Gibt einen [`StartFehler`] zurueck, wenn Ausgabedatei, `.child`-Datei oder Kindprozess nicht gestartet/dokumentiert werden koennen.
 pub fn starten(
     umgebung: &Umgebung<'_>,
     vorbereitet: Vorbereitet,
@@ -461,6 +469,10 @@ pub struct Aufgeraeumt {
 /// Beendet eine Lauf-cgroup und bestaetigt, dass sie weg ist (Mitglieder per
 /// `cgroup.kill`, dann `rmdir`). Eine cgroup, die es nicht (mehr) gibt, ist bestaetigt;
 /// eine, die sich nicht entfernen laesst, ist ein Fehler.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die cgroup nicht vollstaendig entfernt werden konnte.
 pub fn cgroup_bestaetigen(cgroup: &Path) -> Result<(), String> {
     let cgroup = LaufCgroup::aus_pfad(cgroup.to_path_buf());
     if !cgroup.existiert() {
@@ -619,6 +631,10 @@ pub fn kosten_gate(
 }
 
 /// Entscheidung des Gates (rein): unbekannte Kosten oder erreichtes Restbudget verweigern.
+///
+/// # Errors
+///
+/// Gibt einen Fehlertext mit Praefix `unknown_cost:` bei unbekannten Kosten oder `budget:` bei erreichtem Restbudget zurueck.
 pub fn gate_entscheiden(kosten: Kosten, rest_micro_usd: u64) -> Result<(), String> {
     if kosten.unbekannt {
         return Err(

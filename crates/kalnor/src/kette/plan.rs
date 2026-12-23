@@ -261,161 +261,18 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, PlanError> {
         )
     };
 
-    let text = |wert: &Value, name: &str| -> String {
-        wert.get(name)
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned()
-    };
-    if !laenge_ok(&text(&json, k_title), 1, 120) {
-        fehler.push(format!("{k_title} must be 1 to 120 characters"));
-    }
-    if !laenge_ok(&text(&json, k_goal), 1, 1500) {
-        fehler.push(format!("{k_goal} must be 1 to 1500 characters"));
-    }
-    let annahmen = json
-        .get(k_assumptions)
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    if annahmen.len() > 10 {
-        fehler.push(format!("{k_assumptions}: at most 10 entries"));
-    }
-    if annahmen
-        .iter()
-        .any(|a| !a.as_str().is_some_and(|t| laenge_ok(t, 0, 300)))
-    {
-        fehler.push(format!(
-            "{k_assumptions}: each entry at most 300 characters"
-        ));
-    }
-    let roh = json
-        .get("tickets")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    if roh.is_empty() || roh.len() > MAX_TICKETS {
-        fehler.push(format!(
-            "tickets: 1 to {MAX_TICKETS} tickets allowed, plan has {}",
-            roh.len()
-        ));
-    }
+    let roh = plan_kopf_pruefen(&json, k_title, k_goal, k_assumptions, &mut fehler);
     let mut ids: BTreeSet<String> = BTreeSet::new();
+    let schluessel = PlanSchluessel {
+        title: k_title,
+        goal: k_goal,
+        criteria: k_criteria,
+        priority: k_priority,
+        depends: k_depends,
+    };
     for (position, ticket) in roh.iter().enumerate() {
-        let id = text(ticket, "id");
-        let wo = if id.is_empty() {
-            format!("Ticket {}", position + 1)
-        } else {
-            format!("Ticket {id}")
-        };
-        if !ticket_id_gueltig(&id) {
-            fehler.push(format!("{wo}: id must be T1, T2, ..."));
-        } else if !ids.insert(id.clone()) {
-            fehler.push(format!("{wo}: duplicate id"));
-        }
-        if !laenge_ok(&text(ticket, k_title), 1, 120) {
-            fehler.push(format!("{wo}: {k_title} must be 1 to 120 characters"));
-        }
-        if !laenge_ok(&text(ticket, k_goal), 1, 1500) {
-            fehler.push(format!("{wo}: {k_goal} must be 1 to 1500 characters"));
-        }
-        let kriterien: Vec<String> = ticket
-            .get(k_criteria)
-            .and_then(Value::as_array)
-            .map(|liste| {
-                liste
-                    .iter()
-                    .map(|k| k.as_str().unwrap_or("").to_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
-        if kriterien.is_empty() || kriterien.len() > 8 {
-            fehler.push(format!("{wo}: 1 to 8 criteria allowed"));
-        }
-        if kriterien.iter().any(|k| !laenge_ok(k, 1, 300)) {
-            fehler.push(format!("{wo}: each criterion must be 1 to 300 characters"));
-        }
-        let prioritaet = ticket.get(k_priority).and_then(Value::as_i64).unwrap_or(0);
-        if !(1..=5).contains(&prioritaet) {
-            fehler.push(format!("{wo}: {k_priority} must be 1 to 5"));
-        }
-        let abhaengig: Vec<String> = ticket
-            .get(k_depends)
-            .and_then(Value::as_array)
-            .map(|l| {
-                l.iter()
-                    .map(|d| d.as_str().unwrap_or("").to_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
-        // Evidence: one entry per criterion, never `external`.
-        let evidenz = ticket
-            .get("evidence_requirements")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        if evidenz.len() != kriterien.len() {
-            fehler.push(format!(
-                "{wo}: evidence_requirements requires exactly one entry per criterion"
-            ));
-        }
-        for eintrag in &evidenz {
-            if eintrag.get("kind").and_then(Value::as_str) == Some("external") {
-                fehler.push(format!(
-                    "{wo}: evidence kind external is not supported in chains"
-                ));
-            }
-            if let Some(pfade) = eintrag.get("source_paths").and_then(Value::as_array) {
-                for pfad in pfade {
-                    if let Err(grund) = plan_pfad_pruefen(pfad.as_str().unwrap_or("")) {
-                        fehler.push(format!("{wo}: source_paths: {grund}"));
-                    }
-                }
-            }
-        }
-        let ausfuehrung = ticket.get("execution").cloned().unwrap_or(Value::Null);
-        if !ausfuehrung
-            .get("existing_work_item_id")
-            .is_none_or(Value::is_null)
-        {
-            fehler.push(format!(
-                "{wo}: existing_work_item_id must be null (not supported)"
-            ));
-        }
-        let mut write_paths: Vec<String> = Vec::new();
-        let roh_pfade = ausfuehrung
-            .get("write_paths")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        if roh_pfade.len() > 8 {
-            fehler.push(format!("{wo}: at most 8 write_paths"));
-        }
-        for pfad in &roh_pfade {
-            match plan_pfad_pruefen(pfad.as_str().unwrap_or("")) {
-                Ok(normal) => write_paths.push(normal),
-                Err(grund) => fehler.push(format!("{wo}: write_paths: {grund}")),
-            }
-        }
-        match ausfuehrung.get("kind").and_then(Value::as_str) {
-            Some("code_change") if roh_pfade.is_empty() => {
-                fehler.push(format!(
-                    "{wo}: code_change requires at least one write_path"
-                ));
-            }
-            Some("evidence_only") if !roh_pfade.is_empty() => {
-                fehler.push(format!("{wo}: evidence_only must not have write_paths"));
-            }
-            _ => {}
-        }
-        tickets.push(Ticket {
-            id,
-            titel: text(ticket, k_title),
-            prioritaet,
-            abhaengig_von: abhaengig,
-            kriterien,
-            write_paths,
-        });
+        let geparst = ticket_validieren(ticket, position, &schluessel, &mut ids, &mut fehler);
+        tickets.push(geparst);
     }
     // Dependencies: known IDs, no self-reference, no cycles.
     for ticket in &tickets {
@@ -451,6 +308,196 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, PlanError> {
 }
 
 /// Gibt es einen Zyklus in `abhaengig_von` (nur bekannte IDs zaehlen)?
+struct PlanSchluessel<'a> {
+    title: &'a str,
+    goal: &'a str,
+    criteria: &'a str,
+    priority: &'a str,
+    depends: &'a str,
+}
+
+fn plan_kopf_pruefen(
+    json: &Value,
+    k_title: &str,
+    k_goal: &str,
+    k_assumptions: &str,
+    fehler: &mut Vec<String>,
+) -> Vec<Value> {
+    let text = |wert: &Value, name: &str| -> String {
+        wert.get(name)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    if !laenge_ok(&text(json, k_title), 1, 120) {
+        fehler.push(format!("{k_title} must be 1 to 120 characters"));
+    }
+    if !laenge_ok(&text(json, k_goal), 1, 1500) {
+        fehler.push(format!("{k_goal} must be 1 to 1500 characters"));
+    }
+    let annahmen = json
+        .get(k_assumptions)
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if annahmen.len() > 10 {
+        fehler.push(format!("{k_assumptions}: at most 10 entries"));
+    }
+    if annahmen
+        .iter()
+        .any(|a| !a.as_str().is_some_and(|t| laenge_ok(t, 0, 300)))
+    {
+        fehler.push(format!(
+            "{k_assumptions}: each entry at most 300 characters"
+        ));
+    }
+    let roh = json
+        .get("tickets")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if roh.is_empty() || roh.len() > MAX_TICKETS {
+        fehler.push(format!(
+            "tickets: 1 to {MAX_TICKETS} tickets allowed, plan has {}",
+            roh.len()
+        ));
+    }
+    roh
+}
+
+fn ticket_validieren(
+    ticket: &Value,
+    position: usize,
+    k: &PlanSchluessel<'_>,
+    ids: &mut BTreeSet<String>,
+    fehler: &mut Vec<String>,
+) -> Ticket {
+    let text = |wert: &Value, name: &str| -> String {
+        wert.get(name)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    let id = text(ticket, "id");
+    let wo = if id.is_empty() {
+        format!("Ticket {}", position + 1)
+    } else {
+        format!("Ticket {id}")
+    };
+    if !ticket_id_gueltig(&id) {
+        fehler.push(format!("{wo}: id must be T1, T2, ..."));
+    } else if !ids.insert(id.clone()) {
+        fehler.push(format!("{wo}: duplicate id"));
+    }
+    if !laenge_ok(&text(ticket, k.title), 1, 120) {
+        fehler.push(format!("{wo}: {} must be 1 to 120 characters", k.title));
+    }
+    if !laenge_ok(&text(ticket, k.goal), 1, 1500) {
+        fehler.push(format!("{wo}: {} must be 1 to 1500 characters", k.goal));
+    }
+    let kriterien: Vec<String> = ticket
+        .get(k.criteria)
+        .and_then(Value::as_array)
+        .map(|liste| {
+            liste
+                .iter()
+                .map(|x| x.as_str().unwrap_or("").to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    if kriterien.is_empty() || kriterien.len() > 8 {
+        fehler.push(format!("{wo}: 1 to 8 criteria allowed"));
+    }
+    if kriterien.iter().any(|x| !laenge_ok(x, 1, 300)) {
+        fehler.push(format!("{wo}: each criterion must be 1 to 300 characters"));
+    }
+    let prioritaet = ticket.get(k.priority).and_then(Value::as_i64).unwrap_or(0);
+    if !(1..=5).contains(&prioritaet) {
+        fehler.push(format!("{wo}: {} must be 1 to 5", k.priority));
+    }
+    let abhaengig: Vec<String> = ticket
+        .get(k.depends)
+        .and_then(Value::as_array)
+        .map(|l| {
+            l.iter()
+                .map(|d| d.as_str().unwrap_or("").to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let evidenz = ticket
+        .get("evidence_requirements")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if evidenz.len() != kriterien.len() {
+        fehler.push(format!(
+            "{wo}: evidence_requirements requires exactly one entry per criterion"
+        ));
+    }
+    for eintrag in &evidenz {
+        if eintrag.get("kind").and_then(Value::as_str) == Some("external") {
+            fehler.push(format!(
+                "{wo}: evidence kind external is not supported in chains"
+            ));
+        }
+        if let Some(pfade) = eintrag.get("source_paths").and_then(Value::as_array) {
+            for pfad in pfade {
+                if let Err(grund) = plan_pfad_pruefen(pfad.as_str().unwrap_or("")) {
+                    fehler.push(format!("{wo}: source_paths: {grund}"));
+                }
+            }
+        }
+    }
+    let write_paths = ticket_write_paths_pruefen(ticket, &wo, fehler);
+    Ticket {
+        id,
+        titel: text(ticket, k.title),
+        prioritaet,
+        abhaengig_von: abhaengig,
+        kriterien,
+        write_paths,
+    }
+}
+
+fn ticket_write_paths_pruefen(ticket: &Value, wo: &str, fehler: &mut Vec<String>) -> Vec<String> {
+    let ausfuehrung = ticket.get("execution").cloned().unwrap_or(Value::Null);
+    if !ausfuehrung
+        .get("existing_work_item_id")
+        .is_none_or(Value::is_null)
+    {
+        fehler.push(format!(
+            "{wo}: existing_work_item_id must be null (not supported)"
+        ));
+    }
+    let mut write_paths: Vec<String> = Vec::new();
+    let roh_pfade = ausfuehrung
+        .get("write_paths")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if roh_pfade.len() > 8 {
+        fehler.push(format!("{wo}: at most 8 write_paths"));
+    }
+    for pfad in &roh_pfade {
+        match plan_pfad_pruefen(pfad.as_str().unwrap_or("")) {
+            Ok(normal) => write_paths.push(normal),
+            Err(grund) => fehler.push(format!("{wo}: write_paths: {grund}")),
+        }
+    }
+    match ausfuehrung.get("kind").and_then(Value::as_str) {
+        Some("code_change") if roh_pfade.is_empty() => {
+            fehler.push(format!(
+                "{wo}: code_change requires at least one write_path"
+            ));
+        }
+        Some("evidence_only") if !roh_pfade.is_empty() => {
+            fehler.push(format!("{wo}: evidence_only must not have write_paths"));
+        }
+        _ => {}
+    }
+    write_paths
+}
+
 fn zyklus(tickets: &[Ticket]) -> bool {
     let mut offen: BTreeMap<&str, BTreeSet<&str>> = tickets
         .iter()

@@ -54,16 +54,28 @@ impl std::error::Error for StandFehler {}
 /// Basis-Baum des echten Arbeitsordners beim Kettenstart: Hash und Zaehler desselben
 /// Laufs (die Zaehler sind die Ordnermerkmale des Routers, ohne Mehrkosten). Der
 /// Hash ist byte-gleich zu [`basis_hash`].
+///
+/// # Errors
+///
+/// Gibt [`StandFehler::Ermittlung`] zurueck, wenn der Basis-Baum nicht ermittelt werden kann.
 pub fn basis_baum_start(ordner: &Path) -> Result<BasisBaum, StandFehler> {
     basis_baum(ordner).map_err(|fehler| StandFehler::Ermittlung(fehler.to_string()))
 }
 
 /// Basis-Baum-Hash des echten Arbeitsordners (Startfehler ueber der Grenze).
+///
+/// # Errors
+///
+/// Gibt [`StandFehler::Ermittlung`] zurueck, wenn der Hash nicht berechnet werden kann.
 pub fn basis_hash(ordner: &Path) -> Result<String, StandFehler> {
     basis_baum_sha256(ordner).map_err(|fehler| StandFehler::Ermittlung(fehler.to_string()))
 }
 
 /// Prueft, dass der Arbeitsordner noch den erwarteten Basis-Baum-Hash hat.
+///
+/// # Errors
+///
+/// Gibt [`StandFehler::BasisGeaendert`] bei abweichendem Hash oder [`StandFehler::Ermittlung`] bei Lesefehlern zurueck.
 pub fn basis_pruefen(ordner: &Path, erwartet: &str) -> Result<(), StandFehler> {
     let ist = basis_hash(ordner)?;
     if ist == erwartet {
@@ -86,6 +98,10 @@ pub struct Momentaufnahme {
 }
 
 /// Nimmt den Kandidatenstand der Arbeitskopie auf.
+///
+/// # Errors
+///
+/// Gibt [`StandFehler::Ermittlung`] zurueck, wenn der Kandidatenstand nicht lesbar ist.
 pub fn momentaufnahme(ak: &Arbeitskopie, basis_hash: &str) -> Result<Momentaufnahme, StandFehler> {
     let stand = ak
         .kandidat_stand()
@@ -98,6 +114,10 @@ pub fn momentaufnahme(ak: &Arbeitskopie, basis_hash: &str) -> Result<Momentaufna
 }
 
 /// Prueft, dass der Kandidat noch derselbe ist (Pruefung, Review und Ready).
+///
+/// # Errors
+///
+/// Gibt [`StandFehler::KandidatAbweichend`] bei abweichendem Hash oder [`StandFehler::Ermittlung`] bei Lesefehlern zurueck.
 pub fn kandidat_pruefen(
     ak: &Arbeitskopie,
     basis_hash: &str,
@@ -116,6 +136,10 @@ pub fn kandidat_pruefen(
 
 /// Entfernt vor dem Pruefen alle ignorierten Eintraege aus der Arbeitskopie und
 /// liefert deren Pfade fuer das Ereignis (der Aufrufer haelt die Sperre).
+///
+/// # Errors
+///
+/// Gibt [`StandFehler::Ermittlung`] zurueck, wenn das Bereinigen fehlschlaegt.
 pub fn ignorierte_entfernen(
     ak: &Arbeitskopie,
     sperre: &SperrWache,
@@ -152,6 +176,10 @@ impl std::error::Error for SchrittPfadFehler {}
 
 /// Prueft nach einem Schrittlauf den Unterschied gegenueber dem Stand vor dem
 /// Schritt gegen die erlaubten Praefixe (inklusive Loeschungen mit Nachfahren).
+///
+/// # Errors
+///
+/// Gibt [`SchrittPfadFehler::Verstoss`] bei unerlaubten/blockierten Pfaden oder [`SchrittPfadFehler::Ermittlung`] bei Lesefehlern zurueck.
 pub fn schritt_pfade_pruefen(
     ak: &Arbeitskopie,
     vorher: &KandidatStand,

@@ -42,6 +42,10 @@ pub struct Reservierung {
 
 impl Reservierung {
     /// Reservierung der Kette `chain_run_id` durch den aktuellen Prozess.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`ReservierungFehler::Io`] zurueck, wenn der aktuelle Owner nicht ermittelt werden kann.
     pub fn fuer_diesen_prozess(
         chain_run_id: &str,
         lease_epoch: u64,
@@ -166,6 +170,10 @@ fn locks_ordner(daten: &Path) -> PathBuf {
 }
 
 /// Schluessel einer Reservierung: SHA-256 des kanonischen Ordners.
+///
+/// # Errors
+///
+/// Gibt [`ReservierungFehler::Ordner`] zurueck, wenn der Ordner nicht kanonisiert werden kann.
 pub fn ordner_schluessel(ordner: &Path) -> Result<String, ReservierungFehler> {
     let kanonisch = fs::canonicalize(ordner)
         .map_err(|fehler| ReservierungFehler::Ordner(fehler.to_string()))?;
@@ -230,6 +238,10 @@ pub struct Nutzungssperre(#[allow(dead_code)] Sperre);
 /// ist ausgenommen; er braucht dennoch die geteilte Sperre, die nie gegen die
 /// kurze exklusive Sperre der eigenen Kette kollidiert: die Kette haelt sie nur
 /// waehrend `reservieren`, vor dem ersten Schritt.
+///
+/// # Errors
+///
+/// Gibt einen [`ReservierungFehler`] zurueck, wenn der Ordner nicht kanonisiert werden kann, die Sperre nicht verfuegbar ist oder eine andere Kette reserviert hat.
 pub fn nutzung_beginnen(
     daten: &Path,
     ordner: &Path,
@@ -269,6 +281,10 @@ fn reserviert_fehler(datei: &Path) -> ReservierungFehler {
 
 /// Reserviert den Arbeitsordner fuer eine Kette (unter der flock-Sperre). Ist er
 /// schon reserviert, auch von einem toten Owner, ist das ein Fehler.
+///
+/// # Errors
+///
+/// Gibt einen [`ReservierungFehler`] zurueck bei ungueltiger Ketten-ID, bestehender Reservierung, laufender Nutzung oder I/O-Fehler.
 pub fn reservieren(
     daten: &Path,
     ordner: &Path,
@@ -306,11 +322,19 @@ pub fn reservieren(
 /// Ratgebende Pruefung (etwa fuer die Antwort der Arbeitsfläche): nimmt die geteilte
 /// Sperre kurz und gibt sie wieder frei. Mutierende Einstiege nutzen
 /// [`nutzung_beginnen`] und halten die Wache.
+///
+/// # Errors
+///
+/// Gibt einen [`ReservierungFehler`] zurueck, wenn der Ordner reserviert, nicht kanonisierbar oder gesperrt ist.
 pub fn pruefen_frei(daten: &Path, ordner: &Path) -> Result<(), ReservierungFehler> {
     nutzung_beginnen(daten, ordner, None).map(drop)
 }
 
 /// Liest die Reservierung eines Ordners (ohne Sperre; fuer Anzeige und `recover`).
+///
+/// # Errors
+///
+/// Gibt einen [`ReservierungFehler`] zurueck, wenn der Ordner nicht kanonisiert oder die Datei nicht gelesen werden kann.
 pub fn lesen_fuer(daten: &Path, ordner: &Path) -> Result<Option<Reservierung>, ReservierungFehler> {
     let (datei, _) = pfade(daten, ordner)?;
     lesen(&datei)
@@ -332,6 +356,10 @@ pub fn dateien_der_kette(daten: &Path, chain_run_id: &str) -> Vec<PathBuf> {
 }
 
 /// Wie [`freigeben`], aber ueber die Reservierungsdatei selbst (aus [`dateien_der_kette`]).
+///
+/// # Errors
+///
+/// Gibt einen [`ReservierungFehler`] zurueck, wenn der Pfad ungueltig ist, die Sperre fehlschlaegt, die Reservierung nicht zur Kette gehoert oder das Entfernen scheitert.
 pub fn freigeben_datei(
     daten: &Path,
     datei: &Path,
@@ -355,6 +383,10 @@ pub fn freigeben_datei(
 
 /// Gibt die Reservierung der Kette frei, nur mit [`AufraeumNachweis`] und nur
 /// wenn die Reservierung zu dieser Kette gehoert (unter der flock-Sperre).
+///
+/// # Errors
+///
+/// Gibt einen [`ReservierungFehler`] zurueck, wenn der Ordner nicht kanonisiert werden kann, die Sperre fehlschlaegt, die Reservierung nicht zur Kette gehoert oder das Entfernen scheitert.
 pub fn freigeben(
     daten: &Path,
     ordner: &Path,

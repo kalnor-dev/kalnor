@@ -426,172 +426,17 @@ impl Lauf<'_> {
     fn filter(&self, c: &Kandidat, m: &Modus<'_>) -> Option<&'static str> {
         let (p, k) = (self.p, self.k);
         let rolle = m.schritt.rolle();
-        let model = c.model.as_deref().unwrap_or_default();
-
-        // 1: Zielstufe bzw. bisheriger Eintrag (nur Leiter).
-        if !m.pin {
-            match (m.art, m.vorher) {
-                (Art::Eskalation | Art::PlanRetry, vorher) => {
-                    let ziel = vorher.and_then(|v| v.tier).map(|t| u16::from(t) + 1);
-                    if ziel.is_none() || c.tier.map(u16::from) != ziel {
-                        return Some("not_target_tier");
-                    }
-                }
-                (Art::Wiederholung, vorher) => {
-                    let gleich =
-                        vorher.is_some_and(|v| v.backend == c.backend && v.model == c.model);
-                    if !gleich {
-                        return Some("not_previous");
-                    }
-                }
-                (Art::Ausweichen, vorher) => {
-                    let stufe = vorher.and_then(|v| v.tier);
-                    if stufe.is_none() || c.tier != stufe {
-                        return Some("not_same_tier");
-                    }
-                }
-                (Art::Initial, _) => {}
-            }
-        }
-        // 2: auto und never_auto (nur Leiter; ein Pin ist eine ausdrueckliche Angabe).
-        // Das Flag schaltet nur bei der Reparatur frei (Eskalation und deren
-        // Wiederholung), nie in plan, implement oder review (A3, "Begriffe/auto").
-        if !m.pin && (c.auto != Some(true) || p.nie_auto(c.backend, model)) {
-            let wartet_auf_flag = m.schritt == RouterSchritt::Repair
-                && matches!(m.art, Art::Eskalation | Art::Wiederholung);
-            let frei = wartet_auf_flag
-                && k.allow_escalation
-                    .iter()
-                    .any(|(b, mo)| *b == c.backend && mo == model);
-            if !frei {
-                return Some(if wartet_auf_flag {
-                    "needs_allow_escalation"
-                } else {
-                    "not_auto"
-                });
-            }
-        }
-        // 3: Stufengrenze (nur Leiter).
-        if !m.pin
-            && let (Some(max), Some(tier)) = (k.max_tier, c.tier)
-            && tier > max
-        {
-            return Some("above_max_tier");
-        }
-        // 4: Vertraulichkeitsklasse.
-        if !c.backend.klasse().darf_klasse(k.datenklasse) {
-            return Some("class_not_allowed");
-        }
-        // 5: entfallen (codex fuehrt auf `exec` in Ketten ebenfalls netzlos aus).
-        // 6: Effort-Override muss zum Backend passen (nur Leiter; ein Pin ist eine
-        // ausdrueckliche Angabe, sein Override prueft wie in R21 der Supervisor).
-        if !m.pin
-            && let Some(effort) = &k.effort_override[rolle.index()]
-            && !(k.effort_stufen)(c.backend).contains(&effort.as_str())
-        {
-            return Some("effort_unsupported");
+        if let Some(grund) = self.filter_basis(c, m, rolle) {
+            return Some(grund);
         }
         if m.bis < 7 {
             return None;
         }
-        // 7 und 8: Reviewer-Regel gegen den Umsetzer.
-        if m.schritt == RouterSchritt::Review {
-            let Some(u) = m.umsetzer else {
-                return Some("same_backend_as_builder");
-            };
-            if c.backend == u.backend {
-                return Some("same_backend_as_builder");
-            }
-            // F11: auch dieselbe Modellfamilie ist nicht unabhaengig (`claude` und
-            // `anthropic-api`). Eine unbekannte Familie faellt auf die Backend-Regel zurueck.
-            let familie = (k.modellinfo)(c.backend, c.model.as_deref()).familie;
-            if familie.is_some() && familie == u.familie {
-                return Some("same_family_as_builder");
-            }
-            let unter = c.tier.is_some_and(|t| match u.tier {
-                Some(u) => t < u,
-                None => t < self.review_start,
-            });
-            if unter {
-                return Some("below_builder_tier");
-            }
+        if let Some(grund) = self.filter_unabhaengigkeit_und_preis(c, m) {
+            return Some(grund);
         }
-        // 9: Umsetzer gegen den festen Reviewer.
-        if m.schritt.baut()
-            && let Some(rp) = &self.review_pin
-        {
-            let familie = (k.modellinfo)(c.backend, c.model.as_deref()).familie;
-            let konflikt = c.backend == rp.backend
-                || (familie.is_some() && familie == rp.familie)
-                || rp.tier.is_some_and(|rt| match c.tier {
-                    Some(ct) => ct > rt,
-                    None => rt < self.review_start,
-                });
-            if konflikt {
-                return Some("pinned_reviewer_conflict");
-            }
-        }
-        // 10: Preis (Pins: nur wenn die fehlende Schaetzung ein gesetztes Budget trifft).
-        if m.pin {
-            let fehlt = (c.equiv.is_none() && k.budget_equiv_micro_usd.is_some())
-                || (c.usd.is_none() && k.budget_micro_usd.is_some());
-            if fehlt {
-                return Some("no_price");
-            }
-        } else if c.backend != Backend::Lokal && c.statisch.is_none() {
-            return Some("no_price");
-        }
-        // 11: Kontingent des Backends (nur Leiter).
-        if !m.pin {
-            let status = k
-                .kontingente
-                .get(c.backend.name())
-                .map_or("unknown", String::as_str);
-            if p.block_status().iter().any(|s| s == status) {
-                match status {
-                    "exhausted" => return Some("quota_exhausted"),
-                    "empty" => return Some("quota_empty"),
-                    "low" => return Some("quota_low"),
-                    _ => {}
-                }
-            }
-        }
-        // 11b und 11c: Sperrliste der Kette und beim Ausweichen die gescheiterte Wahl
-        // selbst; 11c nur bei `sidestep_larger_context` (unbekannte Laenge filtert).
-        if !m.pin {
-            // 11a: Ein Anbieter ausserhalb von `Backend::alle()` (eingebetteter
-            // `anthropic_messages`-Eintrag ohne gesetzten Schluessel) ist nicht konfiguriert:
-            // die Leiter darf ihn nicht waehlen, sonst scheiterte der Schritt am fehlenden
-            // Schluessel.
-            if matches!(c.backend, Backend::Anbieter(_)) && !Backend::alle().contains(&c.backend) {
-                return Some("not_configured");
-            }
-            let model = c.model.as_deref();
-            let ist_vorher = m.art == Art::Ausweichen
-                && m.vorher
-                    .is_some_and(|v| v.backend == c.backend && v.model == c.model);
-            if ist_vorher || k.sperrliste.iter().any(|s| s.trifft(c.backend, model)) {
-                return Some("backend_blocked");
-            }
-            // Ein Ausweichen vom Abo auf einen Anbieter mit echtem Geld braucht ein gesetztes
-            // `--budget-usd`: ohne Obergrenze koennte der Ausfall still Geld kosten.
-            if m.art == Art::Ausweichen
-                && k.budget_micro_usd.is_none()
-                && m.vorher
-                    .is_some_and(|v| kostenart(v.backend) == "subscription")
-                && kostenart(c.backend) == "api"
-            {
-                return Some("sidestep_requires_budget");
-            }
-            if m.groesserer_kontext {
-                let alt = m
-                    .vorher
-                    .and_then(|v| (k.modellinfo)(v.backend, v.model.as_deref()).kontext_tokens);
-                let neu = (k.modellinfo)(c.backend, model).kontext_tokens;
-                if !matches!((alt, neu), (Some(a), Some(n)) if n > a) {
-                    return Some("context_too_small");
-                }
-            }
+        if let Some(grund) = self.filter_kontingent_und_ausfall(c, m) {
+            return Some(grund);
         }
         if m.bis < 12 {
             return None;
@@ -616,6 +461,170 @@ impl Lauf<'_> {
             });
             if !passt {
                 return Some("no_reviewer_in_budget");
+            }
+        }
+        let _ = p;
+        None
+    }
+
+    fn filter_basis(
+        &self,
+        c: &Kandidat,
+        m: &Modus<'_>,
+        rolle: LeiterRolle,
+    ) -> Option<&'static str> {
+        let (p, k) = (self.p, self.k);
+        let model = c.model.as_deref().unwrap_or_default();
+        if !m.pin {
+            match (m.art, m.vorher) {
+                (Art::Eskalation | Art::PlanRetry, vorher) => {
+                    let ziel = vorher.and_then(|v| v.tier).map(|t| u16::from(t) + 1);
+                    if ziel.is_none() || c.tier.map(u16::from) != ziel {
+                        return Some("not_target_tier");
+                    }
+                }
+                (Art::Wiederholung, vorher) => {
+                    let gleich =
+                        vorher.is_some_and(|v| v.backend == c.backend && v.model == c.model);
+                    if !gleich {
+                        return Some("not_previous");
+                    }
+                }
+                (Art::Ausweichen, vorher) => {
+                    let stufe = vorher.and_then(|v| v.tier);
+                    if stufe.is_none() || c.tier != stufe {
+                        return Some("not_same_tier");
+                    }
+                }
+                (Art::Initial, _) => {}
+            }
+        }
+        if !m.pin && (c.auto != Some(true) || p.nie_auto(c.backend, model)) {
+            let wartet_auf_flag = m.schritt == RouterSchritt::Repair
+                && matches!(m.art, Art::Eskalation | Art::Wiederholung);
+            let frei = wartet_auf_flag
+                && k.allow_escalation
+                    .iter()
+                    .any(|(b, mo)| *b == c.backend && mo == model);
+            if !frei {
+                return Some(if wartet_auf_flag {
+                    "needs_allow_escalation"
+                } else {
+                    "not_auto"
+                });
+            }
+        }
+        if !m.pin
+            && let (Some(max), Some(tier)) = (k.max_tier, c.tier)
+            && tier > max
+        {
+            return Some("above_max_tier");
+        }
+        if !c.backend.klasse().darf_klasse(k.datenklasse) {
+            return Some("class_not_allowed");
+        }
+        if !m.pin
+            && let Some(effort) = &k.effort_override[rolle.index()]
+            && !(k.effort_stufen)(c.backend).contains(&effort.as_str())
+        {
+            return Some("effort_unsupported");
+        }
+        None
+    }
+
+    fn filter_unabhaengigkeit_und_preis(
+        &self,
+        c: &Kandidat,
+        m: &Modus<'_>,
+    ) -> Option<&'static str> {
+        let k = self.k;
+        if m.schritt == RouterSchritt::Review {
+            let Some(u) = m.umsetzer else {
+                return Some("same_backend_as_builder");
+            };
+            if c.backend == u.backend {
+                return Some("same_backend_as_builder");
+            }
+            let familie = (k.modellinfo)(c.backend, c.model.as_deref()).familie;
+            if familie.is_some() && familie == u.familie {
+                return Some("same_family_as_builder");
+            }
+            let unter = c.tier.is_some_and(|t| match u.tier {
+                Some(u) => t < u,
+                None => t < self.review_start,
+            });
+            if unter {
+                return Some("below_builder_tier");
+            }
+        }
+        if m.schritt.baut()
+            && let Some(rp) = &self.review_pin
+        {
+            let familie = (k.modellinfo)(c.backend, c.model.as_deref()).familie;
+            let konflikt = c.backend == rp.backend
+                || (familie.is_some() && familie == rp.familie)
+                || rp.tier.is_some_and(|rt| match c.tier {
+                    Some(ct) => ct > rt,
+                    None => rt < self.review_start,
+                });
+            if konflikt {
+                return Some("pinned_reviewer_conflict");
+            }
+        }
+        if m.pin {
+            let fehlt = (c.equiv.is_none() && k.budget_equiv_micro_usd.is_some())
+                || (c.usd.is_none() && k.budget_micro_usd.is_some());
+            if fehlt {
+                return Some("no_price");
+            }
+        } else if c.backend != Backend::Lokal && c.statisch.is_none() {
+            return Some("no_price");
+        }
+        None
+    }
+
+    fn filter_kontingent_und_ausfall(&self, c: &Kandidat, m: &Modus<'_>) -> Option<&'static str> {
+        let (p, k) = (self.p, self.k);
+        if m.pin {
+            return None;
+        }
+        let status = k
+            .kontingente
+            .get(c.backend.name())
+            .map_or("unknown", String::as_str);
+        if p.block_status().iter().any(|s| s == status) {
+            match status {
+                "exhausted" => return Some("quota_exhausted"),
+                "empty" => return Some("quota_empty"),
+                "low" => return Some("quota_low"),
+                _ => {}
+            }
+        }
+        if matches!(c.backend, Backend::Anbieter(_)) && !Backend::alle().contains(&c.backend) {
+            return Some("not_configured");
+        }
+        let model = c.model.as_deref();
+        let ist_vorher = m.art == Art::Ausweichen
+            && m.vorher
+                .is_some_and(|v| v.backend == c.backend && v.model == c.model);
+        if ist_vorher || k.sperrliste.iter().any(|s| s.trifft(c.backend, model)) {
+            return Some("backend_blocked");
+        }
+        if m.art == Art::Ausweichen
+            && k.budget_micro_usd.is_none()
+            && m.vorher
+                .is_some_and(|v| kostenart(v.backend) == "subscription")
+            && kostenart(c.backend) == "api"
+        {
+            return Some("sidestep_requires_budget");
+        }
+        if m.groesserer_kontext {
+            let alt = m
+                .vorher
+                .and_then(|v| (k.modellinfo)(v.backend, v.model.as_deref()).kontext_tokens);
+            let neu = (k.modellinfo)(c.backend, model).kontext_tokens;
+            if !matches!((alt, neu), (Some(a), Some(n)) if n > a) {
+                return Some("context_too_small");
             }
         }
         None
@@ -884,6 +893,10 @@ pub(super) fn kontext_pruefen(k: &Kontext<'_>) -> Result<(), String> {
 /// Versuch, Runde und Umsetzer, `vorher` ohne Stufe bei Eskalation und Planer-Retry
 /// einer gerouteten Rolle, unbekannte erzwungene Klasse, widerspruechlicher
 /// Kontext). Alles andere ist eine [`Entscheidung`], auch `Blockiert`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn Anfrage, Kontext, `vorher`, `umsetzer` oder die erzwungene Klasse ungueltig sind.
 pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung, String> {
     anfrage_pruefen(a)?;
     kontext_pruefen(k)?;
@@ -949,28 +962,9 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
         ));
     }
 
-    // Ausweichen: gepinnte Rollen weichen nicht aus; ohne `failover`, bei einer Klasse mit
-    // `fail` und nach `max_sidesteps` endet die Kette. Warten ist Sache des Supervisors.
-    let mut groesserer_kontext = false;
-    if let Anlass::Ausweichen { ausfall, .. } = &a.anlass {
-        let grund = if pin.is_some() {
-            Some("pinned_no_sidestep")
-        } else if let Some(f) = p.failover() {
-            let regel = f.regel(ausfall.klasse).dann;
-            groesserer_kontext = regel == Ausweichregel::SidestepLargerContext;
-            if !regel.weicht_aus() {
-                Some("no_sidestep_for_class")
-            } else if ausfall.bisher >= f.max_sidesteps {
-                Some("max_sidesteps")
-            } else {
-                None
-            }
-        } else {
-            Some("failover_off")
-        };
-        if let Some(grund) = grund {
-            return Ok(fertig(Ergebnis::Blockiert(grund), None, Vec::new()));
-        }
+    let (groesserer_kontext, blockiert) = ausweichen_pruefen(p, &a.anlass, pin.is_some());
+    if let Some(grund) = blockiert {
+        return Ok(fertig(Ergebnis::Blockiert(grund), None, Vec::new()));
     }
 
     // Review-Leiter der Arbeitsklasse (Filter 8, 9, 12, 15); der Planer hat keine.
@@ -987,41 +981,8 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
     } else {
         None
     };
-    let lauf = Lauf {
-        p,
-        k,
-        review_start: review_leiter.map_or(0, |l| l.start_tier),
-        review_pin: review_pin.map(|r| ReviewerPin {
-            backend: r.backend,
-            tier: r.modell.as_deref().and_then(|m| p.stufe_von(r.backend, m)),
-            familie: (k.modellinfo)(r.backend, r.modell.as_deref()).familie,
-        }),
-        reviewer: match (review_leiter, a.schritt.baut(), review_pin) {
-            (Some(l), true, None) => l
-                .eintraege
-                .iter()
-                .map(|e| eintrag_kandidat(p, k, LeiterRolle::Review, e))
-                .collect(),
-            _ => Vec::new(),
-        },
-        reviewer_pin: review_pin.map(|r| pin_kandidat(p, k, LeiterRolle::Review, r)),
-    };
-    // Die Stufe des Umsetzers kommt aus der Politik (und stimmt nach `wahl_pruefen`
-    // mit dem Feld des Aufrufers ueberein).
-    let umsetzer = a.umsetzer.as_ref().map(|u| UmsetzerInfo {
-        backend: u.backend,
-        tier: u.model.as_deref().and_then(|m| p.stufe_von(u.backend, m)),
-        familie: (k.modellinfo)(u.backend, u.model.as_deref()).familie,
-    });
-    let modus = Modus {
-        schritt: a.schritt,
-        art: a.anlass.art(),
-        vorher,
-        umsetzer,
-        groesserer_kontext,
-        pin: pin.is_some(),
-        bis: 15,
-    };
+    let lauf = lauf_bauen(p, k, a, review_leiter, review_pin);
+    let modus = modus_bauen(a, vorher, groesserer_kontext, pin.is_some(), p, k);
 
     // 3: gepinnt. Der Pin ist der einzige Kandidat, bei jedem Anlass.
     if let Some(pin) = pin {
@@ -1042,6 +1003,20 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
             klasse.name
         )
     })?;
+    let mut kandidaten = kandidaten_filtern(&lauf, &modus, leiter, p, k, rolle);
+    let ausgang = waehle_aus_leiter(&lauf, &modus, leiter, &mut kandidaten, &a.anlass);
+    let ergebnis = ausgang.ergebnis.clone();
+    Ok(fertig(ergebnis, Some(ausgang), kandidaten))
+}
+
+fn kandidaten_filtern(
+    lauf: &Lauf<'_>,
+    modus: &Modus<'_>,
+    leiter: &Leiter,
+    p: &Politik,
+    k: &Kontext<'_>,
+    rolle: LeiterRolle,
+) -> Vec<Kandidat> {
     let mut kandidaten: Vec<Kandidat> = leiter
         .eintraege
         .iter()
@@ -1049,14 +1024,11 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
         .collect();
     kandidaten.sort_by(|a, b| (a.tier, a.rank, &a.id).cmp(&(b.tier, b.rank, &b.id)));
     let gruende: Vec<Option<&'static str>> =
-        kandidaten.iter().map(|c| lauf.filter(c, &modus)).collect();
+        kandidaten.iter().map(|c| lauf.filter(c, modus)).collect();
     for (c, grund) in kandidaten.iter_mut().zip(gruende) {
         c.gefiltert = grund;
     }
-    // 6 und 7: Auswahl nach Anlass.
-    let ausgang = waehle_aus_leiter(&lauf, &modus, leiter, &mut kandidaten, &a.anlass);
-    let ergebnis = ausgang.ergebnis.clone();
-    Ok(fertig(ergebnis, Some(ausgang), kandidaten))
+    kandidaten
 }
 
 // --- erklaeren -------------------------------------------------------------
@@ -1108,6 +1080,80 @@ pub(super) fn anfrage(
     }
 }
 
+fn ausweichen_pruefen(p: &Politik, anlass: &Anlass, pin: bool) -> (bool, Option<&'static str>) {
+    let Anlass::Ausweichen { ausfall, .. } = anlass else {
+        return (false, None);
+    };
+    if pin {
+        return (false, Some("pinned_no_sidestep"));
+    }
+    let Some(f) = p.failover() else {
+        return (false, Some("failover_off"));
+    };
+    let regel = f.regel(ausfall.klasse).dann;
+    let groesserer_kontext = regel == Ausweichregel::SidestepLargerContext;
+    let grund = if !regel.weicht_aus() {
+        Some("no_sidestep_for_class")
+    } else if ausfall.bisher >= f.max_sidesteps {
+        Some("max_sidesteps")
+    } else {
+        None
+    };
+    (groesserer_kontext, grund)
+}
+
+fn lauf_bauen<'a>(
+    p: &'a Politik,
+    k: &'a Kontext<'a>,
+    a: &Anfrage,
+    review_leiter: Option<&Leiter>,
+    review_pin: Option<&Rolle>,
+) -> Lauf<'a> {
+    Lauf {
+        p,
+        k,
+        review_start: review_leiter.map_or(0, |l| l.start_tier),
+        review_pin: review_pin.map(|r| ReviewerPin {
+            backend: r.backend,
+            tier: r.modell.as_deref().and_then(|m| p.stufe_von(r.backend, m)),
+            familie: (k.modellinfo)(r.backend, r.modell.as_deref()).familie,
+        }),
+        reviewer: match (review_leiter, a.schritt.baut(), review_pin) {
+            (Some(l), true, None) => l
+                .eintraege
+                .iter()
+                .map(|e| eintrag_kandidat(p, k, LeiterRolle::Review, e))
+                .collect(),
+            _ => Vec::new(),
+        },
+        reviewer_pin: review_pin.map(|r| pin_kandidat(p, k, LeiterRolle::Review, r)),
+    }
+}
+
+fn modus_bauen<'a>(
+    a: &Anfrage,
+    vorher: Option<&'a Wahl>,
+    groesserer_kontext: bool,
+    pin: bool,
+    p: &Politik,
+    k: &Kontext<'_>,
+) -> Modus<'a> {
+    let umsetzer = a.umsetzer.as_ref().map(|u| UmsetzerInfo {
+        backend: u.backend,
+        tier: u.model.as_deref().and_then(|m| p.stufe_von(u.backend, m)),
+        familie: (k.modellinfo)(u.backend, u.model.as_deref()).familie,
+    });
+    Modus {
+        schritt: a.schritt,
+        art: a.anlass.art(),
+        vorher,
+        umsetzer,
+        groesserer_kontext,
+        pin,
+        bis: 15,
+    }
+}
+
 /// Erklaert die Politik im Kontext: die feste Folge der Szenarien aus der Spec
 /// (Planer, dann fuer `routine` und `hard` je Umsetzer, Review, Reparatur und
 /// Review der zweiten Runde) samt Kopf mit Politik, Grenzen, Merkmalen,
@@ -1116,10 +1162,35 @@ pub(super) fn anfrage(
 #[must_use]
 pub fn erklaeren(p: &Politik, k: &Kontext<'_>) -> Value {
     let mut entscheidungen: Vec<Value> = Vec::new();
-    let ausgabe = &mut entscheidungen;
-    // Gewaehlte Rollen, fuer die bei vorhandenem `failover` ein Ausweichen nach
-    // `overloaded` gezeigt wird: (Schritt, Wahl, Umsetzer, Klasse).
-    let mut ersetzbar: Vec<(RouterSchritt, Wahl, Option<Wahl>, Option<&str>)> = Vec::new();
+    let ersetzbar = erklaer_szenarien(p, k, &mut entscheidungen);
+    if p.failover().is_some() {
+        for (schritt, vorher, umsetzer, klasse) in ersetzbar {
+            let runde = (schritt == RouterSchritt::Review).then_some(1);
+            let anlass = Anlass::Ausweichen {
+                vorher,
+                ausfall: Ausfall {
+                    klasse: FehlerKlasse::Overloaded,
+                    step_run_id: None,
+                    bisher: 0,
+                },
+            };
+            szenario(
+                p,
+                k,
+                anfrage(schritt, 2, runde, anlass, umsetzer, klasse),
+                &mut entscheidungen,
+            );
+        }
+    }
+    erklaerung_json(p, k, entscheidungen)
+}
+
+fn erklaer_szenarien(
+    p: &Politik,
+    k: &Kontext<'_>,
+    ausgabe: &mut Vec<Value>,
+) -> Vec<(RouterSchritt, Wahl, Option<Wahl>, Option<&'static str>)> {
+    let mut ersetzbar: Vec<(RouterSchritt, Wahl, Option<Wahl>, Option<&'static str>)> = Vec::new();
     if let Some(v) = szenario(
         p,
         k,
@@ -1211,27 +1282,10 @@ pub fn erklaeren(p: &Politik, k: &Kontext<'_>) -> Value {
             );
         }
     }
+    ersetzbar
+}
 
-    if p.failover().is_some() {
-        for (schritt, vorher, umsetzer, klasse) in ersetzbar {
-            let runde = (schritt == RouterSchritt::Review).then_some(1);
-            let anlass = Anlass::Ausweichen {
-                vorher,
-                ausfall: Ausfall {
-                    klasse: FehlerKlasse::Overloaded,
-                    step_run_id: None,
-                    bisher: 0,
-                },
-            };
-            szenario(
-                p,
-                k,
-                anfrage(schritt, 2, runde, anlass, umsetzer, klasse),
-                &mut entscheidungen,
-            );
-        }
-    }
-
+fn erklaerung_json(p: &Politik, k: &Kontext<'_>, entscheidungen: Vec<Value>) -> Value {
     let rolle_id = |r: &Option<Rolle>| {
         r.as_ref()
             .map(|r| id_bilden(r.backend, r.modell.as_deref(), r.effort.as_deref()))

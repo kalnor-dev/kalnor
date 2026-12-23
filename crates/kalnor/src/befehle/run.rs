@@ -106,6 +106,10 @@ struct RunVersuchErgebnis {
 }
 
 /// Fuehrt `kalnor run` aus und liefert den Exitcode.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltigen Parametern, Vertraulichkeitsverstoesen, Datenordner- oder Laufzeitfehlern.
 pub fn run(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
     if args.route.as_deref() == Some("auto") {
         return run_auto(args, abbruch);
@@ -132,77 +136,8 @@ pub fn run(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
 /// 15-Filter-Router (`kette/router.rs`), optional `--explain`, und Sidestep-Failover
 /// bei `rate_limited`/`overloaded`.
 fn run_auto(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
-    if args.backend.is_some() {
-        return Err(Fehler::Bedienung(
-            "run: --route auto wählt das Backend selbst; --backend nicht zusätzlich angeben"
-                .to_owned(),
-        ));
-    }
-    if args.modell.is_some() {
-        return Err(Fehler::Bedienung(
-            "run: --route auto wählt das Modell selbst; --model nicht zusätzlich angeben"
-                .to_owned(),
-        ));
-    }
-    if args.step_grant_fd.is_some() {
-        return Err(Fehler::Bedienung(
-            "run: --route auto ist nicht mit --step-grant-fd kombinierbar".to_owned(),
-        ));
-    }
-    if args.resume.is_some() {
-        return Err(Fehler::Bedienung(
-            "run: --route auto ist nicht mit --resume kombinierbar (Session gehört zu festem Backend/Modell)".to_owned(),
-        ));
-    }
-    if !args.cwd.is_dir() {
-        return Err(Fehler::Bedienung(format!(
-            "run: --cwd ist kein Verzeichnis: {}",
-            args.cwd.display()
-        )));
-    }
-    let cwd_kanonisch = std::fs::canonicalize(&args.cwd)?;
-    let stufe = match args.zugriff.as_deref() {
-        None | Some("read") => Stufe::Lesen,
-        Some("none") => Stufe::Kein,
-        Some("write") => Stufe::Schreiben,
-        Some("exec") => Stufe::Ausfuehren,
-        Some(wert) => {
-            return Err(Fehler::Bedienung(format!(
-                "run: ungültige Zugriffsstufe: {wert}"
-            )));
-        }
-    };
-    let budget_equiv_micro_usd = match args.budget_equiv_usd.as_deref() {
-        Some(text) => Some(
-            routing::usd_mikro_parsen(text)
-                .map_err(|f| Fehler::Bedienung(format!("run: --budget-equiv-usd: {f}")))?,
-        ),
-        None => None,
-    };
-
-    let projekt_vertr = konfig::projekt_vertraulichkeit(&cwd_kanonisch)?;
-    let mut datenklasse = if let Some(wert) = args.klasse.as_deref() {
-        let gewaehlt = konfig::klasse_parsen(wert)?;
-        if let Some((mindest, quelle)) = &projekt_vertr.mindest_klasse
-            && !gewaehlt.darf_klasse(*mindest)
-        {
-            return Err(Fehler::Vertraulichkeit(format!(
-                "run: Arbeitsordner {} verlangt mindestens Klasse {} ({}); \
-                 --class {wert} darf sie nicht herabstufen",
-                cwd_kanonisch.display(),
-                konfig::klasse_name(*mindest),
-                quelle
-            )));
-        }
-        gewaehlt
-    } else {
-        projekt_vertr
-            .mindest_klasse
-            .map(|(k, _)| k)
-            .or(projekt_vertr.standard_klasse)
-            .unwrap_or(Vertraulichkeitsklasse::AboCli)
-    };
-
+    let (cwd_kanonisch, stufe, budget_equiv_micro_usd, mut datenklasse) =
+        run_auto_validieren(&args)?;
     let prompt = if args.explain {
         None
     } else {
@@ -255,11 +190,100 @@ fn run_auto(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
         return Ok(if gewaehlt { 0 } else { 1 });
     }
 
-    let prompt = prompt.unwrap_or_default();
+    run_auto_schleife(
+        &args,
+        &klasse_name,
+        &prompt.unwrap_or_default(),
+        &mut planer,
+        abbruch,
+    )
+}
+
+fn run_auto_validieren(
+    args: &RunArgs,
+) -> Result<(PathBuf, Stufe, Option<u64>, Vertraulichkeitsklasse), Fehler> {
+    if args.backend.is_some() {
+        return Err(Fehler::Bedienung(
+            "run: --route auto wählt das Backend selbst; --backend nicht zusätzlich angeben"
+                .to_owned(),
+        ));
+    }
+    if args.modell.is_some() {
+        return Err(Fehler::Bedienung(
+            "run: --route auto wählt das Modell selbst; --model nicht zusätzlich angeben"
+                .to_owned(),
+        ));
+    }
+    if args.step_grant_fd.is_some() {
+        return Err(Fehler::Bedienung(
+            "run: --route auto ist nicht mit --step-grant-fd kombinierbar".to_owned(),
+        ));
+    }
+    if args.resume.is_some() {
+        return Err(Fehler::Bedienung(
+            "run: --route auto ist nicht mit --resume kombinierbar (Session gehört zu festem Backend/Modell)".to_owned(),
+        ));
+    }
+    if !args.cwd.is_dir() {
+        return Err(Fehler::Bedienung(format!(
+            "run: --cwd ist kein Verzeichnis: {}",
+            args.cwd.display()
+        )));
+    }
+    let cwd_kanonisch = std::fs::canonicalize(&args.cwd)?;
+    let stufe = match args.zugriff.as_deref() {
+        None | Some("read") => Stufe::Lesen,
+        Some("none") => Stufe::Kein,
+        Some("write") => Stufe::Schreiben,
+        Some("exec") => Stufe::Ausfuehren,
+        Some(wert) => {
+            return Err(Fehler::Bedienung(format!(
+                "run: ungültige Zugriffsstufe: {wert}"
+            )));
+        }
+    };
+    let budget_equiv_micro_usd = match args.budget_equiv_usd.as_deref() {
+        Some(text) => Some(
+            routing::usd_mikro_parsen(text)
+                .map_err(|f| Fehler::Bedienung(format!("run: --budget-equiv-usd: {f}")))?,
+        ),
+        None => None,
+    };
+    let projekt_vertr = konfig::projekt_vertraulichkeit(&cwd_kanonisch)?;
+    let datenklasse = if let Some(wert) = args.klasse.as_deref() {
+        let gewaehlt = konfig::klasse_parsen(wert)?;
+        if let Some((mindest, quelle)) = &projekt_vertr.mindest_klasse
+            && !gewaehlt.darf_klasse(*mindest)
+        {
+            return Err(Fehler::Vertraulichkeit(format!(
+                "run: Arbeitsordner {} verlangt mindestens Klasse {} ({}); \
+                 --class {wert} darf sie nicht herabstufen",
+                cwd_kanonisch.display(),
+                konfig::klasse_name(*mindest),
+                quelle
+            )));
+        }
+        gewaehlt
+    } else {
+        projekt_vertr
+            .mindest_klasse
+            .map(|(k, _)| k)
+            .or(projekt_vertr.standard_klasse)
+            .unwrap_or(Vertraulichkeitsklasse::AboCli)
+    };
+    Ok((cwd_kanonisch, stufe, budget_equiv_micro_usd, datenklasse))
+}
+
+fn run_auto_schleife(
+    args: &RunArgs,
+    klasse_name: &str,
+    prompt: &str,
+    planer: &mut routing::AutoRoutePlaner,
+    abbruch: &Abbruch,
+) -> Result<i32, Fehler> {
     let mut entscheidung = planer
         .waehle_initial()
         .map_err(|f| Fehler::Bedienung(format!("run: {f}")))?;
-
     loop {
         let Some(wahl) = entscheidung.wahl.clone() else {
             let grund = entscheidung
@@ -278,11 +302,16 @@ fn run_auto(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
         versuch_args.backend = Some(wahl.backend.name().to_owned());
         versuch_args.modell = wahl.model.clone();
         versuch_args.effort = wahl.effort.clone().or_else(|| args.effort.clone());
-        versuch_args.klasse = Some(klasse_name.clone());
+        versuch_args.klasse = Some(klasse_name.to_owned());
         versuch_args.prompt_stdin = false;
         versuch_args.prompt.clear();
 
-        let erg = run_einzelversuch(versuch_args, Some(prompt.clone()), routing_event, abbruch)?;
+        let erg = run_einzelversuch(
+            versuch_args,
+            Some(prompt.to_owned()),
+            routing_event,
+            abbruch,
+        )?;
         if erg.exit_code == 0 || abbruch.ist_gesetzt() {
             return Ok(erg.exit_code);
         }
@@ -325,20 +354,308 @@ fn run_einzelversuch(
     routing_event: Option<kalnor_protocol::ereignis::RoutingEntscheidung>,
     abbruch: &Abbruch,
 ) -> Result<RunVersuchErgebnis, Fehler> {
+    let vor = run_vorbereiten(&mut args, prompt_override)?;
+    let _nutzung = run_nutzung_beginnen(&vor)?;
+    let _folge_sperre = run_folge_sperre_beginnen(&args, &vor)?;
+    let (geladene_bilder, _bild_temp) = run_bilder_laden(
+        &vor.daten_pfad,
+        &vor.cwd_kanonisch,
+        &args,
+        vor.backend,
+        &vor.run_id,
+    )?;
+    let gateway_plan = gateway_bauen(
+        vor.backend,
+        &args,
+        &vor.run_id,
+        &vor.trampolin,
+        vor.stufe,
+        vor.freigabe.is_some(),
+    )?;
+    let gateway = gateway_plan.as_ref().map(|g| g.eintrag.clone());
+    let (mut projektion, vorhandene_ak_id, codex_ablage) = run_projektion_bauen(
+        &vor.daten_pfad,
+        &vor.cwd_kanonisch,
+        vor.backend,
+        vor.stufe,
+        &args,
+        &vor.run_id,
+        vor.freigabe.as_ref(),
+        vor.folgt_auf.as_ref(),
+    )?;
+    let modell_prompt = run_modell_prompt(
+        &vor.prompt,
+        &geladene_bilder,
+        vor.backend,
+        _bild_temp.as_ref(),
+    );
+    let egress_proxy = run_egress_proxy_starten(&args, vor.backend, &vor.run_id)?;
+    let egress_bridge = run_egress_bridge_bauen(egress_proxy.as_ref(), &vor.trampolin);
+    let mut plan = run_plan_vorbereiten(
+        vor.backend,
+        &args,
+        &vor.run_id,
+        &modell_prompt,
+        gateway.as_ref(),
+        vor.stufe,
+        &mut projektion,
+        codex_ablage.as_deref(),
+        &geladene_bilder,
+        _bild_temp.as_ref(),
+        egress_bridge.as_ref(),
+    )?;
+    run_provider_resume_laden(&mut plan, args.resume.as_deref())?;
+    if let Some(projektion) = &projektion {
+        projektion.ablage_anlegen()?;
+    }
+    let werkzeugsatz = run_werkzeugsatz_bauen(
+        &plan,
+        &args,
+        vor.backend,
+        &vor.prompt,
+        vor.hat_private_notizen,
+        vor.freigabe.is_some(),
+        &vor.trampolin,
+    )?;
+    let freigabe_modus = run_freigabe_modus(&args);
+    run_ausfuehren_und_beenden(
+        vor,
+        args,
+        routing_event,
+        gateway_plan,
+        projektion,
+        vorhandene_ak_id,
+        modell_prompt,
+        geladene_bilder,
+        egress_proxy,
+        plan,
+        werkzeugsatz,
+        freigabe_modus,
+        abbruch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_ausfuehren_und_beenden(
+    vor: RunVorbereitet,
+    args: RunArgs,
+    routing_event: Option<kalnor_protocol::ereignis::RoutingEntscheidung>,
+    gateway_plan: Option<GatewayPlan>,
+    mut projektion: Option<Projektion>,
+    vorhandene_ak_id: Option<String>,
+    modell_prompt: String,
+    geladene_bilder: Vec<GeladenesBild>,
+    egress_proxy: Option<kalnor_sandbox::EgressProxy>,
+    plan: LaufPlan,
+    werkzeugsatz: Option<Arc<crate::werkzeugsatz::Werkzeugsatz>>,
+    freigabe_modus: kalnor_provider::FreigabeModus,
+    abbruch: &Abbruch,
+) -> Result<RunVersuchErgebnis, Fehler> {
+    let daten = daten_oeffnen()?;
+    let broker = run_broker_starten(
+        &gateway_plan,
+        &vor.prompt,
+        vor.backend,
+        &vor.run_id,
+        &daten.wurzel,
+        &vor.trampolin,
+        args.freigabe_extern,
+        abbruch,
+        vor.hat_private_notizen,
+    )?;
+    let freigaben = broker.as_ref().map(|(_, e)| e.clone());
+    let owner = konfig::lease_owner()?;
+    run_start_ereignisse_schreiben(
+        &daten,
+        &vor.run_id,
+        &owner,
+        vor.backend,
+        routing_event,
+        &vor.prompt,
+        vor.freigabe.as_ref(),
+        vor.folgt_auf.as_ref(),
+        &args,
+        &geladene_bilder,
+    )?;
+    run_test_start_gate(abbruch);
+    schreibe_stderr(&format!("run: {}", vor.run_id));
+    #[cfg(target_os = "linux")]
+    let egress_proxy_url: Option<String> = None;
+    #[cfg(not(target_os = "linux"))]
+    let egress_proxy_url = egress_proxy.as_ref().map(|p| p.url());
+    let timeout = Duration::from_secs(args.timeout.unwrap_or(STANDARD_TIMEOUT));
+    let autostart_gescheitert = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let lauf_ctx = RunLaufKontext {
+        daten: &daten,
+        run_id: &vor.run_id,
+        owner: &owner,
+        trampolin: &vor.trampolin,
+        modell_prompt,
+        timeout,
+        freigaben,
+        freigabe: vor.freigabe.as_ref(),
+        vorhandene_ak_id,
+        egress_proxy_url,
+        geladene_bilder,
+        jobbudget: vor.jobbudget.as_ref(),
+        args: &args,
+        werkzeugsatz: werkzeugsatz.as_ref(),
+        freigabe_modus,
+        autostart_gescheitert: &autostart_gescheitert,
+        abbruch,
+    };
+    let ergebnis = run_plan_ausfuehren(plan, lauf_ctx)?;
+    run_ressourcen_schliessen(&daten, &vor.run_id, &mut projektion, broker, egress_proxy);
+    run_ergebnis_ausgeben(
+        &daten,
+        vor.run_id,
+        ergebnis,
+        vor.jobbudget,
+        &autostart_gescheitert,
+    )
+}
+
+fn run_nutzung_beginnen(
+    vor: &RunVorbereitet,
+) -> Result<Option<crate::kette::reservierung::Nutzungssperre>, Fehler> {
+    if !vor.stufe.schreibt() {
+        return Ok(None);
+    }
+    Ok(Some(
+        crate::kette::reservierung::nutzung_beginnen(
+            &vor.daten_pfad,
+            &vor.cwd_kanonisch,
+            vor.freigabe.as_ref().map(|f| f.chain_run_id()),
+        )
+        .map_err(|fehler| Fehler::Bedienung(format!("run: {fehler}")))?,
+    ))
+}
+
+fn run_folge_sperre_beginnen(
+    args: &RunArgs,
+    vor: &RunVorbereitet,
+) -> Result<Option<std::fs::File>, Fehler> {
+    if !args.unterhaltung_fortsetzen {
+        return Ok(None);
+    }
+    let vorgaenger = vor.folgt_auf.as_ref().ok_or_else(|| {
+        Fehler::Bedienung("run: Für die Fortsetzung fehlt der Vorgänger.".to_owned())
+    })?;
+    let daten = daten_oeffnen_unter(&vor.daten_pfad)?;
+    Ok(Some(crate::unterhaltung::folge_beginnen(
+        &daten.wurzel,
+        &daten.ledger,
+        vorgaenger,
+    )?))
+}
+
+fn run_egress_proxy_starten(
+    args: &RunArgs,
+    backend: Backend,
+    run_id: &RunId,
+) -> Result<Option<kalnor_sandbox::EgressProxy>, Fehler> {
+    if !args.egress_proxy {
+        return Ok(None);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Ok(Some(crate::egress::starte_runner_egress_unix(
+            backend,
+            &args.egress_erlaubt,
+            run_id,
+        )?))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = run_id;
+        Ok(Some(crate::egress::starte_runner_egress(
+            backend,
+            &args.egress_erlaubt,
+        )?))
+    }
+}
+
+fn run_egress_bridge_bauen(
+    egress_proxy: Option<&kalnor_sandbox::EgressProxy>,
+    trampolin: &Path,
+) -> Option<crate::huelle::EgressBridgeSpec> {
+    #[cfg(target_os = "linux")]
+    {
+        egress_proxy.and_then(|p| {
+            p.socket_pfad().map(|sock| crate::huelle::EgressBridgeSpec {
+                host_socket: sock.to_path_buf(),
+                bridge_exe: std::fs::canonicalize(trampolin)
+                    .unwrap_or_else(|_| trampolin.to_path_buf()),
+            })
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (egress_proxy, trampolin);
+        None
+    }
+}
+
+fn run_freigabe_modus(args: &RunArgs) -> kalnor_provider::FreigabeModus {
+    if args.freigabe_extern {
+        kalnor_provider::FreigabeModus::Extern
+    } else if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        kalnor_provider::FreigabeModus::Terminal
+    } else {
+        kalnor_provider::FreigabeModus::Ablehnen
+    }
+}
+
+struct RunLaufKontext<'a> {
+    daten: &'a Daten,
+    run_id: &'a RunId,
+    owner: &'a str,
+    trampolin: &'a Path,
+    modell_prompt: String,
+    timeout: Duration,
+    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
+    freigabe: Option<&'a crate::kette::freigabe::EingeloesteFreigabe>,
+    vorhandene_ak_id: Option<String>,
+    egress_proxy_url: Option<String>,
+    geladene_bilder: Vec<GeladenesBild>,
+    jobbudget: Option<&'a crate::zeitplan::JobBudget>,
+    args: &'a RunArgs,
+    werkzeugsatz: Option<&'a Arc<crate::werkzeugsatz::Werkzeugsatz>>,
+    freigabe_modus: kalnor_provider::FreigabeModus,
+    autostart_gescheitert: &'a Arc<std::sync::atomic::AtomicBool>,
+    abbruch: &'a Abbruch,
+}
+
+struct RunVorbereitet {
+    backend: Backend,
+    stufe: Stufe,
+    jobbudget: Option<crate::zeitplan::JobBudget>,
+    cwd_kanonisch: PathBuf,
+    freigabe: Option<crate::kette::freigabe::EingeloesteFreigabe>,
+    prompt: String,
+    hat_private_notizen: bool,
+    folgt_auf: Option<RunId>,
+    trampolin: PathBuf,
+    run_id: RunId,
+    daten_pfad: PathBuf,
+}
+
+fn run_vorbereiten(
+    args: &mut RunArgs,
+    prompt_override: Option<String>,
+) -> Result<RunVorbereitet, Fehler> {
     let backend = Backend::fuer_aufruf(args.backend.as_deref())?;
     let stufe = stufe_parsen(backend, args.zugriff.as_deref())?;
-    pruefe_backend_optionen(backend, &args, stufe)?;
+    pruefe_backend_optionen(backend, args, stufe)?;
     let jobbudget = crate::zeitplan::JobBudget::vorpruefen(
         backend,
         args.modell
             .as_deref()
             .or((backend == Backend::Claude).then_some(STANDARD_MODELL)),
     )?;
-    // Recherche-Modus: dieselbe Auswahl wie jede andere (genau ein Server), vom Ledger lesbar.
     if args.recherche_browser {
         args.mcp = vec![crate::recherche::SERVER.to_owned()];
     }
-    // Effort: `--effort` gilt fuer alle Backends, `--reasoning` ist bei local ein Alias.
     let effort = if backend == Backend::Lokal {
         crate::effort::zusammenfuehren(args.effort.as_deref(), args.reasoning.as_deref())?
     } else {
@@ -351,6 +668,110 @@ fn run_einzelversuch(
     if backend == Backend::Lokal && effort.is_some() {
         args.reasoning = effort;
     }
+    let (cwd_kanonisch, aufgeloeste_klasse) = run_klasse_aufloesen(args, backend)?;
+    let freigabe = match args.step_grant_fd {
+        Some(fd) => Some(freigabe_fuer_run(args, backend, stufe, fd, &cwd_kanonisch)?),
+        None => None,
+    };
+    let (prompt, hat_private_notizen, folgt_auf) =
+        run_prompt_und_kontext(args, backend, prompt_override, aufgeloeste_klasse)?;
+    let trampolin = std::env::current_exe()?;
+    let run_id = match &freigabe {
+        Some(freigabe) => freigabe
+            .run_id()
+            .map_err(|fehler| Fehler::Bedienung(format!("run: {fehler}")))?,
+        None => RunId::neu()?,
+    };
+    let daten_pfad = konfig::daten_verzeichnis()?;
+    Ok(RunVorbereitet {
+        backend,
+        stufe,
+        jobbudget,
+        cwd_kanonisch,
+        freigabe,
+        prompt,
+        hat_private_notizen,
+        folgt_auf,
+        trampolin,
+        run_id,
+        daten_pfad,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_broker_starten(
+    gateway_plan: &Option<GatewayPlan>,
+    prompt: &str,
+    backend: Backend,
+    run_id: &RunId,
+    daten_wurzel: &Path,
+    trampolin: &Path,
+    freigabe_extern: bool,
+    abbruch: &Abbruch,
+    privat_vorbelastet: bool,
+) -> Result<Option<(crate::broker::Broker, kalnor_runner::FreigabeEmpfaenger)>, Fehler> {
+    let Some(g) = gateway_plan else {
+        return Ok(None);
+    };
+    crate::broker::Broker::starten(crate::broker::BrokerEinstellung {
+        prompt,
+        auswahl: &g.auswahl,
+        klasse: backend.klasse(),
+        run_id: run_id.clone(),
+        daten: daten_wurzel.to_path_buf(),
+        ordner: g.ordner.clone(),
+        programm: trampolin.to_path_buf(),
+        freigabe_extern,
+        abbruch: abbruch.clone(),
+        desktop: g.desktop.clone(),
+        ziel: g.target.clone(),
+        privat_vorbelastet,
+    })
+}
+
+fn run_test_start_gate(abbruch: &Abbruch) {
+    if cfg!(debug_assertions) {
+        let tor = std::env::var_os("KALNOR_WEB_TEST_START_GATE");
+        let halten = std::env::var_os("KALNOR_WEB_TEST_START_HOLD").is_some();
+        while (halten || tor.as_deref().is_some_and(|tor| !Path::new(tor).exists()))
+            && !abbruch.ist_gesetzt()
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+fn run_ressourcen_schliessen(
+    daten: &Daten,
+    run_id: &RunId,
+    projektion: &mut Option<Projektion>,
+    broker: Option<(crate::broker::Broker, kalnor_runner::FreigabeEmpfaenger)>,
+    egress_proxy: Option<kalnor_sandbox::EgressProxy>,
+) {
+    if let Some(projektion) = projektion.as_mut() {
+        let session = session_des_laufs(daten, run_id);
+        if let Some(hinweis) = projektion.abschliessen(session.as_deref()) {
+            schreibe_stderr(&hinweis);
+        }
+    }
+    if let Some((broker, _)) = broker {
+        broker.beenden();
+    }
+    if let Some(proxy) = egress_proxy {
+        for ev in proxy.geblockte_ereignisse() {
+            schreibe_stderr(&format!(
+                "egress-proxy blockiert: {} {}:{} ({})",
+                ev.methode, ev.host, ev.port, ev.grund
+            ));
+        }
+    }
+    kalnor_provider::freigabe::aufraeumen(&daten.wurzel, run_id);
+}
+
+fn run_klasse_aufloesen(
+    args: &RunArgs,
+    backend: Backend,
+) -> Result<(PathBuf, Option<Vertraulichkeitsklasse>), Fehler> {
     let provider_klasse = if backend.eintrag().is_some() {
         Some(provider_klasse(backend, args.klasse.as_deref())?)
     } else {
@@ -399,34 +820,15 @@ fn run_einzelversuch(
             .map(|(k, _)| k)
             .or(projekt_vertr.standard_klasse)
     };
-    // Schrittfreigabe (Auftragsketten): vor dem Prompt einloesen, denn die Nonce
-    // steht in der ersten Zeile von stdin, der Prompt folgt danach.
-    let freigabe = match args.step_grant_fd {
-        Some(fd) => Some(freigabe_fuer_run(
-            &args,
-            backend,
-            stufe,
-            fd,
-            &cwd_kanonisch,
-        )?),
-        None => None,
-    };
-    // Kettenreservierung: Laeufe mit write/exec auf einen reservierten Ordner sind
-    // abgelehnt, ausser dem Schrittlauf der reservierenden Kette.
-    // Die geteilte Sperre haelt der Lauf bis zu seinem Ende; unter ihr wurde die
-    // Reservierungsdatei geprueft. So kann keine Kette dazwischen reservieren.
-    let _nutzung = if stufe.schreibt() {
-        Some(
-            crate::kette::reservierung::nutzung_beginnen(
-                &konfig::daten_verzeichnis()?,
-                &cwd_kanonisch,
-                freigabe.as_ref().map(|f| f.chain_run_id()),
-            )
-            .map_err(|fehler| Fehler::Bedienung(format!("run: {fehler}")))?,
-        )
-    } else {
-        None
-    };
+    Ok((cwd_kanonisch, aufgeloeste_klasse))
+}
+
+fn run_prompt_und_kontext(
+    args: &mut RunArgs,
+    backend: Backend,
+    prompt_override: Option<String>,
+    klasse: Option<Vertraulichkeitsklasse>,
+) -> Result<(String, bool, Option<RunId>), Fehler> {
     let prompt = match prompt_override {
         Some(text) => text,
         None if args.prompt_stdin => prompt_von_stdin()?,
@@ -459,61 +861,40 @@ fn run_einzelversuch(
             })?),
             None => None,
         };
-
     if matches!(args.stream.as_deref(), Some("on" | "always")) && !backend.ist_provider() {
         return Err(Fehler::Bedienung(format!(
             "run: --stream=on gibt es nur mit deepseek, kimi, local und Anbietern der Registry, nicht mit {}",
             backend.name()
         )));
     }
-
-    // `--reasoning off` schaltet die geerbte Stufe des Vorlaufs ab.
     if args.reasoning.as_deref() == Some("off") {
         args.reasoning = None;
     } else if args.reasoning.is_none() && backend == Backend::Lokal {
         args.reasoning = geerbte_reasoning(folgt_auf.as_ref(), args.modell.as_deref());
     }
-
-    let klasse = aufgeloeste_klasse;
     let deklaration = Auftragsdeklaration {
         klasse,
         daten_privat: true,
         inhalt_vertrauenswuerdig: true,
         exfiltrationsweg: false,
     };
-    let backend_klasse = backend.klasse();
-    let entscheidung = backend_zulaessig(backend_klasse, &deklaration)
+    let entscheidung = backend_zulaessig(backend.klasse(), &deklaration)
         .map_err(|fehler| Fehler::Vertraulichkeit(fehler.to_string()))?;
     if entscheidung == Entscheidung::Nachfragen {
         schreibe_stderr("Vertraulichkeit: keine Klasse gesetzt; nachfragen (nutze subscription)");
     }
+    Ok((prompt, hat_private_notizen, folgt_auf))
+}
 
-    let trampolin = std::env::current_exe()?;
-    // Die Lauf-ID steht vor dem Plan fest: der Socket des Brokers (claude, codex)
-    // und die Argumente der Huelle nennen sie.
-    // Eine vorgegebene Lauf-ID gibt es nur ueber eine eingeloeste Schrittfreigabe.
-    let run_id = match &freigabe {
-        Some(freigabe) => freigabe
-            .run_id()
-            .map_err(|fehler| Fehler::Bedienung(format!("run: {fehler}")))?,
-        None => RunId::neu()?,
-    };
-    let daten_pfad = konfig::daten_verzeichnis()?;
-    let _folge_sperre = if args.unterhaltung_fortsetzen {
-        let vorgaenger = folgt_auf.as_ref().ok_or_else(|| {
-            Fehler::Bedienung("run: Für die Fortsetzung fehlt der Vorgänger.".to_owned())
-        })?;
-        let daten = daten_oeffnen_unter(&daten_pfad)?;
-        Some(crate::unterhaltung::folge_beginnen(
-            &daten.wurzel,
-            &daten.ledger,
-            vorgaenger,
-        )?)
-    } else {
-        None
-    };
+fn run_bilder_laden(
+    daten_pfad: &Path,
+    cwd_kanonisch: &Path,
+    args: &RunArgs,
+    backend: Backend,
+    run_id: &RunId,
+) -> Result<(Vec<GeladenesBild>, Option<codex::BildTempOrdner>), Fehler> {
     let geladene_bilder = if args.bild_dateien.is_empty() {
-        lade_bild_anhaenge(&daten_pfad, &args.bild_anhaenge)?
+        lade_bild_anhaenge(daten_pfad, &args.bild_anhaenge)?
     } else {
         bild_anzahl_pruefen(args.bild_dateien.len())?;
         args.bild_dateien
@@ -521,30 +902,32 @@ fn run_einzelversuch(
             .map(|pfad| lade_bild_datei(&cwd_kanonisch.join(pfad)))
             .collect::<Result<Vec<_>, _>>()?
     };
-    let _bild_temp =
+    let bild_temp =
         if matches!(backend, Backend::Codex | Backend::Agy) && !geladene_bilder.is_empty() {
             let eintraege: Vec<(&str, &[u8])> = geladene_bilder
                 .iter()
                 .map(|b| (b.ext, b.daten.as_slice()))
                 .collect();
-            Some(codex::BildTempOrdner::anlegen(&run_id, &eintraege)?)
+            Some(codex::BildTempOrdner::anlegen(run_id, &eintraege)?)
         } else {
             None
         };
-    let gateway_plan = gateway_bauen(
-        backend,
-        &args,
-        &run_id,
-        &trampolin,
-        stufe,
-        freigabe.is_some(),
-    )?;
-    let gateway = gateway_plan.as_ref().map(|g| g.eintrag.clone());
-    // claude, codex und agy laufen in einer Huelle mit Projektion (Git-Worktree oder Overlay).
-    // Ein Verweis auf einen Schrittlauf ist keine Schrittfreigabe. Bereits vor
-    // der Projektionswahl ablehnen, auch ohne Reservierung und bei --resume.
-    let vorgaenger = if let Some(vorg) = &folgt_auf
-        && let Ok(ro) = daten_nur_lesen_unter(&daten_pfad)
+    Ok((geladene_bilder, bild_temp))
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn run_projektion_bauen(
+    daten_pfad: &Path,
+    cwd_kanonisch: &Path,
+    backend: Backend,
+    stufe: Stufe,
+    args: &RunArgs,
+    run_id: &RunId,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    folgt_auf: Option<&RunId>,
+) -> Result<(Option<Projektion>, Option<String>, Option<PathBuf>), Fehler> {
+    let vorgaenger = if let Some(vorg) = folgt_auf
+        && let Ok(ro) = daten_nur_lesen_unter(daten_pfad)
     {
         if ro
             .ledger
@@ -565,7 +948,7 @@ fn run_einzelversuch(
         && !backend.ist_provider()
         && let Some((vorg, ledger)) = &vorgaenger
     {
-        worktree_fuer_run_in_ledger(&daten_pfad, ledger, vorg).map(|wt| wt.id().to_owned())
+        worktree_fuer_run_in_ledger(daten_pfad, ledger, vorg).map(|wt| wt.id().to_owned())
     } else {
         None
     };
@@ -574,9 +957,9 @@ fn run_einzelversuch(
         && let Some((vorg, ledger)) = &vorgaenger
         && !args.resume.as_deref().is_some_and(|s| {
             kalnor_workcopy::session_id_gueltig(s)
-                && Arbeitskopie::oeffnen(&daten_pfad, s, &cwd_kanonisch).is_ok()
+                && Arbeitskopie::oeffnen(daten_pfad, s, cwd_kanonisch).is_ok()
         }) {
-        arbeitskopie_fuer_run_in_ledger(&daten_pfad, ledger, vorg, Some(&cwd_kanonisch))
+        arbeitskopie_fuer_run_in_ledger(daten_pfad, ledger, vorg, Some(cwd_kanonisch))
             .map(|(id, _)| id)
     } else {
         None
@@ -585,12 +968,12 @@ fn run_einzelversuch(
         None
     } else {
         Some(Projektion::vorbereiten_mit_modus(
-            &daten_pfad,
+            daten_pfad,
             stufe,
             args.resume.as_deref(),
-            &cwd_kanonisch,
-            &run_id,
-            freigabe.as_ref(),
+            cwd_kanonisch,
+            run_id,
+            freigabe,
             args.worktree,
             args.worktree_branch.as_deref(),
             vorhandener_wt_id.as_deref(),
@@ -599,16 +982,25 @@ fn run_einzelversuch(
     };
     let codex_ablage = match (&mut projektion, backend) {
         (Some(projektion), Backend::Codex) => {
-            Some(projektion.codex_ablage(&daten_pfad, args.resume.as_deref(), &run_id)?)
+            Some(projektion.codex_ablage(daten_pfad, args.resume.as_deref(), run_id)?)
         }
         _ => None,
     };
-    let mut modell_prompt = crate::web::wissen::notiz_anhaenge::prompt_fuer_modell(&prompt);
+    Ok((projektion, vorhandene_ak_id, codex_ablage))
+}
+
+fn run_modell_prompt(
+    prompt: &str,
+    geladene_bilder: &[GeladenesBild],
+    backend: Backend,
+    bild_temp: Option<&codex::BildTempOrdner>,
+) -> String {
+    let mut modell_prompt = crate::web::wissen::notiz_anhaenge::prompt_fuer_modell(prompt);
     if modell_prompt.trim().is_empty() && !geladene_bilder.is_empty() {
         modell_prompt = "Beschreibe die angehängten Bilder.".to_owned();
     }
     if backend == Backend::Agy
-        && let Some(bild_temp) = _bild_temp.as_ref()
+        && let Some(bild_temp) = bild_temp
     {
         modell_prompt
             .push_str("\n\n--- KALNOR-BILDANHAENGE (nur lesend, per read_file lesbar) ---\n");
@@ -617,66 +1009,17 @@ fn run_einzelversuch(
         }
         modell_prompt.push_str("--- ENDE KALNOR-BILDANHAENGE ---");
     }
-    let egress_proxy = if args.egress_proxy {
-        #[cfg(target_os = "linux")]
-        {
-            Some(crate::egress::starte_runner_egress_unix(
-                backend,
-                &args.egress_erlaubt,
-                &run_id,
-            )?)
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            Some(crate::egress::starte_runner_egress(
-                backend,
-                &args.egress_erlaubt,
-            )?)
-        }
-    } else {
-        None
-    };
-    #[cfg(target_os = "linux")]
-    let egress_bridge = egress_proxy.as_ref().and_then(|p| {
-        p.socket_pfad().map(|sock| crate::huelle::EgressBridgeSpec {
-            host_socket: sock.to_path_buf(),
-            bridge_exe: std::fs::canonicalize(&trampolin).unwrap_or_else(|_| trampolin.clone()),
-        })
-    });
-    #[cfg(not(target_os = "linux"))]
-    let egress_bridge: Option<crate::huelle::EgressBridgeSpec> = None;
+    modell_prompt
+}
 
-    let mut plan = match lauf_plan(
-        backend,
-        &args,
-        &run_id,
-        &modell_prompt,
-        gateway.as_ref(),
-        stufe,
-        projektion.as_ref(),
-        codex_ablage.as_deref(),
-        !geladene_bilder.is_empty(),
-        _bild_temp.as_ref().map(codex::BildTempOrdner::ordner),
-        _bild_temp
-            .as_ref()
-            .map_or(&[][..], codex::BildTempOrdner::pfade),
-        egress_bridge.as_ref(),
-    ) {
-        Ok(plan) => plan,
-        Err(fehler) => {
-            if let Some(projektion) = &mut projektion {
-                projektion.abbrechen();
-            }
-            return Err(fehler);
-        }
-    };
+fn run_provider_resume_laden(plan: &mut LaufPlan, resume: Option<&str>) -> Result<(), Fehler> {
     if let LaufPlan::Provider {
         profil,
         sitzung,
         verlauf,
         ..
-    } = &mut plan
-        && let Some(session) = args.resume.as_deref()
+    } = plan
+        && let Some(session) = resume
     {
         if !session_id_gueltig(session) {
             return Err(Fehler::Bedienung(format!(
@@ -701,80 +1044,67 @@ fn run_einzelversuch(
         *sitzung = Some(session.to_owned());
         *verlauf = gespeichert.nachrichten;
     }
+    Ok(())
+}
 
-    if let Some(projektion) = &projektion {
-        // Alle Pruefungen des Plans sind bestanden: jetzt entstehen Ordner.
-        projektion.ablage_anlegen()?;
+fn run_werkzeugsatz_bauen(
+    plan: &LaufPlan,
+    args: &RunArgs,
+    backend: Backend,
+    prompt: &str,
+    hat_private_notizen: bool,
+    hat_freigabe: bool,
+    trampolin: &Path,
+) -> Result<Option<Arc<crate::werkzeugsatz::Werkzeugsatz>>, Fehler> {
+    let LaufPlan::Provider { zugriff, .. } = plan else {
+        return Ok(None);
+    };
+    if *zugriff == Zugriff::Kein {
+        return Ok(None);
     }
-
-    // MCP, Skills und Wissen: Auswahl, Einstufung und Trifecta-Regel vor jedem Seiteneffekt.
-    let werkzeugsatz = if let LaufPlan::Provider { zugriff, .. } = &plan
-        && *zugriff != Zugriff::Kein
-    {
-        let wissen_quellen = if args.wissen {
-            Some(crate::wissen::quellen_laden().map_err(Fehler::Bedienung)?)
-        } else if args.kein_wissen || freigabe.is_some() {
-            None
-        } else {
-            crate::wissen::quellen_laden_optional()
-        };
-        crate::werkzeugsatz::Werkzeugsatz::vorbereiten(
-            &crate::werkzeugsatz::Auswahl {
-                mcp: args.mcp.clone(),
-                mcp_schreiben: args.mcp_schreiben.clone(),
-                risiko_erlauben: args.mcp_risiko,
-                skills: crate::werkzeugsatz::SkillAuswahl::parsen(args.skills.as_deref()),
-                lauf_hat_netz: false,
-                skill_pfade_zeigen: zugriff.fuehrt_aus(),
-                recherche: false,
-                wissen: wissen_quellen,
-            },
-            backend.klasse(),
-            trampolin.clone(),
-        )?
-        .map(|satz| {
-            let satz = satz.mit_backend(backend.name()).mit_browser_ankern(&prompt);
-            if hat_private_notizen {
-                satz.markiere_privat_gelesen();
-            }
-            Arc::new(satz)
-        })
-    } else {
+    let wissen_quellen = if args.wissen {
+        Some(crate::wissen::quellen_laden().map_err(Fehler::Bedienung)?)
+    } else if args.kein_wissen || hat_freigabe {
         None
-    };
-    let freigabe_modus = if args.freigabe_extern {
-        kalnor_provider::FreigabeModus::Extern
-    } else if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-        kalnor_provider::FreigabeModus::Terminal
     } else {
-        kalnor_provider::FreigabeModus::Ablehnen
+        crate::wissen::quellen_laden_optional()
     };
+    Ok(crate::werkzeugsatz::Werkzeugsatz::vorbereiten(
+        &crate::werkzeugsatz::Auswahl {
+            mcp: args.mcp.clone(),
+            mcp_schreiben: args.mcp_schreiben.clone(),
+            risiko_erlauben: args.mcp_risiko,
+            skills: crate::werkzeugsatz::SkillAuswahl::parsen(args.skills.as_deref()),
+            lauf_hat_netz: false,
+            skill_pfade_zeigen: zugriff.fuehrt_aus(),
+            recherche: false,
+            wissen: wissen_quellen,
+        },
+        backend.klasse(),
+        trampolin.to_path_buf(),
+    )?
+    .map(|satz| {
+        let satz = satz.mit_backend(backend.name()).mit_browser_ankern(prompt);
+        if hat_private_notizen {
+            satz.markiere_privat_gelesen();
+        }
+        Arc::new(satz)
+    }))
+}
 
-    let daten = daten_oeffnen()?;
-
-    // Der Broker laeuft in diesem Prozess, ausserhalb jeder Modell-Sandbox: er
-    // startet die echten MCP-Server (mit ihren Geheimnissen) und oeffnet den Socket,
-    // zu dem claude bzw. codex nur ueber `kalnor mcp-proxy` kommen.
-    let broker = match &gateway_plan {
-        Some(g) => crate::broker::Broker::starten(crate::broker::BrokerEinstellung {
-            prompt: &prompt,
-            auswahl: &g.auswahl,
-            klasse: backend.klasse(),
-            run_id: run_id.clone(),
-            daten: daten.wurzel.clone(),
-            ordner: g.ordner.clone(),
-            programm: trampolin.clone(),
-            freigabe_extern: args.freigabe_extern,
-            abbruch: abbruch.clone(),
-            desktop: gateway_plan.as_ref().and_then(|g| g.desktop.clone()),
-            ziel: gateway_plan.as_ref().and_then(|g| g.target.clone()),
-            privat_vorbelastet: hat_private_notizen,
-        })?,
-        None => None,
-    };
-    let freigaben = broker.as_ref().map(|(_, e)| e.clone());
-
-    let owner = konfig::lease_owner()?;
+#[allow(clippy::too_many_arguments)]
+fn run_start_ereignisse_schreiben(
+    daten: &Daten,
+    run_id: &RunId,
+    owner: &str,
+    backend: Backend,
+    routing_event: Option<kalnor_protocol::ereignis::RoutingEntscheidung>,
+    prompt: &str,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    folgt_auf: Option<&RunId>,
+    args: &RunArgs,
+    geladene_bilder: &[GeladenesBild],
+) -> Result<(), Fehler> {
     let entscheidung_payload = match routing_event {
         Some(ereignis) => ereignis,
         None => {
@@ -783,32 +1113,27 @@ fn run_einzelversuch(
         }
     };
     daten.ledger.anhaengen(
-        &run_id,
+        run_id,
         &NeuesEreignis {
             schema_version: 0,
             ts: konfig::jetzt_ts(),
-            actor_id: owner.clone(),
+            actor_id: owner.to_owned(),
             payload: Payload::RoutingDecision(entscheidung_payload),
         },
     )?;
-    // `task_submitted` folgt auf `routing_decision` und liegt vor dem Start
-    // des Backends. `anhaengen` ist unabhaengig vom Lauf-Zustand; der Zustand
-    // `queued` entsteht erst beim `starten` des Runners. So steht der Auftrag
-    // auch dann im Ledger, wenn der Start selbst fehlschlaegt.
     daten.ledger.anhaengen(
-        &run_id,
+        run_id,
         &NeuesEreignis {
             schema_version: 0,
             ts: konfig::jetzt_ts(),
-            actor_id: owner.clone(),
+            actor_id: owner.to_owned(),
             payload: Payload::TaskSubmitted(AuftragEingereicht {
-                prompt: prompt.clone(),
-                // Ein Schrittlauf ist Mitglied seiner Kette: parent_run_id = Ketten-ID.
-                parent_run_id: match &freigabe {
+                prompt: prompt.to_owned(),
+                parent_run_id: match freigabe {
                     Some(freigabe) => Some(freigabe.chain_run_id().to_owned()),
-                    None => folgt_auf.as_ref().map(|lauf| lauf.as_str().to_owned()),
+                    None => folgt_auf.map(|lauf| lauf.as_str().to_owned()),
                 },
-                access: Some(zugriff_art(backend, &args)),
+                access: Some(zugriff_art(backend, args)),
             }),
         },
     )?;
@@ -816,353 +1141,541 @@ fn run_einzelversuch(
         crate::bilder::ablegen_eingabe(&daten.wurzel, run_id.as_str(), idx + 1, &bild.daten)
             .map_err(Fehler::Bedienung)?;
     }
-    // Fuer die Arbeitsflaeche (`kalnor web`): Die Lauf-ID steht sofort auf
-    // stderr, damit der Server sie annehmen kann, ohne auf das Laufende zu
-    // warten. Der Endzustand folgt weiterhin am Schluss.
-    // Testhaken (nur in Debug-Builds): Sie halten den Start an dieser Stelle an
-    // (Ereignisse im Ledger, Lauf noch nicht angelegt, Lauf-ID-Zeile noch nicht
-    // geschrieben), ohne Frist und bis zum Abbruch. `KALNOR_WEB_TEST_START_GATE=<Datei>`
-    // gibt den Start frei, sobald die Datei existiert; `KALNOR_WEB_TEST_START_HOLD` nie.
-    // Tests treffen so diese Stelle sicher, auch unter Last (etwa einen Client-Abbruch
-    // waehrend des Starts).
-    if cfg!(debug_assertions) {
-        let tor = std::env::var_os("KALNOR_WEB_TEST_START_GATE");
-        let halten = std::env::var_os("KALNOR_WEB_TEST_START_HOLD").is_some();
-        while (halten || tor.as_deref().is_some_and(|tor| !Path::new(tor).exists()))
-            && !abbruch.ist_gesetzt()
-        {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-    schreibe_stderr(&format!("run: {run_id}"));
+    Ok(())
+}
 
-    #[cfg(target_os = "linux")]
-    let egress_proxy_url: Option<String> = None;
-    #[cfg(not(target_os = "linux"))]
-    let egress_proxy_url = egress_proxy.as_ref().map(|p| p.url());
-
-    let timeout = Duration::from_secs(args.timeout.unwrap_or(STANDARD_TIMEOUT));
-    // Ein gescheiterter Autostart (nicht Abbruch, nicht Zeitlimit) behaelt den Exitcode 2 von
-    // frueher, als er noch vor dem Lauf stattfand.
-    let autostart_gescheitert = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let ergebnis: Result<(), String> = match plan {
+fn run_plan_ausfuehren(
+    plan: LaufPlan,
+    ctx: RunLaufKontext<'_>,
+) -> Result<Result<(), String>, Fehler> {
+    match plan {
         LaufPlan::Claude {
             profil,
             programm,
             cwd,
             huelle,
-        } => {
-            let mut spez = ClaudeLaufSpez::neu(
-                run_id.clone(),
-                programm,
-                trampolin.clone(),
-                modell_prompt,
-                profil,
-            );
-            spez.owner = owner.clone();
-            spez.lease_ms = LEASE_MS;
-            spez.actor_id = owner.clone();
-            spez.arbeitsverzeichnis = cwd;
-            spez.huelle = Some(huelle);
-            spez.timeout = Some(timeout);
-            spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-            spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-            spez.freigaben = freigaben.clone();
-            spez.workcopy_id = freigabe.as_ref().map(|f| f.workcopy_id().to_owned());
-            spez.egress_proxy_url = egress_proxy_url.clone();
-            // Textdeltas (Paket R23) wie bei den Provider-Backends; Kettenschritte ohne.
-            spez.live_wurzel = strom_entscheidung(
-                args.stream.as_deref(),
-                true,
-                std::env::var("KALNOR_STREAM").ok().as_deref(),
-                freigabe.is_some(),
-            )
-            .then(|| daten.wurzel.clone());
-            spez.bilder = geladene_bilder
-                .into_iter()
-                .map(|b| kalnor_runner::BildDaten {
-                    mime: b.mime.to_owned(),
-                    daten: b.daten,
-                })
-                .collect();
-            crate::zeitplan::cli_mit_budget(
-                jobbudget.as_ref(),
-                &daten.ledger,
-                &run_id,
-                abbruch,
-                || claude_lauf(&daten.ledger, &spez, abbruch),
-            )
-        }
+        } => run_claude_ausfuehren(
+            ctx.daten,
+            ctx.run_id,
+            ctx.owner,
+            ctx.trampolin,
+            ctx.modell_prompt,
+            ctx.timeout,
+            ctx.freigaben,
+            ctx.freigabe,
+            ctx.egress_proxy_url,
+            ctx.geladene_bilder,
+            ctx.jobbudget,
+            ctx.args,
+            ctx.abbruch,
+            profil,
+            programm,
+            cwd,
+            huelle,
+        ),
         LaufPlan::Codex {
             profil,
             programm,
             cwd,
             huelle,
-        } => {
-            let usage_basis = match profil.resume_id() {
-                Some(session) => {
-                    let stand = codex::usage_stand(daten.ledger.as_ref(), session);
-                    if stand.is_none() {
-                        schreibe_stderr(&format!(
-                            "Hinweis: kein bekannter Usage-Stand fuer Sitzung {session}; \
-                             die Verbrauchswerte dieses Laufs sind unknown"
-                        ));
-                    }
-                    stand
-                }
-                None => None,
-            };
-            let mut spez = CodexLaufSpez::neu(
-                run_id.clone(),
-                programm,
-                trampolin.clone(),
-                modell_prompt,
-                profil,
-            );
-            spez.bild_pfade = spez.profil.bild_pfade.clone();
-            spez.owner = owner.clone();
-            spez.lease_ms = LEASE_MS;
-            spez.actor_id = owner.clone();
-            spez.arbeitsverzeichnis = cwd;
-            spez.huelle = Some(huelle);
-            spez.usage_basis = usage_basis;
-            spez.timeout = Some(timeout);
-            spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-            spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-            spez.freigaben = freigaben.clone();
-            spez.workcopy_id = freigabe.as_ref().map(|f| f.workcopy_id().to_owned());
-            spez.egress_proxy_url = egress_proxy_url.clone();
-            crate::zeitplan::cli_mit_budget(
-                jobbudget.as_ref(),
-                &daten.ledger,
-                &run_id,
-                abbruch,
-                || codex_lauf(&daten.ledger, &spez, abbruch),
-            )
-        }
+        } => run_codex_ausfuehren(
+            ctx.daten,
+            ctx.run_id,
+            ctx.owner,
+            ctx.trampolin,
+            ctx.modell_prompt,
+            ctx.timeout,
+            ctx.freigaben,
+            ctx.freigabe,
+            ctx.egress_proxy_url,
+            ctx.jobbudget,
+            ctx.abbruch,
+            profil,
+            programm,
+            cwd,
+            huelle,
+        ),
         LaufPlan::Agy {
             profil,
             programm,
             cwd,
             huelle,
-            laufzeit: _laufzeit,
-        } => {
-            let mut spez = AgyLaufSpez::neu(
-                run_id.clone(),
-                programm,
-                trampolin.clone(),
-                modell_prompt.clone(),
-                profil.clone(),
-            );
-            spez.owner = owner.clone();
-            spez.lease_ms = LEASE_MS;
-            spez.actor_id = owner.clone();
-            spez.arbeitsverzeichnis = cwd;
-            spez.huelle = Some(huelle);
-            spez.dbus_adresse = Some(_laufzeit.dbus_adresse().to_owned());
-            spez.timeout = Some(timeout);
-            spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-            spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-            spez.freigaben = freigaben.clone();
-            spez.workcopy_id = freigabe.as_ref().map(|f| f.workcopy_id().to_owned());
-            spez.egress_proxy_url = egress_proxy_url.clone();
-            if profil.stream_input {
-                spez.stdin_daten = Some(kalnor_runner::agy_stream_eingabe_zeile(&modell_prompt)?);
-            }
-            crate::zeitplan::cli_mit_budget(
-                jobbudget.as_ref(),
-                &daten.ledger,
-                &run_id,
-                abbruch,
-                || agy_lauf(&daten.ledger, &spez, abbruch),
-            )
-        }
-        LaufPlan::Provider {
+            laufzeit,
+        } => run_agy_ausfuehren(
+            ctx.daten,
+            ctx.run_id,
+            ctx.owner,
+            ctx.trampolin,
+            ctx.modell_prompt,
+            ctx.timeout,
+            ctx.freigaben,
+            ctx.freigabe,
+            ctx.egress_proxy_url,
+            ctx.jobbudget,
+            ctx.abbruch,
             profil,
             programm,
             cwd,
-            schluessel,
-            max_runden,
-            kontext_fenster_tokens,
-            zugriff,
-            sitzung,
-            verlauf,
-            autostart,
-            geheimnisdateien,
-        } => {
-            let cwd_kanonisch = cwd.clone();
-            // Keine Doppel-Injektion bei Ketten-Provider-Schritten: traegt der User-Prompt
-            // bereits abgegrenzte STANDARDS-/UI_PROFILE-Bloecke (oder handelt es sich um einen
-            // fokussierten Ketten-Schritt), nicht noch einmal im System-Prompt anhaengen.
-            let hat_standards_im_prompt = modell_prompt.contains("<<<BEGIN STANDARDS ");
-            let hat_ui_im_prompt = modell_prompt.contains("<<<BEGIN UI_PROFILE ");
-            let standards_guide = if hat_standards_im_prompt {
-                None
-            } else {
-                let s = match crate::standards::laden_fuer_projekt(&cwd_kanonisch) {
-                    Ok(g) => g.standards,
-                    Err(fehler) => {
-                        eprintln!(
-                            "Hinweis: Standards nicht ladbar ({}); Standardregeln aktiv.",
-                            crate::terminal::terminal_sicher_zeile(&fehler)
-                        );
-                        crate::standards::Standards::default()
-                    }
-                };
-                let text = crate::standards::als_guide_text_fuer_projekt(&s, &cwd_kanonisch);
-                (!text.is_empty()).then_some(text)
-            };
-            let mut spez = ProviderLaufSpez::neu(
-                run_id.clone(),
-                programm,
-                modell_prompt,
-                profil,
-                schluessel,
-                cwd,
-            );
-            spez.standards_guide = standards_guide;
-            spez.ui_profil_in_system = !hat_ui_im_prompt;
-            spez.owner = owner.clone();
-            spez.lease_ms = LEASE_MS;
-            spez.actor_id = owner.clone();
-            spez.timeout = Some(timeout);
-            spez.max_runden = max_runden;
-            spez.kontext_fenster_tokens = kontext_fenster_tokens;
-            spez.zugriff = zugriff;
-            spez.geheimnisdateien_frei = geheimnisdateien;
-            spez.sitzung = sitzung;
-            spez.verlauf = verlauf;
-            spez.sitzungs_verzeichnis = Some(daten.sitzungen_dir.clone());
-            spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-            spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-            spez.daten_wurzel = Some(daten.wurzel.clone());
-            // Geschuetzte Pfade im Arbeitsordner (etwa das Registry-Repo unter `~/dev`) sind in
-            // der Huelle des Werkzeug-Kinds nicht sichtbar.
-            spez.ausblenden = konfig::geschuetzte_pfade()?
-                .into_iter()
-                .map(|(_, pfad)| pfad)
-                .collect();
-            spez.bilder = geladene_bilder
-                .into_iter()
-                .map(|b| kalnor_provider::BildEingabe {
-                    mime: b.mime.to_owned(),
-                    daten: b.daten,
-                })
-                .collect();
-            spez.workcopy_id = freigabe.as_ref().map(|f| f.workcopy_id().to_owned());
-            spez.arbeitskopie_schluessel = vorhandene_ak_id;
-            // Strom (Paket R23): der Standard kommt aus dem Profil. Kettenschritte streamen
-            // nicht (Abweichung von E7): ein Abbruch nach dem ersten Token waere nicht mehr
-            // wiederholbar, und `usage` unknown stoppte Ketten mit Budget; Ketten sollen
-            // robust sein. Entsprechend gibt es dort keine Live-Datei.
-            spez.strom = strom_entscheidung(
-                args.stream.as_deref(),
-                spez.profil.strom,
-                std::env::var("KALNOR_STREAM").ok().as_deref(),
-                freigabe.is_some(),
-            );
-            spez.live_wurzel = spez.strom.then(|| daten.wurzel.clone());
-            // Kettenschritt mit Budget: Kosten-Gate vor jedem Request (Ueberhang hoechstens
-            // eine laufende Anfrage).
-            if let Some(rest) = freigabe
-                .as_ref()
-                .and_then(|f| f.inhalt().budget_rest_micro_usd)
-            {
-                spez.kosten_gate = Some(crate::kette::schritt::kosten_gate(
-                    daten.ledger.clone(),
-                    run_id.clone(),
-                    konfig::preise_geladen().ok(),
-                    rest,
-                ));
-            } else if let Some(budget) = &jobbudget {
-                spez.kosten_gate = Some(budget.kosten_gate(daten.ledger.clone(), run_id.clone()));
-            }
-            if zugriff.fuehrt_aus() {
-                spez.toolchain = konfig::toolchain_pfade()?;
-            }
-            if let Some(satz) = &werkzeugsatz {
-                if zugriff.fuehrt_aus() {
-                    // Skill-Ordner nur lesend in die Sandbox, damit Skripte laufen koennen.
-                    for pfad in konfig::skill_pfade_pruefen(&satz.skill_ordner(), &cwd_kanonisch)? {
-                        if !spez.toolchain.contains(&pfad) {
-                            spez.toolchain.push(pfad);
-                        }
-                    }
-                }
-                let erweiterung: Arc<dyn kalnor_provider::LaufErweiterung> = satz.clone();
-                spez.erweiterung = Some(erweiterung);
-            }
-            spez.freigabe_modus = freigabe_modus;
-            if let Some(server) = autostart {
-                let gescheitert = Arc::clone(&autostart_gescheitert);
-                spez.vorstart = Some(Arc::new(move |abbruch, rest| {
-                    let ergebnis = crate::llama::lauf::vor_lauf(&server, abbruch, rest);
-                    if matches!(
-                        ergebnis,
-                        Err(kalnor_provider::ProviderFehler::LokalStart(_))
-                    ) {
-                        gescheitert.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    ergebnis
-                }));
-            }
-            if !args.mcp.is_empty() || args.skills.is_some() {
-                spez.auswahl = Some(kalnor_provider::AuswahlEintrag {
-                    mcp: args.mcp.clone(),
-                    mcp_write: args.mcp_schreiben.clone(),
-                    allow_risk: args.mcp_risiko,
-                    skills: match crate::werkzeugsatz::SkillAuswahl::parsen(args.skills.as_deref())
-                    {
-                        crate::werkzeugsatz::SkillAuswahl::Alle => json!("all"),
-                        crate::werkzeugsatz::SkillAuswahl::Keine => json!("none"),
-                        crate::werkzeugsatz::SkillAuswahl::Liste(l) => json!(l),
-                    },
-                });
-            }
-            // Testhaken: kurze Frist fuer offene Freigaben.
-            if let Ok(wert) = std::env::var("KALNOR_TEST_APPROVAL_TIMEOUT_MS")
-                && let Ok(ms) = wert.parse::<u64>()
-            {
-                spez.freigabe_frist = Duration::from_millis(ms);
-            }
-            let transport = Arc::new(HttpClient::neu(TIMEOUT_STANDARD, TIMEOUT_STANDARD));
-            let ergebnis = provider_lauf(
-                &daten.ledger,
-                &spez,
-                transport,
-                WerkzeugKind::starten,
-                abbruch,
-            )
-            .map(|_| ())
-            .map_err(|fehler| fehler.to_string());
-            kalnor_provider::freigabe::aufraeumen(&daten.wurzel, &run_id);
-            ergebnis
-        }
+            huelle,
+            laufzeit,
+        ),
+        provider @ LaufPlan::Provider { .. } => run_provider_arm(provider, ctx),
+    }
+}
+
+fn run_provider_arm(plan: LaufPlan, ctx: RunLaufKontext<'_>) -> Result<Result<(), String>, Fehler> {
+    let LaufPlan::Provider {
+        profil,
+        programm,
+        cwd,
+        schluessel,
+        max_runden,
+        kontext_fenster_tokens,
+        zugriff,
+        sitzung,
+        verlauf,
+        autostart,
+        geheimnisdateien,
+    } = plan
+    else {
+        return Err(Fehler::Bedienung(
+            "interner Fehler: Provider-Plan erwartet".to_owned(),
+        ));
     };
+    run_provider_plan_ausfuehren(
+        ctx.daten,
+        ctx.run_id,
+        ctx.owner,
+        ctx.modell_prompt,
+        ctx.timeout,
+        profil,
+        programm,
+        cwd,
+        schluessel,
+        max_runden,
+        kontext_fenster_tokens,
+        zugriff,
+        sitzung,
+        verlauf,
+        autostart,
+        geheimnisdateien,
+        ctx.geladene_bilder,
+        ctx.freigabe,
+        ctx.vorhandene_ak_id,
+        ctx.jobbudget,
+        ctx.args,
+        ctx.werkzeugsatz,
+        ctx.freigabe_modus,
+        ctx.autostart_gescheitert,
+        ctx.abbruch,
+    )
+}
 
-    // Projektion abschliessen: eine neu angelegte Arbeitskopie bekommt die Session-ID
-    // des Laufs als Namen, damit `changes`, `apply` und Folgeauftraege sie finden.
-    if let Some(projektion) = &mut projektion {
-        let session = session_des_laufs(&daten, &run_id);
-        if let Some(hinweis) = projektion.abschliessen(session.as_deref()) {
-            schreibe_stderr(&hinweis);
-        }
-    }
+#[allow(clippy::too_many_arguments)]
+fn run_claude_ausfuehren(
+    daten: &Daten,
+    run_id: &RunId,
+    owner: &str,
+    trampolin: &Path,
+    modell_prompt: String,
+    timeout: Duration,
+    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    egress_proxy_url: Option<String>,
+    geladene_bilder: Vec<GeladenesBild>,
+    jobbudget: Option<&crate::zeitplan::JobBudget>,
+    args: &RunArgs,
+    abbruch: &Abbruch,
+    profil: ClaudeProfil,
+    programm: PathBuf,
+    cwd: PathBuf,
+    huelle: Huelle,
+) -> Result<Result<(), String>, Fehler> {
+    let mut spez = ClaudeLaufSpez::neu(
+        run_id.clone(),
+        programm,
+        trampolin.to_path_buf(),
+        modell_prompt,
+        profil,
+    );
+    spez.owner = owner.to_owned();
+    spez.lease_ms = LEASE_MS;
+    spez.actor_id = owner.to_owned();
+    spez.arbeitsverzeichnis = cwd;
+    spez.huelle = Some(huelle);
+    spez.timeout = Some(timeout);
+    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
+    spez.freigaben = freigaben;
+    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.egress_proxy_url = egress_proxy_url;
+    spez.live_wurzel = strom_entscheidung(
+        args.stream.as_deref(),
+        true,
+        std::env::var("KALNOR_STREAM").ok().as_deref(),
+        freigabe.is_some(),
+    )
+    .then(|| daten.wurzel.clone());
+    spez.bilder = geladene_bilder
+        .into_iter()
+        .map(|b| kalnor_runner::BildDaten {
+            mime: b.mime.to_owned(),
+            daten: b.daten,
+        })
+        .collect();
+    Ok(crate::zeitplan::cli_mit_budget(
+        jobbudget,
+        &daten.ledger,
+        run_id,
+        abbruch,
+        || claude_lauf(&daten.ledger, &spez, abbruch),
+    ))
+}
 
-    // Broker beenden: Socket zu, Server samt Prozessgruppen beenden, Ordner weg.
-    if let Some((broker, _)) = broker {
-        broker.beenden();
-    }
-    if let Some(proxy) = egress_proxy {
-        for ev in proxy.geblockte_ereignisse() {
+#[allow(clippy::too_many_arguments)]
+fn run_codex_ausfuehren(
+    daten: &Daten,
+    run_id: &RunId,
+    owner: &str,
+    trampolin: &Path,
+    modell_prompt: String,
+    timeout: Duration,
+    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    egress_proxy_url: Option<String>,
+    jobbudget: Option<&crate::zeitplan::JobBudget>,
+    abbruch: &Abbruch,
+    profil: CodexProfil,
+    programm: PathBuf,
+    cwd: PathBuf,
+    huelle: Huelle,
+) -> Result<Result<(), String>, Fehler> {
+    let usage_basis = profil.resume_id().and_then(|session| {
+        let stand = codex::usage_stand(daten.ledger.as_ref(), session);
+        if stand.is_none() {
             schreibe_stderr(&format!(
-                "egress-proxy blockiert: {} {}:{} ({})",
-                ev.methode, ev.host, ev.port, ev.grund
+                "Hinweis: kein bekannter Usage-Stand fuer Sitzung {session}; \
+                 die Verbrauchswerte dieses Laufs sind unknown"
             ));
         }
-    }
-    kalnor_provider::freigabe::aufraeumen(&daten.wurzel, &run_id);
+        stand
+    });
+    let mut spez = CodexLaufSpez::neu(
+        run_id.clone(),
+        programm,
+        trampolin.to_path_buf(),
+        modell_prompt,
+        profil,
+    );
+    spez.bild_pfade = spez.profil.bild_pfade.clone();
+    spez.owner = owner.to_owned();
+    spez.lease_ms = LEASE_MS;
+    spez.actor_id = owner.to_owned();
+    spez.arbeitsverzeichnis = cwd;
+    spez.huelle = Some(huelle);
+    spez.usage_basis = usage_basis;
+    spez.timeout = Some(timeout);
+    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
+    spez.freigaben = freigaben;
+    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.egress_proxy_url = egress_proxy_url;
+    Ok(crate::zeitplan::cli_mit_budget(
+        jobbudget,
+        &daten.ledger,
+        run_id,
+        abbruch,
+        || codex_lauf(&daten.ledger, &spez, abbruch),
+    ))
+}
 
+#[allow(clippy::too_many_arguments)]
+fn run_agy_ausfuehren(
+    daten: &Daten,
+    run_id: &RunId,
+    owner: &str,
+    trampolin: &Path,
+    modell_prompt: String,
+    timeout: Duration,
+    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    egress_proxy_url: Option<String>,
+    jobbudget: Option<&crate::zeitplan::JobBudget>,
+    abbruch: &Abbruch,
+    profil: AgyProfil,
+    programm: PathBuf,
+    cwd: PathBuf,
+    huelle: Huelle,
+    laufzeit: agy::AgyLaufLaufzeit,
+) -> Result<Result<(), String>, Fehler> {
+    let mut spez = AgyLaufSpez::neu(
+        run_id.clone(),
+        programm,
+        trampolin.to_path_buf(),
+        modell_prompt.clone(),
+        profil.clone(),
+    );
+    spez.owner = owner.to_owned();
+    spez.lease_ms = LEASE_MS;
+    spez.actor_id = owner.to_owned();
+    spez.arbeitsverzeichnis = cwd;
+    spez.huelle = Some(huelle);
+    spez.dbus_adresse = Some(laufzeit.dbus_adresse().to_owned());
+    spez.timeout = Some(timeout);
+    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
+    spez.freigaben = freigaben;
+    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.egress_proxy_url = egress_proxy_url;
+    if profil.stream_input {
+        spez.stdin_daten = Some(kalnor_runner::agy_stream_eingabe_zeile(&modell_prompt)?);
+    }
+    Ok(crate::zeitplan::cli_mit_budget(
+        jobbudget,
+        &daten.ledger,
+        run_id,
+        abbruch,
+        || agy_lauf(&daten.ledger, &spez, abbruch),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_plan_vorbereiten(
+    backend: Backend,
+    args: &RunArgs,
+    run_id: &RunId,
+    modell_prompt: &str,
+    gateway: Option<&kalnor_runner::GatewayEintrag>,
+    stufe: Stufe,
+    projektion: &mut Option<Projektion>,
+    codex_ablage: Option<&Path>,
+    geladene_bilder: &[GeladenesBild],
+    bild_temp: Option<&codex::BildTempOrdner>,
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
+) -> Result<LaufPlan, Fehler> {
+    match lauf_plan(
+        backend,
+        args,
+        run_id,
+        modell_prompt,
+        gateway,
+        stufe,
+        projektion.as_ref(),
+        codex_ablage,
+        !geladene_bilder.is_empty(),
+        bild_temp.map(codex::BildTempOrdner::ordner),
+        bild_temp.map_or(&[][..], codex::BildTempOrdner::pfade),
+        egress_bridge,
+    ) {
+        Ok(plan) => Ok(plan),
+        Err(fehler) => {
+            if let Some(projektion) = projektion.as_mut() {
+                projektion.abbrechen();
+            }
+            Err(fehler)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_provider_plan_ausfuehren(
+    daten: &Daten,
+    run_id: &RunId,
+    owner: &str,
+    modell_prompt: String,
+    timeout: Duration,
+    profil: AnbieterProfil,
+    programm: PathBuf,
+    cwd: PathBuf,
+    schluessel: String,
+    max_runden: usize,
+    kontext_fenster_tokens: usize,
+    zugriff: Zugriff,
+    sitzung: Option<String>,
+    verlauf: Vec<serde_json::Value>,
+    autostart: Option<lokal::Server>,
+    geheimnisdateien: bool,
+    geladene_bilder: Vec<GeladenesBild>,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    vorhandene_ak_id: Option<String>,
+    jobbudget: Option<&crate::zeitplan::JobBudget>,
+    args: &RunArgs,
+    werkzeugsatz: Option<&Arc<crate::werkzeugsatz::Werkzeugsatz>>,
+    freigabe_modus: kalnor_provider::FreigabeModus,
+    autostart_gescheitert: &Arc<std::sync::atomic::AtomicBool>,
+    abbruch: &Abbruch,
+) -> Result<Result<(), String>, Fehler> {
+    let cwd_kanonisch = cwd.clone();
+    let hat_standards_im_prompt = modell_prompt.contains("<<<BEGIN STANDARDS ");
+    let hat_ui_im_prompt = modell_prompt.contains("<<<BEGIN UI_PROFILE ");
+    let standards_guide = if hat_standards_im_prompt {
+        None
+    } else {
+        let s = match crate::standards::laden_fuer_projekt(&cwd_kanonisch) {
+            Ok(g) => g.standards,
+            Err(fehler) => {
+                eprintln!(
+                    "Hinweis: Standards nicht ladbar ({}); Standardregeln aktiv.",
+                    crate::terminal::terminal_sicher_zeile(&fehler)
+                );
+                crate::standards::Standards::default()
+            }
+        };
+        let text = crate::standards::als_guide_text_fuer_projekt(&s, &cwd_kanonisch);
+        (!text.is_empty()).then_some(text)
+    };
+    let mut spez = ProviderLaufSpez::neu(
+        run_id.clone(),
+        programm,
+        modell_prompt,
+        profil,
+        schluessel,
+        cwd,
+    );
+    spez.standards_guide = standards_guide;
+    spez.ui_profil_in_system = !hat_ui_im_prompt;
+    spez.owner = owner.to_owned();
+    spez.lease_ms = LEASE_MS;
+    spez.actor_id = owner.to_owned();
+    spez.timeout = Some(timeout);
+    spez.max_runden = max_runden;
+    spez.kontext_fenster_tokens = kontext_fenster_tokens;
+    spez.zugriff = zugriff;
+    spez.geheimnisdateien_frei = geheimnisdateien;
+    spez.sitzung = sitzung;
+    spez.verlauf = verlauf;
+    spez.sitzungs_verzeichnis = Some(daten.sitzungen_dir.clone());
+    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
+    spez.daten_wurzel = Some(daten.wurzel.clone());
+    spez.ausblenden = konfig::geschuetzte_pfade()?
+        .into_iter()
+        .map(|(_, pfad)| pfad)
+        .collect();
+    spez.bilder = geladene_bilder
+        .into_iter()
+        .map(|b| kalnor_provider::BildEingabe {
+            mime: b.mime.to_owned(),
+            daten: b.daten,
+        })
+        .collect();
+    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.arbeitskopie_schluessel = vorhandene_ak_id;
+    spez.strom = strom_entscheidung(
+        args.stream.as_deref(),
+        spez.profil.strom,
+        std::env::var("KALNOR_STREAM").ok().as_deref(),
+        freigabe.is_some(),
+    );
+    spez.live_wurzel = spez.strom.then(|| daten.wurzel.clone());
+    provider_spez_ergaenzen(
+        &mut spez,
+        daten,
+        run_id,
+        &cwd_kanonisch,
+        zugriff,
+        freigabe,
+        jobbudget,
+        args,
+        werkzeugsatz,
+        freigabe_modus,
+        autostart,
+        autostart_gescheitert,
+    )?;
+    let transport = Arc::new(HttpClient::neu(TIMEOUT_STANDARD, TIMEOUT_STANDARD));
+    let ergebnis = provider_lauf(
+        &daten.ledger,
+        &spez,
+        transport,
+        WerkzeugKind::starten,
+        abbruch,
+    )
+    .map(|_| ())
+    .map_err(|fehler| fehler.to_string());
+    kalnor_provider::freigabe::aufraeumen(&daten.wurzel, run_id);
+    Ok(ergebnis)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn provider_spez_ergaenzen(
+    spez: &mut ProviderLaufSpez,
+    daten: &Daten,
+    run_id: &RunId,
+    cwd_kanonisch: &Path,
+    zugriff: Zugriff,
+    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
+    jobbudget: Option<&crate::zeitplan::JobBudget>,
+    args: &RunArgs,
+    werkzeugsatz: Option<&Arc<crate::werkzeugsatz::Werkzeugsatz>>,
+    freigabe_modus: kalnor_provider::FreigabeModus,
+    autostart: Option<lokal::Server>,
+    autostart_gescheitert: &Arc<std::sync::atomic::AtomicBool>,
+) -> Result<(), Fehler> {
+    if let Some(rest) = freigabe.and_then(|f| f.inhalt().budget_rest_micro_usd) {
+        spez.kosten_gate = Some(crate::kette::schritt::kosten_gate(
+            daten.ledger.clone(),
+            run_id.clone(),
+            konfig::preise_geladen().ok(),
+            rest,
+        ));
+    } else if let Some(budget) = jobbudget {
+        spez.kosten_gate = Some(budget.kosten_gate(daten.ledger.clone(), run_id.clone()));
+    }
+    if zugriff.fuehrt_aus() {
+        spez.toolchain = konfig::toolchain_pfade()?;
+    }
+    if let Some(satz) = werkzeugsatz {
+        if zugriff.fuehrt_aus() {
+            for pfad in konfig::skill_pfade_pruefen(&satz.skill_ordner(), cwd_kanonisch)? {
+                if !spez.toolchain.contains(&pfad) {
+                    spez.toolchain.push(pfad);
+                }
+            }
+        }
+        let erweiterung: Arc<dyn kalnor_provider::LaufErweiterung> = satz.clone();
+        spez.erweiterung = Some(erweiterung);
+    }
+    spez.freigabe_modus = freigabe_modus;
+    if let Some(server) = autostart {
+        let gescheitert = Arc::clone(autostart_gescheitert);
+        spez.vorstart = Some(Arc::new(move |abbruch, rest| {
+            let ergebnis = crate::llama::lauf::vor_lauf(&server, abbruch, rest);
+            if matches!(
+                ergebnis,
+                Err(kalnor_provider::ProviderFehler::LokalStart(_))
+            ) {
+                gescheitert.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            ergebnis
+        }));
+    }
+    if !args.mcp.is_empty() || args.skills.is_some() {
+        spez.auswahl = Some(kalnor_provider::AuswahlEintrag {
+            mcp: args.mcp.clone(),
+            mcp_write: args.mcp_schreiben.clone(),
+            allow_risk: args.mcp_risiko,
+            skills: match crate::werkzeugsatz::SkillAuswahl::parsen(args.skills.as_deref()) {
+                crate::werkzeugsatz::SkillAuswahl::Alle => json!("all"),
+                crate::werkzeugsatz::SkillAuswahl::Keine => json!("none"),
+                crate::werkzeugsatz::SkillAuswahl::Liste(l) => json!(l),
+            },
+        });
+    }
+    if let Ok(wert) = std::env::var("KALNOR_TEST_APPROVAL_TIMEOUT_MS")
+        && let Ok(ms) = wert.parse::<u64>()
+    {
+        spez.freigabe_frist = Duration::from_millis(ms);
+    }
+    Ok(())
+}
+
+fn run_ergebnis_ausgeben(
+    daten: &Daten,
+    run_id: RunId,
+    ergebnis: Result<(), String>,
+    jobbudget: Option<crate::zeitplan::JobBudget>,
+    autostart_gescheitert: &Arc<std::sync::atomic::AtomicBool>,
+) -> Result<RunVersuchErgebnis, Fehler> {
     let endzustand = match ergebnis {
         Ok(()) => match daten.ledger.zustand(&run_id) {
             Ok(zustand) => zustand.zustand,
@@ -1187,7 +1700,7 @@ fn run_einzelversuch(
             entferne_pid_datei(&daten.pid_dir, &run_id);
             schreibe_stderr(&format!("run: {run_id}"));
             schreibe_stderr(&format!("status: {zustand}"));
-            schreibe_arbeitskopie_hinweis(&daten, &run_id);
+            schreibe_arbeitskopie_hinweis(daten, &run_id);
             return Ok(RunVersuchErgebnis {
                 exit_code: 1,
                 run_id,
@@ -1219,7 +1732,7 @@ fn run_einzelversuch(
             fehlermeldung::meldung_jetzt(ursache)
         ));
     }
-    schreibe_arbeitskopie_hinweis(&daten, &run_id);
+    schreibe_arbeitskopie_hinweis(daten, &run_id);
     if let Some(text) = letzter_assistent_text(&ereignisse) {
         schreibe_stdout(&text);
     }
@@ -1494,94 +2007,20 @@ pub(super) fn pruefe_backend_optionen(
         let _ = crate::egress::politik_fuer_backend(backend, &args.egress_erlaubt)?;
     }
     if args.recherche_browser {
-        if !matches!(backend, Backend::Claude | Backend::Codex) {
-            return Err(Fehler::Bedienung(
-                "run: --research-browser gibt es nur mit claude und codex".to_owned(),
-            ));
-        }
-        if stufe != Stufe::Kein {
-            return Err(Fehler::Bedienung(
-                "run: --research-browser gilt nur mit --access none".to_owned(),
-            ));
-        }
-        if !args.mcp.is_empty()
-            || !args.mcp_schreiben.is_empty()
-            || args.mcp_risiko
-            || args.wissen
-            || args.skills.as_deref().is_some_and(|s| s != "none")
-            || !args.bild_anhaenge.is_empty()
-            || !args.bild_dateien.is_empty()
-        {
-            return Err(Fehler::Bedienung(
-                "run: --research-browser geht nicht zusammen mit --mcp, --mcp-write, \
-                 --mcp-allow-risk, --wissen, Skills oder Bildanhängen"
-                    .to_owned(),
-            ));
-        }
-        return Ok(());
+        return pruefe_recherche_optionen(backend, args, stufe);
     }
     if let Some(app) = args.desktop_sitzung.as_deref() {
-        if !matches!(backend, Backend::Claude | Backend::Codex) {
-            return Err(Fehler::Bedienung(
-                "run: --desktop-session gibt es nur mit claude und codex (Gateway)".to_owned(),
-            ));
-        }
-        if backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
-            return Err(Fehler::Vertraulichkeit(
-                "run: --desktop-session nie für die Klasse external".to_owned(),
-            ));
-        }
-        crate::werkzeugsatz::DesktopSitzung::app_pruefen(app).map_err(Fehler::Bedienung)?;
-        crate::werkzeugsatz::DesktopSitzung::sperre_pruefen(app).map_err(Fehler::Bedienung)?;
-        if !matches!(args.desktop_minuten, Some(1..=60)) {
-            return Err(Fehler::Bedienung(
-                "run: --desktop-minutes muss 1 bis 60 sein".to_owned(),
-            ));
-        }
-        let server = crate::werkzeugsatz::DESKTOP_SERVER;
-        if !args.mcp.iter().any(|m| m == server) || !args.mcp_schreiben.iter().any(|m| m == server)
-        {
-            return Err(Fehler::Bedienung(format!(
-                "run: --desktop-session braucht --mcp {server} und --mcp-write {server}"
-            )));
-        }
+        pruefe_desktop_optionen(backend, args, app)?;
     }
     if let Some(spec) = args.target_sitzung.as_deref() {
-        if backend.ist_provider() {
-            return Err(Fehler::Bedienung(
-                "run: --target-session gibt es nur mit Gateway-Backends (claude, codex, agy)"
-                    .to_owned(),
-            ));
-        }
-        if backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
-            return Err(Fehler::Vertraulichkeit(
-                "run: --target-session nie für die Klasse external".to_owned(),
-            ));
-        }
-        let (server, _) =
-            crate::werkzeugsatz::ZielSitzung::parsen(spec).map_err(Fehler::Bedienung)?;
-        if !matches!(args.target_minuten, Some(1..=60)) {
-            return Err(Fehler::Bedienung(
-                "run: --target-minutes muss 1 bis 60 sein".to_owned(),
-            ));
-        }
-        if !args.mcp.iter().any(|m| m == &server)
-            || !args.mcp_schreiben.iter().any(|m| m == &server)
-        {
-            return Err(Fehler::Bedienung(format!(
-                "run: --target-session braucht --mcp {server} und --mcp-write {server}"
-            )));
-        }
+        pruefe_target_optionen(backend, args, spec)?;
     }
-    if !backend.ist_provider() {
-        // claude, codex und agy bekommen MCP und Skills nur ueber das Gateway.
-        if !args.mcp_schreiben.is_empty() && !args.freigabe_extern {
-            return Err(Fehler::Bedienung(
-                "run: --mcp-write mit claude, codex oder agy braucht --approval-external: Freigaben \
-                 entscheidet kalnor approve, die Arbeitsfläche oder der Chat"
-                    .to_owned(),
-            ));
-        }
+    if !backend.ist_provider() && !args.mcp_schreiben.is_empty() && !args.freigabe_extern {
+        return Err(Fehler::Bedienung(
+            "run: --mcp-write mit claude, codex oder agy braucht --approval-external: Freigaben \
+             entscheidet kalnor approve, die Arbeitsfläche oder der Chat"
+                .to_owned(),
+        ));
     }
     if !stufe.schreibt() && !args.mcp_schreiben.is_empty() {
         return Err(Fehler::Bedienung(format!(
@@ -1595,6 +2034,87 @@ pub(super) fn pruefe_backend_optionen(
             "run: --access none heißt keine Werkzeuge; --mcp und --skills gehen erst ab read"
                 .to_owned(),
         ));
+    }
+    Ok(())
+}
+
+fn pruefe_recherche_optionen(backend: Backend, args: &RunArgs, stufe: Stufe) -> Result<(), Fehler> {
+    if !matches!(backend, Backend::Claude | Backend::Codex) {
+        return Err(Fehler::Bedienung(
+            "run: --research-browser gibt es nur mit claude und codex".to_owned(),
+        ));
+    }
+    if stufe != Stufe::Kein {
+        return Err(Fehler::Bedienung(
+            "run: --research-browser gilt nur mit --access none".to_owned(),
+        ));
+    }
+    if !args.mcp.is_empty()
+        || !args.mcp_schreiben.is_empty()
+        || args.mcp_risiko
+        || args.wissen
+        || args.skills.as_deref().is_some_and(|s| s != "none")
+        || !args.bild_anhaenge.is_empty()
+        || !args.bild_dateien.is_empty()
+    {
+        return Err(Fehler::Bedienung(
+            "run: --research-browser geht nicht zusammen mit --mcp, --mcp-write, \
+             --mcp-allow-risk, --wissen, Skills oder Bildanhängen"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn pruefe_desktop_optionen(backend: Backend, args: &RunArgs, app: &str) -> Result<(), Fehler> {
+    if !matches!(backend, Backend::Claude | Backend::Codex) {
+        return Err(Fehler::Bedienung(
+            "run: --desktop-session gibt es nur mit claude und codex (Gateway)".to_owned(),
+        ));
+    }
+    if backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
+        return Err(Fehler::Vertraulichkeit(
+            "run: --desktop-session nie für die Klasse external".to_owned(),
+        ));
+    }
+    crate::werkzeugsatz::DesktopSitzung::app_pruefen(app).map_err(Fehler::Bedienung)?;
+    crate::werkzeugsatz::DesktopSitzung::sperre_pruefen(app).map_err(Fehler::Bedienung)?;
+    if !matches!(args.desktop_minuten, Some(1..=60)) {
+        return Err(Fehler::Bedienung(
+            "run: --desktop-minutes muss 1 bis 60 sein".to_owned(),
+        ));
+    }
+    let server = crate::werkzeugsatz::DESKTOP_SERVER;
+    if !args.mcp.iter().any(|m| m == server) || !args.mcp_schreiben.iter().any(|m| m == server) {
+        return Err(Fehler::Bedienung(format!(
+            "run: --desktop-session braucht --mcp {server} und --mcp-write {server}"
+        )));
+    }
+    Ok(())
+}
+
+fn pruefe_target_optionen(backend: Backend, args: &RunArgs, spec: &str) -> Result<(), Fehler> {
+    if backend.ist_provider() {
+        return Err(Fehler::Bedienung(
+            "run: --target-session gibt es nur mit Gateway-Backends (claude, codex, agy)"
+                .to_owned(),
+        ));
+    }
+    if backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
+        return Err(Fehler::Vertraulichkeit(
+            "run: --target-session nie für die Klasse external".to_owned(),
+        ));
+    }
+    let (server, _) = crate::werkzeugsatz::ZielSitzung::parsen(spec).map_err(Fehler::Bedienung)?;
+    if !matches!(args.target_minuten, Some(1..=60)) {
+        return Err(Fehler::Bedienung(
+            "run: --target-minutes muss 1 bis 60 sein".to_owned(),
+        ));
+    }
+    if !args.mcp.iter().any(|m| m == &server) || !args.mcp_schreiben.iter().any(|m| m == &server) {
+        return Err(Fehler::Bedienung(format!(
+            "run: --target-session braucht --mcp {server} und --mcp-write {server}"
+        )));
     }
     Ok(())
 }
@@ -1628,245 +2148,303 @@ fn lauf_plan(
     egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
 ) -> Result<LaufPlan, Fehler> {
     match backend {
-        Backend::Claude => {
-            let (tools, erlaubte_regeln) = zugriff::claude_werkzeuge(stufe);
-            let profil = ClaudeProfil {
-                model: args
-                    .modell
-                    .clone()
-                    .unwrap_or_else(|| STANDARD_MODELL.to_owned()),
-                tools,
-                erlaubte_regeln,
-                resume: args.resume.clone(),
-                gateway: gateway.cloned(),
-                // Bash laeuft nur in claudes Befehls-Sandbox, ohne Netz.
-                befehle_sandbox: stufe.fuehrt_aus(),
-                effort: args.effort.clone(),
-                mit_bildern: hat_bilder,
-                fast_mode: args.service_tier.as_deref() == Some("fast"),
-                fallback_model: args.fallback_model.clone(),
-                max_budget_usd: args.max_budget_usd.clone(),
-            };
-            pruefe_profilwerte(&profil)?;
-            let cwd = std::fs::canonicalize(&args.cwd)?;
-            let programm = programm_pruefen(&claude_programm(), "claude")?;
-            let projektion = projektion
-                .ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (claude)".to_owned()))?;
-            let huelle = crate::huelle::claude_huelle(
-                &profil,
-                prompt,
-                &cwd,
-                &programm,
-                projektion,
-                &konfig::daten_verzeichnis()?,
-                egress_bridge,
-            )?;
-            Ok(LaufPlan::Claude {
-                profil,
-                programm,
-                cwd,
-                huelle,
-            })
-        }
-        Backend::Codex => {
-            let sandbox = if stufe.schreibt() {
-                CodexSandbox::WorkspaceWrite
-            } else {
-                CodexSandbox::ReadOnly
-            };
-            let programm = programm_pruefen(&codex::codex_programm(), "codex")?;
-            let (lese_pfade, gesperrte_pfade) =
-                codex::rechte_pfade(&programm, &codex::codex_home_fuer_lauf()?);
-            let profil = CodexProfil {
-                model: args.modell.clone(),
-                sandbox,
-                resume: args.resume.clone(),
-                gateway: gateway.cloned(),
-                // Befehle haben nur auf `exec` mit `--allow-command-net` Netz; `none` laeuft ohne Shell.
-                befehle_netz: stufe.fuehrt_aus() && args.befehle_netz,
-                ohne_shell: stufe == Stufe::Kein,
-                lese_pfade,
-                gesperrte_pfade,
-                effort: args.effort.clone(),
-                service_tier: args.service_tier.clone(),
-                bild_pfade: codex_bild_pfade.to_vec(),
-            };
-            pruefe_codex_profilwerte(&profil)?;
-            // `-C` und die Sandbox brauchen einen absoluten Pfad.
-            let cwd = std::fs::canonicalize(&args.cwd)?;
-            let projektion = projektion
-                .ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (codex)".to_owned()))?;
-            let ablage = codex_ablage
-                .ok_or_else(|| Fehler::Bedienung("run: Sitzungsablage fehlt (codex)".to_owned()))?;
-            let huelle = codex::huelle_fuer_lauf(
-                &profil,
-                prompt,
-                &cwd,
-                &programm,
-                gateway,
-                projektion,
-                ablage,
-                codex_bild_ordner,
-                egress_bridge,
-            )?;
-            Ok(LaufPlan::Codex {
-                profil,
-                programm,
-                cwd,
-                huelle,
-            })
-        }
-        Backend::Agy => {
-            let modell =
-                agy::modell_aufloesen_standard(args.modell.as_deref(), args.effort.as_deref());
-            pruefe_agy_profilwerte(
-                modell.as_deref(),
-                args.effort.as_deref(),
-                args.agent.as_deref(),
-                args.resume.as_deref(),
-            )?;
-            let cwd = std::fs::canonicalize(&args.cwd)?;
-            let programm = programm_pruefen(&agy::agy_programm(), "agy")?;
-            let projektion = projektion
-                .ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (agy)".to_owned()))?;
-            let stream_input =
-                args.stream_input || prompt.starts_with('-') || prompt.len() > 32 * 1024;
-            let (huelle, profil, laufzeit) = agy::huelle_fuer_lauf(
-                run_id,
-                stufe,
-                modell,
-                args.effort.clone(),
-                args.agent.clone(),
-                args.resume.clone(),
-                stream_input,
-                prompt,
-                &cwd,
-                &programm,
-                gateway,
-                projektion,
-                &konfig::daten_verzeichnis()?,
-                codex_bild_ordner,
-                egress_bridge,
-            )?;
-            Ok(LaufPlan::Agy {
-                profil,
-                programm,
-                cwd,
-                huelle,
-                laufzeit,
-            })
-        }
+        Backend::Claude => lauf_plan_claude(
+            args,
+            prompt,
+            gateway,
+            stufe,
+            projektion,
+            hat_bilder,
+            egress_bridge,
+        ),
+        Backend::Codex => lauf_plan_codex(
+            args,
+            prompt,
+            gateway,
+            stufe,
+            projektion,
+            codex_ablage,
+            codex_bild_ordner,
+            codex_bild_pfade,
+            egress_bridge,
+        ),
+        Backend::Agy => lauf_plan_agy(
+            args,
+            run_id,
+            prompt,
+            gateway,
+            stufe,
+            projektion,
+            codex_bild_ordner,
+            egress_bridge,
+        ),
         Backend::Anbieter(_) | Backend::Lokal => {
-            let modell = args.modell.clone().unwrap_or_else(|| {
-                backend
-                    .standard_modell()
-                    .unwrap_or_else(|| "unknown".to_owned())
-            });
-            if modell.starts_with('-') {
-                return Err(Fehler::Bedienung(
-                    "run: Modell darf nicht mit '-' beginnen".to_owned(),
-                ));
-            }
-            // Die Ueberschreibung `KALNOR_PROVIDER_BASE_URL` gilt nur mit Loopback (E7): kein
-            // stiller Rueckfall auf den Standard, Bedienfehler (Exit 2).
-            kalnor_provider::basis_url_ueberschreibung_pruefen()
-                .map_err(|text| Fehler::Bedienung(format!("run: {text}")))?;
-            let mut autostart = None;
-            let mut kontext_fenster_tokens = STANDARD_KONTEXT_FENSTER_TOKENS;
-            let profil = match backend {
-                Backend::Anbieter(_) => {
-                    let eintrag = backend.eintrag().ok_or_else(|| {
-                        Fehler::Bedienung(format!("run: Anbieter {} fehlt", backend.name()))
-                    })?;
-                    modell_pruefen(eintrag, args.modell.as_deref(), &modell)?;
-                    if let Some(tokens) = eintrag
-                        .models
-                        .iter()
-                        .find(|m| m.id == modell)
-                        .and_then(|m| m.context_tokens)
-                        .and_then(|n| usize::try_from(n).ok())
-                        .filter(|&n| n > 0)
-                    {
-                        kontext_fenster_tokens = tokens;
-                    }
-                    if hat_bilder {
-                        let vision = eintrag
-                            .models
-                            .iter()
-                            .find(|m| m.id == modell)
-                            .is_some_and(|m| m.vision);
-                        if !vision {
-                            return Err(Fehler::Bedienung(
-                                "Das gewählte Modell unterstützt keine Bilder.".to_owned(),
-                            ));
-                        }
-                    }
-                    let mut profil = backend
-                        .anbieter_profil(modell)
-                        .map_err(|text| Fehler::Bedienung(format!("run: {text}")))?;
-                    // `--effort` ist hier schon gegen `effort::stufen_fuer` geprueft
-                    // (nur `anthropic_messages` kennt Stufen).
-                    profil.reasoning_effort.clone_from(&args.effort);
-                    profil
-                }
-                Backend::Lokal => {
-                    let ziel = lokal::aufloesen(args.modell.as_deref())?;
-                    // Der Autostart eines gestoppten verwalteten Servers gehoert zum Lauf
-                    // (Lauf-ID, Ledger, Abbruch, Zeitlimit): er folgt in `run`, nicht hier.
-                    autostart = ziel.server.managed.is_some().then(|| ziel.server.clone());
-                    kontext_fenster_tokens = 64_000;
-                    let mut profil = AnbieterProfil::lokal_server(
-                        ziel.modell,
-                        &ziel.server.name,
-                        &ziel.server.kind,
-                        ziel.server.v1_url(),
-                    );
-                    if let Some(stufe) = &args.reasoning {
-                        lokal::reasoning_pruefen(&ziel.server, stufe)?;
-                        profil.reasoning_effort = Some(stufe.clone());
-                    }
-                    profil
-                }
-                Backend::Claude | Backend::Codex | Backend::Agy => unreachable!(),
-            };
-            if args.reasoning.is_some() && backend != Backend::Lokal {
-                return Err(Fehler::Bedienung(
-                    "run: --reasoning gibt es nur mit --backend local".to_owned(),
-                ));
-            }
-            let schluessel = provider_schluessel_fuer(&profil)?;
-            let cwd = std::fs::canonicalize(&args.cwd)?;
-            // Wie bei claude und codex: ein cwd in oder gleich einem geschuetzten Pfad (oder
-            // $HOME) ist abgelehnt; enthaelt er einen, blendet die Huelle ihn aus.
-            konfig::bindquellen_pruefen(
-                &[("Arbeitsverzeichnis der Hülle".to_owned(), cwd.clone())],
-                &konfig::geschuetzte_pfade()?,
-                true,
-                "Bindquelle der Lese-Hülle",
-            )?;
-            let programm = std::env::current_exe()?;
-            let zugriff = zugriff_fuer_provider(stufe);
-            let standard_runden = match zugriff {
-                Zugriff::Kein | Zugriff::Lesen => 20,
-                Zugriff::Schreiben => 30,
-                Zugriff::Ausfuehren => 40,
-            };
-            let max_runden = args.max_runden.unwrap_or(standard_runden);
-            Ok(LaufPlan::Provider {
-                profil,
-                programm,
-                cwd,
-                schluessel,
-                max_runden,
-                kontext_fenster_tokens,
-                zugriff,
-                sitzung: None,
-                verlauf: Vec::new(),
-                autostart,
-                geheimnisdateien: args.geheimnisdateien,
-            })
+            lauf_plan_provider(backend, args, stufe, hat_bilder)
         }
     }
+}
+
+fn lauf_plan_claude(
+    args: &RunArgs,
+    prompt: &str,
+    gateway: Option<&kalnor_runner::GatewayEintrag>,
+    stufe: Stufe,
+    projektion: Option<&Projektion>,
+    hat_bilder: bool,
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
+) -> Result<LaufPlan, Fehler> {
+    let (tools, erlaubte_regeln) = zugriff::claude_werkzeuge(stufe);
+    let profil = ClaudeProfil {
+        model: args
+            .modell
+            .clone()
+            .unwrap_or_else(|| STANDARD_MODELL.to_owned()),
+        tools,
+        erlaubte_regeln,
+        resume: args.resume.clone(),
+        gateway: gateway.cloned(),
+        befehle_sandbox: stufe.fuehrt_aus(),
+        effort: args.effort.clone(),
+        mit_bildern: hat_bilder,
+        fast_mode: args.service_tier.as_deref() == Some("fast"),
+        fallback_model: args.fallback_model.clone(),
+        max_budget_usd: args.max_budget_usd.clone(),
+    };
+    pruefe_profilwerte(&profil)?;
+    let cwd = std::fs::canonicalize(&args.cwd)?;
+    let programm = programm_pruefen(&claude_programm(), "claude")?;
+    let projektion =
+        projektion.ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (claude)".to_owned()))?;
+    let huelle = crate::huelle::claude_huelle(
+        &profil,
+        prompt,
+        &cwd,
+        &programm,
+        projektion,
+        &konfig::daten_verzeichnis()?,
+        egress_bridge,
+    )?;
+    Ok(LaufPlan::Claude {
+        profil,
+        programm,
+        cwd,
+        huelle,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn lauf_plan_codex(
+    args: &RunArgs,
+    prompt: &str,
+    gateway: Option<&kalnor_runner::GatewayEintrag>,
+    stufe: Stufe,
+    projektion: Option<&Projektion>,
+    codex_ablage: Option<&Path>,
+    codex_bild_ordner: Option<&Path>,
+    codex_bild_pfade: &[PathBuf],
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
+) -> Result<LaufPlan, Fehler> {
+    let sandbox = if stufe.schreibt() {
+        CodexSandbox::WorkspaceWrite
+    } else {
+        CodexSandbox::ReadOnly
+    };
+    let programm = programm_pruefen(&codex::codex_programm(), "codex")?;
+    let (lese_pfade, gesperrte_pfade) =
+        codex::rechte_pfade(&programm, &codex::codex_home_fuer_lauf()?);
+    let profil = CodexProfil {
+        model: args.modell.clone(),
+        sandbox,
+        resume: args.resume.clone(),
+        gateway: gateway.cloned(),
+        befehle_netz: stufe.fuehrt_aus() && args.befehle_netz,
+        ohne_shell: stufe == Stufe::Kein,
+        lese_pfade,
+        gesperrte_pfade,
+        effort: args.effort.clone(),
+        service_tier: args.service_tier.clone(),
+        bild_pfade: codex_bild_pfade.to_vec(),
+    };
+    pruefe_codex_profilwerte(&profil)?;
+    let cwd = std::fs::canonicalize(&args.cwd)?;
+    let projektion =
+        projektion.ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (codex)".to_owned()))?;
+    let ablage = codex_ablage
+        .ok_or_else(|| Fehler::Bedienung("run: Sitzungsablage fehlt (codex)".to_owned()))?;
+    let huelle = codex::huelle_fuer_lauf(
+        &profil,
+        prompt,
+        &cwd,
+        &programm,
+        gateway,
+        projektion,
+        ablage,
+        codex_bild_ordner,
+        egress_bridge,
+    )?;
+    Ok(LaufPlan::Codex {
+        profil,
+        programm,
+        cwd,
+        huelle,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn lauf_plan_agy(
+    args: &RunArgs,
+    run_id: &RunId,
+    prompt: &str,
+    gateway: Option<&kalnor_runner::GatewayEintrag>,
+    stufe: Stufe,
+    projektion: Option<&Projektion>,
+    codex_bild_ordner: Option<&Path>,
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
+) -> Result<LaufPlan, Fehler> {
+    let modell = agy::modell_aufloesen_standard(args.modell.as_deref(), args.effort.as_deref());
+    pruefe_agy_profilwerte(
+        modell.as_deref(),
+        args.effort.as_deref(),
+        args.agent.as_deref(),
+        args.resume.as_deref(),
+    )?;
+    let cwd = std::fs::canonicalize(&args.cwd)?;
+    let programm = programm_pruefen(&agy::agy_programm(), "agy")?;
+    let projektion =
+        projektion.ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (agy)".to_owned()))?;
+    let stream_input = args.stream_input || prompt.starts_with('-') || prompt.len() > 32 * 1024;
+    let (huelle, profil, laufzeit) = agy::huelle_fuer_lauf(
+        run_id,
+        stufe,
+        modell,
+        args.effort.clone(),
+        args.agent.clone(),
+        args.resume.clone(),
+        stream_input,
+        prompt,
+        &cwd,
+        &programm,
+        gateway,
+        projektion,
+        &konfig::daten_verzeichnis()?,
+        codex_bild_ordner,
+        egress_bridge,
+    )?;
+    Ok(LaufPlan::Agy {
+        profil,
+        programm,
+        cwd,
+        huelle,
+        laufzeit,
+    })
+}
+
+fn lauf_plan_provider(
+    backend: Backend,
+    args: &RunArgs,
+    stufe: Stufe,
+    hat_bilder: bool,
+) -> Result<LaufPlan, Fehler> {
+    let modell = args.modell.clone().unwrap_or_else(|| {
+        backend
+            .standard_modell()
+            .unwrap_or_else(|| "unknown".to_owned())
+    });
+    if modell.starts_with('-') {
+        return Err(Fehler::Bedienung(
+            "run: Modell darf nicht mit '-' beginnen".to_owned(),
+        ));
+    }
+    kalnor_provider::basis_url_ueberschreibung_pruefen()
+        .map_err(|text| Fehler::Bedienung(format!("run: {text}")))?;
+    let mut autostart = None;
+    let mut kontext_fenster_tokens = STANDARD_KONTEXT_FENSTER_TOKENS;
+    let profil = match backend {
+        Backend::Anbieter(_) => {
+            let eintrag = backend.eintrag().ok_or_else(|| {
+                Fehler::Bedienung(format!("run: Anbieter {} fehlt", backend.name()))
+            })?;
+            modell_pruefen(eintrag, args.modell.as_deref(), &modell)?;
+            if let Some(tokens) = eintrag
+                .models
+                .iter()
+                .find(|m| m.id == modell)
+                .and_then(|m| m.context_tokens)
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|&n| n > 0)
+            {
+                kontext_fenster_tokens = tokens;
+            }
+            if hat_bilder {
+                let vision = eintrag
+                    .models
+                    .iter()
+                    .find(|m| m.id == modell)
+                    .is_some_and(|m| m.vision);
+                if !vision {
+                    return Err(Fehler::Bedienung(
+                        "Das gewählte Modell unterstützt keine Bilder.".to_owned(),
+                    ));
+                }
+            }
+            let mut profil = backend
+                .anbieter_profil(modell)
+                .map_err(|text| Fehler::Bedienung(format!("run: {text}")))?;
+            profil.reasoning_effort.clone_from(&args.effort);
+            profil
+        }
+        Backend::Lokal => {
+            let ziel = lokal::aufloesen(args.modell.as_deref())?;
+            autostart = ziel.server.managed.is_some().then(|| ziel.server.clone());
+            kontext_fenster_tokens = 64_000;
+            let mut profil = AnbieterProfil::lokal_server(
+                ziel.modell,
+                &ziel.server.name,
+                &ziel.server.kind,
+                ziel.server.v1_url(),
+            );
+            if let Some(stufe) = &args.reasoning {
+                lokal::reasoning_pruefen(&ziel.server, stufe)?;
+                profil.reasoning_effort = Some(stufe.clone());
+            }
+            profil
+        }
+        Backend::Claude | Backend::Codex | Backend::Agy => unreachable!(),
+    };
+    if args.reasoning.is_some() && backend != Backend::Lokal {
+        return Err(Fehler::Bedienung(
+            "run: --reasoning gibt es nur mit --backend local".to_owned(),
+        ));
+    }
+    let schluessel = provider_schluessel_fuer(&profil)?;
+    let cwd = std::fs::canonicalize(&args.cwd)?;
+    konfig::bindquellen_pruefen(
+        &[("Arbeitsverzeichnis der Hülle".to_owned(), cwd.clone())],
+        &konfig::geschuetzte_pfade()?,
+        true,
+        "Bindquelle der Lese-Hülle",
+    )?;
+    let programm = std::env::current_exe()?;
+    let zugriff = zugriff_fuer_provider(stufe);
+    let standard_runden = match zugriff {
+        Zugriff::Kein | Zugriff::Lesen => 20,
+        Zugriff::Schreiben => 30,
+        Zugriff::Ausfuehren => 40,
+    };
+    let max_runden = args.max_runden.unwrap_or(standard_runden);
+    Ok(LaufPlan::Provider {
+        profil,
+        programm,
+        cwd,
+        schluessel,
+        max_runden,
+        kontext_fenster_tokens,
+        zugriff,
+        sitzung: None,
+        verlauf: Vec::new(),
+        autostart,
+        geheimnisdateien: args.geheimnisdateien,
+    })
 }
 
 /// Raeumt Live-Dateien beendeter oder verwaister Laeufe auf (`recover`, Start der

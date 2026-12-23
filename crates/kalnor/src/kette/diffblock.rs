@@ -58,7 +58,9 @@ const INHALT_MIN: usize = 4_000;
 pub enum Inhalt {
     /// Zeilendiff; `rechte` nur bei geaenderten Rechten (`alt>neu`).
     Hunks {
+        /// Geaenderte Dateirechte im Format `alt>neu`, falls vorhanden.
         rechte: Option<String>,
+        /// Diff-Hunks der Datei.
         hunks: Vec<Hunk>,
     },
     /// Kein Inhalt (Binaerdatei, zu gross, Symlink, Sonderdatei, Ordner, Fehler).
@@ -107,6 +109,7 @@ pub struct PfadDiff {
     pub pfad: String,
     /// `new`, `changed` oder `deleted`.
     pub art: String,
+    /// Diff-Inhalt oder Vermerk des Eintrags.
     pub inhalt: Inhalt,
 }
 
@@ -804,26 +807,7 @@ pub fn diff_block(daten: &DiffDaten, max: usize) -> String {
         .zip(&behalten)
         .filter(|((z, _), b)| **b && !z.entfaellt)
     {
-        aus.push(z.kopf.clone());
-        aus.extend(z.hinweise.iter().cloned());
-        let mut genutzt = 0;
-        let mut gezeigt = 0;
-        for zeile in &z.koerper {
-            let n = zeile.len() + 1;
-            if genutzt + n > *anteil {
-                break;
-            }
-            genutzt += n;
-            gezeigt += 1;
-            aus.push(zeile.clone());
-        }
-        if gezeigt < z.koerper.len() {
-            aus.push(format!(
-                "[diff truncated: {} of {} lines not shown; the original content of the omitted part is only visible here, so inspect the candidate in the working copy]",
-                z.koerper.len() - gezeigt,
-                z.koerper.len()
-            ));
-        }
+        eintrag_ausgeben(z, *anteil, &mut aus);
     }
     aus.extend(schluss_von(&behalten));
     let text = aus.join("\n");
@@ -832,6 +816,29 @@ pub fn diff_block(daten: &DiffDaten, max: usize) -> String {
         return kompakt(sichtbar_gesamt + daten.weggelassen.len(), max);
     }
     text
+}
+
+fn eintrag_ausgeben(z: &Zeilen, anteil: usize, aus: &mut Vec<String>) {
+    aus.push(z.kopf.clone());
+    aus.extend(z.hinweise.iter().cloned());
+    let mut genutzt = 0;
+    let mut gezeigt = 0;
+    for zeile in &z.koerper {
+        let n = zeile.len() + 1;
+        if genutzt + n > anteil {
+            break;
+        }
+        genutzt += n;
+        gezeigt += 1;
+        aus.push(zeile.clone());
+    }
+    if gezeigt < z.koerper.len() {
+        aus.push(format!(
+            "[diff truncated: {} of {} lines not shown; the original content of the omitted part is only visible here, so inspect the candidate in the working copy]",
+            z.koerper.len() - gezeigt,
+            z.koerper.len()
+        ));
+    }
 }
 
 #[cfg(test)]

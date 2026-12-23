@@ -174,6 +174,10 @@ pub(super) fn arbeitskopie_oeffnen(
 }
 
 /// Fuehrt `kalnor changes` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei Datenordner-, Arbeitskopie-, Diff- oder Ausgabefehlern.
 pub fn aenderungen(args: AenderungenArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let ziel = unterhaltung_ziel(&daten.wurzel, daten.ledger.as_ref(), &args.run)?;
@@ -356,6 +360,10 @@ pub(super) fn ungueltige_auswahl_ausgabe(json: bool, meldung: &str) -> Result<i3
 }
 
 /// Fuehrt `kalnor apply` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei Datenordner-, Arbeitskopie-, Ledger- oder Serialisierungsfehlern.
 pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
     let auswahl = match baue_auswahl(&args.dateien, &args.hunks) {
         Ok(auswahl) => auswahl,
@@ -366,7 +374,6 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
     };
     let daten = daten_oeffnen()?;
     let ziel = unterhaltung_ziel(&daten.wurzel, daten.ledger.as_ref(), &args.run)?;
-    // Geteilte Sperre fuer die Dauer der Mutation; unter ihr wird die Reservierung geprueft.
     let _nutzung =
         match crate::kette::reservierung::nutzung_beginnen(&daten.wurzel, &ziel.basis, None) {
             Ok(wache) => wache,
@@ -377,7 +384,6 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
                         json!({"error": "chain_reserved", "message": fehler.to_string()})
                     );
                 } else {
-                    // Die Reservierung nennt den Projektordner (Dateiname, Fremdtext).
                     schreibe_stderr(&fehler.to_string());
                 }
                 return Ok(5);
@@ -392,6 +398,15 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
         (None, Some(stand)) => ak.uebernehmen_mit_stand(args.trotz_konflikt, stand),
         (None, None) => ak.uebernehmen(args.trotz_konflikt),
     };
+    uebernehmen_ergebnis_verarbeiten(&daten, &ziel, args.json, ergebnis)
+}
+
+fn uebernehmen_ergebnis_verarbeiten(
+    daten: &Daten,
+    ziel: &UnterhaltungZiel,
+    json: bool,
+    ergebnis: Result<kalnor_workcopy::UebernahmeBericht, ArbeitskopieFehler>,
+) -> Result<i32, Fehler> {
     match ergebnis {
         Ok(bericht) => {
             daten.ledger.anhaengen(
@@ -423,7 +438,7 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
                     }),
                 },
             )?;
-            if args.json {
+            if json {
                 println!(
                     "{}",
                     serde_json::to_string(&json!({
@@ -463,15 +478,13 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
             }
             Ok(0)
         }
-        Err(ArbeitskopieFehler::Bedienung(meldung)) => {
-            ungueltige_auswahl_ausgabe(args.json, &meldung)
-        }
+        Err(ArbeitskopieFehler::Bedienung(meldung)) => ungueltige_auswahl_ausgabe(json, &meldung),
         Err(ArbeitskopieFehler::StandAbweichend) => {
             eprintln!("Änderungen haben sich geändert");
             Ok(6)
         }
         Err(ArbeitskopieFehler::Gesperrt) => {
-            if args.json {
+            if json {
                 println!("{}", json!({"error": "working_copy_locked"}));
             } else {
                 eprintln!("Arbeitskopie ist durch einen laufenden Lauf gesperrt");
@@ -479,17 +492,15 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
             Ok(5)
         }
         Err(ArbeitskopieFehler::Konflikte(pfade)) => {
-            if args.json {
+            if json {
                 println!("{}", serde_json::to_string(&json!({"conflicts": pfade}))?);
             } else {
-                eprintln!(
-                    "unbestätigte Konflikte: {}",
-                    pfade
-                        .iter()
-                        .map(|pfad| crate::terminal::terminal_sicher_zeile(pfad).into_owned())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
+                let liste = pfade
+                    .iter()
+                    .map(|p| crate::terminal::terminal_sicher_zeile(p).into_owned())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                eprintln!("unbestätigte Konflikte: {liste}");
             }
             Ok(4)
         }
@@ -498,6 +509,10 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
 }
 
 /// Fuehrt `kalnor discard` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei Datenordner-, Arbeitskopie- oder Ledger-Fehlern.
 pub fn verwerfen(args: VerwerfenArgs) -> Result<i32, Fehler> {
     let daten = daten_oeffnen()?;
     let ziel = unterhaltung_ziel(&daten.wurzel, daten.ledger.as_ref(), &args.run)?;
@@ -634,137 +649,144 @@ pub(super) fn worktree_fehlt_ausgabe(json: bool, run: &str) -> i32 {
 }
 
 /// Fuehrt `kalnor worktree status|merge|discard` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger Lauf-ID, Datenordner-, Worktree- oder Ausgabefehlern.
 pub fn worktree(args: WorktreeArgs) -> Result<i32, Fehler> {
     match args.befehl {
-        WorktreeBefehl::Status(a) => {
-            let daten = daten_nur_lesen()?;
-            let run_id = parse_run_id(&a.run)?;
-            let Some(wt) =
-                worktree_fuer_run_in_ledger(&daten.wurzel, daten.ledger.as_ref(), &run_id)
-            else {
-                return Ok(worktree_fehlt_ausgabe(a.json, &a.run));
-            };
-            let st = wt.status()?;
+        WorktreeBefehl::Status(a) => worktree_status(a),
+        WorktreeBefehl::Merge(a) => worktree_merge(a),
+        WorktreeBefehl::Discard(a) => worktree_discard(a),
+    }
+}
+
+fn worktree_status(a: crate::cli::WorktreeStatusArgs) -> Result<i32, Fehler> {
+    let daten = daten_nur_lesen()?;
+    let run_id = parse_run_id(&a.run)?;
+    let Some(wt) = worktree_fuer_run_in_ledger(&daten.wurzel, daten.ledger.as_ref(), &run_id)
+    else {
+        return Ok(worktree_fehlt_ausgabe(a.json, &a.run));
+    };
+    let st = wt.status()?;
+    if a.json {
+        println!("{}", serde_json::to_string(&st)?);
+    } else {
+        println!(
+            "Branch: {} (Basis: {}, +{} Commits, {} uncommittet, Pfad: {})",
+            st.branch,
+            st.target_branch.as_deref().unwrap_or("-"),
+            st.commits_ahead,
+            st.dirty_files,
+            crate::terminal::terminal_sicher_zeile(&st.path)
+        );
+        for f in &st.files {
+            println!(
+                "  {} {}",
+                f.status,
+                crate::terminal::terminal_sicher_zeile(&f.path)
+            );
+        }
+    }
+    Ok(0)
+}
+
+fn worktree_merge(a: crate::cli::WorktreeMergeArgs) -> Result<i32, Fehler> {
+    let daten = daten_oeffnen()?;
+    let run_id = parse_run_id(&a.run)?;
+    let Some(wt) = worktree_fuer_run_in_ledger(&daten.wurzel, daten.ledger.as_ref(), &run_id)
+    else {
+        return Ok(worktree_fehlt_ausgabe(a.json, &a.run));
+    };
+    match wt.mergen(a.commit_dirty, a.behalten) {
+        Ok(erg) => {
             if a.json {
-                println!("{}", serde_json::to_string(&st)?);
+                println!("{}", serde_json::to_string(&erg)?);
             } else {
                 println!(
-                    "Branch: {} (Basis: {}, +{} Commits, {} uncommittet, Pfad: {})",
-                    st.branch,
-                    st.target_branch.as_deref().unwrap_or("-"),
-                    st.commits_ahead,
-                    st.dirty_files,
-                    crate::terminal::terminal_sicher_zeile(&st.path)
+                    "übernommen: Branch {} -> {} ({})",
+                    erg.branch,
+                    erg.target_branch.as_deref().unwrap_or("HEAD"),
+                    erg.strategy
                 );
-                for f in &st.files {
+                if !erg.cleaned_up && !a.behalten {
                     println!(
-                        "  {} {}",
-                        f.status,
-                        crate::terminal::terminal_sicher_zeile(&f.path)
+                        "Worktree mit lokalen Dateien bleibt erhalten: {}",
+                        wt.baum().display()
                     );
                 }
             }
             Ok(0)
         }
-        WorktreeBefehl::Merge(a) => {
-            let daten = daten_oeffnen()?;
-            let run_id = parse_run_id(&a.run)?;
-            let Some(wt) =
-                worktree_fuer_run_in_ledger(&daten.wurzel, daten.ledger.as_ref(), &run_id)
-            else {
-                return Ok(worktree_fehlt_ausgabe(a.json, &a.run));
-            };
-            match wt.mergen(a.commit_dirty, a.behalten) {
-                Ok(erg) => {
-                    if a.json {
-                        println!("{}", serde_json::to_string(&erg)?);
-                    } else {
-                        println!(
-                            "übernommen: Branch {} -> {} ({})",
-                            erg.branch,
-                            erg.target_branch.as_deref().unwrap_or("HEAD"),
-                            erg.strategy
-                        );
-                        if !erg.cleaned_up && !a.behalten {
-                            println!(
-                                "Worktree mit lokalen Dateien bleibt erhalten: {}",
-                                wt.baum().display()
-                            );
-                        }
-                    }
-                    Ok(0)
-                }
-                Err(GitWorktreeFehler::Gesperrt) => {
-                    if a.json {
-                        println!(
-                            "{}",
-                            json!({"error": "Git-Worktree ist durch einen aktiven Lauf gesperrt", "reason": "run_active"})
-                        );
-                    } else {
-                        eprintln!("Git-Worktree ist durch einen aktiven Lauf gesperrt");
-                    }
-                    Ok(5)
-                }
-                Err(GitWorktreeFehler::Konflikt(msg)) => {
-                    if a.json {
-                        println!(
-                            "{}",
-                            serde_json::to_string(&json!({"error": msg, "reason": "conflict"}))?
-                        );
-                    } else {
-                        eprintln!("{msg}");
-                    }
-                    Ok(4)
-                }
-                Err(GitWorktreeFehler::Schmutzig(msg)) => {
-                    if a.json {
-                        println!(
-                            "{}",
-                            serde_json::to_string(&json!({"error": msg, "reason": "dirty"}))?
-                        );
-                    } else {
-                        eprintln!("{msg}");
-                    }
-                    Ok(4)
-                }
-                Err(fehler) => Err(Fehler::from(fehler)),
+        Err(GitWorktreeFehler::Gesperrt) => {
+            if a.json {
+                println!(
+                    "{}",
+                    json!({"error": "Git-Worktree ist durch einen aktiven Lauf gesperrt", "reason": "run_active"})
+                );
+            } else {
+                eprintln!("Git-Worktree ist durch einen aktiven Lauf gesperrt");
             }
+            Ok(5)
         }
-        WorktreeBefehl::Discard(a) => {
-            let daten = daten_oeffnen()?;
-            let run_id = parse_run_id(&a.run)?;
-            let Some(wt) =
-                worktree_fuer_run_in_ledger(&daten.wurzel, daten.ledger.as_ref(), &run_id)
-            else {
-                return Ok(worktree_fehlt_ausgabe(a.json, &a.run));
-            };
-            let branch = wt.branch().to_owned();
-            match wt.verwerfen() {
-                Ok(()) => {
-                    if a.json {
-                        println!(
-                            "{}",
-                            serde_json::to_string(&json!({"discarded": true, "branch": branch}))?
-                        );
-                    } else {
-                        println!("verworfen: Branch {branch}");
-                    }
-                    Ok(0)
-                }
-                Err(GitWorktreeFehler::Gesperrt) => {
-                    if a.json {
-                        println!(
-                            "{}",
-                            json!({"error": "Git-Worktree ist durch einen aktiven Lauf gesperrt", "reason": "run_active"})
-                        );
-                    } else {
-                        eprintln!("Git-Worktree ist durch einen aktiven Lauf gesperrt");
-                    }
-                    Ok(5)
-                }
-                Err(fehler) => Err(Fehler::from(fehler)),
+        Err(GitWorktreeFehler::Konflikt(msg)) => {
+            if a.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({"error": msg, "reason": "conflict"}))?
+                );
+            } else {
+                eprintln!("{msg}");
             }
+            Ok(4)
         }
+        Err(GitWorktreeFehler::Schmutzig(msg)) => {
+            if a.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({"error": msg, "reason": "dirty"}))?
+                );
+            } else {
+                eprintln!("{msg}");
+            }
+            Ok(4)
+        }
+        Err(fehler) => Err(Fehler::from(fehler)),
+    }
+}
+
+fn worktree_discard(a: crate::cli::WorktreeDiscardArgs) -> Result<i32, Fehler> {
+    let daten = daten_oeffnen()?;
+    let run_id = parse_run_id(&a.run)?;
+    let Some(wt) = worktree_fuer_run_in_ledger(&daten.wurzel, daten.ledger.as_ref(), &run_id)
+    else {
+        return Ok(worktree_fehlt_ausgabe(a.json, &a.run));
+    };
+    let branch = wt.branch().to_owned();
+    match wt.verwerfen() {
+        Ok(()) => {
+            if a.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&json!({"discarded": true, "branch": branch}))?
+                );
+            } else {
+                println!("verworfen: Branch {branch}");
+            }
+            Ok(0)
+        }
+        Err(GitWorktreeFehler::Gesperrt) => {
+            if a.json {
+                println!(
+                    "{}",
+                    json!({"error": "Git-Worktree ist durch einen aktiven Lauf gesperrt", "reason": "run_active"})
+                );
+            } else {
+                eprintln!("Git-Worktree ist durch einen aktiven Lauf gesperrt");
+            }
+            Ok(5)
+        }
+        Err(fehler) => Err(Fehler::from(fehler)),
     }
 }
 

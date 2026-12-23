@@ -43,11 +43,19 @@ pub(super) const STANDARD_MODELL: &str = "claude-haiku-5-5";
 pub(super) const STANDARD_TIMEOUT: u64 = 1800;
 
 /// Zeigt und prueft den Werkzeugkatalog.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck, wenn der Werkzeugkatalog nicht geladen, geprueft oder ausgegeben werden kann.
 pub fn katalog(args: crate::cli::KatalogArgs) -> Result<i32, Fehler> {
     crate::katalog::ausfuehren(args.json, args.pruefen, args.abgleich)
 }
 
 /// Zeigt die gemeinsame Modellliste von Web und Terminal-Chat.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei unbekanntem Backend, Preistabellen-, Backend-Listen- oder Ausgabefehler.
 pub fn modelle(args: crate::cli::ModelsArgs) -> Result<i32, Fehler> {
     use crate::terminal::{stdout_zeile, terminal_sicher_zeile};
 

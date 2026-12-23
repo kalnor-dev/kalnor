@@ -97,6 +97,10 @@ pub struct Pruefdefinition {
 }
 
 /// Validiert ein argv: 1..32 Eintraege, je hoechstens 4 KiB, keine NUL, Programm nicht leer.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn Anzahl, Laenge, Inhalt oder `argv[0]` gegen die Grenzen verstossen.
 pub fn argv_pruefen(argv: &[String]) -> Result<(), String> {
     if argv.is_empty() || argv.len() > MAX_ARGV {
         return Err(format!("argv braucht 1 bis {MAX_ARGV} Einträge"));
@@ -151,6 +155,10 @@ fn definition_bauen(pruefungen: Vec<Pruefung>) -> Result<Pruefdefinition, String
 
 /// Pruefdefinition aus `--check-json`-Argumenten (je ein JSON-Array von Texten);
 /// das Label ist das gekuerzte, verbundene argv.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn ein Argument kein gueltiges JSON-String-Array ist oder die Definition gegen Grenzen verstoesst.
 pub fn aus_cli(argumente: &[String]) -> Result<Pruefdefinition, String> {
     let mut pruefungen: Vec<Pruefung> = Vec::new();
     for (nr, text) in argumente.iter().enumerate() {
@@ -195,6 +203,10 @@ struct DateiPruefung {
 /// Liest `.kalnor/checks.json` aus dem echten Ordner (ohne Symlinks: ein
 /// einziger `openat2` mit `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`). `Ok(None)`,
 /// wenn die Datei fehlt.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck bei Symlinks, Sonderdateien, Groessenueberschreitung, unlesbarem Ordner oder ungueltigem JSON/Schema.
 pub fn aus_datei(ordner: &Path) -> Result<Option<Pruefdefinition>, String> {
     let wurzel = open(
         ordner,
@@ -247,6 +259,10 @@ pub fn aus_datei(ordner: &Path) -> Result<Option<Pruefdefinition>, String> {
 
 /// Laedt die Pruefdefinition einmal beim Kettenstart aus dem echten Ordner:
 /// `--check-json` hat Vorrang, sonst `.kalnor/checks.json`, sonst keine Pruefbefehle.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die CLI- oder Datei-Pruefdefinition ungueltig oder unlesbar ist.
 pub fn laden(ordner: &Path, cli: &[String]) -> Result<Pruefdefinition, String> {
     if !cli.is_empty() {
         return aus_cli(cli);
@@ -657,6 +673,10 @@ fn standard_wurzel() -> Result<PathBuf, PruefFehler> {
 /// Entfernt alle Build-Verzeichnisse einer Kette (`<Standardort>/<kette>`), auch
 /// Reste eines gestorbenen Supervisors. Nur aufrufen, wenn keine Pruef-cgroup der
 /// Kette mehr lebt.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck bei ungueltiger Ketten-ID, fehlendem Standard-Cache-Pfad oder Dateisystemfehler.
 pub fn build_reste_entfernen(kette_id: &str) -> Result<(), String> {
     RunId::parse(kette_id).map_err(|_| "ungültige Ketten-ID".to_owned())?;
     let wurzel = standard_wurzel().map_err(|f| f.to_string())?;
@@ -720,6 +740,10 @@ fn build_anlegen(
 /// Ausschnitt atomar mit Rechten 0600 (Ergebnisdatei der Kette). Das
 /// Build-Verzeichnis legt der Executor selbst frisch an (unter
 /// `$XDG_CACHE_HOME/kalnor/check-build/<kette>/<zufall>`) und entfernt es danach.
+///
+/// # Errors
+///
+/// Gibt einen [`PruefFehler`] zurueck, wenn die Standard-Wurzel, das Build-Verzeichnis oder die Ausfuehrung scheitert.
 pub fn pruefung_ausfuehren(
     umgebung: &PruefUmgebung<'_>,
     pruefung: &Pruefung,

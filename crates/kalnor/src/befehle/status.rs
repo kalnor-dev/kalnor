@@ -28,6 +28,10 @@ use super::{
 };
 
 /// Fuehrt `kalnor status` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei unlesbarem Datenordner, ungueltiger/unbekannter Lauf-ID oder Ausgabefehlern.
 pub fn status(args: StatusArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     match args.run {
@@ -115,6 +119,10 @@ pub fn status(args: StatusArgs) -> Result<i32, Fehler> {
 }
 
 /// Fuehrt `kalnor events` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei unlesbarem Datenordner, ungueltiger/unbekannter Lauf-ID oder Ausgabefehlern.
 pub fn events(args: EventsArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let run_id = parse_run_id(&args.run)?;
@@ -141,6 +149,10 @@ pub fn events(args: EventsArgs) -> Result<i32, Fehler> {
 }
 
 /// Fuehrt `kalnor search` aus: globale FTS5-Volltextsuche ueber alle Laeufe.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltigem `--limit`, Ledger- oder Ausgabefehlern.
 pub fn search(args: SearchArgs) -> Result<i32, Fehler> {
     if args.limit == 0 || args.limit > MAX_SUCH_LIMIT {
         return Err(Fehler::Bedienung(format!(
@@ -221,6 +233,11 @@ pub fn search(args: SearchArgs) -> Result<i32, Fehler> {
 /// Hoechstens so lange wartet `kill` auf die PID-Datei eines aktiven Laufs.
 const PID_WARTE_FRIST: Duration = Duration::from_secs(5);
 
+/// Fuehrt `kalnor kill` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger/unbekannter Lauf-ID, fehlender PID-Datei bei lebender Lease, Signal- oder Ledger-Fehlern.
 pub fn kill(args: KillArgs) -> Result<i32, Fehler> {
     let daten = daten_oeffnen()?;
     let run_id = parse_run_id(&args.run)?;
@@ -307,6 +324,10 @@ pub fn kill(args: KillArgs) -> Result<i32, Fehler> {
 }
 
 /// Fuehrt `kalnor recover` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei Datenordner-, Lease-Owner-, Filter- oder Verzeichnislesefehlern.
 pub fn recover(args: RecoverArgs) -> Result<i32, Fehler> {
     let daten = daten_oeffnen()?;
     let owner = konfig::lease_owner()?;
@@ -320,15 +341,10 @@ pub fn recover(args: RecoverArgs) -> Result<i32, Fehler> {
     live_aufraeumen(&daten.wurzel, |run| {
         daten.ledger.zustand(run).ok().map(|z| z.zustand)
     });
-    // Ketten zuerst: ihre Schrittlaeufe und Pruefungen beendet die Ketten-Recovery
-    // (der Owner ist tot, die Kinder koennen aber noch leben).
     for meldung in crate::kette::wiederherstellung::ketten_aufraeumen(&daten, filter.as_ref()) {
-        // Die Meldung traegt Fehlertexte (Pfade, Dateisystem): einzeilig filtern.
         let text = crate::terminal::terminal_sicher_zeile(&meldung.text);
-        if meldung.ok {
-            println!("recover: Kette {} {}", meldung.run, text);
-        } else {
-            println!("recover: Kette {} {}", meldung.run, text);
+        println!("recover: Kette {} {}", meldung.run, text);
+        if !meldung.ok {
             fehlgeschlagen = true;
         }
     }
@@ -344,89 +360,108 @@ pub fn recover(args: RecoverArgs) -> Result<i32, Fehler> {
         {
             continue;
         }
-        let pid = match PidDatei::lesen(&eintrag.path()) {
-            Ok(pid) => pid,
-            Err(kalnor_runner::PidDateiFehler::Io(fehler))
-                if fehler.kind() == ErrorKind::NotFound =>
-            {
-                continue;
-            }
-            Err(fehler) => {
-                schreibe_stderr(&format!("recover: {run_id}: PID-Datei: {fehler}"));
-                fehlgeschlagen = true;
-                continue;
-            }
-        };
-        let toter_owner = konfig::lease_owner_fuer(pid.supervisor_pid, pid.supervisor_startzeit);
-        let aktion = match recover_mit_warten(&eintrag.path(), args.warten) {
-            Ok(aktion) => aktion,
-            Err(fehler) => {
-                schreibe_stderr(&format!("recover: {run_id}: {fehler}"));
-                fehlgeschlagen = true;
-                continue;
-            }
-        };
-        let toter_owner = match aktion {
-            RecoveryAktion::Beendet | RecoveryAktion::CgroupVerschwunden => {
-                Some(toter_owner.as_str())
-            }
-            _ => None,
-        };
-        match aktion {
-            RecoveryAktion::Beendet | RecoveryAktion::CgroupVerschwunden => {
-                match ablauf.recover(
-                    &run_id,
-                    &owner,
-                    LEASE_MS,
-                    "cli",
-                    &konfig::jetzt_ts(),
-                    toter_owner,
-                ) {
-                    Ok(RecoveryErgebnis::Wiederhergestellt) => {
-                        println!("recover: {run_id} -> unknown (orphaned)");
-                    }
-                    Ok(RecoveryErgebnis::QueuedAbgebrochen) => {
-                        println!("recover: {run_id} -> cancelled");
-                    }
-                    Ok(RecoveryErgebnis::Unveraendert) => {
-                        println!("recover: {run_id} unveraendert");
-                    }
-                    Err(fehler) => {
-                        schreibe_stderr(&format!("recover: {run_id}: {fehler}"));
-                        fehlgeschlagen = true;
-                        continue;
-                    }
-                }
-                entferne_pid_datei(&daten.pid_dir, &run_id);
-            }
-            RecoveryAktion::SupervisorLebt => {
-                println!("recover: {run_id} supervisor_lebt");
-            }
-            RecoveryAktion::Unbekannt => {
-                println!("recover: {run_id} supervisor unbekannt");
-                fehlgeschlagen = true;
-            }
-            RecoveryAktion::Ueberlebende { anzahl } => {
-                println!("recover: {run_id} überlebende: {anzahl}");
-                fehlgeschlagen = true;
-            }
-            RecoveryAktion::Rest => {
-                println!("recover: {run_id} rest");
-                fehlgeschlagen = true;
-            }
-            RecoveryAktion::NichtsZuTun => {
-                println!("recover: {run_id} nichts zu tun");
-            }
+        if !recover_einzel_lauf(
+            &daten,
+            &ablauf,
+            &owner,
+            &run_id,
+            &eintrag.path(),
+            args.warten,
+        ) {
+            fehlgeschlagen = true;
         }
     }
-    // Verwaltete llama.cpp-Server (R22L) haben eigene PID-Dateien.
     if filter.is_none() && crate::llama::lauf::recover_alle() {
         fehlgeschlagen = true;
     }
     Ok(if fehlgeschlagen { 1 } else { 0 })
 }
 
+fn recover_einzel_lauf(
+    daten: &super::Daten,
+    ablauf: &Ablaeufe<'_, SqliteLedger>,
+    owner: &str,
+    run_id: &RunId,
+    pid_pfad: &Path,
+    warten: bool,
+) -> bool {
+    let pid = match PidDatei::lesen(pid_pfad) {
+        Ok(pid) => pid,
+        Err(kalnor_runner::PidDateiFehler::Io(fehler)) if fehler.kind() == ErrorKind::NotFound => {
+            return true;
+        }
+        Err(fehler) => {
+            schreibe_stderr(&format!("recover: {run_id}: PID-Datei: {fehler}"));
+            return false;
+        }
+    };
+    let toter_owner = konfig::lease_owner_fuer(pid.supervisor_pid, pid.supervisor_startzeit);
+    let aktion = match recover_mit_warten(pid_pfad, warten) {
+        Ok(aktion) => aktion,
+        Err(fehler) => {
+            schreibe_stderr(&format!("recover: {run_id}: {fehler}"));
+            return false;
+        }
+    };
+    let toter_owner = match aktion {
+        RecoveryAktion::Beendet | RecoveryAktion::CgroupVerschwunden => Some(toter_owner.as_str()),
+        _ => None,
+    };
+    match aktion {
+        RecoveryAktion::Beendet | RecoveryAktion::CgroupVerschwunden => {
+            match ablauf.recover(
+                run_id,
+                owner,
+                LEASE_MS,
+                "cli",
+                &konfig::jetzt_ts(),
+                toter_owner,
+            ) {
+                Ok(RecoveryErgebnis::Wiederhergestellt) => {
+                    println!("recover: {run_id} -> unknown (orphaned)");
+                }
+                Ok(RecoveryErgebnis::QueuedAbgebrochen) => {
+                    println!("recover: {run_id} -> cancelled");
+                }
+                Ok(RecoveryErgebnis::Unveraendert) => {
+                    println!("recover: {run_id} unveraendert");
+                }
+                Err(fehler) => {
+                    schreibe_stderr(&format!("recover: {run_id}: {fehler}"));
+                    return false;
+                }
+            }
+            entferne_pid_datei(&daten.pid_dir, run_id);
+            true
+        }
+        RecoveryAktion::SupervisorLebt => {
+            println!("recover: {run_id} supervisor_lebt");
+            true
+        }
+        RecoveryAktion::Unbekannt => {
+            println!("recover: {run_id} supervisor unbekannt");
+            false
+        }
+        RecoveryAktion::Ueberlebende { anzahl } => {
+            println!("recover: {run_id} überlebende: {anzahl}");
+            false
+        }
+        RecoveryAktion::Rest => {
+            println!("recover: {run_id} rest");
+            false
+        }
+        RecoveryAktion::NichtsZuTun => {
+            println!("recover: {run_id} nichts zu tun");
+            true
+        }
+    }
+}
+
 /// Fuehrt `kalnor resolve` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei fehlendem Grund, ungueltigem Zielzustand, unbekanntem oder nicht-`unknown` Lauf oder Ledger-Fehlern.
 pub fn resolve(args: ResolveArgs) -> Result<i32, Fehler> {
     if args.grund.trim().is_empty() {
         return Err(Fehler::Bedienung("resolve: --reason fehlt".to_owned()));
@@ -586,7 +621,13 @@ pub(super) fn kuerzen(text: &str, max: usize) -> String {
 
 /// Lesbare Ereigniszeile.
 pub(super) fn ereignis_zeile(ereignis: &Ereignis) -> String {
-    let (typ, kurz) = match &ereignis.payload {
+    let (typ, kurz) = ereignis_kette_zeile(&ereignis.payload)
+        .unwrap_or_else(|| ereignis_lauf_zeile(&ereignis.payload));
+    format!("{} {} {} {}", ereignis.seq, ereignis.ts, typ, kurz)
+}
+
+fn ereignis_lauf_zeile(payload: &Payload) -> (&'static str, String) {
+    match payload {
         Payload::RoutingDecision(payload) => (
             "routing_decision",
             format!("chosen={}", payload.chosen.as_deref().unwrap_or("null")),
@@ -672,6 +713,12 @@ pub(super) fn ereignis_zeile(ereignis: &Ereignis) -> String {
                 payload.conflicts_overridden
             ),
         ),
+        _ => ereignis_rest_zeile(payload),
+    }
+}
+
+fn ereignis_rest_zeile(payload: &Payload) -> (&'static str, String) {
+    match payload {
         Payload::ChangesDiscarded(payload) => (
             "changes_discarded",
             format!("session={} files={}", payload.session_id, payload.files),
@@ -692,6 +739,12 @@ pub(super) fn ereignis_zeile(ereignis: &Ereignis) -> String {
                 payload.decided_by
             ),
         ),
+        _ => ("unknown", String::new()),
+    }
+}
+
+fn ereignis_kette_zeile(payload: &Payload) -> Option<(&'static str, String)> {
+    Some(match payload {
         Payload::ChainStarted(payload) => (
             "chain_started",
             format!(
@@ -778,12 +831,16 @@ pub(super) fn ereignis_zeile(ereignis: &Ereignis) -> String {
                 payload.changed_paths.len()
             ),
         ),
-    };
-    format!("{} {} {} {}", ereignis.seq, ereignis.ts, typ, kurz)
+        _ => return None,
+    })
 }
 
 /// Entscheidet eine Freigabe (`kalnor approve`). Dieselbe Kernfunktion
 /// nutzt die Arbeitsflaeche.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger Lauf-ID, Datenordner- oder Freigabefehlern.
 pub fn approve(args: ApproveArgs) -> Result<i32, Fehler> {
     let run_id = parse_run_id(&args.run)?;
     let entscheidung = if args.allow {

@@ -45,19 +45,34 @@ pub enum WellenFehler {
     SelbstAbhaengigkeit(String),
     /// Ticket nennt eine unbekannte Abhaengigkeit.
     UnbekannteAbhaengigkeit {
+        /// Betroffenes Ticket.
         ticket: String,
+        /// Nicht vorhandene Abhaengigkeits-ID.
         abhaengig_von: String,
     },
     /// Zyklus im Abhaengigkeitsgraphen.
-    Zyklus { beteiligt: Vec<String> },
+    Zyklus {
+        /// Am Zyklus beteiligte Ticket-IDs.
+        beteiligt: Vec<String>,
+    },
     /// Ungueltiger `write_path` in einem Ticket.
-    UngueltigerPfad { ticket: String, grund: String },
+    UngueltigerPfad {
+        /// Betroffenes Ticket.
+        ticket: String,
+        /// Ursache der Ablehnung.
+        grund: String,
+    },
     /// Git-Worktree- oder Git-Befehlsfehler.
     Worktree(String),
     /// Pfadverstoss gegen die erlaubten `write_paths` der Welle.
     Pfadverstoss(String),
     /// Merge-Konflikt beim deterministischen Zusammenfuehren einer parallelen Welle.
-    Konflikt { ticket: String, detail: String },
+    Konflikt {
+        /// Betroffenes Ticket.
+        ticket: String,
+        /// Fehlerdetail von `git merge`.
+        detail: String,
+    },
     /// Dateisystem- oder Serialisierungsfehler.
     Io(String),
 }
@@ -115,6 +130,7 @@ pub struct Welle {
 /// Deterministischer Ausfuehrungsplan in Wellen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WellenPlan {
+    /// Geordnete Liste der Ausfuehrungswellen.
     pub wellen: Vec<Welle>,
 }
 
@@ -165,6 +181,10 @@ pub fn pfadlisten_ueberlappen(a: &[String], b: &[String]) -> bool {
 /// - Innerhalb jeder bereiten Menge wird deterministisch nach `(prioritaet, id)` sortiert.
 /// - Tickets ohne explizite `write_paths` landen immer in einer eigenen sequentiellen Welle.
 /// - Tickets mit ueberlappenden `write_paths` landen niemals in derselben Welle.
+///
+/// # Errors
+///
+/// Gibt einen [`WellenFehler`] zurueck bei leerer Liste, doppelter ID, ungueltigem Pfad, Selbst-/unbekannter Abhaengigkeit oder Zyklus.
 pub fn wellen_planen(tickets: &[Ticket]) -> Result<WellenPlan, WellenFehler> {
     if tickets.is_empty() {
         return Err(WellenFehler::Leer);
@@ -256,6 +276,10 @@ pub fn wellen_planen(tickets: &[Ticket]) -> Result<WellenPlan, WellenFehler> {
 }
 
 /// Bequeme Kurzform fuer einen geprueften [`Plan`].
+///
+/// # Errors
+///
+/// Gibt einen [`WellenFehler`] zurueck, wenn [`wellen_planen`] den Plan ablehnt.
 pub fn plan_wellen(plan: &Plan) -> Result<WellenPlan, WellenFehler> {
     wellen_planen(&plan.tickets)
 }
@@ -266,12 +290,19 @@ pub fn plan_wellen(plan: &Plan) -> Result<WellenPlan, WellenFehler> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TicketWellenStatus {
+    /// Noch nicht gestartet.
     Pending,
+    /// Laeuft aktuell.
     Running,
+    /// Erfolgreich in die Ketten-Arbeitskopie gemergt.
     Merged,
+    /// Erfolgreich abgeschlossen.
     Done,
+    /// Fehlgeschlagen.
     Failed,
+    /// Merge-Konflikt aufgetreten.
     Conflict,
+    /// Uebersprungen.
     Skipped,
 }
 
@@ -300,14 +331,21 @@ impl TicketWellenStatus {
 /// Fortschritt eines einzelnen Tickets innerhalb einer Welle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TicketFortschritt {
+    /// Ticket-ID.
     pub id: String,
+    /// Kurztitel des Tickets.
     pub titel: String,
+    /// Erlaubte Schreibpfade des Tickets.
     pub write_paths: Vec<String>,
+    /// Aktueller Status des Tickets.
     pub status: TicketWellenStatus,
+    /// Optionale Lauf-ID des zugehoerigen Schritts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step_run_id: Option<String>,
+    /// Optionaler temporaer genutzter Worktree-Branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree_branch: Option<String>,
+    /// Optionale Zusatzmeldung oder Fehlerursache.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
@@ -315,22 +353,32 @@ pub struct TicketFortschritt {
 /// Fortschritt einer einzelnen Welle.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WellenFortschritt {
+    /// 1-basierte Wellennummer.
     pub index: usize,
+    /// Ob die Welle parallel in Worktrees laeuft.
     pub parallel: bool,
+    /// Gesamtstatus der Welle.
     pub status: TicketWellenStatus,
+    /// Fortschritt der Tickets in dieser Welle.
     pub tickets: Vec<TicketFortschritt>,
 }
 
 /// Persistierter Ticket-Wellen-Zustand unter `chains/<chain_run_id>/waves.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WellenZustand {
+    /// Schema-Version (`WELLEN_ZUSTAND_VERSION`).
     pub version: u32,
     /// Ausfuehrungsmodus: `"single"`, `"sequential"` oder `"parallel_worktrees"`.
     pub mode: String,
+    /// Gesamtanzahl geplanter Wellen.
     pub total_waves: usize,
+    /// Anzahl abgeschlossener Wellen.
     pub completed_waves: usize,
+    /// Gesamtanzahl geplanter Tickets.
     pub total_tickets: usize,
+    /// Anzahl abgeschlossener Tickets.
     pub completed_tickets: usize,
+    /// Fortschritt je Welle.
     pub waves: Vec<WellenFortschritt>,
 }
 
@@ -428,6 +476,10 @@ impl WellenZustand {
 }
 
 /// Schreibt `chains/<chain_run_id>/waves.json` atomar (0600) und geheimnisgefiltert.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck bei ungueltiger Ketten-ID, Serialisierungs- oder Dateisystemfehler.
 pub fn wellen_zustand_schreiben(
     daten: &Path,
     chain_run_id: &str,
@@ -444,6 +496,10 @@ pub fn wellen_zustand_schreiben(
 
 /// Liest `chains/<chain_run_id>/waves.json` sicher (ohne Symlinks zu folgen, Groessenlimit).
 /// `Ok(None)`, wenn keine Datei vorhanden ist.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck bei ungueltiger Ketten-ID, Symlink/Sonderdatei, ueberschrittener Groesse, I/O-, JSON- oder Versionsfehler.
 pub fn wellen_zustand_lesen(
     daten: &Path,
     chain_run_id: &str,
@@ -483,6 +539,10 @@ pub fn wellen_zustand_lesen(
 /// `GitWorktree`s einer parallelen Welle **ausserhalb** von `KALNOR_DATA`, damit die
 /// Lese-Sandbox der Schrittlaeufe das Arbeitsverzeichnis nicht als Unterpfad von
 /// `KALNOR_DATA` ablehnt.
+///
+/// # Errors
+///
+/// Gibt [`WellenFehler::Io`] zurueck, wenn Zufallsname, Ordneranlage oder Kanonisierung fehlschlaegt.
 pub fn wellen_worktree_wurzel_anlegen(
     daten_wurzel: &Path,
     chain_run_id: &str,
@@ -523,6 +583,7 @@ impl Default for WellenWorktreeWache {
 }
 
 impl WellenWorktreeWache {
+    /// Erzeugt eine leere Wache.
     #[must_use]
     pub fn neu() -> Self {
         Self {
@@ -532,21 +593,25 @@ impl WellenWorktreeWache {
         }
     }
 
+    /// Registriert einen [`GitWorktree`] fuer den automatischen Cleanup und gibt seinen Index zurueck.
     pub fn registriere_worktree(&mut self, wt: GitWorktree) -> usize {
         let idx = self.worktrees.len();
         self.worktrees.push(wt);
         idx
     }
 
+    /// Gibt eine Referenz auf den registrierten [`GitWorktree`] an Position `idx` zurueck.
     #[must_use]
     pub fn worktree(&self, idx: usize) -> Option<&GitWorktree> {
         self.worktrees.get(idx)
     }
 
+    /// Registriert einen temporaeren Arbeitskopie-Ordner fuer den automatischen Cleanup.
     pub fn registriere_workcopy_dir(&mut self, dir: PathBuf) {
         self.temp_workcopies.push(dir);
     }
 
+    /// Registriert ein temporaeres Wurzelverzeichnis fuer den automatischen Cleanup.
     pub fn registriere_temp_wurzel(&mut self, dir: PathBuf) {
         self.temp_wurzeln.push(dir);
     }
@@ -634,6 +699,10 @@ fn git_commit_alle(dir: &Path, nachricht: &str) -> Result<bool, WellenFehler> {
 /// Uebertraegt bereits vorhandene Kandidaten-Aenderungen einer vorherigen Welle
 /// (aus `vorherige_ak`) in einen frischen Worktree und committet sie als
 /// gemeinsamen Basis-Commit der aktuellen Welle. Liefert den resultierenden `HEAD`-Hash.
+///
+/// # Errors
+///
+/// Gibt einen [`WellenFehler`] zurueck bei blockierten/ungueltigen Pfaden, Symlinks, Sonderdateien, I/O- oder Git-Fehlern.
 pub fn wellen_basis_vorbereiten(
     wt_baum: &Path,
     vorherige_ak: Option<&Arbeitskopie>,
@@ -701,12 +770,20 @@ pub fn wellen_basis_vorbereiten(
 
 /// Committet alle Aenderungen im isolierten Ticket-Worktree auf dessen Branch.
 /// Liefert `Ok(true)`, wenn ein Commit erzeugt wurde, `Ok(false)` bei unveraendertem Baum.
+///
+/// # Errors
+///
+/// Gibt [`WellenFehler::Worktree`] zurueck, wenn `git` fehlschlaegt.
 pub fn ticket_worktree_committen(wt: &GitWorktree, ticket_id: &str) -> Result<bool, WellenFehler> {
     git_commit_alle(wt.baum(), &format!("kalnor: ticket {ticket_id}"))
 }
 
 /// Prueft die im Ticket-Worktree zwischen `basis_commit` und `HEAD` geaenderten Pfade
 /// gegen die engen `write_paths` des Tickets (Pre-Check vor dem Merge).
+///
+/// # Errors
+///
+/// Gibt einen [`WellenFehler`] zurueck, wenn `git diff` fehlschlaegt oder ein Pfad ausserhalb von `erlaubte_pfade` liegt.
 pub fn ticket_worktree_pfade_pruefen(
     wt: &GitWorktree,
     basis_commit: &str,
@@ -755,6 +832,10 @@ fn git_diff_name_status(
 
 /// Erzeugt eine eindeutige, gueltige temporaere Worktree-ID (`sess_<32hex>`) und einen
 /// sicheren Branch-Namen (`kalnor/wave-<n>-<label>-<hex>`).
+///
+/// # Errors
+///
+/// Gibt [`WellenFehler::Io`] zurueck, wenn die Zufallsquelle nicht lesbar ist.
 pub fn temp_worktree_namen(
     welle_index: usize,
     label: &str,
@@ -784,6 +865,10 @@ pub fn temp_worktree_namen(
 ///
 /// Bei einem Merge-Konflikt wird `git merge --abort` ausgefuehrt und
 /// [`WellenFehler::Konflikt`] geliefert; `ziel_ak` und `basis` bleiben unveraendert.
+///
+/// # Errors
+///
+/// Gibt einen [`WellenFehler`] zurueck bei Merge-Konflikt, Pfadverstoss, Symlink/Sonderdatei, I/O- oder Git-Fehler.
 pub fn wellen_branches_in_arbeitskopie_mergen(
     merge_wt: &GitWorktree,
     basis_commit: &str,

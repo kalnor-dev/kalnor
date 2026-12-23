@@ -306,46 +306,16 @@ impl Kette<'_> {
             budget_equiv: self.budget_equiv,
             vorher: self.kosten,
         };
-        let (ende, ergebnis, fehlerausgabe, aufgeraeumt) = {
-            let umgebung = self.umgebung();
-            let mut laeuft = match schritt::starten(&umgebung, vorbereitet, prompt, self.rest()) {
-                Ok(l) => l,
-                Err(f) => {
-                    if !f.aufgeraeumt {
-                        // Reste nicht nachgewiesen: die Reservierung bleibt bis `recover`.
-                        self.aufgeraeumt = false;
-                    }
-                    self.schritt_beendet(
-                        step,
-                        attempt,
-                        Some(&grant),
-                        KettenAusgang::Error,
-                        None,
-                        None,
-                    )?;
-                    return Err(KettenEnde::Fehler(f.text));
-                }
-            };
-            pause(&format!("{name}.after_start"));
-            let ende = schritt::warten(&umgebung, &mut laeuft, &grenzen);
-            let aufgeraeumt = schritt::aufraeumen(&umgebung, &mut laeuft);
-            let mut ergebnis =
-                schritt::ergebnis_lesen(umgebung.ledger, &grant.step_run_id, umgebung.preise);
-            if let Some(f) =
-                test_ausfall(self.schritte, rolle.backend.name(), rolle.modell.as_deref())
-            {
-                ergebnis.zustand = "failed".to_owned();
-                ergebnis.status = Some(LaufEndStatus::Error);
-                ergebnis.failure = Some(f);
-            }
-            (
-                ende,
-                ergebnis,
-                schritt::llama_kategorie(&laeuft)
-                    .map_or_else(|| schritt::fehlerausgabe(&laeuft), |k| format!("llama:{k}")),
-                aufgeraeumt,
-            )
-        };
+        let (ende, ergebnis, fehlerausgabe, aufgeraeumt) = self.schritt_kind_ausfuehren(
+            step,
+            attempt,
+            name,
+            &grant,
+            vorbereitet,
+            prompt,
+            rolle,
+            &grenzen,
+        )?;
         self.kosten = self.kosten.plus(ergebnis.kosten);
         pause(&format!("{name}.after_end"));
         if !aufgeraeumt.cgroup_leer {
@@ -364,10 +334,72 @@ impl Kette<'_> {
                 aufgeraeumt.hinweis.unwrap_or_default()
             )));
         }
-        // Ein Kind, das nach festgestelltem oder angefordertem Abbruch ohne Erfolg endet,
-        // endet wegen des Abbruchs: Es kann seine Freigabe wegen `cancel` verweigert haben
-        // und vor dem naechsten Abbruchtakt des Supervisors beendet sein. Ein Abbruch durch
-        // den Nutzer ist unabhaengig vom Zeitpunkt ein Abbruch, kein Fehler.
+        self.ende_auswerten(
+            step,
+            attempt,
+            name,
+            &grant,
+            ende,
+            ergebnis,
+            fehlerausgabe,
+            rolle,
+            router_wahl,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn schritt_kind_ausfuehren(
+        &mut self,
+        step: KettenSchritt,
+        attempt: u64,
+        name: &str,
+        grant: &schritt::Schritt,
+        vorbereitet: schritt::Vorbereitet,
+        prompt: String,
+        rolle: &Rolle,
+        grenzen: &Grenzen,
+    ) -> Result<(Ende, schritt::LaufErgebnis, String, schritt::Aufgeraeumt), KettenEnde> {
+        let rest = self.rest();
+        let schritte = self.schritte;
+        let umgebung = self.umgebung();
+        let mut laeuft = match schritt::starten(&umgebung, vorbereitet, prompt, rest) {
+            Ok(l) => l,
+            Err(f) => {
+                if !f.aufgeraeumt {
+                    self.aufgeraeumt = false;
+                }
+                self.schritt_beendet(step, attempt, Some(grant), KettenAusgang::Error, None, None)?;
+                return Err(KettenEnde::Fehler(f.text));
+            }
+        };
+        pause(&format!("{name}.after_start"));
+        let ende = schritt::warten(&umgebung, &mut laeuft, grenzen);
+        let aufgeraeumt = schritt::aufraeumen(&umgebung, &mut laeuft);
+        let mut ergebnis =
+            schritt::ergebnis_lesen(umgebung.ledger, &grant.step_run_id, umgebung.preise);
+        if let Some(f) = test_ausfall(schritte, rolle.backend.name(), rolle.modell.as_deref()) {
+            ergebnis.zustand = "failed".to_owned();
+            ergebnis.status = Some(LaufEndStatus::Error);
+            ergebnis.failure = Some(f);
+        }
+        let fehlerausgabe = schritt::llama_kategorie(&laeuft)
+            .map_or_else(|| schritt::fehlerausgabe(&laeuft), |k| format!("llama:{k}"));
+        Ok((ende, ergebnis, fehlerausgabe, aufgeraeumt))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ende_auswerten(
+        &mut self,
+        step: KettenSchritt,
+        attempt: u64,
+        name: &str,
+        grant: &schritt::Schritt,
+        ende: Ende,
+        ergebnis: schritt::LaufErgebnis,
+        fehlerausgabe: String,
+        rolle: &Rolle,
+        router_wahl: Option<Wahl>,
+    ) -> Result<Gelaufen, KettenEnde> {
         let ende = if ende == Ende::Beendet
             && ergebnis.zustand != "succeeded"
             && (self.abbruch.ist_gesetzt()
@@ -377,71 +409,15 @@ impl Kette<'_> {
         } else {
             ende
         };
-        match ende {
-            Ende::Abbruch => {
-                self.schritt_beendet(
-                    step,
-                    attempt,
-                    Some(&grant),
-                    KettenAusgang::Cancelled,
-                    None,
-                    None,
-                )?;
-                return Err(KettenEnde::Abgebrochen);
-            }
-            Ende::KettenZeit => {
-                self.schritt_beendet(
-                    step,
-                    attempt,
-                    Some(&grant),
-                    KettenAusgang::Timeout,
-                    None,
-                    None,
-                )?;
-                return Err(KettenEnde::Timeout(
-                    "chain_time",
-                    format!("Die Kettenzeit ist im Schritt {name} abgelaufen"),
-                ));
-            }
-            Ende::Budget => {
-                self.schritt_beendet(
-                    step,
-                    attempt,
-                    Some(&grant),
-                    KettenAusgang::Timeout,
-                    None,
-                    None,
-                )?;
-                return Err(KettenEnde::Timeout(
-                    "budget",
-                    format!(
-                        "Das Budget wurde im Schritt {name} überschritten (der Überhang ist höchstens \
-                         die Anfrage, die bei der Beobachtung lief)"
-                    ),
-                ));
-            }
-            Ende::UnbekannteKosten => {
-                self.schritt_beendet(
-                    step,
-                    attempt,
-                    Some(&grant),
-                    KettenAusgang::Timeout,
-                    None,
-                    None,
-                )?;
-                return Err(KettenEnde::Timeout(
-                    "unknown_cost",
-                    format!("Die Kosten im Schritt {name} sind unbekannt, ein Budget ist gesetzt"),
-                ));
-            }
-            Ende::Beendet => {}
+        if let Some(abgebrochen) = self.ende_abbruch_oder_limit(step, attempt, name, grant, ende)? {
+            return Err(abgebrochen);
         }
         // Finale Kosten nach jedem Kindende, vor allem weiteren (auch vor `chain_ready`).
         if let Err(ende) = self.kosten_pruefen(name, ergebnis.detail.as_deref()) {
             self.schritt_beendet(
                 step,
                 attempt,
-                Some(&grant),
+                Some(grant),
                 KettenAusgang::Timeout,
                 None,
                 None,
@@ -452,30 +428,120 @@ impl Kette<'_> {
             return Ok(Gelaufen {
                 step,
                 attempt,
-                schritt: grant,
+                schritt: grant.clone(),
                 text: ergebnis.text.unwrap_or_default(),
                 rolle: rolle.clone(),
                 wahl: router_wahl,
             });
         }
-        // Kindlauf nicht erfolgreich.
+        Err(self.ende_fehlgeschlagen(
+            step,
+            attempt,
+            name,
+            grant,
+            &ergebnis,
+            &fehlerausgabe,
+            router_wahl,
+        )?)
+    }
+
+    fn ende_abbruch_oder_limit(
+        &mut self,
+        step: KettenSchritt,
+        attempt: u64,
+        name: &str,
+        grant: &schritt::Schritt,
+        ende: Ende,
+    ) -> Result<Option<KettenEnde>, KettenEnde> {
+        match ende {
+            Ende::Abbruch => {
+                self.schritt_beendet(
+                    step,
+                    attempt,
+                    Some(grant),
+                    KettenAusgang::Cancelled,
+                    None,
+                    None,
+                )?;
+                Ok(Some(KettenEnde::Abgebrochen))
+            }
+            Ende::KettenZeit => {
+                self.schritt_beendet(
+                    step,
+                    attempt,
+                    Some(grant),
+                    KettenAusgang::Timeout,
+                    None,
+                    None,
+                )?;
+                Ok(Some(KettenEnde::Timeout(
+                    "chain_time",
+                    format!("Die Kettenzeit ist im Schritt {name} abgelaufen"),
+                )))
+            }
+            Ende::Budget => {
+                self.schritt_beendet(
+                    step,
+                    attempt,
+                    Some(grant),
+                    KettenAusgang::Timeout,
+                    None,
+                    None,
+                )?;
+                Ok(Some(KettenEnde::Timeout(
+                    "budget",
+                    format!(
+                        "Das Budget wurde im Schritt {name} überschritten (der Überhang ist höchstens \
+                         die Anfrage, die bei der Beobachtung lief)"
+                    ),
+                )))
+            }
+            Ende::UnbekannteKosten => {
+                self.schritt_beendet(
+                    step,
+                    attempt,
+                    Some(grant),
+                    KettenAusgang::Timeout,
+                    None,
+                    None,
+                )?;
+                Ok(Some(KettenEnde::Timeout(
+                    "unknown_cost",
+                    format!("Die Kosten im Schritt {name} sind unbekannt, ein Budget ist gesetzt"),
+                )))
+            }
+            Ende::Beendet => Ok(None),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ende_fehlgeschlagen(
+        &mut self,
+        step: KettenSchritt,
+        attempt: u64,
+        name: &str,
+        grant: &schritt::Schritt,
+        ergebnis: &schritt::LaufErgebnis,
+        fehlerausgabe: &str,
+        router_wahl: Option<Wahl>,
+    ) -> Result<KettenEnde, KettenEnde> {
         match ergebnis.status {
             Some(LaufEndStatus::Timeout) => {
                 self.schritt_beendet(
                     step,
                     attempt,
-                    Some(&grant),
+                    Some(grant),
                     KettenAusgang::Timeout,
                     None,
                     None,
                 )?;
                 if self.rest() <= Duration::from_secs(3) {
-                    return Err(KettenEnde::Timeout(
+                    return Ok(KettenEnde::Timeout(
                         "chain_time",
                         format!("Die Kettenzeit ist im Schritt {name} abgelaufen"),
                     ));
                 }
-                Err(KettenEnde::Fehler(format!(
+                Ok(KettenEnde::Fehler(format!(
                     "Der Schrittlauf {name} hat das Zeitlimit erreicht"
                 )))
             }
@@ -483,15 +549,14 @@ impl Kette<'_> {
                 self.schritt_beendet(
                     step,
                     attempt,
-                    Some(&grant),
+                    Some(grant),
                     KettenAusgang::Cancelled,
                     None,
                     None,
                 )?;
-                Err(KettenEnde::Abgebrochen)
+                Ok(KettenEnde::Abgebrochen)
             }
             _ => {
-                // Die Klasse steht nur im Modus auto im Ereignis (Modus fixed bleibt byte-gleich).
                 let klasse = ergebnis
                     .failure
                     .as_ref()
@@ -500,14 +565,12 @@ impl Kette<'_> {
                 self.schritt_beendet_mit_klasse(
                     step,
                     attempt,
-                    Some(&grant),
+                    Some(grant),
                     KettenAusgang::Error,
                     None,
                     None,
                     klasse,
                 )?;
-                // Mit strukturierter Ursache ersetzt sie die Fehlerausgabe des Kindes (die ihre
-                // Meldung schon enthaelt); gespeichert wird nur die zeitlose Form.
                 let zusatz = if fehlerausgabe.is_empty() || ergebnis.failure.is_some() {
                     String::new()
                 } else {
@@ -520,7 +583,6 @@ impl Kette<'_> {
                     "Der Schrittlauf {name} endete mit dem Zustand {}{zusatz}{ursache}",
                     ergebnis.zustand
                 ));
-                // Modus auto mit strukturierter Ursache: der Ausfallpfad entscheidet.
                 if self.router.is_some()
                     && let Some(failure) = ergebnis.failure.clone()
                 {
@@ -533,7 +595,7 @@ impl Kette<'_> {
                         ende: ende.clone(),
                     });
                 }
-                Err(ende)
+                Ok(ende)
             }
         }
     }
