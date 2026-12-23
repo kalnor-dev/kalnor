@@ -140,7 +140,7 @@
         </button>
         <p class="menue-hinweis" data-i18n="menu.local_only">Only reachable on this machine.</p>
       </div>
-      <div id="wiederholen-modell-menue" class="menue wiederholen-modell-menue" popover role="menu" aria-label="Modell wählen">
+      <div id="wiederholen-modell-menue" class="menue wiederholen-modell-menue" popover role="menu" aria-label="Choose model" data-i18n-aria-label="ui.choose_model">
         <p class="menue-titel" data-i18n="message.pick_model_title">Regenerate with another model</p>
         <div id="wiederholen-modell-liste" class="wiederholen-modell-liste"></div>
       </div>
@@ -149,7 +149,7 @@
 
   <div class="rest">
   <header class="kopf" id="kopf">
-    <button id="zurueck" class="knopf icon nur-mobil" type="button" hidden aria-label="Zurück zur Liste">
+    <button id="zurueck" class="knopf icon nur-mobil" type="button" hidden aria-label="Back to list" data-i18n-aria-label="ui.back_to_list">
       <svg class="ico" aria-hidden="true"><use href="#i-back"></use></svg>
     </button>
     <button id="zone-liste-knopf" class="kopf-knopf nicht-im-fokus" type="button" data-zone-knopf="liste" aria-pressed="true" aria-controls="spalte" title="Liste ein- oder ausblenden">
@@ -178,12 +178,12 @@
       <kbd class="palette-kbd">Strg+K</kbd>
     </button>
     <div class="kopf-zonen nicht-im-fokus" role="group" aria-label="Zonen">
-      <button id="desktop-browser-knopf" class="kopf-knopf" type="button" aria-pressed="false" title="Browser rechts öffnen oder schließen (Strg+Umschalt+B)" hidden>
+      <button id="desktop-browser-knopf" class="kopf-knopf" type="button" aria-pressed="false" title="Open or close browser on the right (Ctrl+Shift+B)" data-i18n-title="ui.toggle_browser_title" hidden>
         <svg class="ico" aria-hidden="true"><use href="#i-zone-details"></use></svg>
         <span class="knopf-text">Browser</span>
       </button>
-      <button id="browser-anmerken" class="kopf-knopf" type="button" title="Rechts Text markieren, dann in den Auftrag übernehmen" hidden>Auswahl anmerken</button>
-      <button id="browser-bild" class="kopf-knopf" type="button" title="Browseransicht oder markierten Ausschnitt anhängen" hidden>Screenshot</button>
+      <button id="browser-anmerken" class="kopf-knopf" type="button" title="Select text on the right, then insert into prompt" data-i18n-title="ui.annotate_selection_title" hidden data-i18n="ui.annotate_selection">Annotate selection</button>
+      <button id="browser-bild" class="kopf-knopf" type="button" title="Attach browser view or selected area" data-i18n-title="ui.attach_screenshot_title" hidden>Screenshot</button>
       <span id="browser-meldung" role="status"></span>
       <button id="zone-arbeit-knopf" class="kopf-knopf" type="button" data-zone-knopf="arbeit" aria-pressed="false" aria-controls="z-arbeit" title="Show or hide workspace" data-i18n-title="header.workspace_title">
         <svg class="ico" aria-hidden="true"><use href="#i-zone-arbeit"></use></svg>
@@ -248,7 +248,7 @@
 
   <div class="rumpf" id="rumpf">
 
-    <aside id="spalte" class="zone zone-liste spalte" aria-label="Gespräche">
+    <aside id="spalte" class="zone zone-liste spalte" aria-label="Conversations" data-i18n-aria-label="nav.conversations">
       <div class="statband" aria-label="Kurzstatus">
         <span class="stat"><span class="stat-punkt" aria-hidden="true"></span><span data-stat="laufend">0 laufend</span></span>
         <span class="stat"><span class="stat-etikett" data-i18n="header.today">Today:</span> <span class="zahl" data-stat="heute">–</span></span>
@@ -276,7 +276,7 @@
         <div class="liste-ansicht" role="group" aria-label="Listenansicht">
           <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="projekte" aria-pressed="true">Projekte</button>
           <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="zuletzt" aria-pressed="false">Zuletzt</button>
-          <button id="liste-auswahl-knopf" class="liste-ansicht-knopf" type="button" aria-pressed="false" title="Mehrere Gespräche markieren (auch Strg+Klick oder Umschalt+Klick)">Auswählen</button>
+          <button id="liste-auswahl-knopf" class="liste-ansicht-knopf" type="button" aria-pressed="false" title="Select multiple conversations (also Ctrl+click or Shift+click)" data-i18n-title="ui.select_multiple_title" data-i18n="ui.select">Select</button>
         </div>
       </div>
       <div class="bereiche" id="bereiche-liste" data-bereich-zone="liste">
@@ -287,7 +287,7 @@
               <div class="liste-auswahl-aktionen">
                 <button id="liste-auswahl-alle" class="knopf ghost klein-knopf" type="button">Alle</button>
                 <button id="liste-auswahl-papierkorb" class="knopf gefahr klein-knopf" type="button" disabled>Papierkorb</button>
-                <button id="liste-auswahl-endgueltig" class="knopf gefahr klein-knopf" type="button" hidden disabled>Endgültig löschen</button>
+                <button id="liste-auswahl-endgueltig" class="knopf gefahr klein-knopf" type="button" hidden disabled data-i18n="ui.delete_permanently">Delete permanently</button>
                 <button id="liste-auswahl-abbrechen" class="knopf ghost klein-knopf" type="button">Abbrechen</button>
               </div>
             </div>
@@ -316,7 +316,7 @@
         </section>
       </div>
     </aside>
-    <div id="griff-liste" class="griff" data-griff="liste" role="separator" tabindex="0" aria-label="Breite der Liste" aria-orientation="vertical" aria-controls="spalte" title="Breite ändern: ziehen oder Pfeiltasten, Doppelklick setzt zurück"></div>
+    <div id="griff-liste" class="griff" data-griff="liste" role="separator" tabindex="0" aria-label="List width" data-i18n-aria-label="ui.list_width_aria" aria-orientation="vertical" aria-controls="spalte" title="Resize width: drag or arrow keys, double-click resets" data-i18n-title="ui.resize_width_title"></div>
 
     <div class="mitte" id="mitte">
       <div class="mitte-stapel" id="mitte-stapel">
@@ -349,26 +349,26 @@
           <section id="start-wissen" class="start-bereich start-wissen" aria-label="Wissen" hidden>
             <p class="start-wissen-zeile"><span class="start-wissen-name">Wissen</span> <span id="start-wissen-text"></span> <a id="start-wissen-link" class="knopf klein-knopf" href="#/durchsicht">Durchsehen</a></p>
           </section>
-          <p id="start-leer" class="start-leer" hidden>Noch kein Gespräch. Beschreibe unten, was erledigt werden soll.</p>
+          <p id="start-leer" class="start-leer" hidden data-i18n="ui.no_conversation_yet">No conversation yet. Describe below what should be done.</p>
         </div>
         <form id="composer" class="composer" novalidate>
           <div class="composer-innen">
-            <div id="griff-start-eingabe" class="griff-eingabe" data-griff-eingabe="c-prompt" role="separator" tabindex="0" aria-label="Höhe des Eingabebereichs" aria-orientation="horizontal" aria-controls="c-prompt" title="Höhe ändern: ziehen oder Pfeiltasten, Doppelklick setzt zurück"></div>
+            <div id="griff-start-eingabe" class="griff-eingabe" data-griff-eingabe="c-prompt" role="separator" tabindex="0" aria-label="Input area height" data-i18n-aria-label="ui.input_height_aria" aria-orientation="horizontal" aria-controls="c-prompt" title="Resize height: drag or arrow keys, double-click resets" data-i18n-title="ui.resize_height_title"></div>
             <div class="composer-box">
               <div id="c-pop-notiz" class="cpop cpop-notiz" role="listbox" aria-label="Notiz mitgeben" hidden></div>
               <div id="c-pop-befehl" class="cpop cpop-befehl" role="listbox" aria-label="Befehle und Skills" hidden></div>
               <label class="sr-only" for="c-prompt">Auftrag</label>
               <textarea id="c-prompt" class="composer-feld" rows="2" placeholder="Auftrag eingeben" spellcheck="true"></textarea>
               <p data-sprache-status="c-prompt" class="feld-info sprache-status" role="status" hidden></p>
-              <ul id="c-anhaenge" class="anhang-liste" aria-label="Anhänge" hidden></ul>
-              <ul id="c-notizen" class="anhang-liste notiz-liste" aria-label="Angehängte Notizen" hidden></ul>
+              <ul id="c-anhaenge" class="anhang-liste" aria-label="Attachments" data-i18n-aria-label="ui.attachments_aria" hidden></ul>
+              <ul id="c-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
               <div class="composer-fuss" role="group" aria-label="Optionen des Auftrags">
                 <button data-sprache-feld="c-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Spracheingabe starten" title="Spracheingabe starten" aria-pressed="false" hidden>
                   <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
                   <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
                 </button>
                 <button data-sprache-abbruch="c-prompt" class="knopf ghost klein-knopf" type="button" hidden>Abbrechen</button>
-                <button id="c-anhang" class="cchip cchip-ikone" type="button" title="Datei oder Bild anhängen (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" aria-label="Datei anhängen">
+                <button id="c-anhang" class="cchip cchip-ikone" type="button" title="Attach file or image (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" data-i18n-title="ui.attach_file_title" aria-label="Attach file" data-i18n-aria-label="ui.attach_file_aria">
                   <svg class="ico" aria-hidden="true"><use href="#i-paperclip"></use></svg>
                 </button>
                 <input id="c-datei" type="file" multiple accept=".pdf,.txt,.md,.markdown,.csv,.json,.log,.png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" hidden>
@@ -377,21 +377,21 @@
                 <span class="cwrap">
                   <button id="c-projekt" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-projekt">
                     <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
-                    <span id="c-projekt-text" class="cchip-text">Ordner wählen</span>
+                    <span id="c-projekt-text" class="cchip-text" data-i18n="ui.choose_folder">Choose folder</span>
                   </button>
                   <div id="c-pop-projekt" class="cpop" role="listbox" aria-label="Arbeitsordner" hidden></div>
                 </span>
                 <span class="cwrap">
                   <button id="c-backend" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-backend" title="Backend und Modell">
-                    <span id="c-backend-text" class="cchip-text">Backend wählen</span>
+                    <span id="c-backend-text" class="cchip-text" data-i18n="ui.choose_backend">Choose backend</span>
                   </button>
                   <div id="c-pop-backend" class="cpop cpop-backend" role="listbox" aria-label="Backend und Modell" hidden></div>
                 </span>
                 <span class="cwrap">
-                  <button id="c-effort" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-effort" title="Denktiefe" hidden>
-                    <span id="c-effort-text" class="cchip-text">Denktiefe</span>
+                  <button id="c-effort" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-effort" title="Reasoning depth" data-i18n-title="ui.reasoning_depth" hidden>
+                    <span id="c-effort-text" class="cchip-text" data-i18n="ui.reasoning_depth">Reasoning depth</span>
                   </button>
-                  <div id="c-pop-effort" class="cpop" role="listbox" aria-label="Denktiefe" hidden></div>
+                  <div id="c-pop-effort" class="cpop" role="listbox" aria-label="Reasoning depth" data-i18n-aria-label="ui.reasoning_depth" hidden></div>
                 </span>
                 <span class="cwrap">
                   <button id="c-tier" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-tier" title="Speed tier" data-i18n-title="composer.service_tier_label" hidden>
@@ -408,7 +408,7 @@
                   </button>
                   <div id="c-pop-zugriff" class="cpop" role="listbox" aria-label="Zugriff" hidden></div>
                 </span>
-                <button id="c-worktree" class="cchip" type="button" aria-pressed="true" hidden title="Änderungen in einem eigenen Git-Branch (Worktree) isolieren">
+                <button id="c-worktree" class="cchip" type="button" aria-pressed="true" hidden title="Isolate changes in a separate Git branch (worktree)" data-i18n-title="ui.worktree_isolate_title">
                   <svg class="ico" aria-hidden="true"><use href="#i-git"></use></svg>
                   <span id="c-worktree-text" class="cchip-text">Git-Branch (Worktree)</span>
                 </button>
@@ -417,13 +417,13 @@
                   <span id="c-local-only-text" class="cchip-text" data-i18n="composer.local_only_chip">Local only</span>
                 </button>
                 <span class="cwrap">
-                  <button id="c-browser" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-browser" aria-disabled="true" title="Browser für diesen Lauf">
+                  <button id="c-browser" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-browser" aria-disabled="true" title="Browser for this run" data-i18n-title="ui.browser_for_run_title">
                     <span id="c-browser-text" class="cchip-text">Browser aus</span>
                   </button>
                   <div id="c-pop-browser" class="cpop" role="listbox" aria-label="Browser" hidden></div>
                 </span>
                 <span class="cwrap">
-                  <button id="c-desktop" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-desktop" aria-disabled="true" title="Desktop für diesen Lauf">
+                  <button id="c-desktop" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-desktop" aria-disabled="true" title="Desktop for this run" data-i18n-title="ui.desktop_for_run_title">
                     <span id="c-desktop-text" class="cchip-text">Desktop aus</span>
                   </button>
                   <div id="c-pop-desktop" class="cpop" role="listbox" aria-label="Desktop" hidden></div>
@@ -439,7 +439,7 @@
                 </button>
               </div>
             </div>
-            <div id="c-extern" class="anhang-extern" role="group" aria-label="Anhänge an externe API" hidden>
+            <div id="c-extern" class="anhang-extern" role="group" aria-label="Attachments to external API" data-i18n-aria-label="ui.external_attachments_aria" hidden>
               <span id="c-extern-text" class="anhang-extern-text"></span>
               <button id="c-extern-ja" class="knopf primaer klein-knopf" type="button">Senden</button>
               <button id="c-extern-nein" class="knopf ghost klein-knopf" type="button">Abbrechen</button>
@@ -477,14 +477,14 @@
             <button id="d-suche-knopf" class="knopf icon ghost" type="button" title="Im Verlauf suchen (Strg+F)" aria-label="Im Verlauf suchen" hidden>
               <svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>
             </button>
-            <button id="d-mehr" class="knopf icon ghost" type="button" aria-haspopup="menu" aria-label="Aktionen für dieses Gespräch" title="Aktionen für dieses Gespräch" hidden>
+            <button id="d-mehr" class="knopf icon ghost" type="button" aria-haspopup="menu" aria-label="Actions for this conversation" data-i18n-aria-label="ui.conversation_actions" title="Actions for this conversation" data-i18n-title="ui.conversation_actions" hidden>
               <svg class="ico" aria-hidden="true"><use href="#i-dots"></use></svg>
             </button>
             <button id="d-komprimieren" class="knopf ghost klein-knopf" type="button" title="Summarize conversation into a fresh, compact session (/compact)" data-i18n-title="conversation.compact_title" hidden>
               <svg class="ico" aria-hidden="true"><use href="#i-clean"></use></svg>
               <span class="knopf-text" data-i18n="conversation.compact_button">Compact</span>
             </button>
-            <button id="d-export" class="knopf ghost klein-knopf" type="button" title="Gesamtes Gespräch als Markdown exportieren" hidden>
+            <button id="d-export" class="knopf ghost klein-knopf" type="button" title="Export entire conversation as Markdown" data-i18n-title="ui.export_markdown_title" hidden>
               <svg class="ico" aria-hidden="true"><use href="#i-down"></use></svg>
               <span class="knopf-text">Export (.md)</span>
             </button>
@@ -505,8 +505,8 @@
                 <span id="d-arbeitsraum-pfad" class="d-arbeitsraum-pfad mono"></span>
               </span>
               <span class="d-arbeitsraum-helfer">
-                <button id="d-git-hilfe" class="knopf ghost klein-knopf" type="button" hidden title="Git-Grundbegriffe einfach erklärt">Git-Hilfe</button>
-                <button id="d-ordner-wechsel" class="knopf ghost klein-knopf" type="button" title="Neues Gespräch in einem anderen Arbeitsordner starten">Ordner wechseln</button>
+                <button id="d-git-hilfe" class="knopf ghost klein-knopf" type="button" hidden title="Basic Git concepts explained simply" data-i18n-title="ui.git_help_title">Git-Hilfe</button>
+                <button id="d-ordner-wechsel" class="knopf ghost klein-knopf" type="button" title="Start a new conversation in another workspace folder" data-i18n-title="ui.switch_folder_title" data-i18n="ui.switch_folder">Switch folder</button>
               </span>
             </div>
             <div id="d-arbeitsraum-status" class="d-arbeitsraum-status" hidden>
@@ -522,15 +522,15 @@
                 </span>
               </span>
               <span class="d-arbeitsraum-aktionen">
-                <button id="d-ak-uebernehmen" class="knopf primaer klein-knopf" type="button" hidden>Übernehmen</button>
-                <button id="d-wt-mergen" class="knopf primaer klein-knopf" type="button" hidden>Branch übernehmen</button>
+                <button id="d-ak-uebernehmen" class="knopf primaer klein-knopf" type="button" hidden data-i18n="ui.apply">Apply</button>
+                <button id="d-wt-mergen" class="knopf primaer klein-knopf" type="button" hidden data-i18n="ui.merge_branch">Merge branch</button>
                 <button id="d-wt-verwerfen" class="knopf ghost klein-knopf" type="button" hidden>Branch verwerfen</button>
               </span>
             </div>
           </div>
           <div id="d-freigabe-band" class="freigabe-band" role="status" hidden>
             <span id="d-freigabe-text">Der Lauf wartet auf eine Freigabe.</span>
-            <button id="d-freigabe-knopf" class="knopf primaer klein-knopf" type="button">Freigabe prüfen</button>
+            <button id="d-freigabe-knopf" class="knopf primaer klein-knopf" type="button" data-i18n="ui.review_approval">Review approval</button>
           </div>
           <div id="d-arbeit-leiste" class="d-arbeit-leiste" role="region" aria-label="Aktuelle Arbeit" hidden>
             <div id="d-arbeit-status" class="d-arbeit-status" hidden>
@@ -538,12 +538,12 @@
               <span id="d-arbeit-text" class="d-arbeit-text"></span>
             </div>
             <div class="d-arbeit-aktionen">
-              <button id="d-arbeit-aufgaben" class="knopf ghost klein-knopf d-arbeit-knopf" type="button" title="Arbeitsschritte in den Details öffnen" hidden>
+              <button id="d-arbeit-aufgaben" class="knopf ghost klein-knopf d-arbeit-knopf" type="button" title="Open work steps in details" data-i18n-title="ui.open_steps_title" hidden>
                 <span class="ikone-slot"><svg class="ico" aria-hidden="true"><use href="#i-task"></use></svg></span>
                 <span id="d-arbeit-aufgaben-text" class="knopf-text zahl"></span>
                 <span class="fortschritt-spur" aria-hidden="true"><span id="d-arbeit-balken" class="fortschritt-fuellung p-0"></span></span>
               </button>
-              <button id="d-arbeit-schwarm" class="knopf ghost klein-knopf d-arbeit-knopf" type="button" title="Schwarm-Kommunikation öffnen" hidden>
+              <button id="d-arbeit-schwarm" class="knopf ghost klein-knopf d-arbeit-knopf" type="button" title="Open swarm communication" data-i18n-title="ui.open_swarm_title" hidden>
                 <span class="ikone-slot"><svg class="ico" aria-hidden="true"><use href="#i-swarm"></use></svg></span>
                 <span id="d-arbeit-schwarm-text" class="knopf-text zahl"></span>
               </button>
@@ -551,7 +551,7 @@
           </div>
         </div>
 
-        <nav id="d-schrittnav" class="schrittnav" aria-label="Schritte im Gespräch" hidden>
+        <nav id="d-schrittnav" class="schrittnav" aria-label="Steps in conversation" data-i18n-aria-label="ui.conversation_steps_aria" hidden>
           <div class="schritt-spur">
             <div id="d-schritt-marken" class="schritt-marken" role="toolbar" aria-orientation="vertical" aria-label="Verlaufsschritte"></div>
             <div id="d-schritt-vorschau" class="schritt-vorschau" aria-hidden="true" hidden>
@@ -571,10 +571,10 @@
             <button id="d-suche-vor" class="knopf ghost icon klein-knopf" type="button" title="Vorheriger Treffer (Umschalt+Enter)" aria-label="Vorheriger Treffer">
               <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
             </button>
-            <button id="d-suche-nach" class="knopf ghost icon klein-knopf" type="button" title="Nächster Treffer (Enter)" aria-label="Nächster Treffer">
+            <button id="d-suche-nach" class="knopf ghost icon klein-knopf" type="button" title="Next match (Enter)" data-i18n-title="ui.next_match_title" aria-label="Next match" data-i18n-aria-label="ui.next_match">
               <svg class="ico" aria-hidden="true"><use href="#i-down"></use></svg>
             </button>
-            <button id="d-suche-zu" class="knopf ghost icon klein-knopf" type="button" title="Suche schließen (Esc)" aria-label="Suche schließen">
+            <button id="d-suche-zu" class="knopf ghost icon klein-knopf" type="button" title="Close search (Esc)" data-i18n-title="ui.close_search_title" aria-label="Close search" data-i18n-aria-label="ui.close_search">
               <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
             </button>
           </div>
@@ -588,14 +588,14 @@
           <section id="k-ansicht" class="k-ansicht" aria-label="Kette" hidden>
             <section id="k-plan-gate" class="k-plan-gate" aria-label="Plan-Freigabe" hidden>
               <div class="k-plan-gate-kopf">
-                <span class="k-plan-gate-marke">Freigabe nötig</span>
+                <span class="k-plan-gate-marke" data-i18n="ui.approval_needed">Approval needed</span>
                 <h3 class="k-plan-gate-titel" data-i18n="workspace.plan_gate_title">Review and approve plan</h3>
               </div>
               <p id="k-plan-warnung" class="feld-info warnung" hidden></p>
               <div id="k-plan-inhalt" class="k-plan-inhalt"></div>
               <div class="k-plan-hinweis-box">
                 <label class="etikett" for="k-plan-hinweis">Hinweis oder Korrektur (optional)</label>
-                <textarea id="k-plan-hinweis" class="eingabe" rows="2" placeholder="Optionaler Hinweis für die Umsetzung …"></textarea>
+                <textarea id="k-plan-hinweis" class="eingabe" rows="2" placeholder="Optional note for execution …" data-i18n-placeholder="ui.plan_note_placeholder"></textarea>
               </div>
               <p id="k-plan-fehler" class="feld-fehler" role="alert"></p>
               <div class="k-plan-aktionen">
@@ -623,7 +623,7 @@
             <span id="d-aend-text" class="band-text"></span>
             <span class="band-knoepfe">
               <button id="band-ansehen" class="knopf" type="button">Ansehen</button>
-              <button id="band-uebernehmen" class="knopf primaer" type="button">Übernehmen</button>
+              <button id="band-uebernehmen" class="knopf primaer" type="button" data-i18n="ui.apply">Apply</button>
             </span>
           </div>
           <div id="zeitleiste" class="zeitleiste" aria-live="off"></div>
@@ -644,9 +644,9 @@
               <span class="knopf-text">Zum Ende</span>
             </button>
           </div>
-          <div id="d-freigabe-karte" class="freigabe-karte" role="region" aria-label="Freigabe nötig" hidden>
+          <div id="d-freigabe-karte" class="freigabe-karte" role="region" aria-label="Approval needed" data-i18n-aria-label="ui.approval_needed" hidden>
             <div class="freigabe-karte-kopf">
-              <span class="freigabe-karte-titel">Freigabe nötig</span>
+              <span class="freigabe-karte-titel" data-i18n="ui.approval_needed">Approval needed</span>
               <span id="fr-inline-server" class="mono"></span>
               <span class="freigabe-karte-trenner" aria-hidden="true">/</span>
               <span id="fr-inline-tool" class="mono"></span>
@@ -676,28 +676,28 @@
               <p id="folge-warnung" class="feld-info warnung" hidden></p>
               <p id="folge-gesperrt" class="feld-info gesperrt-info" hidden></p>
             </div>
-            <div id="griff-folge-eingabe" class="griff-eingabe" data-griff-eingabe="folge-prompt" role="separator" tabindex="0" aria-label="Höhe des Eingabebereichs" aria-orientation="horizontal" aria-controls="folge-prompt" title="Höhe ändern: ziehen oder Pfeiltasten, Doppelklick setzt zurück"></div>
+            <div id="griff-folge-eingabe" class="griff-eingabe" data-griff-eingabe="folge-prompt" role="separator" tabindex="0" aria-label="Input area height" data-i18n-aria-label="ui.input_height_aria" aria-orientation="horizontal" aria-controls="folge-prompt" title="Resize height: drag or arrow keys, double-click resets" data-i18n-title="ui.resize_height_title"></div>
             <div class="composer-box">
               <div id="folge-pop-notiz" class="cpop cpop-notiz" role="listbox" aria-label="Notiz mitgeben" hidden></div>
               <div id="folge-pop-befehl" class="cpop cpop-befehl" role="listbox" aria-label="Befehle und Skills" hidden></div>
               <label class="sr-only" for="folge-prompt">Folgeauftrag</label>
               <textarea id="folge-prompt" class="composer-feld" rows="2" placeholder="Folgeauftrag eingeben" spellcheck="true"></textarea>
               <p data-sprache-status="folge-prompt" class="feld-info sprache-status" role="status" hidden></p>
-              <ul id="folge-anhaenge" class="anhang-liste" aria-label="Anhänge" hidden></ul>
-              <ul id="folge-notizen" class="anhang-liste notiz-liste" aria-label="Angehängte Notizen" hidden></ul>
+              <ul id="folge-anhaenge" class="anhang-liste" aria-label="Attachments" data-i18n-aria-label="ui.attachments_aria" hidden></ul>
+              <ul id="folge-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
               <div class="composer-fuss">
                 <button data-sprache-feld="folge-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Spracheingabe starten" title="Spracheingabe starten" aria-pressed="false" hidden>
                   <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
                   <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
                 </button>
                 <button data-sprache-abbruch="folge-prompt" class="knopf ghost klein-knopf" type="button" hidden>Abbrechen</button>
-                <button id="folge-anhang" class="cchip cchip-ikone" type="button" title="Datei oder Bild anhängen (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" aria-label="Datei anhängen">
+                <button id="folge-anhang" class="cchip cchip-ikone" type="button" title="Attach file or image (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" data-i18n-title="ui.attach_file_title" aria-label="Attach file" data-i18n-aria-label="ui.attach_file_aria">
                   <svg class="ico" aria-hidden="true"><use href="#i-paperclip"></use></svg>
                 </button>
                 <input id="folge-datei" type="file" multiple accept=".pdf,.txt,.md,.markdown,.csv,.json,.log,.png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" hidden>
                 <button id="folge-notiz-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Notiz mitgeben" aria-label="Notiz mitgeben" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-notiz">@</button>
                 <button id="folge-befehl-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Befehle und Skills (/)" aria-label="Befehle anzeigen" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-befehl">/</button>
-                <button id="folge-arbeitsraum" class="cchip folge-arbeitsraum" type="button" title="Arbeitsordner dieses Gesprächs — Klick startet neues Gespräch in anderem Ordner" hidden>
+                <button id="folge-arbeitsraum" class="cchip folge-arbeitsraum" type="button" title="Workspace folder of this conversation — click to start a new conversation in another folder" data-i18n-title="ui.workspace_folder_switch_title" hidden>
                   <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
                   <span id="folge-arbeitsraum-text" class="cchip-text"></span>
                 </button>
@@ -705,8 +705,8 @@
                 <select id="folge-backend" class="eingabe" aria-label="Backend"></select>
                 <label class="sr-only" for="folge-modell">Modell</label>
                 <select id="folge-modell" class="eingabe" aria-label="Modell"></select>
-                <label class="sr-only" for="folge-effort">Denktiefe</label>
-                <select id="folge-effort" class="eingabe" aria-label="Denktiefe" hidden></select>
+                <label class="sr-only" for="folge-effort" data-i18n="ui.reasoning_depth">Reasoning depth</label>
+                <select id="folge-effort" class="eingabe" aria-label="Reasoning depth" data-i18n-aria-label="ui.reasoning_depth" hidden></select>
                 <label class="sr-only" for="folge-tier" data-i18n="composer.service_tier_label">Speed tier</label>
                 <select id="folge-tier" class="eingabe" aria-label="Speed tier" data-i18n-aria-label="composer.service_tier_label" hidden></select>
                 <label class="sr-only" for="folge-agent" data-i18n="composer.agy_agent_aria">Antigravity agent profile (optional)</label>
@@ -724,9 +724,9 @@
                   <span class="knopf-text">Senden</span>
                 </button>
               </div>
-              <p id="folge-abschnitt-hinweis" class="folge-abschnitt-hinweis" hidden>Neuer Abschnitt mit Gesprächskontext</p>
+              <p id="folge-abschnitt-hinweis" class="folge-abschnitt-hinweis" hidden data-i18n="ui.new_section_context">New section with conversation context</p>
             </div>
-            <div id="folge-extern" class="anhang-extern" role="group" aria-label="Anhänge an externe API" hidden>
+            <div id="folge-extern" class="anhang-extern" role="group" aria-label="Attachments to external API" data-i18n-aria-label="ui.external_attachments_aria" hidden>
               <span id="folge-extern-text" class="anhang-extern-text"></span>
               <button id="folge-extern-ja" class="knopf primaer klein-knopf" type="button">Senden</button>
               <button id="folge-extern-nein" class="knopf ghost klein-knopf" type="button">Abbrechen</button>
@@ -913,11 +913,11 @@
                   <h4 class="ein-desktop-titel" data-i18n="settings.desktop.apps">Apps</h4>
                   <button id="ein-desktop-add" class="knopf klein-knopf" type="button" aria-expanded="false" aria-controls="ein-desktop-wahl" data-i18n="settings.desktop.add_app">Add app</button>
                 </div>
-                <div id="ein-desktop-wahl" class="ein-desktop-wahl" role="group" aria-label="App auswählen" hidden>
+                <div id="ein-desktop-wahl" class="ein-desktop-wahl" role="group" aria-label="Select app" data-i18n-aria-label="ui.select_app_aria" hidden>
                   <div class="ein-desktop-wahl-leiste">
                     <label class="sr-only" for="ein-desktop-suche" data-i18n="settings.desktop.search_placeholder">Search apps …</label>
                     <input id="ein-desktop-suche" class="eingabe" type="search" maxlength="64" placeholder="Search apps …" data-i18n-placeholder="settings.desktop.search_placeholder" autocomplete="off" spellcheck="false">
-                    <button id="ein-desktop-zu" class="knopf ghost klein-knopf" type="button" aria-label="App-Auswahl schließen" data-i18n="settings.desktop.close">Close</button>
+                    <button id="ein-desktop-zu" class="knopf ghost klein-knopf" type="button" aria-label="Close app selector" data-i18n-aria-label="settings.desktop.close" data-i18n="settings.desktop.close">Close</button>
                   </div>
                   <ul id="ein-desktop-wahlliste" class="ein-desktop-wahlliste"></ul>
                   <details class="ein-desktop-mehr">
@@ -963,7 +963,7 @@
           </section>
         </div>
         <div id="ein-verlauf" hidden>
-          <section id="ein-verlauf-liste" class="ein-server" aria-label="Verlauf der Änderungen"></section>
+          <section id="ein-verlauf-liste" class="ein-server" aria-label="Change history" data-i18n-aria-label="ui.change_history_aria"></section>
         </div>
         <div id="ein-lokal" hidden>
           <section id="ein-server" class="ein-server" aria-label="Erkannte lokale Server"></section>
@@ -973,7 +973,7 @@
         <div id="ein-konfig" hidden>
           <section id="konfig-orte" class="ein-gruppe" aria-label="Speicherorte"></section>
           <section id="konfig-wissen" class="ein-gruppe" aria-label="Wissensdatenbank und Sync"></section>
-          <section id="konfig-schluessel" class="ein-gruppe" aria-label="Schlüssel und API-Keys"></section>
+          <section id="konfig-schluessel" class="ein-gruppe" aria-label="Keys and API credentials" data-i18n-aria-label="ui.secrets_api_keys_aria"></section>
           <section id="konfig-mcps" class="ein-gruppe" aria-label="MCP-Server"></section>
           <section id="konfig-skills" class="ein-gruppe" aria-label="Skills"></section>
           <datalist id="konfig-mcp-secrets-list"></datalist>
@@ -991,7 +991,7 @@
         </div>
         <div id="verbrauch-inhalt">
           <div class="verbrauch-steuerung">
-            <div id="verbrauch-quelle" class="segment" role="group" aria-label="Läufe oder Ketten" hidden>
+            <div id="verbrauch-quelle" class="segment" role="group" aria-label="Runs or chains" data-i18n-aria-label="ui.runs_or_chains_aria" hidden>
               <button class="segment-knopf" type="button" data-quelle="laeufe" aria-pressed="true" data-i18n="costs.source_runs">Runs</button>
               <button class="segment-knopf" type="button" data-quelle="ketten" aria-pressed="false" data-i18n="costs.source_chains">Chains</button>
             </div>
@@ -1005,11 +1005,11 @@
               <button class="segment-knopf" type="button" data-gruppe="model" aria-pressed="false" data-i18n="costs.group_model">By Model</button>
             </div>
             <label class="sr-only" for="verbrauch-herkunft">Herkunft</label>
-            <select id="verbrauch-herkunft" class="eingabe" title="Herkunft: Kalnor-Läufe oder Sitzungen außerhalb von Kalnor (Claude Code, Codex)">
+            <select id="verbrauch-herkunft" class="eingabe" title="Source: Kalnor runs or external sessions (Claude Code, Codex)" data-i18n-title="ui.usage_source_title">
               <option value="all" data-i18n="costs.origin_all">Origin: all</option><option value="kalnor" data-i18n="costs.origin_kalnor">Kalnor only</option><option value="external" data-i18n="costs.origin_external">External only</option>
             </select>
             <label class="sr-only" for="verbrauch-basis">Anteil bezogen auf</label>
-            <select id="verbrauch-basis" class="eingabe" title="Bezugsgröße für Anteil und größten Anteil" hidden>
+            <select id="verbrauch-basis" class="eingabe" title="Reference basis for share and largest share" data-i18n-title="ui.usage_basis_title" hidden>
               <option value="neu" data-i18n="costs.basis_new">Share: new only</option><option value="cache" data-i18n="costs.basis_cache">Share: incl. cache</option>
             </select>
             <label class="sr-only" for="verbrauch-zeitraum">Zeitraum</label>
@@ -1049,12 +1049,12 @@
 
     </main>
         <div id="dock-abwurf-unten" class="dock-abwurf-unten" hidden data-i18n="workspace.drop_bottom">Drop here to dock at bottom</div>
-        <div id="griff-unten" class="griff-eingabe griff-unten" data-griff-unten="z-unten" role="separator" tabindex="0" aria-label="Höhe des unteren Dockbereichs" aria-orientation="horizontal" aria-controls="z-unten" title="Höhe ändern: ziehen oder Pfeiltasten, Doppelklick setzt zurück" hidden></div>
+        <div id="griff-unten" class="griff-eingabe griff-unten" data-griff-unten="z-unten" role="separator" tabindex="0" aria-label="Bottom dock height" data-i18n-aria-label="ui.bottom_dock_height_aria" aria-orientation="horizontal" aria-controls="z-unten" title="Resize height: drag or arrow keys, double-click resets" data-i18n-title="ui.resize_height_title" hidden></div>
         <section id="z-unten" class="zone zone-unten" aria-label="Unterer Dockbereich" hidden>
           <div class="bereiche bereiche-unten" id="bereiche-unten" data-bereich-zone="unten"></div>
         </section>
       </div>
-      <div id="griff-arbeit" class="griff" data-griff="arbeit" role="separator" tabindex="0" aria-label="Breite des Arbeitsbereichs" aria-orientation="vertical" aria-controls="z-arbeit" title="Breite ändern: ziehen oder Pfeiltasten, Doppelklick setzt zurück"></div>
+      <div id="griff-arbeit" class="griff" data-griff="arbeit" role="separator" tabindex="0" aria-label="Workspace width" data-i18n-aria-label="ui.workspace_width_aria" aria-orientation="vertical" aria-controls="z-arbeit" title="Resize width: drag or arrow keys, double-click resets" data-i18n-title="ui.resize_width_title"></div>
       <section id="z-arbeit" class="zone zone-arbeit" aria-label="Arbeitsbereich">
         <div class="arbeit-kopf">
           <div id="d-reiter" class="reiter" role="tablist" aria-label="Arbeitsbereich">
@@ -1077,11 +1077,11 @@
             <button id="tab-terminal" class="reiter-knopf" type="button" role="tab" data-reiter="terminal" aria-controls="panel-terminal" aria-selected="false" hidden data-i18n="workspace.tab_terminal">Terminal</button>
             <button id="tab-wissen" class="reiter-knopf" type="button" role="tab" data-reiter="wissen" aria-controls="panel-wissen" aria-selected="false" data-i18n="workspace.tab_knowledge">Knowledge</button>
           </div>
-          <button id="arbeit-zu" class="knopf ghost icon arbeit-zu" type="button" aria-label="Arbeitsbereich schließen" title="Arbeitsbereich schließen">
+          <button id="arbeit-zu" class="knopf ghost icon arbeit-zu" type="button" aria-label="Close workspace" data-i18n-aria-label="ui.close_workspace" title="Close workspace" data-i18n-title="ui.close_workspace">
             <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
           </button>
         </div>
-        <p id="arbeit-leer" class="arbeit-leer">Änderungen, Vorschau und Ergebnisse des gewählten Gesprächs erscheinen hier, sobald es sie gibt.</p>
+        <p id="arbeit-leer" class="arbeit-leer" data-i18n="ui.workspace_empty">Changes, preview, and results of the selected conversation appear here once available.</p>
         <div id="panel-aenderungen" class="panel" role="tabpanel" aria-labelledby="tab-aenderungen" hidden>
           <div id="a-kopf" class="a-kopf" hidden>
             <div class="a-text">
@@ -1092,8 +1092,8 @@
               <p id="a-grund" class="feld-info" hidden></p>
             </div>
             <div class="a-aktionen">
-              <button id="a-auswahl-uebernehmen" class="knopf" type="button" hidden>Auswahl übernehmen</button>
-              <button id="a-uebernehmen" class="knopf primaer" type="button">Übernehmen</button>
+              <button id="a-auswahl-uebernehmen" class="knopf" type="button" hidden data-i18n="diff.apply_selection">Apply selection</button>
+              <button id="a-uebernehmen" class="knopf primaer" type="button" data-i18n="ui.apply">Apply</button>
               <button id="a-verwerfen" class="knopf gefahr" type="button">Verwerfen</button>
             </div>
           </div>
@@ -1101,11 +1101,11 @@
           <div id="a-inhalt" hidden>
             <div id="a-auswahl-leiste" class="a-auswahl-leiste" hidden>
               <span id="a-auswahl-zaehler" class="a-auswahl-zaehler zahl"></span>
-              <button id="a-auswahl-alle" class="knopf ghost klein-knopf" type="button">Keine wählen</button>
+              <button id="a-auswahl-alle" class="knopf ghost klein-knopf" type="button" data-i18n="diff.select_none">Select none</button>
             </div>
             <section id="a-konflikte" class="a-gruppe a-konflikte" hidden>
               <h4 class="a-gruppe-titel"><span data-f="ikone" id="a-konflikte-ikone" class="ikone-slot"></span><span id="a-konflikte-titel"></span></h4>
-              <p class="feld-info">Diese Dateien wurden im echten Ordner geändert, seit die Arbeitskopie entstand. Beim Übernehmen werden diese Änderungen überschrieben, nur mit ausdrücklicher Bestätigung.</p>
+              <p class="feld-info" data-i18n="ui.conflicts_hint">These files changed in the real folder after the workcopy was created. Applying overwrites those changes only with explicit confirmation.</p>
               <ul id="a-konflikte-liste" class="datei-liste"></ul>
             </section>
             <section id="a-bereit" class="a-gruppe" hidden>
@@ -1119,15 +1119,15 @@
             <section id="a-diff" class="a-diff umbruch" aria-live="polite" hidden></section>
             <details id="a-gesperrt" class="a-gruppe a-einklapp" hidden>
               <summary id="a-gesperrt-titel"></summary>
-              <p class="feld-info">Diese Einträge werden nie übernommen.</p>
+              <p class="feld-info" data-i18n="ui.blocked_hint">These entries are never applied.</p>
               <ul id="a-gesperrt-liste" class="datei-liste"></ul>
             </details>
             <details id="a-ignoriert" class="a-gruppe a-einklapp" hidden>
               <summary id="a-ignoriert-titel"></summary>
-              <p class="feld-info">Von Git ignoriert. Sie werden nicht übernommen und bleiben in der Arbeitskopie, zum Beispiel als Build-Cache.</p>
+              <p class="feld-info" data-i18n="ui.ignored_hint">Ignored by Git. They are not applied and stay in the workcopy, for example as build cache.</p>
               <ul id="a-ignoriert-liste" class="datei-liste"></ul>
             </details>
-            <p id="a-abgeschnitten" class="feld-info" hidden>Die Liste ist auf 5000 Einträge gekürzt.</p>
+            <p id="a-abgeschnitten" class="feld-info" hidden data-i18n="ui.list_truncated">The list is truncated to 5,000 entries.</p>
           </div>
         </div>
 
@@ -1146,7 +1146,7 @@
             </div>
             <button id="v-schliessen" class="knopf ghost klein-knopf" type="button">
               <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
-              <span class="knopf-text">Schließen</span>
+              <span class="knopf-text" data-i18n="ui.close">Close</span>
             </button>
           </div>
           <div class="v-skripte">
@@ -1157,14 +1157,14 @@
             <span id="v-skripte-aus" class="v-aus" hidden>Skripte aus – die Seite reagiert nicht auf Klicks</span>
             <details id="v-hinweis-box" class="v-hinweis-box">
               <summary>Sicherheitshinweis</summary>
-              <p id="v-skripte-info" class="feld-info v-hinweis"><span class="ikone-slot" aria-hidden="true"><svg class="ico"><use href="#i-alert"></use></svg></span><span>Skripte der erzeugten Seite können Projektdateien lesen und über das Netz versenden. Nur einschalten, wenn du der Seite traust. Der Browser blockiert dabei auch WebRTC nicht.</span></p>
-              <p class="feld-info v-hinweis"><span class="ikone-slot" aria-hidden="true"><svg class="ico"><use href="#i-shield"></use></svg></span><span>Die Vorschau läuft auf einem eigenen Ursprung, getrennt von der Arbeitsfläche.</span></p>
+              <p id="v-skripte-info" class="feld-info v-hinweis"><span class="ikone-slot" aria-hidden="true"><svg class="ico"><use href="#i-alert"></use></svg></span><span data-i18n="ui.preview_scripts_warn">Scripts in the generated page can read project files and send them over the network. Only enable if you trust the page. The browser also does not block WebRTC.</span></p>
+              <p class="feld-info v-hinweis"><span class="ikone-slot" aria-hidden="true"><svg class="ico"><use href="#i-shield"></use></svg></span><span data-i18n="ui.preview_origin_info">The preview runs on its own origin, separate from the workspace.</span></p>
             </details>
           </div>
           <p id="v-skripte-grund" class="feld-info gesperrt-info" hidden></p>
           <div id="v-kommentar" class="v-kommentar" hidden>
             <label class="sr-only" for="v-kommentar-text">Hinweis zur Vorschau</label>
-            <input id="v-kommentar-text" class="eingabe" type="text" placeholder="Hinweis zur Vorschau für den nächsten Auftrag …" maxlength="2000">
+            <input id="v-kommentar-text" class="eingabe" type="text" placeholder="Note on preview for the next prompt …" data-i18n-placeholder="ui.preview_note_placeholder" maxlength="2000">
             <button id="v-kommentar-uebernehmen" class="knopf" type="button">In Auftrag</button>
           </div>
           <div id="v-zustand"></div>
@@ -1176,23 +1176,23 @@
         <div id="panel-terminal" class="panel panel-terminal" role="tabpanel" aria-labelledby="tab-terminal" hidden>
           <div class="t-leiste">
             <span id="t-status" class="feld-info" role="status" aria-live="polite"></span>
-            <select id="t-dock-ort" class="eingabe dock-wahl" aria-label="Terminal-Position" title="Terminal-Position wählen">
+            <select id="t-dock-ort" class="eingabe dock-wahl" aria-label="Terminal-Position" title="Choose terminal position" data-i18n-title="ui.terminal_position_title">
               <option value="arbeit">Arbeitsbereich</option>
-              <option value="details">Unter Aktivität</option>
+              <option value="details" data-i18n="ui.terminal_below_activity">Below activity</option>
               <option value="unten">Unten andocken</option>
             </select>
             <button id="t-neu" class="knopf" type="button" hidden>Neu starten</button>
           </div>
-          <p class="feld-info v-hinweis"><span class="ikone-slot" aria-hidden="true"><svg class="ico"><use href="#i-alert"></use></svg></span><span>Diese Shell läuft als du, ohne Schutzhülle. Sie startet im Arbeitsordner des Gesprächs (bei Allgemein im Home-Ordner).</span></p>
+          <p class="feld-info v-hinweis"><span class="ikone-slot" aria-hidden="true"><svg class="ico"><use href="#i-alert"></use></svg></span><span data-i18n="ui.terminal_unsandboxed_warn">This shell runs as you without a sandbox. It starts in the conversation workspace folder (or your home folder for General).</span></p>
           <div id="t-flaeche" class="t-flaeche"></div>
         </div>
 
         <div id="panel-browser" class="panel panel-browser" role="tabpanel" aria-labelledby="tab-browser" hidden>
           <p id="b-info" class="feld-info" hidden></p>
-          <p id="b-leer" class="feld-info">Noch kein Browser-Schritt in diesem Gespräch.</p>
+          <p id="b-leer" class="feld-info" data-i18n="ui.browser_empty">No browser step in this conversation yet.</p>
           <figure id="b-letztes" class="b-letztes" hidden></figure>
           <ol id="b-liste" class="b-liste" hidden></ol>
-          <p class="feld-info">Die Liste zeigt die Schritte aus dem Verlauf. Bildschirmfotos erscheinen nur bei Läufen mit claude oder codex; die Dateien liegen im Datenordner, nicht im Verlaufsprotokoll.</p>
+          <p class="feld-info" data-i18n="ui.browser_hint">The list shows steps from the run history. Screenshots only appear for runs with claude or codex; files are stored in the data folder, not in the history log.</p>
         </div>
 
         <div id="panel-desktop" class="panel panel-desktop" role="tabpanel" aria-labelledby="tab-desktop" hidden>
@@ -1200,7 +1200,7 @@
             <p id="dt-status" class="dt-status" role="status" aria-live="polite"></p>
             <button id="dt-stopp" class="knopf gefahr-voll" type="button" hidden>Stopp</button>
           </div>
-          <p id="dt-leer" class="feld-info">Noch kein Desktop-Schritt in diesem Gespräch.</p>
+          <p id="dt-leer" class="feld-info" data-i18n="ui.desktop_empty">No desktop step in this conversation yet.</p>
           <ol id="dt-liste" class="b-liste" hidden></ol>
           <p class="feld-info">Die Liste zeigt die Schritte aus dem Verlauf. „Stopp“ beendet die Desktop-Sitzung sofort und bricht den Lauf ab. Namen und Inhalte stammen aus der bedienten App.</p>
         </div>
@@ -1228,11 +1228,11 @@
               <option value="">Alle Ereignisse</option>
               <option value="nachricht">Nachrichten</option>
               <option value="start">Start &amp; Delegation</option>
-              <option value="ergebnis">Rückmeldung</option>
+              <option value="ergebnis" data-i18n="ui.swarm_reply">Reply</option>
               <option value="steuerung">Steuerung &amp; Stopp</option>
             </select>
-            <input id="sw-filter-suche" class="eingabe sw-suche" type="search" placeholder="Inhalt oder Empfänger filtern …" autocomplete="off" spellcheck="false" aria-label="Nachrichten durchsuchen">
-            <button id="sw-filter-reset" class="knopf ghost klein-knopf" type="button" hidden>Zurücksetzen</button>
+            <input id="sw-filter-suche" class="eingabe sw-suche" type="search" placeholder="Filter content or recipient …" data-i18n-placeholder="ui.swarm_filter_placeholder" autocomplete="off" spellcheck="false" aria-label="Nachrichten durchsuchen">
+            <button id="sw-filter-reset" class="knopf ghost klein-knopf" type="button" hidden data-i18n="ui.reset">Reset</button>
           </div>
           <section class="sw-sektion" aria-label="Nachrichtenfluss">
             <div class="sw-sektion-kopf">
@@ -1246,7 +1246,7 @@
 
         <div id="panel-wissen" class="panel panel-wissen" role="tabpanel" aria-labelledby="tab-wissen" hidden>
           <div class="w-leiste">
-            <button id="w-zurueck" class="knopf ghost icon" type="button" aria-label="Zurück" title="Zurück" disabled>
+            <button id="w-zurueck" class="knopf ghost icon" type="button" aria-label="Back" data-i18n-aria-label="ui.back" title="Back" data-i18n-title="ui.back" disabled>
               <svg class="ico" aria-hidden="true"><use href="#i-back"></use></svg>
             </button>
             <button id="w-vor" class="knopf ghost icon" type="button" aria-label="Vor" title="Vor" disabled>
@@ -1268,11 +1268,11 @@
             <div id="w-auswahl-leiste" class="w-auswahl-leiste" role="region" aria-label="Mehrfachauswahl" hidden>
               <span id="w-auswahl-zahl" class="w-auswahl-zahl"></span>
               <div class="w-auswahl-knoepfe">
-                <button id="w-auswahl-spaeter" class="knopf" type="button">Später</button>
+                <button id="w-auswahl-spaeter" class="knopf" type="button" data-i18n="ui.later">Later</button>
                 <button id="w-auswahl-verwerfen" class="knopf ghost" type="button">Verwerfen</button>
                 <button id="w-auswahl-aufheben" class="knopf ghost" type="button">Auswahl aufheben</button>
               </div>
-              <p class="feld-info w-auswahl-hinweis">Bestätigen geht nur einzeln, neben dem ganzen Text.</p>
+              <p class="feld-info w-auswahl-hinweis" data-i18n="ui.confirm_individually">Confirm items individually, next to the full text.</p>
             </div>
           </div>
           <article id="w-notiz" class="w-notiz" hidden>
@@ -1301,9 +1301,9 @@
               </a>
               <button id="e-ordner" class="knopf" type="button">
                 <span class="ikone-slot"><svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg></span>
-                <span class="knopf-text">Ordner öffnen</span>
+                <span class="knopf-text" data-i18n="ui.open_folder">Open folder</span>
               </button>
-              <button id="e-uebernehmen" class="knopf primaer" type="button" hidden>Übernehmen</button>
+              <button id="e-uebernehmen" class="knopf primaer" type="button" hidden data-i18n="ui.apply">Apply</button>
             </div>
           </div>
           <div id="e-zustand"></div>
@@ -1311,22 +1311,22 @@
           <section id="e-ansicht" class="e-ansicht" hidden aria-live="polite">
             <div class="e-ansicht-kopf">
               <span id="e-ansicht-name" class="mono"></span>
-              <button id="e-ansicht-zu" class="knopf ghost klein-knopf" type="button">Schließen</button>
+              <button id="e-ansicht-zu" class="knopf ghost klein-knopf" type="button" data-i18n="ui.close">Close</button>
             </div>
             <div id="e-ansicht-inhalt" class="e-ansicht-inhalt"></div>
             <div id="e-kommentar" class="e-kommentar" hidden>
               <div class="e-kommentar-kopf">
                 <span id="e-kommentar-meta" class="feld-info" hidden></span>
-                <button id="e-kommentar-pos-weg" class="knopf ghost klein-knopf" type="button" hidden>Auswahl löschen</button>
+                <button id="e-kommentar-pos-weg" class="knopf ghost klein-knopf" type="button" hidden data-i18n="ui.clear_selection">Clear selection</button>
                 <label id="e-kommentar-bild-wrap" class="haken" for="e-kommentar-bild" hidden>
                   <input id="e-kommentar-bild" type="checkbox">
-                  <span>Bild anhängen</span>
+                  <span data-i18n="ui.attach_image">Attach image</span>
                 </label>
               </div>
               <div class="e-kommentar-zeile">
-                <label class="sr-only" for="e-kommentar-text">Kommentar für den nächsten Auftrag</label>
-                <input id="e-kommentar-text" class="eingabe" type="text" placeholder="Änderungswunsch oder Hinweis eingeben …" maxlength="2000">
-                <button id="e-kommentar-uebernehmen" class="knopf primaer" type="button">Übernehmen</button>
+                <label class="sr-only" for="e-kommentar-text" data-i18n="ui.result_comment_label">Comment for the next prompt</label>
+                <input id="e-kommentar-text" class="eingabe" type="text" placeholder="Enter change request or note …" data-i18n-placeholder="ui.result_comment_placeholder" maxlength="2000">
+                <button id="e-kommentar-uebernehmen" class="knopf primaer" type="button" data-i18n="ui.apply">Apply</button>
               </div>
             </div>
           </section>
@@ -1334,9 +1334,9 @@
       </section>
     </div>
 
-    <div id="griff-details" class="griff" data-griff="details" role="separator" tabindex="0" aria-label="Breite der Details" aria-orientation="vertical" aria-controls="z-details" title="Breite ändern: ziehen oder Pfeiltasten, Doppelklick setzt zurück"></div>
+    <div id="griff-details" class="griff" data-griff="details" role="separator" tabindex="0" aria-label="Details width" data-i18n-aria-label="ui.details_width_aria" aria-orientation="vertical" aria-controls="z-details" title="Resize width: drag or arrow keys, double-click resets" data-i18n-title="ui.resize_width_title"></div>
     <aside id="z-details-leiste" class="details-leiste" aria-label="Details, eingeklappt">
-      <button id="details-oeffnen" class="knopf ghost icon" type="button" title="Details öffnen" aria-label="Details öffnen">
+      <button id="details-oeffnen" class="knopf ghost icon" type="button" title="Open details" data-i18n-title="ui.open_details" aria-label="Open details" data-i18n-aria-label="ui.open_details">
         <svg class="ico" aria-hidden="true"><use href="#i-zone-details"></use></svg>
       </button>
       <div id="details-leiste-bereiche" class="details-leiste-bereiche"></div>
@@ -1345,7 +1345,7 @@
       <div class="bereiche" id="bereiche-details" data-bereich-zone="details">
         <section class="bereich" data-bereich="kontext">
           <div class="bereich-rumpf">
-            <p class="details-leer">Kein Gespräch gewählt.</p>
+            <p class="details-leer" data-i18n="ui.no_conversation_selected">No conversation selected.</p>
             <div class="details-lauf">
           <div class="d-meta">
             <span id="d-backend" class="meta-chip"></span>
@@ -1372,7 +1372,7 @@
         </section>
         <section class="bereich" data-bereich="aktivitaet">
           <div class="bereich-rumpf">
-            <p class="details-leer">Kein Gespräch gewählt.</p>
+            <p class="details-leer" data-i18n="ui.no_conversation_selected">No conversation selected.</p>
             <div class="details-lauf">
               <label id="d-akt-laufwahl" class="d-akt-laufwahl" hidden>Auftrag
                 <select id="d-akt-lauf"></select>
@@ -1412,7 +1412,7 @@
                   <span id="d-akt-nachrichten-meta" class="d-akt-meta zahl"></span>
                 </div>
                 <ul id="d-akt-nachrichten" class="d-akt-nachrichten"></ul>
-                <button id="d-akt-schwarm-oeffnen" class="knopf ghost klein-knopf voll d-akt-schwarm-knopf" type="button">Schwarm im Detail öffnen</button>
+                <button id="d-akt-schwarm-oeffnen" class="knopf ghost klein-knopf voll d-akt-schwarm-knopf" type="button" data-i18n="ui.open_swarm_detail">Open swarm details</button>
               </div>
             </div>
           </div>
@@ -1422,7 +1422,7 @@
         </section>
         <section class="bereich" data-bereich="kosten">
           <div class="bereich-rumpf">
-            <p class="details-leer">Kein Gespräch gewählt.</p>
+            <p class="details-leer" data-i18n="ui.no_conversation_selected">No conversation selected.</p>
             <div class="details-lauf">
           <p id="d-zahlen-titel" class="zahlen-titel" hidden></p>
           <dl class="d-zahlen">
@@ -1444,7 +1444,7 @@
 
   <div id="hinweis" class="hinweis" hidden>
     <span id="hinweis-text" class="hinweis-text"></span>
-    <button id="hinweis-rueck" class="knopf klein-knopf" type="button">Rückgängig</button>
+    <button id="hinweis-rueck" class="knopf klein-knopf" type="button" data-i18n="ui.undo">Undo</button>
   </div>
   </div>
 
@@ -1455,11 +1455,11 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <aside id="wort-erklaeren-leiste" class="wort-erklaeren" role="region" aria-label="Begriffserklärung" hidden>
+  <aside id="wort-erklaeren-leiste" class="wort-erklaeren" role="region" aria-label="Term explanation" data-i18n-aria-label="ui.word_explain_aria" hidden>
     <div class="wort-erklaeren-kopf">
       <strong id="wort-erklaeren-titel" class="wort-erklaeren-titel"></strong>
       <span id="wort-erklaeren-kat" class="wort-erklaeren-kat"></span>
-      <button id="wort-erklaeren-zu" class="knopf icon ghost klein-knopf" type="button" aria-label="Schließen">
+      <button id="wort-erklaeren-zu" class="knopf icon ghost klein-knopf" type="button" aria-label="Close" data-i18n-aria-label="ui.close">
         <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </div>
@@ -1489,7 +1489,7 @@
           <button id="abgemeldet-neu-laden" class="knopf ghost" type="button" data-i18n="auth.reload">Reload</button>
         </div>
       </form>
-      <p class="klein">Tipp: Mit <code class="mono">kalnor web open --app</code> öffnest du Kalnor direkt angemeldet.</p>
+      <p class="klein"><span data-i18n="ui.login_tip_before">Tip: With </span><code class="mono">kalnor web open --app</code><span data-i18n="ui.login_tip_after"> you open Kalnor already signed in.</span></p>
     </div>
   </div>
 </div>
@@ -1499,7 +1499,7 @@
   <form id="neu-form" class="dialog-form" novalidate>
     <header class="dialog-kopf">
       <h2 id="neu-titel" data-i18n="dialog.new_run">Set up conversation</h2>
-      <button class="knopf icon ghost" type="button" data-schliessen="dlg-neu" aria-label="Schließen">
+      <button class="knopf icon ghost" type="button" data-schliessen="dlg-neu" aria-label="Close" data-i18n-aria-label="ui.close">
         <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </header>
@@ -1536,7 +1536,7 @@
         <select id="neu-modell" class="eingabe"></select>
         <p id="neu-modell-info" class="feld-info"></p>
         <div id="neu-reasoning-box" hidden>
-          <label class="legende" for="neu-reasoning">Denktiefe</label>
+          <label class="legende" for="neu-reasoning" data-i18n="ui.reasoning_depth">Reasoning depth</label>
           <select id="neu-reasoning" class="eingabe">
             <option value="">Standard des Modells</option>
           </select>
@@ -1559,10 +1559,10 @@
       <div class="gruppe">
         <span class="legende" id="neu-ordner-etikett">Arbeitsordner</span>
         <div class="ordner-zeile">
-          <output id="neu-ordner" class="ordner-anzeige mono" aria-labelledby="neu-ordner-etikett">Kein Ordner gewählt</output>
+          <output id="neu-ordner" class="ordner-anzeige mono" aria-labelledby="neu-ordner-etikett" data-i18n="ui.no_folder_selected">No folder selected</output>
           <button id="neu-ordner-knopf" class="knopf" type="button">
             <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
-            <span class="knopf-text">Ordner wählen …</span>
+            <span class="knopf-text" data-i18n="ui.choose_folder_ellipsis">Choose folder …</span>
           </button>
         </div>
         <div id="neu-zuletzt" class="pfadchips"></div>
@@ -1576,12 +1576,12 @@
         <p id="neu-zugriff-direkt" class="feld-info direkt-info"></p>
         <p id="neu-gesperrt" class="feld-info gesperrt-info" hidden></p>
         <p id="neu-lesehinweis" class="feld-info lese-hinweis" hidden>
-          <span>Mit Lesezugriff entstehen keine Dateien. Schreiben wählen?</span>
-          <button id="neu-lesehinweis-knopf" class="knopf klein-knopf" type="button">Schreiben wählen</button>
+          <span data-i18n="ui.read_only_hint">Read-only access does not create files. Switch to write?</span>
+          <button id="neu-lesehinweis-knopf" class="knopf klein-knopf" type="button" data-i18n="ui.choose_write">Choose write</button>
         </p>
         <div class="werkzeug-zeile">
           <div id="neu-werkzeuge" class="werkzeug-chips"></div>
-          <p class="feld-info">Das Modell wählt seine Werkzeuge selbst; du legst nur fest, was es darf.</p>
+          <p class="feld-info" data-i18n="ui.tools_hint">The model chooses its tools itself; you only define what it is allowed to use.</p>
         </div>
         <p class="feld-fehler" data-fehler="zugriff" role="alert"></p>
       </div>
@@ -1593,7 +1593,7 @@
         <button id="neu-katalog-einrichten" class="knopf ghost klein-knopf" type="button" hidden>In Einstellungen einrichten</button>
         <label id="neu-mcp-risiko-box" class="haken" for="neu-mcp-risiko" hidden>
           <input id="neu-mcp-risiko" type="checkbox">
-          <span>Ich bestätige das Risiko: Mindestens ein gewählter Server ist nicht eingestuft und gilt als privat, fremd und sendend.</span>
+          <span data-i18n="ui.risk_confirm_label">I acknowledge the risk: at least one selected server is unclassified and treated as private, external, and sending.</span>
         </label>
         <div id="neu-skills-box" class="gruppe">
           <label class="legende" for="neu-skills">Skills</label>
@@ -1628,7 +1628,7 @@
           </div>
           <p id="nk-route-info" class="feld-info"></p>
           <div id="nk-rollen" class="k-rollen"></div>
-          <p id="nk-unabhaengig" class="feld-info warnung" hidden>Reviewer und Umsetzer sind nicht unabhängig. Wähle für den Reviewer ein anderes Backend oder zwei verschiedene Modelle.</p>
+          <p id="nk-unabhaengig" class="feld-info warnung" hidden data-i18n="ui.chain_not_independent">Reviewer and implementer are not independent. Choose another backend or two different models for the reviewer.</p>
           <p class="feld-fehler" data-fehler="roles" role="alert"></p>
         </fieldset>
 
@@ -1639,26 +1639,26 @@
             <div class="gruppe">
               <label class="legende" for="nk-max-tier">Obergrenze (optional)</label>
               <input id="nk-max-tier" class="eingabe schmal" type="text" autocomplete="off" placeholder="keine, etwa standard oder 2">
-              <p class="feld-info">Höchste Stufe, die der Router wählen darf: Stufenname der Politik oder Nummer. Sie gilt auch für den Reviewer.</p>
+              <p class="feld-info" data-i18n="ui.max_tier_hint">Highest tier the router may select: policy tier name or number. Also applies to the reviewer.</p>
               <p class="feld-fehler" data-fehler="max_tier" role="alert"></p>
             </div>
             <div class="gruppe">
-              <label class="legende" for="nk-allow">Freigaben für die Eskalation (optional)</label>
+              <label class="legende" for="nk-allow" data-i18n="ui.allow_escalation_label">Escalation allowances (optional)</label>
               <input id="nk-allow" class="eingabe schmal" type="text" autocomplete="off" placeholder="Modell oder Backend:Modell, kommagetrennt">
-              <p class="feld-info">Modelle, auf die der Router nach einer roten Prüfung eskalieren darf, auch wenn die Politik sie nicht automatisch wählt. Ohne Effort.</p>
+              <p class="feld-info" data-i18n="ui.allow_escalation_hint">Models the router may escalate to after a failed check, even if the policy does not pick them automatically. Without effort.</p>
               <p class="feld-fehler" data-fehler="allow_escalation" role="alert"></p>
             </div>
             <div class="gruppe">
               <label class="legende" for="nk-budget-equiv">Gegenwert-Budget in USD (optional)</label>
               <input id="nk-budget-equiv" class="eingabe schmal" type="text" inputmode="decimal" autocomplete="off" placeholder="kein Limit">
-              <p class="feld-info">Grenze auf den API-Listenpreis aller Schritte, auch von Abo-Läufen.</p>
+              <p class="feld-info" data-i18n="ui.budget_equiv_hint">Limit on the API list price across all steps, including subscription runs.</p>
               <p class="feld-fehler" data-fehler="budget_equiv" role="alert"></p>
             </div>
           </div>
         </div>
 
         <div class="gruppe">
-          <span class="legende">Prüfbefehle</span>
+          <span class="legende" data-i18n="ui.verify_commands">Verification commands</span>
           <div id="nk-checks" class="k-checks"></div>
           <p id="nk-checks-info" class="feld-info"></p>
           <p class="feld-fehler" data-fehler="checks" role="alert"></p>
@@ -1671,12 +1671,12 @@
               <option value="1" selected>Eine Reparaturrunde</option>
               <option value="0">Keine Reparatur</option>
             </select>
-            <p class="feld-info">Ist eine Prüfung rot oder bleibt ein Mangel, bessert der Umsetzer einmal nach.</p>
+            <p class="feld-info" data-i18n="ui.fix_round_hint">If a check fails or an issue remains, the implementer fixes it once.</p>
           </div>
           <div class="gruppe">
             <label class="legende" for="nk-budget">Budget in USD (optional)</label>
             <input id="nk-budget" class="eingabe schmal" type="text" inputmode="decimal" autocomplete="off" placeholder="kein Limit">
-            <p class="feld-info">Gilt für API-Kosten. Abo-Läufe kosten 0.</p>
+            <p class="feld-info" data-i18n="ui.budget_api_hint">Applies to API costs. Subscription runs cost 0.</p>
             <p class="feld-fehler" data-fehler="budget" role="alert"></p>
           </div>
           <div class="gruppe">
@@ -1685,7 +1685,7 @@
               <option value="write" selected>Schreiben</option>
               <option value="exec">Schreiben und Befehle</option>
             </select>
-            <p class="feld-info">Planer und Reviewer lesen nur. Befehle führt der Umsetzer in der Arbeitskopie aus, nie im echten Ordner.</p>
+            <p class="feld-info" data-i18n="ui.chain_sandbox_hint">Planner and reviewer are read-only. The implementer runs commands in the workcopy, never in the real folder.</p>
           </div>
         </div>
 
@@ -1694,13 +1694,13 @@
             <input id="nk-pause-after-plan" type="checkbox">
             <span>Nach Plan zur Freigabe pausieren</span>
           </label>
-          <p class="feld-info">Hält die Kette nach dem Plan-Schritt an, damit du den Plan prüfen oder korrigieren kannst.</p>
+          <p class="feld-info" data-i18n="ui.pause_after_plan_hint">Pauses the chain after the plan step so you can review or adjust the plan.</p>
         </div>
 
         <!-- R23 P3: Router-Vorschau (nur lesend, `GET /api/chains/route`) -->
         <details id="nk-router" class="gruppe nk-router">
           <summary class="legende">Router-Vorschau</summary>
-          <p class="feld-info">Zeigt, wie der Router die Rollen für Ordner, Vertraulichkeit und die Angaben dieses Dialogs besetzen würde (feste Rollen, Obergrenze, Freigaben, Budgets, Zugriff). Die Vorschau startet nichts und ändert den Lauf nicht.</p>
+          <p class="feld-info" data-i18n="ui.route_preview_hint">Shows how the router would assign roles for folder, confidentiality, and the settings in this dialog (fixed roles, cap, allowances, budgets, access). The preview starts nothing and does not change the run.</p>
           <div class="k-zeile">
             <button id="nk-router-laden" class="knopf klein-knopf" type="button">Vorschau laden</button>
           </div>
@@ -1745,7 +1745,7 @@
   <form id="queue-bearbeiten-form" class="dialog-form">
     <header class="dialog-kopf">
       <h2 id="queue-bearbeiten-titel" data-i18n="dialog.edit_queued">Edit queued prompt</h2>
-      <button class="knopf icon ghost" type="button" data-schliessen="dlg-queue-bearbeiten" aria-label="Schließen">
+      <button class="knopf icon ghost" type="button" data-schliessen="dlg-queue-bearbeiten" aria-label="Close" data-i18n-aria-label="ui.close">
         <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </header>
@@ -1783,7 +1783,7 @@
   <form id="projekt-form" class="dialog-form" method="dialog">
     <header class="dialog-kopf">
       <h2 id="projekt-titel" data-i18n="dialog.new_project">New project</h2>
-      <button class="knopf icon ghost" type="button" data-schliessen="dlg-projekt" aria-label="Schließen">
+      <button class="knopf icon ghost" type="button" data-schliessen="dlg-projekt" aria-label="Close" data-i18n-aria-label="ui.close">
         <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </header>
@@ -1798,15 +1798,15 @@
         <p class="etikett">Ordner (optional)</p>
         <p id="projekt-ordner" class="projekt-ordner mono"></p>
         <div class="dialog-knoepfe projekt-ordner-knoepfe">
-          <button id="projekt-ordner-waehlen" class="knopf" type="button">Ordner wählen …</button>
+          <button id="projekt-ordner-waehlen" class="knopf" type="button" data-i18n="ui.choose_folder_ellipsis">Choose folder …</button>
           <button id="projekt-ordner-weg" class="knopf ghost" type="button">Ordner entfernen</button>
         </div>
-        <p class="feld-info">Gespräche in diesem Ordner gehören automatisch zum Projekt. Ohne Ordner ordnest du Gespräche selbst zu.</p>
+        <p class="feld-info" data-i18n="ui.project_folder_hint">Conversations in this folder automatically belong to the project. Without a folder, you assign conversations manually.</p>
       </div>
       <div class="gruppe">
         <label class="etikett" for="projekt-instruktionen">Instruktionen (optional)</label>
         <textarea id="projekt-instruktionen" class="eingabe" rows="3" placeholder="Projektregeln, Architekturhinweise oder feste Konventionen …"></textarea>
-        <p class="feld-info">Werden neuen Läufen dieses Projekts automatisch als Kontext mitgegeben.</p>
+        <p class="feld-info" data-i18n="ui.project_instructions_hint">Automatically included as context for new runs in this project.</p>
       </div>
       <div class="projekt-defaults-raster">
         <div class="gruppe">
@@ -1854,8 +1854,8 @@
   <div class="palette-rahmen">
     <div class="palette-kopf">
       <span class="palette-such-ikone" aria-hidden="true"><svg class="ico"><use href="#i-search"></use></svg></span>
-      <label class="sr-only" for="palette-eingabe">Gespräche, Projekte oder Befehle suchen</label>
-      <input id="palette-eingabe" class="palette-eingabe" type="search" autocomplete="off" spellcheck="false" placeholder="Gespräche durchsuchen, Projekt wechseln oder Befehl wählen …">
+      <label class="sr-only" for="palette-eingabe" data-i18n="ui.palette_label">Search conversations, projects, or commands</label>
+      <input id="palette-eingabe" class="palette-eingabe" type="search" autocomplete="off" spellcheck="false" placeholder="Search conversations, switch project, or choose a command …" data-i18n-placeholder="ui.palette_placeholder">
       <label class="sr-only" for="palette-backend">Backend filtern</label>
       <select id="palette-backend" class="eingabe palette-backend" aria-label="Backend filtern">
         <option value="">Alle Backends</option>
@@ -1866,7 +1866,7 @@
         <option value="kimi">Kimi</option>
         <option value="local">Lokal</option>
       </select>
-      <button class="knopf icon ghost" type="button" data-schliessen="dlg-palette" aria-label="Schließen">
+      <button class="knopf icon ghost" type="button" data-schliessen="dlg-palette" aria-label="Close" data-i18n-aria-label="ui.close">
         <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </div>
@@ -1874,8 +1874,8 @@
     <ul id="palette-liste" class="palette-liste" role="listbox" aria-label="Ergebnisse"></ul>
     <footer class="palette-fuss">
       <span>Pfeiltasten navigieren</span>
-      <span>Enter öffnen</span>
-      <span>Esc schließen</span>
+      <span data-i18n="ui.palette_enter_open">Enter open</span>
+      <span data-i18n="ui.palette_esc_close">Esc close</span>
     </footer>
   </div>
 </dialog>
@@ -1893,7 +1893,7 @@
     <footer class="dialog-fuss">
       <div class="dialog-knoepfe">
         <button class="knopf" type="button" data-schliessen="dlg-endgueltig">Im Papierkorb lassen</button>
-        <button id="endgueltig-ja" class="knopf gefahr-voll" type="button">Endgültig löschen</button>
+        <button id="endgueltig-ja" class="knopf gefahr-voll" type="button" data-i18n="ui.delete_permanently">Delete permanently</button>
       </div>
     </footer>
   </div>
@@ -1939,7 +1939,7 @@
   <div class="dialog-form">
     <header class="dialog-kopf">
       <h2 id="ordner-titel" data-i18n="dialog.pick_folder">Choose folder</h2>
-      <button class="knopf icon ghost" type="button" data-schliessen="dlg-ordner" aria-label="Schließen">
+      <button class="knopf icon ghost" type="button" data-schliessen="dlg-ordner" aria-label="Close" data-i18n-aria-label="ui.close">
         <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </header>
@@ -1963,7 +1963,7 @@
           <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
           <span class="knopf-text">Nach oben</span>
         </button>
-        <button id="o-waehlen" class="knopf primaer" type="button" disabled>Diesen Ordner wählen</button>
+        <button id="o-waehlen" class="knopf primaer" type="button" disabled data-i18n="ui.select_this_folder">Select this folder</button>
       </div>
     </footer>
   </div>
@@ -1982,8 +1982,8 @@
     </div>
     <footer class="dialog-fuss">
       <div class="dialog-knoepfe">
-        <button id="einr-neu-pruefen" class="knopf" type="button">Erneut prüfen</button>
-        <button id="einr-zu" class="knopf primaer" type="button" data-schliessen="dlg-einrichten">Schließen</button>
+        <button id="einr-neu-pruefen" class="knopf" type="button" data-i18n="ui.recheck">Check again</button>
+        <button id="einr-zu" class="knopf primaer" type="button" data-schliessen="dlg-einrichten" data-i18n="ui.close">Close</button>
       </div>
     </footer>
   </div>
@@ -2006,7 +2006,7 @@
       <div id="plan-tabelle" class="plan-tabelle"></div>
       <ul id="plan-flags" class="plan-flags"></ul>
       <details id="plan-unveraendert" class="plan-unveraendert" hidden>
-        <summary>Nicht geändert</summary>
+        <summary data-i18n="ui.unchanged">Unchanged</summary>
         <ul id="plan-unveraendert-liste"></ul>
       </details>
       <p id="plan-fehler" class="feld-fehler" role="alert"></p>
@@ -2016,7 +2016,7 @@
       <div class="dialog-knoepfe">
         <button id="plan-neu" class="knopf" type="button" hidden>Vorschau neu laden</button>
         <button id="plan-abbrechen" class="knopf" type="button" data-schliessen="dlg-aenderung">Abbrechen</button>
-        <button id="plan-uebernehmen" class="knopf primaer" type="button">Übernehmen</button>
+        <button id="plan-uebernehmen" class="knopf primaer" type="button" data-i18n="ui.apply">Apply</button>
       </div>
     </footer>
   </div>
@@ -2067,13 +2067,13 @@
       <h2 id="fr-titel" data-i18n="dialog.approval_needed">Approval needed</h2>
     </header>
     <div class="dialog-koerper">
-      <p id="fr-text" class="ue-text">Der Lauf möchte ein schreibendes Werkzeug aufrufen und wartet auf deine Entscheidung.</p>
+      <p id="fr-text" class="ue-text" data-i18n="ui.approval_text">The run wants to call a writing tool and is waiting for your decision.</p>
       <dl class="fr-daten">
         <dt>Server</dt><dd id="fr-server" class="mono"></dd>
         <dt>Werkzeug</dt><dd id="fr-tool" class="mono"></dd>
         <dt>Argumente</dt><dd><pre id="fr-args" class="mono fr-args"></pre></dd>
       </dl>
-      <p class="feld-info">Das Werkzeug kann Daten außerhalb dieses Laufs ändern. Ohne Entscheidung gilt der Aufruf nach 10 Minuten als abgelehnt; das Modell bekommt dann einen Fehlertext.</p>
+      <p class="feld-info" data-i18n="ui.approval_hint">The tool may modify data outside this run. Without a decision, the call is denied after 10 minutes; the model then receives an error message.</p>
       <p id="fr-fehler" class="feld-fehler" role="alert"></p>
     </div>
     <footer class="dialog-fuss">
@@ -2098,16 +2098,16 @@
         <p id="ue-bleibt" class="feld-info"></p>
         <div id="ue-konflikt" class="konflikt-box" hidden>
           <p class="konflikt-titel"><span id="ue-konflikt-ikone" class="ikone-slot"></span><span id="ue-konflikt-titel"></span></p>
-          <p>Diese Dateien wurden im echten Ordner geändert, seit die Arbeitskopie entstand. Wähle, wie du vorgehen möchtest:</p>
+          <p data-i18n="ui.conflict_dialog_text">These files changed in the real folder after the workcopy was created. Choose how to proceed:</p>
           <ul id="ue-konflikt-liste" class="konflikt-liste mono"></ul>
           <div id="ue-konflikt-wege" class="konflikt-wege">
             <button id="ue-branch" class="knopf primaer" type="button" data-i18n="apply.conflict_save_branch">Save to new Git branch</button>
-            <button id="ue-ohne-konflikte" class="knopf" type="button">Nur konfliktfreie Dateien übernehmen</button>
+            <button id="ue-ohne-konflikte" class="knopf" type="button" data-i18n="ui.apply_non_conflicting">Apply only non-conflicting files</button>
             <p id="ue-branch-hinweis" class="feld-info" hidden></p>
           </div>
           <label class="haken" for="ue-konflikt-ok">
             <input id="ue-konflikt-ok" type="checkbox">
-            <span>Ich habe verstanden: Beim Überschreiben gehen diese Änderungen im echten Ordner verloren.</span>
+            <span data-i18n="ui.overwrite_ack">I understand: overwriting discards these changes in the real folder.</span>
           </label>
         </div>
         <div id="ue-branch-ergebnis" class="branch-ergebnis" hidden>
@@ -2124,7 +2124,7 @@
     <footer class="dialog-fuss">
       <div class="dialog-knoepfe">
         <button id="ue-abbrechen" class="knopf" type="button" data-schliessen="dlg-uebernehmen">Abbrechen</button>
-        <button id="ue-ja" class="knopf primaer" type="button">Übernehmen</button>
+        <button id="ue-ja" class="knopf primaer" type="button" data-i18n="ui.apply">Apply</button>
       </div>
     </footer>
   </div>
@@ -2244,7 +2244,7 @@
 
 <template id="t-lauf">
   <li class="lauf-li">
-    <input class="lauf-wahl" type="checkbox" tabindex="-1" aria-label="Gespräch markieren">
+    <input class="lauf-wahl" type="checkbox" tabindex="-1" aria-label="Select conversation" data-i18n-aria-label="ui.select_conversation">
     <button class="lauf" type="button">
       <span data-f="punkt" class="lauf-punkt" hidden><span class="sr-only">Ungelesen</span></span>
       <span class="lauf-r1">
@@ -2261,7 +2261,7 @@
     <button class="lauf-auftraege" type="button" aria-label="Auftragsstatus anzeigen" aria-expanded="false" popovertarget="lauf-auftragskarte" popovertargetaction="show">
       <svg class="ico" aria-hidden="true"><use href="#i-task"></use></svg>
     </button>
-    <button class="lauf-mehr" type="button" aria-haspopup="menu" aria-label="Aktionen für dieses Gespräch" title="Aktionen (auch Rechtsklick)">
+    <button class="lauf-mehr" type="button" aria-haspopup="menu" aria-label="Actions for this conversation" data-i18n-aria-label="ui.conversation_actions" title="Actions (or right-click)" data-i18n-title="ui.actions_context_title">
       <svg class="ico" aria-hidden="true"><use href="#i-dots"></use></svg>
     </button>
   </li>
@@ -2276,10 +2276,10 @@
         <span data-f="name" class="gruppe-name"></span>
         <span data-f="anzahl" class="gruppe-anzahl zahl"></span>
       </button>
-      <button class="gruppe-neu klein-knopf" type="button" aria-label="Neues Gespräch in diesem Arbeitsraum" title="Neues Gespräch in diesem Arbeitsraum" hidden>
+      <button class="gruppe-neu klein-knopf" type="button" aria-label="New conversation in this workspace" data-i18n-aria-label="ui.new_conversation_workspace" title="New conversation in this workspace" data-i18n-title="ui.new_conversation_workspace" hidden>
         <svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg>
       </button>
-      <button class="gruppe-mehr klein-knopf" type="button" aria-haspopup="menu" aria-label="Aktionen für dieses Projekt" title="Aktionen für dieses Projekt" hidden>
+      <button class="gruppe-mehr klein-knopf" type="button" aria-haspopup="menu" aria-label="Actions for this project" data-i18n-aria-label="ui.project_actions" title="Actions for this project" data-i18n-title="ui.project_actions" hidden>
         <svg class="ico" aria-hidden="true"><use href="#i-dots"></use></svg>
       </button>
     </h3>
@@ -2366,7 +2366,7 @@
     </header>
     <div data-f="text" class="nachricht-text"></div>
     <footer class="nachricht-fuss">
-      <button data-f="verweis" class="knopf ghost klein-knopf" type="button">In Auftrag übernehmen</button>
+      <button data-f="verweis" class="knopf ghost klein-knopf" type="button" data-i18n="ui.insert_into_prompt">Insert into prompt</button>
       <button data-f="festhalten" class="knopf ghost klein-knopf" type="button" hidden>
         <span class="knopf-text">Festhalten</span>
       </button>
@@ -2428,7 +2428,7 @@
 </template>
 
 <template id="t-aend-karte">
-  <section class="ergebnis-karte" aria-label="Geänderte Dateien">
+  <section class="ergebnis-karte" aria-label="Changed files" data-i18n-aria-label="ui.changed_files">
     <header class="ergebnis-karte-kopf">
       <span data-f="ikone" class="ev-ikone"></span>
       <span data-f="titel" class="ergebnis-karte-titel"></span>
@@ -2440,7 +2440,7 @@
       <dd data-f="ziel" class="mono"></dd>
     </dl>
     <div class="ergebnis-karte-aktionen">
-      <button data-f="uebernehmen" class="knopf primaer" type="button">Übernehmen</button>
+      <button data-f="uebernehmen" class="knopf primaer" type="button" data-i18n="ui.apply">Apply</button>
       <button data-f="verwerfen" class="knopf gefahr" type="button">Verwerfen</button>
       <button data-f="anzeigen" class="knopf" type="button">Anzeigen</button>
     </div>
@@ -2453,7 +2453,7 @@
       <span class="ev-label">Du</span>
       <time data-f="zeit" class="ev-zeit zahl"></time>
     </header>
-    <button data-f="verweis" class="knopf ghost klein-knopf" type="button">In Auftrag übernehmen</button>
+    <button data-f="verweis" class="knopf ghost klein-knopf" type="button" data-i18n="ui.insert_into_prompt">Insert into prompt</button>
     <p data-f="text" class="auftrag-text"></p>
     <p data-f="anhaenge" class="auftrag-anhaenge" hidden></p>
     <p data-f="notizen" class="auftrag-anhaenge" hidden></p>
@@ -2515,7 +2515,7 @@
       <span data-f="name" class="ordner-name"></span>
       <span data-f="git" class="ordner-git" hidden>Git</span>
     </button>
-    <button class="knopf icon ghost ordner-auf" type="button" tabindex="-1" aria-label="Ordner öffnen">
+    <button class="knopf icon ghost ordner-auf" type="button" tabindex="-1" aria-label="Open folder" data-i18n-aria-label="ui.open_folder">
       <svg class="ico" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
     </button>
   </li>
@@ -2546,7 +2546,7 @@
     <thead>
       <tr>
         <th scope="col">System / Modell</th>
-        <th scope="col" class="num">Läufe / Sitzungen</th>
+        <th scope="col" class="num" data-i18n="ui.runs_sessions">Runs / sessions</th>
         <th scope="col" class="num">Anfragen</th>
         <th scope="col" class="num" title="Frisch verarbeitete Tokens: Eingabe ohne Cache + in den Cache geschrieben + Ausgabe. Ohne „Cache gelesen“.">Tokens neu</th>
         <th scope="col" class="num" title="Aus dem Cache gelesene Eingabe">Cache gelesen</th>
@@ -2561,7 +2561,7 @@
 <template id="t-kosten-zeile">
   <tr>
     <th scope="row" data-f="name" data-label="Backend"></th>
-    <td data-f="laeufe" class="num zahl" data-label="Läufe"></td>
+    <td data-f="laeufe" class="num zahl" data-label="Runs"></td>
     <td data-f="requests" class="num zahl" data-label="Anfragen"></td>
     <td data-f="tokens" class="num zahl" data-label="Tokens neu"></td>
     <td data-f="cache" class="num zahl" data-label="Cache gelesen"></td>
@@ -2575,7 +2575,7 @@
     <thead>
       <tr>
         <th scope="col">System / Modell</th>
-        <th scope="col" class="num">Läufe / Sitzungen</th>
+        <th scope="col" class="num" data-i18n="ui.runs_sessions">Runs / sessions</th>
         <th scope="col" class="num">Tokens</th>
         <th scope="col" class="num">Berechnet</th>
         <th scope="col" class="num">Gemeldet</th>
@@ -2589,7 +2589,7 @@
 <template id="t-geld-zeile">
   <tr>
     <th scope="row" data-f="name" data-label="Backend"></th>
-    <td data-f="laeufe" class="num zahl" data-label="Läufe"></td>
+    <td data-f="laeufe" class="num zahl" data-label="Runs"></td>
     <td data-f="tokens" class="num zahl" data-label="Tokens"></td>
     <td data-f="berechnet" class="num zahl" data-label="Berechnet"></td>
     <td data-f="gemeldet" class="num zahl" data-label="Gemeldet"></td>
