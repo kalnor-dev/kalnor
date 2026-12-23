@@ -110,6 +110,11 @@ pub fn id_gueltig(wert: &str) -> bool {
 }
 
 /// Erzeugt eine neue Freigabe-ID aus `/dev/urandom`.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler`, wenn `/dev/urandom` nicht geoeffnet oder gelesen
+/// werden kann.
 pub fn neue_id() -> Result<String, ProviderFehler> {
     let mut datei = File::open("/dev/urandom")?;
     let mut bytes = [0_u8; HEX_LAENGE / 2];
@@ -134,6 +139,12 @@ pub fn jetzt_ms() -> u64 {
 
 /// Legt die Anfrage an (der Lauf ruft das vor dem Warten auf). `ablauf_ms` ist
 /// die Unix-Zeit in Millisekunden, ab der die Freigabe als abgelehnt gilt.
+///
+/// # Errors
+///
+/// Liefert `FreigabeFehler::UngueltigeId` fuer ungueltige IDs oder
+/// `FreigabeFehler::Io`, wenn Verzeichnis oder Request-Datei nicht angelegt
+/// werden koennen.
 pub fn anfrage_ablegen(
     daten: &Path,
     run_id: &RunId,
@@ -167,6 +178,12 @@ pub fn anfrage_ablegen(
 
 /// Entscheidet eine offene Freigabe. Gemeinsame Kernfunktion von Terminal,
 /// `kalnor approve` und Arbeitsflaeche; der erste Entscheider gewinnt.
+///
+/// # Errors
+///
+/// Liefert `FreigabeFehler::UngueltigeId`, `FreigabeFehler::UngueltigerEntscheider`,
+/// `FreigabeFehler::Unbekannt`, `FreigabeFehler::Abgelaufen`,
+/// `FreigabeFehler::SchonEntschieden` oder `FreigabeFehler::Io`.
 pub fn entscheiden(
     daten: &Path,
     run_id: &RunId,
@@ -262,6 +279,11 @@ pub fn entscheidung_lesen_mit_zeit(
 /// zaehlt nicht. `zwischen` laeuft in jeder Runde (Warten, Terminal, Laufzeitgrenze)
 /// und kann das Warten mit einem Fehler beenden; Abbruch beendet es mit
 /// `Abgebrochen`.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler::Abgebrochen` bei gesetztem Abbruchsignal oder den
+/// Fehler der `zwischen`-Pruefung.
 pub fn abwarten(
     daten: &Path,
     run_id: &RunId,

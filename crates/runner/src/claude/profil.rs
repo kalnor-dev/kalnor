@@ -50,6 +50,13 @@ pub struct ClaudeProfil {
 ///
 /// Der Prompt darf nicht leer sein und nicht mit `-` beginnen, damit er nicht
 /// als Flag gelesen werden kann.
+///
+/// # Errors
+///
+/// Liefert `ClaudeFehler::LeererPrompt`, `ClaudeFehler::PromptBeginntMitBindestrich`,
+/// `ClaudeFehler::WertBeginntMitBindestrich` oder `ClaudeFehler::WertUngueltig`,
+/// wenn Prompt, Modell, Werkzeuge, Regeln, Budget oder optionale Flag-Werte
+/// ungueltig sind.
 pub fn claude_args(profil: &ClaudeProfil, prompt: &str) -> Result<Vec<OsString>, ClaudeFehler> {
     if prompt.is_empty() {
         return Err(ClaudeFehler::LeererPrompt);
@@ -154,6 +161,12 @@ fn pruefe_wert(name: &str, wert: &str) -> Result<(), ClaudeFehler> {
 }
 
 /// Prueft einen positiven Dezimalbetrag (`^[0-9]+(\.[0-9]{1,4})?$` mit mindestens einer Ziffer > 0).
+///
+/// # Errors
+///
+/// Liefert `ClaudeFehler::WertBeginntMitBindestrich`, wenn `wert` mit `-`
+/// beginnt, oder `ClaudeFehler::WertUngueltig`, wenn das Dezimalformat oder
+/// die Bedingung `> 0` verletzt wird.
 pub fn pruefe_budget(name: &str, wert: &str) -> Result<(), ClaudeFehler> {
     pruefe_wert(name, wert)?;
     let (vor, nach) = match wert.split_once('.') {

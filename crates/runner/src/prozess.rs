@@ -27,6 +27,11 @@ pub struct ProzessStat {
 
 impl ProzessStat {
     /// Liest und parst den Status eines Prozesses.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `StatFehler::Io`, wenn `/proc/<pid>/stat` nicht lesbar ist, oder
+    /// `StatFehler::Ungueltig`, wenn der Inhalt nicht dem erwarteten Format entspricht.
     pub fn lesen(pid: u32) -> Result<ProzessStat, StatFehler> {
         let text = fs::read_to_string(format!("/proc/{pid}/stat"))?;
         Self::parse(&text)
@@ -36,6 +41,11 @@ impl ProzessStat {
     ///
     /// Der Kommandoname darf Leerzeichen und Klammern enthalten; massgeblich
     /// ist die letzte schliessende Klammer.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `StatFehler::Ungueltig`, wenn Pflichtfelder fehlen oder Zahlen
+    /// nicht parsbar sind.
     pub fn parse(text: &str) -> Result<ProzessStat, StatFehler> {
         let klammer_auf = text.find('(').ok_or(StatFehler::Ungueltig)?;
         let klammer_zu = text.rfind(')').ok_or(StatFehler::Ungueltig)?;
@@ -87,6 +97,11 @@ pub(crate) fn kommando_name(pid: u32) -> Option<String> {
 /// Signalisiert eine PID ueber einen pidfd, ohne cgroup-Pruefung.
 ///
 /// Liefert `Ok(false)`, wenn der Prozess bereits verschwunden ist.
+///
+/// # Errors
+///
+/// Liefert `ProzessFehler::UngueltigePid` fuer ungueltige PIDs oder
+/// `ProzessFehler::Io` bei Fehlern von `pidfd_open` bzw. `pidfd_send_signal`.
 pub fn signalisiere_pid(pid: u32, signal: Signal) -> Result<bool, ProzessFehler> {
     let pid_wert = Pid::from_raw(pid as i32).ok_or(ProzessFehler::UngueltigePid)?;
     let pidfd = match pidfd_open(pid_wert, PidfdFlags::empty()) {
@@ -106,8 +121,20 @@ pub fn signalisiere_pid(pid: u32, signal: Signal) -> Result<bool, ProzessFehler>
 ///
 /// Zuerst wird der pidfd geoeffnet, danach wird `/proc/<pid>/stat` gegen die
 /// erwartete Startzeit geprueft und abschliessend ueber genau diesen pidfd
-/// signalisiert. Eine zwischenzeitlich wiederverwendete PID wird nie
 /// signalisiert.
+///
+/// # Errors
+///
+/// Liefert `ProzessFehler::UngueltigePid`, `ProzessFehler::Stat` oder
+/// `ProzessFehler::Io`, wenn PID, Startzeitpruefung oder pidfd-Signalisierung
+/// fehlschlagen. Eine zwischenzeitlich wiederverwendete PID wird nie
+/// signalisiert.
+///
+/// # Errors
+///
+/// Liefert `ProzessFehler::UngueltigePid`, `ProzessFehler::Stat` oder
+/// `ProzessFehler::Io`, wenn PID, Startzeitpruefung oder pidfd-Signalisierung
+/// fehlschlagen.
 pub fn signalisiere_supervisor(
     pid: u32,
     erwartete_startzeit: u64,
@@ -140,6 +167,11 @@ pub fn signalisiere_supervisor(
 ///
 /// Zuerst wird der pidfd geoeffnet, danach wird `/proc/<pid>/cgroup` auf die
 /// Lauf-cgroup geprueft. Eine fremde PID wird nie signalisiert.
+///
+/// # Errors
+///
+/// Liefert `ProzessFehler::UngueltigePid` oder `ProzessFehler::Io`, wenn die
+/// PID ungueltig ist oder cgroup-Pruefung bzw. pidfd-Signalisierung fehlschlagen.
 pub fn signalisiere_cgroup_mitglied(
     pid: u32,
     anzeige_pfad: &Path,

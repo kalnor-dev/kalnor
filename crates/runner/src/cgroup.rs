@@ -32,6 +32,12 @@ pub struct LaufCgroup {
 
 impl LaufCgroup {
     /// Prueft die Vorbedingungen und legt die Lauf-cgroup an.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler::WurzelNichtAbsolut`, `CgroupFehler::KeinCgroup2Dateisystem`,
+    /// `CgroupFehler::CgroupKillFehlt`, `CgroupFehler::NichtBeschreibbar` oder
+    /// `CgroupFehler::Io`, wenn die cgroup-Umgebung oder das Anlegen fehlschlaegt.
     pub fn vorbereiten(run_id: &RunId, wurzel: &Path) -> Result<LaufCgroup, CgroupFehler> {
         if !wurzel.is_absolute() {
             return Err(CgroupFehler::WurzelNichtAbsolut);
@@ -68,6 +74,11 @@ impl LaufCgroup {
     /// Der Pfad, unter dem ein Lauf dieses Prozesses (oder eines Kindes, das in
     /// dessen cgroup startet) seine Lauf-cgroup anlegt: `<wurzel>/<eigene cgroup>/kalnor/<run>`.
     /// Legt nichts an; dient dem Nachweis, dass eine Lauf-cgroup weg ist, auch ohne PID-Datei.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler`, wenn die eigene cgroup aus `/proc/self/cgroup`
+    /// nicht bestimmt werden kann.
     pub fn erwarteter_pfad(run_id: &RunId, wurzel: &Path) -> Result<PathBuf, CgroupFehler> {
         let eigene = eigene_cgroup_pfad()?;
         let relativ = eigene.strip_prefix("/").unwrap_or(eigene.as_path());
@@ -93,6 +104,10 @@ impl LaufCgroup {
     }
 
     /// Traegt eine PID in die Lauf-cgroup ein.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler::Io`, wenn `cgroup.procs` nicht beschrieben werden kann.
     pub fn eintragen(&self, pid: u32) -> Result<(), CgroupFehler> {
         let inhalt = format!("{pid}\n");
         fs::write(self.pfad.join("cgroup.procs"), inhalt.as_bytes())?;
@@ -100,6 +115,10 @@ impl LaufCgroup {
     }
 
     /// Liest die aktuell eingetragenen Prozess-IDs.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler::Io`, wenn `cgroup.procs` nicht gelesen werden kann.
     pub fn mitglieder(&self) -> Result<Vec<u32>, CgroupFehler> {
         let text = fs::read_to_string(self.pfad.join("cgroup.procs"))?;
         Ok(text
@@ -109,12 +128,22 @@ impl LaufCgroup {
     }
 
     /// Sendet `cgroup.kill` und beendet damit alle Mitglieder.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler::Io`, wenn `cgroup.kill` nicht beschrieben werden kann.
     pub fn kill(&self) -> Result<(), CgroupFehler> {
         fs::write(self.pfad.join("cgroup.kill"), b"1")?;
         Ok(())
     }
 
     /// Liest den Wert `populated` aus `cgroup.events`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler::Io`, wenn `cgroup.events` nicht lesbar ist, oder
+    /// `CgroupFehler::UngueltigerInhalt`, wenn der `populated`-Eintrag fehlt oder
+    /// nicht als `u8` parsbar ist.
     pub fn populated(&self) -> Result<u8, CgroupFehler> {
         let text = fs::read_to_string(self.pfad.join("cgroup.events"))?;
         for zeile in text.lines() {
@@ -135,6 +164,11 @@ impl LaufCgroup {
     }
 
     /// Wartet, bis `populated` auf `0` steht oder die Frist abgelaufen ist.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler`, wenn `cgroup.events` waehrend des Wartens nicht
+    /// lesbar oder ungueltig ist.
     pub fn warte_auf_leer(&self, frist: Duration) -> Result<bool, CgroupFehler> {
         let ende = Instant::now() + frist;
         loop {
@@ -149,6 +183,11 @@ impl LaufCgroup {
     }
 
     /// Entfernt die Lauf-cgroup, sofern sie existiert.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `CgroupFehler::Io`, wenn `remove_dir` aus einem anderen Grund als
+    /// `NotFound` fehlschlaegt.
     pub fn entfernen(&self) -> Result<(), CgroupFehler> {
         match fs::remove_dir(&self.pfad) {
             Ok(()) => Ok(()),

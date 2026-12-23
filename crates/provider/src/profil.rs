@@ -273,17 +273,27 @@ impl Default for FehlerRegeln {
 /// verdrahtet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnbieterProfil {
+    /// Kurzer Anbietername (z. B. `deepseek`, `kimi`, `local`).
     pub name: String,
+    /// Basis-URL der Anbieter-API.
     pub base_url: String,
+    /// Konfiguriertes Standardmodell.
     pub modell: String,
+    /// Name der Umgebungsvariable fuer den API-Schluessel.
     pub schluessel_variable: String,
+    /// Vertraulichkeitsklasse fuer Datenflusspruefungen.
     pub klasse: Vertraulichkeitsklasse,
+    /// Umgang mit Reasoning-Feldern in Anfrage und Antwort.
     pub reasoning: ReasoningRegel,
+    /// Erwartetes Format von Werkzeug-Ergebnismeldungen.
     pub tool_message_form: ToolMessageForm,
+    /// Feldname fuer die Ausgabetoken-Obergrenze.
     pub token_grenzfeld: TokenGrenzFeld,
+    /// Regel zur Erkennung von erschöpftem Guthaben oder Kontingent.
     pub quota_fehler: QuotaFehlerRegel,
     /// Fehlerklassen: Codes und Wartegrenze.
     pub fehler: FehlerRegeln,
+    /// Authentifizierungsverfahren gegenueber der API.
     pub auth: AuthArt,
     /// Anzahl der HTTP-Versuche inklusive des ersten Versuchs.
     pub versuche: usize,

@@ -37,6 +37,11 @@ const ZEILE_MAX: usize = 1024 * 1024;
 
 impl Rohstrom {
     /// Oeffnet oder ersetzt die Rohstromdatei fuer eine Lauf-ID und einen Kanal.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `RohstromFehler`, wenn Verzeichnis, Datei oder zstd-Encoder nicht
+    /// erstellt werden koennen.
     pub fn oeffnen(
         verzeichnis: &Path,
         run_id: &RunId,
@@ -54,6 +59,10 @@ impl Rohstrom {
     }
 
     /// Haengt gelesene Bytes nach der Geheimnisfilterung an.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `RohstromFehler`, wenn das Schreiben in den zstd-Encoder fehlschlaegt.
     pub fn schreiben(&mut self, inhalt: &[u8]) -> Result<(), RohstromFehler> {
         self.rest.extend_from_slice(inhalt);
         if let Some(ende) = self.rest.iter().rposition(|b| *b == b'\n') {
@@ -68,6 +77,11 @@ impl Rohstrom {
     }
 
     /// Schliesst den Kompressor ab und leert alle Puffer.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `RohstromFehler`, wenn Restbytes nicht geschrieben oder der
+    /// zstd-Encoder nicht sauber abgeschlossen werden kann.
     pub fn abschliessen(mut self) -> Result<(), RohstromFehler> {
         if !self.rest.is_empty() {
             let block = std::mem::take(&mut self.rest);
@@ -85,6 +99,11 @@ pub struct RohstromWache {
 
 impl RohstromWache {
     /// Oeffnet den Rohstrom fuer eine Lauf-ID und einen Kanal.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `RohstromFehler`, wenn der zugrundeliegende `Rohstrom` nicht
+    /// geoeffnet werden kann.
     pub fn oeffnen(
         verzeichnis: &Path,
         run_id: &RunId,
@@ -97,6 +116,10 @@ impl RohstromWache {
     }
 
     /// Schreibt gelesene Bytes, falls der Rohstrom geoeffnet ist.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `RohstromFehler`, wenn das Schreiben fehlschlaegt.
     pub fn schreiben(&mut self, inhalt: &[u8]) -> Result<(), RohstromFehler> {
         match &mut self.inner {
             Some(rohstrom) => rohstrom.schreiben(inhalt),
@@ -105,6 +128,10 @@ impl RohstromWache {
     }
 
     /// Schliesst den Rohstrom genau einmal ab.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `RohstromFehler`, wenn das Abschliessen fehlschlaegt.
     pub fn abschliessen(&mut self) -> Result<(), RohstromFehler> {
         match self.inner.take() {
             Some(rohstrom) => rohstrom.abschliessen(),
@@ -128,6 +155,11 @@ fn rohstrom_pfad(verzeichnis: &Path, run_id: &RunId, kanal: Kanal) -> std::path:
 }
 
 /// Loescht nur eigene Rohstromdateien in `verzeichnis`, die aelter als `frist` sind.
+///
+/// # Errors
+///
+/// Liefert `RohstromFehler`, wenn das Verzeichnis nicht gelesen oder eine
+/// abgelaufene Rohstromdatei nicht geloescht werden kann.
 pub fn rohstrom_aufraeumen(verzeichnis: &Path, frist: Duration) -> Result<usize, RohstromFehler> {
     let grenze = SystemTime::now()
         .checked_sub(frist)

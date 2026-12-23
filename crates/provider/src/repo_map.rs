@@ -89,6 +89,11 @@ impl Default for RepoMapOptionen {
 }
 
 /// Fuehrt das Built-in-Werkzeug `repo_map` fuer eine `WerkzeugAnfrage` aus.
+///
+/// # Errors
+///
+/// Liefert eine verstaendliche Fehlermeldung, wenn der Startpfad ungueltig,
+/// geschuetzt oder nicht lesbar ist.
 pub fn ausfuehren(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
     let ziel = if anfrage.pfad.trim().is_empty() {
         "."
@@ -123,6 +128,12 @@ pub fn ausfuehren(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAnt
 
 /// Erzeugt die deterministische Struktur- und Symbolkarte fuer `relativ` unterhalb von `basis`.
 /// Gibt `(text, gekuerzt)` zurueck.
+///
+/// # Errors
+///
+/// Liefert eine Fehlermeldung, wenn `relativ` ausserhalb von `basis` liegt,
+/// eine gesperrte Geheimnisdatei bzw. ein geschuetztes Verzeichnis trifft oder
+/// das Einlesen fehlschlaegt.
 pub fn repo_map_erzeugen(
     basis: &Path,
     relativ: &str,

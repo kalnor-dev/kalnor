@@ -115,6 +115,13 @@ impl CodexProfil {
 ///
 /// Der Prompt darf nicht leer sein und nicht mit `-` beginnen, damit er nicht
 /// als Flag gelesen werden kann. Das Arbeitsverzeichnis muss absolut sein.
+///
+/// # Errors
+///
+/// Liefert `CodexFehler::LeererPrompt`, `CodexFehler::PromptBeginntMitBindestrich`,
+/// `CodexFehler::ArbeitsverzeichnisNichtAbsolut`, `CodexFehler::WertBeginntMitBindestrich`
+/// oder `CodexFehler::PfadUngueltig`, wenn Prompt, Arbeitsverzeichnis, Bildpfade
+/// oder optionale Konfigurationswerte die Pruefung nicht bestehen.
 pub fn codex_args(
     profil: &CodexProfil,
     prompt: &str,

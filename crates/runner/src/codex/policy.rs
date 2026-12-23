@@ -144,6 +144,17 @@ pub fn pruefe_codex_policy(args: &[OsString], env: &BTreeMap<String, String>) ->
         }
     }
 
+    pruefe_codex_rechte(&argumente, &konfig, &mut verstoesse);
+    verstoesse.extend(crate::gemeinsam::pruefe_egress_proxy_env(env));
+
+    verstoesse
+}
+
+fn pruefe_codex_rechte(
+    argumente: &[String],
+    konfig: &[(String, String)],
+    verstoesse: &mut Vec<String>,
+) {
     // Rechte: Sandbox-Flags (`-s`, `--sandbox`, `sandbox_mode`) sind verboten, sie ueberstimmen
     // das Rechteprofil und damit den Schutz des Abo-Tokens. Verlangt ist genau das Profil
     // `kalnor` mit Dateisystem-Tabelle (mit mindestens einem `none`-Eintrag) und Netz-Schalter.
@@ -175,7 +186,7 @@ pub fn pruefe_codex_policy(args: &[OsString], env: &BTreeMap<String, String>) ->
     ) {
         verstoesse.push("permissions_network".to_owned());
     }
-    for (schluessel, _) in &konfig {
+    for (schluessel, _) in konfig {
         if schluessel.starts_with("permissions")
             && ![
                 "permissions.kalnor.filesystem",
@@ -187,9 +198,6 @@ pub fn pruefe_codex_policy(args: &[OsString], env: &BTreeMap<String, String>) ->
             verstoesse.push("permissions_fremd".to_owned());
         }
     }
-    verstoesse.extend(crate::gemeinsam::pruefe_egress_proxy_env(env));
-
-    verstoesse
 }
 
 fn marker(name: &str) -> String {

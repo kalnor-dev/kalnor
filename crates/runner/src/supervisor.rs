@@ -47,6 +47,12 @@ impl Supervisor {
     ///
     /// Das Ziel wird in einem eigenen Thread bedient; ein blockierendes Ziel
     /// verzoegert weder Aufraeumen noch Rueckkehr.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `SupervisorFehler`, wenn die Konfiguration ungueltig ist, cgroup-,
+    /// PID-Datei-, Rohstrom- oder Prozessstart fehlschlagen, der Beitritts-Handschlag
+    /// scheitert oder das Kind nicht mehr verfuegbar ist.
     pub fn laufen<Z: ZeilenZiel + Send + 'static>(
         &self,
         ziel: Z,
@@ -60,25 +66,8 @@ impl Supervisor {
 
         let start = Instant::now();
 
-        let cgroup = LaufCgroup::vorbereiten(
-            &self.konfiguration.run_id,
-            &self.konfiguration.cgroup_wurzel,
-        )?;
-        let mut lauf_wache = LaufWache::neu(cgroup.clone(), self.konfiguration.kill_frist);
-
-        let eigene_pid = std::process::id();
-        let eigene_startzeit = ProzessStat::lesen(eigene_pid)?.startzeit;
-
-        if let Some(pfad) = &self.konfiguration.pid_datei {
-            let daten = PidDatei {
-                cgroup_pfad: cgroup.pfad().to_path_buf(),
-                supervisor_pid: eigene_pid,
-                supervisor_startzeit: eigene_startzeit,
-                kind_pid: 0,
-                kind_startzeit: 0,
-            };
-            PidDatei::schreiben(pfad, daten)?;
-        }
+        let (cgroup, mut lauf_wache, eigene_pid, eigene_startzeit) =
+            self.cgroup_und_pid_vorbereiten()?;
 
         let kind = Kind::starten(&self.konfiguration, &cgroup)?;
         let mut kind_wache = KindWache::neu(kind, self.konfiguration.kill_frist);
@@ -100,46 +89,14 @@ impl Supervisor {
             .stdout
             .take()
             .ok_or(SupervisorFehler::KindVerschwunden)?;
-        if let Err(fehler) = warte_auf_handschlag(&mut stdout, self.konfiguration.beitritt_frist) {
-            // Der Waechter setzt Abbruch oder Zeitlimit, bevor er SIGTERM an die cgroup
-            // schickt. Endet das Kind danach vor dem Handschlag, ist das die Folge dieses
-            // Signals und kein Beitrittsfehler: Der Lauf schliesst ueber den normalen
-            // Beendenpfad mit dem gesetzten Grund ab (Wurzel einsammeln, cgroup leeren).
-            let vom_waechter_beendet = fehler == KIND_ENDETE_VOR_BEITRITT
-                && matches!(
-                    zustand.grund_holen(),
-                    Some(Grund::Abgebrochen | Grund::Timeout)
-                );
-            if !vom_waechter_beendet {
-                return Err(self.beitritt_fehler(fehler, &cgroup));
-            }
-        }
-
-        let kind_startzeit = ProzessStat::lesen(
-            kind_wache
-                .kind_mut()
-                .ok_or(SupervisorFehler::KindVerschwunden)?
-                .pid,
-        )?
-        .startzeit;
-        kind_wache
-            .kind_mut()
-            .ok_or(SupervisorFehler::KindVerschwunden)?
-            .startzeit = kind_startzeit;
-
-        if let Some(pfad) = &self.konfiguration.pid_datei {
-            let daten = PidDatei {
-                cgroup_pfad: cgroup.pfad().to_path_buf(),
-                supervisor_pid: eigene_pid,
-                supervisor_startzeit: eigene_startzeit,
-                kind_pid: kind_wache
-                    .kind_mut()
-                    .ok_or(SupervisorFehler::KindVerschwunden)?
-                    .pid,
-                kind_startzeit,
-            };
-            PidDatei::schreiben(pfad, daten)?;
-        }
+        self.handschlag_und_pid_aktualisieren(
+            &mut stdout,
+            &mut kind_wache,
+            &cgroup,
+            &zustand,
+            eigene_pid,
+            eigene_startzeit,
+        )?;
 
         let stderr = kind_wache
             .kind_mut()
@@ -149,113 +106,27 @@ impl Supervisor {
             .take()
             .ok_or(SupervisorFehler::KindVerschwunden)?;
 
-        let stdout_roh = match &self.konfiguration.rohstrom_verzeichnis {
-            Some(verzeichnis) => Some(Rohstrom::oeffnen(
-                verzeichnis,
-                &self.konfiguration.run_id,
-                Kanal::Stdout,
-            )?),
-            None => None,
-        };
-        let stderr_roh = match &self.konfiguration.rohstrom_verzeichnis {
-            Some(verzeichnis) => Some(Rohstrom::oeffnen(
-                verzeichnis,
-                &self.konfiguration.run_id,
-                Kanal::Stderr,
-            )?),
-            None => None,
-        };
+        let (stdout_roh, stderr_roh) = self.oeffne_rohstroeme()?;
 
         let status = Arc::new(PumpStatus::neu());
         let ausgabe_abbrechen = Arc::new(AtomicBool::new(false));
         let (ziel_sender, ziel_empfaenger) = sync_channel::<Zeile>(KANAL_KAPAZITAET);
         let ziel_status = Arc::new(ZielStatus::neu());
 
-        let pump_stdout = thread::spawn({
-            let sender = ziel_sender.clone();
-            let status = Arc::clone(&status);
-            let abbrechen = Arc::clone(&ausgabe_abbrechen);
-            let max = self.konfiguration.max_zeilenlaenge;
-            move || {
-                pumpe(
-                    Kanal::Stdout,
-                    BufReader::new(stdout),
-                    sender,
-                    max,
-                    status,
-                    abbrechen,
-                    stdout_roh,
-                )
-            }
-        });
-        let pump_stderr = thread::spawn({
-            let sender = ziel_sender;
-            let status = Arc::clone(&status);
-            let abbrechen = Arc::clone(&ausgabe_abbrechen);
-            let max = self.konfiguration.max_zeilenlaenge;
-            move || {
-                pumpe(
-                    Kanal::Stderr,
-                    BufReader::new(stderr),
-                    sender,
-                    max,
-                    status,
-                    abbrechen,
-                    stderr_roh,
-                )
-            }
-        });
+        let (pump_stdout, pump_stderr, ziel_handle) = self.starte_ausgabe_threads(
+            stdout,
+            stderr,
+            stdout_roh,
+            stderr_roh,
+            ziel,
+            ziel_sender,
+            ziel_empfaenger,
+            &status,
+            &ausgabe_abbrechen,
+            &ziel_status,
+        );
 
-        let ziel_handle = thread::spawn({
-            let ziel_status = Arc::clone(&ziel_status);
-            let pumpen = [pump_stdout.thread().clone(), pump_stderr.thread().clone()];
-            move || ziel_zustellen(ziel, ziel_empfaenger, ziel_status, pumpen)
-        });
-
-        let stdin_empf = self
-            .konfiguration
-            .stdin_kanal
-            .as_ref()
-            .and_then(|s| s.lock().ok().and_then(|mut g| g.take()));
-        let stdin_stopp = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let pump_stdin = if self.konfiguration.stdin_daten.is_some() || stdin_empf.is_some() {
-            let daten = self.konfiguration.stdin_daten.clone();
-            let stopp = std::sync::Arc::clone(&stdin_stopp);
-            let mut stdin = kind_wache
-                .kind_mut()
-                .ok_or(SupervisorFehler::KindVerschwunden)?
-                .child
-                .stdin
-                .take()
-                .ok_or(SupervisorFehler::KindVerschwunden)?;
-            Some(thread::spawn(move || {
-                use std::io::Write as _;
-                use std::sync::atomic::Ordering;
-                use std::sync::mpsc::RecvTimeoutError;
-                if let Some(d) = daten
-                    && (stdin.write_all(&d).is_err() || stdin.flush().is_err())
-                {
-                    drop(stdin);
-                    return;
-                }
-                if let Some(rx) = stdin_empf {
-                    while !stopp.load(Ordering::Relaxed) {
-                        match rx.recv_timeout(std::time::Duration::from_millis(50)) {
-                            Ok(msg) => {
-                                if stdin.write_all(&msg).is_err() || stdin.flush().is_err() {
-                                    break;
-                                }
-                            }
-                            Err(RecvTimeoutError::Timeout) => continue,
-                            Err(RecvTimeoutError::Disconnected) => break,
-                        }
-                    }
-                }
-                drop(stdin);
-            }))
-        } else {
-            None
-        };
+        let (stdin_stopp, pump_stdin) = self.starte_stdin_pumpe(&mut kind_wache)?;
 
         let ergebnis_roh = self.lauf_schleife(
             &mut kind_wache,
@@ -271,11 +142,229 @@ impl Supervisor {
         if let Some(handle) = pump_stdin {
             let _ = handle.join();
         }
-        let ergebnis_roh = ergebnis_roh?;
+        let mut ergebnis_roh = ergebnis_roh?;
 
         waechter_wache.abschliessen();
 
-        let mut ausgabe_detail = ergebnis_roh.ausgabe_detail;
+        let (ausgabe_detail, ziel_blockiert) = self.pumpen_und_ziel_abschliessen(
+            ergebnis_roh.ausgabe_detail.take(),
+            pump_stdout,
+            pump_stderr,
+            ziel_handle,
+            &status,
+            &ausgabe_abbrechen,
+            &ziel_status,
+        );
+
+        lauf_wache.abschliessen();
+
+        Ok(baue_abschluss(
+            ergebnis_roh,
+            ausgabe_detail,
+            ziel_blockiert,
+            start,
+        ))
+    }
+
+    fn cgroup_und_pid_vorbereiten(
+        &self,
+    ) -> Result<(LaufCgroup, LaufWache, u32, u64), SupervisorFehler> {
+        let cgroup = LaufCgroup::vorbereiten(
+            &self.konfiguration.run_id,
+            &self.konfiguration.cgroup_wurzel,
+        )?;
+        let lauf_wache = LaufWache::neu(cgroup.clone(), self.konfiguration.kill_frist);
+        let eigene_pid = std::process::id();
+        let eigene_startzeit = ProzessStat::lesen(eigene_pid)?.startzeit;
+        if let Some(pfad) = &self.konfiguration.pid_datei {
+            let daten = PidDatei {
+                cgroup_pfad: cgroup.pfad().to_path_buf(),
+                supervisor_pid: eigene_pid,
+                supervisor_startzeit: eigene_startzeit,
+                kind_pid: 0,
+                kind_startzeit: 0,
+            };
+            PidDatei::schreiben(pfad, daten)?;
+        }
+        Ok((cgroup, lauf_wache, eigene_pid, eigene_startzeit))
+    }
+
+    fn handschlag_und_pid_aktualisieren(
+        &self,
+        stdout: &mut std::process::ChildStdout,
+        kind_wache: &mut KindWache,
+        cgroup: &LaufCgroup,
+        zustand: &BeendenZustand,
+        eigene_pid: u32,
+        eigene_startzeit: u64,
+    ) -> Result<(), SupervisorFehler> {
+        if let Err(fehler) = warte_auf_handschlag(stdout, self.konfiguration.beitritt_frist) {
+            // Der Waechter setzt Abbruch oder Zeitlimit, bevor er SIGTERM an die cgroup
+            // schickt. Endet das Kind danach vor dem Handschlag, ist das die Folge dieses
+            // Signals und kein Beitrittsfehler: Der Lauf schliesst ueber den normalen
+            // Beendenpfad mit dem gesetzten Grund ab (Wurzel einsammeln, cgroup leeren).
+            let vom_waechter_beendet = fehler == KIND_ENDETE_VOR_BEITRITT
+                && matches!(
+                    zustand.grund_holen(),
+                    Some(Grund::Abgebrochen | Grund::Timeout)
+                );
+            if !vom_waechter_beendet {
+                return Err(self.beitritt_fehler(fehler, cgroup));
+            }
+        }
+
+        let kind_pid = kind_wache
+            .kind_mut()
+            .ok_or(SupervisorFehler::KindVerschwunden)?
+            .pid;
+        let kind_startzeit = ProzessStat::lesen(kind_pid)?.startzeit;
+        kind_wache
+            .kind_mut()
+            .ok_or(SupervisorFehler::KindVerschwunden)?
+            .startzeit = kind_startzeit;
+
+        if let Some(pfad) = &self.konfiguration.pid_datei {
+            let daten = PidDatei {
+                cgroup_pfad: cgroup.pfad().to_path_buf(),
+                supervisor_pid: eigene_pid,
+                supervisor_startzeit: eigene_startzeit,
+                kind_pid,
+                kind_startzeit,
+            };
+            PidDatei::schreiben(pfad, daten)?;
+        }
+        Ok(())
+    }
+
+    fn oeffne_rohstroeme(&self) -> Result<(Option<Rohstrom>, Option<Rohstrom>), SupervisorFehler> {
+        let Some(verzeichnis) = &self.konfiguration.rohstrom_verzeichnis else {
+            return Ok((None, None));
+        };
+        let stdout_roh = Rohstrom::oeffnen(verzeichnis, &self.konfiguration.run_id, Kanal::Stdout)?;
+        let stderr_roh = Rohstrom::oeffnen(verzeichnis, &self.konfiguration.run_id, Kanal::Stderr)?;
+        Ok((Some(stdout_roh), Some(stderr_roh)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn starte_ausgabe_threads<Z: ZeilenZiel + Send + 'static>(
+        &self,
+        stdout: std::process::ChildStdout,
+        stderr: std::process::ChildStderr,
+        stdout_roh: Option<Rohstrom>,
+        stderr_roh: Option<Rohstrom>,
+        ziel: Z,
+        ziel_sender: std::sync::mpsc::SyncSender<Zeile>,
+        ziel_empfaenger: std::sync::mpsc::Receiver<Zeile>,
+        status: &Arc<PumpStatus>,
+        ausgabe_abbrechen: &Arc<AtomicBool>,
+        ziel_status: &Arc<ZielStatus>,
+    ) -> (
+        thread::JoinHandle<()>,
+        thread::JoinHandle<()>,
+        thread::JoinHandle<()>,
+    ) {
+        let pump_stdout = thread::spawn({
+            let sender = ziel_sender.clone();
+            let status = Arc::clone(status);
+            let abbrechen = Arc::clone(ausgabe_abbrechen);
+            let max = self.konfiguration.max_zeilenlaenge;
+            move || {
+                pumpe(
+                    Kanal::Stdout,
+                    BufReader::new(stdout),
+                    sender,
+                    max,
+                    status,
+                    abbrechen,
+                    stdout_roh,
+                )
+            }
+        });
+        let pump_stderr = thread::spawn({
+            let sender = ziel_sender;
+            let status = Arc::clone(status);
+            let abbrechen = Arc::clone(ausgabe_abbrechen);
+            let max = self.konfiguration.max_zeilenlaenge;
+            move || {
+                pumpe(
+                    Kanal::Stderr,
+                    BufReader::new(stderr),
+                    sender,
+                    max,
+                    status,
+                    abbrechen,
+                    stderr_roh,
+                )
+            }
+        });
+        let ziel_handle = thread::spawn({
+            let ziel_status = Arc::clone(ziel_status);
+            let pumpen = [pump_stdout.thread().clone(), pump_stderr.thread().clone()];
+            move || ziel_zustellen(ziel, ziel_empfaenger, ziel_status, pumpen)
+        });
+        (pump_stdout, pump_stderr, ziel_handle)
+    }
+
+    fn starte_stdin_pumpe(
+        &self,
+        kind_wache: &mut KindWache,
+    ) -> Result<(Arc<AtomicBool>, Option<thread::JoinHandle<()>>), SupervisorFehler> {
+        let stdin_empf = self
+            .konfiguration
+            .stdin_kanal
+            .as_ref()
+            .and_then(|s| s.lock().ok().and_then(|mut g| g.take()));
+        let stdin_stopp = Arc::new(AtomicBool::new(false));
+        if self.konfiguration.stdin_daten.is_none() && stdin_empf.is_none() {
+            return Ok((stdin_stopp, None));
+        }
+        let daten = self.konfiguration.stdin_daten.clone();
+        let stopp = Arc::clone(&stdin_stopp);
+        let mut stdin = kind_wache
+            .kind_mut()
+            .ok_or(SupervisorFehler::KindVerschwunden)?
+            .child
+            .stdin
+            .take()
+            .ok_or(SupervisorFehler::KindVerschwunden)?;
+        let handle = thread::spawn(move || {
+            use std::io::Write as _;
+            use std::sync::mpsc::RecvTimeoutError;
+            if let Some(d) = daten
+                && (stdin.write_all(&d).is_err() || stdin.flush().is_err())
+            {
+                drop(stdin);
+                return;
+            }
+            if let Some(rx) = stdin_empf {
+                while !stopp.load(Ordering::Relaxed) {
+                    match rx.recv_timeout(Duration::from_millis(50)) {
+                        Ok(msg) => {
+                            if stdin.write_all(&msg).is_err() || stdin.flush().is_err() {
+                                break;
+                            }
+                        }
+                        Err(RecvTimeoutError::Timeout) => continue,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                }
+            }
+            drop(stdin);
+        });
+        Ok((stdin_stopp, Some(handle)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pumpen_und_ziel_abschliessen(
+        &self,
+        mut ausgabe_detail: Option<String>,
+        pump_stdout: thread::JoinHandle<()>,
+        pump_stderr: thread::JoinHandle<()>,
+        ziel_handle: thread::JoinHandle<()>,
+        status: &Arc<PumpStatus>,
+        ausgabe_abbrechen: &Arc<AtomicBool>,
+        ziel_status: &Arc<ZielStatus>,
+    ) -> (Option<String>, bool) {
         let pumpen_fertig = warte_auf_pumpen(
             &pump_stdout,
             &pump_stderr,
@@ -299,37 +388,13 @@ impl Supervisor {
         }
 
         let ziel_blockiert =
-            !warte_auf_ziel(&ziel_status, self.konfiguration.ausgabe_nachlauf_frist);
+            !warte_auf_ziel(ziel_status, self.konfiguration.ausgabe_nachlauf_frist);
         if ziel_blockiert {
             drop(ziel_handle);
         } else {
             let _ = ziel_handle.join();
         }
-
-        lauf_wache.abschliessen();
-
-        let ausgabe_vollstaendig = ausgabe_detail.is_none();
-        let mut grund = ergebnis_roh.grund;
-        if !matches!(grund, Grund::Timeout | Grund::Abgebrochen)
-            && let Some(text) = ausgabe_detail.clone()
-        {
-            grund = Grund::Fehler(text);
-        }
-
-        Ok(Abschlussergebnis {
-            beendigung: ergebnis_roh.beendigung,
-            grund,
-            ausgabe_vollstaendig,
-            ausgabe_detail,
-            dauer_ms: start.elapsed().as_millis(),
-            ueberlebende: ergebnis_roh.ueberlebende,
-            ziel_blockiert,
-            aufraeum_fehler: ergebnis_roh.aufraeum_fehler,
-            cgroup_entfernt: ergebnis_roh.cgroup_entfernt,
-            rest_nach_wurzel: ergebnis_roh.rest_nach_wurzel,
-            nachlauf_ms: ergebnis_roh.nachlauf_ms,
-            cgroup_kill: ergebnis_roh.cgroup_kill,
-        })
+        (ausgabe_detail, ziel_blockiert)
     }
 
     fn beitritt_fehler(&self, grund: &str, cgroup: &LaufCgroup) -> SupervisorFehler {
@@ -484,10 +549,46 @@ struct LaufErgebnisRoh {
     cgroup_kill: bool,
 }
 
+fn baue_abschluss(
+    ergebnis_roh: LaufErgebnisRoh,
+    ausgabe_detail: Option<String>,
+    ziel_blockiert: bool,
+    start: Instant,
+) -> Abschlussergebnis {
+    let ausgabe_vollstaendig = ausgabe_detail.is_none();
+    let mut grund = ergebnis_roh.grund;
+    if !matches!(grund, Grund::Timeout | Grund::Abgebrochen)
+        && let Some(text) = ausgabe_detail.clone()
+    {
+        grund = Grund::Fehler(text);
+    }
+
+    Abschlussergebnis {
+        beendigung: ergebnis_roh.beendigung,
+        grund,
+        ausgabe_vollstaendig,
+        ausgabe_detail,
+        dauer_ms: start.elapsed().as_millis(),
+        ueberlebende: ergebnis_roh.ueberlebende,
+        ziel_blockiert,
+        aufraeum_fehler: ergebnis_roh.aufraeum_fehler,
+        cgroup_entfernt: ergebnis_roh.cgroup_entfernt,
+        rest_nach_wurzel: ergebnis_roh.rest_nach_wurzel,
+        nachlauf_ms: ergebnis_roh.nachlauf_ms,
+        cgroup_kill: ergebnis_roh.cgroup_kill,
+    }
+}
+
 /// Fuehrt eine Waisen-Recovery anhand einer PID-Datei aus.
 ///
 /// Die PID-Datei wird hier bewusst nie entfernt: Der Aufrufer entscheidet erst
 /// nach dem erfolgreichen Ledger-Schritt, wann sie geloescht werden darf.
+///
+/// # Errors
+///
+/// Liefert `RecoveryFehler::PidDatei`, wenn die PID-Datei existiert, aber nicht
+/// lesbar oder ungueltig ist, oder `RecoveryFehler::Cgroup`, wenn das Aufraeumen
+/// der verwaisten Lauf-cgroup fehlschlaegt.
 pub fn recover(pfad: &Path) -> Result<RecoveryAktion, RecoveryFehler> {
     let daten = match PidDatei::lesen(pfad) {
         Ok(daten) => daten,

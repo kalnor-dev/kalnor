@@ -53,11 +53,47 @@ enum KindZeile {
 /// Ergebnis einer Werkzeug-Ausfuehrung.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WerkzeugErgebnis {
+    /// Textausgabe des Werkzeugs bei Erfolg (leer bei Fehler).
     pub inhalt: String,
+    /// Fehlermeldung, falls das Werkzeug fehlgeschlagen ist.
     pub fehler: Option<String>,
     /// Exit-Code fuer das Ledger bei einem Fehler-Ergebnis (z. B. 124 bei
     /// Fristablauf eines Befehls); ohne Angabe gilt 1.
     pub exit_code: Option<i64>,
+}
+
+fn anfrage_bauen(
+    id: u64,
+    name: &str,
+    argumente: &Value,
+    geheimnisdateien_frei: bool,
+) -> WerkzeugAnfrage {
+    let text_von = |schluessel: &str| {
+        argumente
+            .get(schluessel)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    WerkzeugAnfrage {
+        id,
+        werkzeug: name.to_owned(),
+        pfad: text_von("path").unwrap_or_default(),
+        muster: text_von("pattern"),
+        offset: argumente.get("offset").and_then(Value::as_u64),
+        limit: argumente.get("limit").and_then(Value::as_u64),
+        inhalt: text_von("content"),
+        alt: text_von("old"),
+        neu: text_von("new"),
+        befehl: text_von("command"),
+        timeout_s: argumente.get("timeout_s").and_then(Value::as_u64),
+        line_numbers: argumente.get("line_numbers").and_then(Value::as_bool),
+        case_insensitive: argumente.get("case_insensitive").and_then(Value::as_bool),
+        regex: argumente.get("regex").and_then(Value::as_bool),
+        file_glob: text_von("file_glob"),
+        max_chars: argumente.get("max_chars").and_then(Value::as_u64),
+        max_depth: argumente.get("max_depth").and_then(Value::as_u64),
+        geheimnisdateien_frei,
+    }
 }
 
 /// Lebender Werkzeug-Kindprozess in einer eigenen Lauf-cgroup.
@@ -84,6 +120,11 @@ pub struct WerkzeugKind {
 
 impl WerkzeugKind {
     /// Startet das Kind ueber Trampolin und bwrap in der Lese-Sandbox.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn `bwrap`, `seccomp`, Arbeitskopie,
+    /// Lauf-cgroup, PID-Datei oder der Kindstart fehlschlagen.
     pub fn starten(spez: &ProviderLaufSpez) -> Result<WerkzeugKind, ProviderFehler> {
         pruefe_bwrap_overlay()?;
         // Ohne Filter startet das Kind nie: auf nicht unterstuetzten
@@ -246,6 +287,12 @@ impl WerkzeugKind {
     /// Warten bricht ab, sobald `abbruch` gesetzt ist. Jede Abweichung vom
     /// Zeilenprotokoll (zu lange Zeile, ungueltiges JSON, Antwort ohne passende
     /// Anfrage) beendet das Kind und liefert einen Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler::Abgebrochen`, `ProviderFehler::Zeitueberschritten`
+    /// oder `ProviderFehler::Werkzeug`, wenn Kommunikation, Frist, Groessengrenze
+    /// oder Zeilenprotokoll verletzt werden.
     pub fn ausfuehren(
         &mut self,
         name: &str,
@@ -254,34 +301,9 @@ impl WerkzeugKind {
         abbruch: &Abbruch,
     ) -> Result<WerkzeugErgebnis, ProviderFehler> {
         let ende = Instant::now() + frist;
-        let text_von = |schluessel: &str| {
-            argumente
-                .get(schluessel)
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        };
         self.naechste_id += 1;
         let id = self.naechste_id;
-        let anfrage = WerkzeugAnfrage {
-            id,
-            werkzeug: name.to_owned(),
-            pfad: text_von("path").unwrap_or_default(),
-            muster: text_von("pattern"),
-            offset: argumente.get("offset").and_then(Value::as_u64),
-            limit: argumente.get("limit").and_then(Value::as_u64),
-            inhalt: text_von("content"),
-            alt: text_von("old"),
-            neu: text_von("new"),
-            befehl: text_von("command"),
-            timeout_s: argumente.get("timeout_s").and_then(Value::as_u64),
-            line_numbers: argumente.get("line_numbers").and_then(Value::as_bool),
-            case_insensitive: argumente.get("case_insensitive").and_then(Value::as_bool),
-            regex: argumente.get("regex").and_then(Value::as_bool),
-            file_glob: text_von("file_glob"),
-            max_chars: argumente.get("max_chars").and_then(Value::as_u64),
-            max_depth: argumente.get("max_depth").and_then(Value::as_u64),
-            geheimnisdateien_frei: self.geheimnisdateien_frei,
-        };
+        let anfrage = anfrage_bauen(id, name, argumente, self.geheimnisdateien_frei);
 
         // Zwischen zwei Anfragen darf das Kind nichts senden.
         match self.antworten.as_ref().map(Receiver::try_recv) {
@@ -309,6 +331,34 @@ impl WerkzeugKind {
             .flush()
             .map_err(|fehler| ProviderFehler::Werkzeug(fehler.to_string()))?;
 
+        let antwort = self.antwort_empfangen(id, name, frist, ende, abbruch)?;
+        if SCHREIBENDE_WERKZEUGE.contains(&name) {
+            self.oben_pruefen()?;
+        }
+        let fehler = if antwort.ok {
+            None
+        } else {
+            Some(antwort.inhalt.clone())
+        };
+        Ok(WerkzeugErgebnis {
+            exit_code: if antwort.ok { None } else { antwort.exit_code },
+            inhalt: if antwort.ok {
+                antwort.inhalt
+            } else {
+                String::new()
+            },
+            fehler,
+        })
+    }
+
+    fn antwort_empfangen(
+        &mut self,
+        id: u64,
+        name: &str,
+        frist: Duration,
+        ende: Instant,
+        abbruch: &Abbruch,
+    ) -> Result<WerkzeugAntwort, ProviderFehler> {
         let mut naechste_groesse = Instant::now() + GROESSEN_INTERVALL;
         let empfangen = loop {
             if abbruch.ist_gesetzt() {
@@ -357,23 +407,7 @@ impl WerkzeugKind {
                 antwort.id
             )));
         }
-        if SCHREIBENDE_WERKZEUGE.contains(&name) {
-            self.oben_pruefen()?;
-        }
-        let fehler = if antwort.ok {
-            None
-        } else {
-            Some(antwort.inhalt.clone())
-        };
-        Ok(WerkzeugErgebnis {
-            exit_code: if antwort.ok { None } else { antwort.exit_code },
-            inhalt: if antwort.ok {
-                antwort.inhalt
-            } else {
-                String::new()
-            },
-            fehler,
-        })
+        Ok(antwort)
     }
 
     /// Prueft die Groesse von `oben`; bei Ueberschreitung wird das Kind
@@ -434,6 +468,11 @@ impl WerkzeugKind {
 
     /// Beendet das Kind ueber `cgroup.kill`, wartet auf Leerlaufen und
     /// entfernt die Lauf-cgroup. Idempotent.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler::Werkzeug`, wenn `cgroup.kill`, das Leerlaufen
+    /// oder das Entfernen der Lauf-cgroup fehlschlaegt.
     pub fn beenden(&mut self, frist: Duration) -> Result<(), ProviderFehler> {
         if self.beendet {
             return Ok(());

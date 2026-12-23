@@ -15,8 +15,11 @@ pub enum ProviderFehler {
     Netzwerk(String),
     /// Endgueltiger HTTP-Fehler nach erschöpfter Wiederholung.
     Http {
+        /// HTTP-Statuscode der Antwort.
         status: u16,
+        /// Optionaler anbieterspezifischer Fehlercode.
         code: Option<String>,
+        /// Redigierter Fehlertext fuer Diagnose und Anzeige.
         detail: String,
         /// Fehlerklasse der Antwort (contract 0.20.0).
         klasse: FehlerKlasse,

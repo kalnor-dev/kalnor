@@ -302,79 +302,7 @@ pub fn anfrage_umsetzen(profil: &AnbieterProfil, intern: &Value) -> Value {
         }
     };
     for nachricht in verlauf {
-        let rolle = nachricht.get("role").and_then(Value::as_str).unwrap_or("");
-        if rolle == "tool" {
-            let mut block = Map::new();
-            block.insert("type".to_owned(), json!("tool_result"));
-            block.insert(
-                "tool_use_id".to_owned(),
-                nachricht
-                    .get("tool_call_id")
-                    .cloned()
-                    .unwrap_or_else(|| json!("")),
-            );
-            // Das interne Feld `is_error` setzt die Schleife (nur bei `anthropic_messages`).
-            if nachricht.get("is_error").and_then(Value::as_bool) == Some(true) {
-                block.insert("is_error".to_owned(), json!(true));
-            }
-            if let Some(inhalt) = tool_result_inhalt(nachricht) {
-                block.insert("content".to_owned(), inhalt);
-            }
-            ergebnisse.push(Value::Object(block));
-            continue;
-        }
-        abschliessen(&mut ergebnisse, &mut nachrichten);
-        match rolle {
-            "system" => {
-                let text = text_inhalt(nachricht);
-                if !text.is_empty() {
-                    system.push(text);
-                }
-            }
-            "user" => {
-                let mut bloecke = user_bloecke(nachricht);
-                if let Some(letzte) = nachrichten.last_mut()
-                    && letzte.get("role").and_then(Value::as_str) == Some("user")
-                    && let Some(arr) = letzte.get_mut("content").and_then(Value::as_array_mut)
-                {
-                    arr.append(&mut bloecke);
-                } else {
-                    nachrichten.push(json!({"role": "user", "content": bloecke}));
-                }
-            }
-            "assistant" => {
-                let blocks = if let Some(roh) = nachricht
-                    .get("anthropic_content")
-                    .and_then(Value::as_array)
-                    .filter(|b| !b.is_empty())
-                {
-                    roh.clone()
-                } else {
-                    let mut blocks = Vec::new();
-                    let text = text_inhalt(nachricht);
-                    if !text.trim().is_empty() {
-                        blocks.push(json!({"type": "text", "text": text}));
-                    }
-                    for aufruf in nachricht
-                        .get("tool_calls")
-                        .and_then(Value::as_array)
-                        .map_or(&[][..], Vec::as_slice)
-                    {
-                        blocks.push(json!({
-                            "type": "tool_use",
-                            "id": aufruf.get("id").cloned().unwrap_or_else(|| json!("")),
-                            "name": aufruf.pointer("/function/name").cloned().unwrap_or_else(|| json!("")),
-                            "input": argumente(aufruf),
-                        }));
-                    }
-                    blocks
-                };
-                if !blocks.is_empty() {
-                    nachrichten.push(json!({"role": "assistant", "content": blocks}));
-                }
-            }
-            _ => {}
-        }
+        verarbeite_nachricht(nachricht, &mut system, &mut ergebnisse, &mut nachrichten);
     }
     abschliessen(&mut ergebnisse, &mut nachrichten);
     if let Some(cache) = cache_control_ende(profil) {
@@ -419,6 +347,92 @@ pub fn anfrage_umsetzen(profil: &AnbieterProfil, intern: &Value) -> Value {
         koerper.insert("output_config".to_owned(), json!({"effort": stufe}));
     }
     Value::Object(koerper)
+}
+
+fn verarbeite_nachricht(
+    nachricht: &Value,
+    system: &mut Vec<String>,
+    ergebnisse: &mut Vec<Value>,
+    nachrichten: &mut Vec<Value>,
+) {
+    let rolle = nachricht.get("role").and_then(Value::as_str).unwrap_or("");
+    if rolle == "tool" {
+        let mut block = Map::new();
+        block.insert("type".to_owned(), json!("tool_result"));
+        block.insert(
+            "tool_use_id".to_owned(),
+            nachricht
+                .get("tool_call_id")
+                .cloned()
+                .unwrap_or_else(|| json!("")),
+        );
+        // Das interne Feld `is_error` setzt die Schleife (nur bei `anthropic_messages`).
+        if nachricht.get("is_error").and_then(Value::as_bool) == Some(true) {
+            block.insert("is_error".to_owned(), json!(true));
+        }
+        if let Some(inhalt) = tool_result_inhalt(nachricht) {
+            block.insert("content".to_owned(), inhalt);
+        }
+        ergebnisse.push(Value::Object(block));
+        return;
+    }
+    if !ergebnisse.is_empty() {
+        nachrichten.push(json!({"role": "user", "content": std::mem::take(ergebnisse)}));
+    }
+    match rolle {
+        "system" => {
+            let text = text_inhalt(nachricht);
+            if !text.is_empty() {
+                system.push(text);
+            }
+        }
+        "user" => {
+            let mut bloecke = user_bloecke(nachricht);
+            if let Some(letzte) = nachrichten.last_mut()
+                && letzte.get("role").and_then(Value::as_str) == Some("user")
+                && let Some(arr) = letzte.get_mut("content").and_then(Value::as_array_mut)
+            {
+                arr.append(&mut bloecke);
+            } else {
+                nachrichten.push(json!({"role": "user", "content": bloecke}));
+            }
+        }
+        "assistant" => {
+            let blocks = assistant_bloecke(nachricht);
+            if !blocks.is_empty() {
+                nachrichten.push(json!({"role": "assistant", "content": blocks}));
+            }
+        }
+        _ => {}
+    }
+}
+
+fn assistant_bloecke(nachricht: &Value) -> Vec<Value> {
+    if let Some(roh) = nachricht
+        .get("anthropic_content")
+        .and_then(Value::as_array)
+        .filter(|b| !b.is_empty())
+    {
+        return roh.clone();
+    }
+    let mut blocks = Vec::new();
+    let text = text_inhalt(nachricht);
+    if !text.trim().is_empty() {
+        blocks.push(json!({"type": "text", "text": text}));
+    }
+    for aufruf in nachricht
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+    {
+        blocks.push(json!({
+            "type": "tool_use",
+            "id": aufruf.get("id").cloned().unwrap_or_else(|| json!("")),
+            "name": aufruf.pointer("/function/name").cloned().unwrap_or_else(|| json!("")),
+            "input": argumente(aufruf),
+        }));
+    }
+    blocks
 }
 
 /// Setzt eine erfolgreiche Messages-Antwort in die interne Form (`choices[0].message`) um;
@@ -511,6 +525,7 @@ pub struct AnthropicStromAggregat {
 }
 
 impl AnthropicStromAggregat {
+    /// Erzeugt ein neues, leeres Aggregat fuer einen Anthropic-SSE-Strom.
     #[must_use]
     pub fn neu() -> Self {
         Self::default()
@@ -554,6 +569,12 @@ impl AnthropicStromAggregat {
 
     /// Verarbeitet den JSON-Inhalt eines `data`-Rahmens; liefert sichtbaren Text
     /// (nur `text_delta`, nie Thinking oder Werkzeugargumente).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `StromFehler::Ungueltig` bei ungueltigem JSON oder fehlenden
+    /// Pflichtfeldern, `StromFehler::Fehlerrahmen` bei `error`-Ereignissen oder
+    /// `StromFehler::ZuGross` bei Ueberschreiten der Aggregatgrenze.
     pub fn rahmen(&mut self, json_text: &str) -> Result<Option<String>, StromFehler> {
         let ereignis: Value =
             serde_json::from_str(json_text).map_err(|_| StromFehler::Ungueltig("json"))?;
@@ -572,89 +593,8 @@ impl AnthropicStromAggregat {
                 self.usage_mischen(nachricht.and_then(|n| n.get("usage")));
                 Ok(None)
             }
-            Some("content_block_start") => {
-                let index = index.ok_or(StromFehler::Ungueltig("index"))?;
-                let basis = ereignis
-                    .get("content_block")
-                    .and_then(Value::as_object)
-                    .cloned()
-                    .ok_or(StromFehler::Ungueltig("content_block"))?;
-                self.zaehlen(64)?;
-                let mut block = StromBlock {
-                    basis,
-                    ..StromBlock::default()
-                };
-                // Ein Startblock kann schon Inhalt tragen (`text`, `thinking`).
-                if let Some(text) = block
-                    .basis
-                    .remove("text")
-                    .and_then(|t| t.as_str().map(str::to_owned))
-                {
-                    block.text = text;
-                }
-                if let Some(t) = block
-                    .basis
-                    .remove("thinking")
-                    .and_then(|t| t.as_str().map(str::to_owned))
-                {
-                    block.thinking = t;
-                }
-                if let Some(s) = block
-                    .basis
-                    .remove("signature")
-                    .and_then(|t| t.as_str().map(str::to_owned))
-                {
-                    block.signatur = s;
-                }
-                let vorab = block.text.clone();
-                self.bloecke.insert(index, block);
-                if vorab.is_empty() {
-                    Ok(None)
-                } else {
-                    self.inhalt = true;
-                    Ok(Some(vorab))
-                }
-            }
-            Some("content_block_delta") => {
-                let index = index.ok_or(StromFehler::Ungueltig("index"))?;
-                let delta = ereignis
-                    .get("delta")
-                    .ok_or(StromFehler::Ungueltig("delta"))?;
-                let art = delta
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let teil = |feld: &str| {
-                    delta
-                        .get(feld)
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned()
-                };
-                let (feld, wert) = match art {
-                    "text_delta" => ("text", teil("text")),
-                    "thinking_delta" => ("thinking", teil("thinking")),
-                    "signature_delta" => ("signature", teil("signature")),
-                    "input_json_delta" => ("json", teil("partial_json")),
-                    // Unbekannte Deltas (kuenftige Blocktypen) aendern die Antwort nicht.
-                    _ => return Ok(None),
-                };
-                self.zaehlen(wert.len())?;
-                let block = self
-                    .bloecke
-                    .get_mut(&index)
-                    .ok_or(StromFehler::Ungueltig("block"))?;
-                match feld {
-                    "text" => block.text.push_str(&wert),
-                    "thinking" => block.thinking.push_str(&wert),
-                    "signature" => block.signatur.push_str(&wert),
-                    _ => block.json.push_str(&wert),
-                }
-                if feld != "signature" && !wert.is_empty() {
-                    self.inhalt = true;
-                }
-                Ok((feld == "text" && !wert.is_empty()).then_some(wert))
-            }
+            Some("content_block_start") => self.block_starten(index, &ereignis),
+            Some("content_block_delta") => self.block_delta(index, &ereignis),
             Some("content_block_stop") => {
                 if let Some(block) = index.and_then(|i| self.bloecke.get_mut(&i)) {
                     block.geschlossen = true;
@@ -684,6 +624,99 @@ impl AnthropicStromAggregat {
             // `ping` und kuenftige Ereignisse ohne Wirkung.
             _ => Ok(None),
         }
+    }
+
+    fn block_starten(
+        &mut self,
+        index: Option<u64>,
+        ereignis: &Value,
+    ) -> Result<Option<String>, StromFehler> {
+        let index = index.ok_or(StromFehler::Ungueltig("index"))?;
+        let basis = ereignis
+            .get("content_block")
+            .and_then(Value::as_object)
+            .cloned()
+            .ok_or(StromFehler::Ungueltig("content_block"))?;
+        self.zaehlen(64)?;
+        let mut block = StromBlock {
+            basis,
+            ..StromBlock::default()
+        };
+        // Ein Startblock kann schon Inhalt tragen (`text`, `thinking`).
+        if let Some(text) = block
+            .basis
+            .remove("text")
+            .and_then(|t| t.as_str().map(str::to_owned))
+        {
+            block.text = text;
+        }
+        if let Some(t) = block
+            .basis
+            .remove("thinking")
+            .and_then(|t| t.as_str().map(str::to_owned))
+        {
+            block.thinking = t;
+        }
+        if let Some(s) = block
+            .basis
+            .remove("signature")
+            .and_then(|t| t.as_str().map(str::to_owned))
+        {
+            block.signatur = s;
+        }
+        let vorab = block.text.clone();
+        self.bloecke.insert(index, block);
+        if vorab.is_empty() {
+            Ok(None)
+        } else {
+            self.inhalt = true;
+            Ok(Some(vorab))
+        }
+    }
+
+    fn block_delta(
+        &mut self,
+        index: Option<u64>,
+        ereignis: &Value,
+    ) -> Result<Option<String>, StromFehler> {
+        let index = index.ok_or(StromFehler::Ungueltig("index"))?;
+        let delta = ereignis
+            .get("delta")
+            .ok_or(StromFehler::Ungueltig("delta"))?;
+        let art = delta
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let teil = |feld: &str| {
+            delta
+                .get(feld)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let (feld, wert) = match art {
+            "text_delta" => ("text", teil("text")),
+            "thinking_delta" => ("thinking", teil("thinking")),
+            "signature_delta" => ("signature", teil("signature")),
+            "input_json_delta" => ("json", teil("partial_json")),
+            // Unbekannte Deltas (kuenftige Blocktypen) aendern die Antwort nicht.
+            _ => return Ok(None),
+        };
+        self.zaehlen(wert.len())?;
+        let block = self
+            .bloecke
+            .get_mut(&index)
+            .ok_or(StromFehler::Ungueltig("block"))?;
+        match feld {
+            "text" => block.text.push_str(&wert),
+            "thinking" => block.thinking.push_str(&wert),
+            "signature" => block.signatur.push_str(&wert),
+            _ => block.json.push_str(&wert),
+        }
+        if feld != "signature" && !wert.is_empty() {
+            self.inhalt = true;
+        }
+        Ok((feld == "text" && !wert.is_empty()).then_some(wert))
     }
 
     /// Die Antwort in der internen Form (`choices[0].message`, `anthropic_content` mit

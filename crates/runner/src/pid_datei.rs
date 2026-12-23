@@ -28,6 +28,11 @@ pub struct PidDatei {
 
 impl PidDatei {
     /// Schreibt die PID-Datei atomar: Tempodatei, fsync, rename, Verzeichnis-fsync.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `PidDateiFehler::Ungueltig`, wenn `pfad` keinen Dateinamen hat,
+    /// oder `PidDateiFehler::Io` bei Schreib-, Sync- oder Rename-Fehlern.
     pub fn schreiben(pfad: &Path, daten: PidDatei) -> Result<(), PidDateiFehler> {
         let verzeichnis = match pfad.parent() {
             Some(verzeichnis) if !verzeichnis.as_os_str().is_empty() => verzeichnis,
@@ -70,6 +75,11 @@ impl PidDatei {
     }
 
     /// Liest und validiert eine PID-Datei.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `PidDateiFehler::Io`, wenn die Datei nicht lesbar ist, oder
+    /// `PidDateiFehler::Ungueltig`, wenn Format oder Werte ungueltig sind.
     pub fn lesen(pfad: &Path) -> Result<PidDatei, PidDateiFehler> {
         let text = fs::read_to_string(pfad)?;
         Self::parse(&text)

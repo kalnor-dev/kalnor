@@ -551,62 +551,7 @@ impl ClaudeMapper {
             return ausgabe;
         };
         for block in content {
-            let Some(block) = block.as_object() else {
-                ausgabe.push(unbekannt("block:non_object", line));
-                continue;
-            };
-            match block.get("type").and_then(Value::as_str) {
-                Some("text") => match block.get("text") {
-                    Some(Value::String(text)) => {
-                        // Der fertige Text steht im Ledger; kein Teiltext mehr offen.
-                        self.strom_text.clear();
-                        ausgabe.push(geprueft(
-                            Payload::AssistantText(AssistentText {
-                                text: text.clone(),
-                                partial: None,
-                            }),
-                            line,
-                        ));
-                    }
-                    _ => ausgabe.push(unbekannt("block:assistant/text", line)),
-                },
-                Some("tool_use") => {
-                    let call_id = block
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
-                    let name = block
-                        .get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned();
-                    // Aufrufe ueber den Broker schreibt der Broker selbst (mit geschwaerztem
-                    // Ergebnis und auch fuer direkte Socket-Aufrufe); hier nicht doppelt.
-                    if name.starts_with(crate::gateway::GATEWAY_PRAEFIX) {
-                        self.broker_aufrufe.insert(call_id);
-                        redundante_bloecke += 1;
-                        continue;
-                    }
-                    let input = block.get("input").cloned().unwrap_or(Value::Null);
-                    ausgabe.push(geprueft(
-                        Payload::ToolCall(WerkzeugAufruf {
-                            call_id,
-                            name,
-                            input,
-                        }),
-                        line,
-                    ));
-                }
-                Some("thinking") => {
-                    self.assistant_thinking_bloecke += 1;
-                    redundante_bloecke += 1;
-                }
-                Some(anderes) => {
-                    ausgabe.push(unbekannt(&format!("block:assistant/{anderes}"), line))
-                }
-                None => ausgabe.push(unbekannt("block:assistant/fehlt", line)),
-            }
+            self.assistant_block(block, line, &mut ausgabe, &mut redundante_bloecke);
         }
         if ausgabe.is_empty() && redundante_bloecke > 0 {
             Vec::new()
@@ -614,6 +559,69 @@ impl ClaudeMapper {
             vec![unbekannt("assistant:empty_content", line)]
         } else {
             ausgabe
+        }
+    }
+
+    fn assistant_block(
+        &mut self,
+        block: &Value,
+        line: &str,
+        ausgabe: &mut Vec<Payload>,
+        redundante_bloecke: &mut u64,
+    ) {
+        let Some(block) = block.as_object() else {
+            ausgabe.push(unbekannt("block:non_object", line));
+            return;
+        };
+        match block.get("type").and_then(Value::as_str) {
+            Some("text") => match block.get("text") {
+                Some(Value::String(text)) => {
+                    // Der fertige Text steht im Ledger; kein Teiltext mehr offen.
+                    self.strom_text.clear();
+                    ausgabe.push(geprueft(
+                        Payload::AssistantText(AssistentText {
+                            text: text.clone(),
+                            partial: None,
+                        }),
+                        line,
+                    ));
+                }
+                _ => ausgabe.push(unbekannt("block:assistant/text", line)),
+            },
+            Some("tool_use") => {
+                let call_id = block
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                let name = block
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_owned();
+                // Aufrufe ueber den Broker schreibt der Broker selbst (mit geschwaerztem
+                // Ergebnis und auch fuer direkte Socket-Aufrufe); hier nicht doppelt.
+                if name.starts_with(crate::gateway::GATEWAY_PRAEFIX) {
+                    self.broker_aufrufe.insert(call_id);
+                    *redundante_bloecke += 1;
+                    return;
+                }
+                let input = block.get("input").cloned().unwrap_or(Value::Null);
+                ausgabe.push(geprueft(
+                    Payload::ToolCall(WerkzeugAufruf {
+                        call_id,
+                        name,
+                        input,
+                    }),
+                    line,
+                ));
+            }
+            Some("thinking") => {
+                self.assistant_thinking_bloecke += 1;
+                *redundante_bloecke += 1;
+            }
+            Some(anderes) => ausgabe.push(unbekannt(&format!("block:assistant/{anderes}"), line)),
+            None => ausgabe.push(unbekannt("block:assistant/fehlt", line)),
         }
     }
 

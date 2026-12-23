@@ -18,6 +18,7 @@ pub struct MarkupFilter {
 }
 
 impl MarkupFilter {
+    /// Erzeugt einen neuen, leeren Markup-Filter.
     #[must_use]
     pub fn neu() -> Self {
         Self::default()

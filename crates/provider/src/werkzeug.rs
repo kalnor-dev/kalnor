@@ -66,6 +66,7 @@ pub struct WerkzeugAnfrage {
     /// Laufende Nummer der Anfrage; das Kind antwortet mit derselben Nummer.
     #[serde(default)]
     pub id: u64,
+    /// Name des auszufuehrenden Werkzeugs.
     #[serde(rename = "tool")]
     pub werkzeug: String,
     /// Pfad relativ zum Arbeitsverzeichnis.
@@ -139,11 +140,15 @@ pub struct WerkzeugAntwort {
     /// Nummer der beantworteten Anfrage.
     #[serde(default)]
     pub id: u64,
+    /// Ob die Werkzeugausfuehrung erfolgreich war.
     pub ok: bool,
+    /// Ausgabentext oder Fehlermeldung des Werkzeugs.
     #[serde(rename = "content")]
     pub inhalt: String,
+    /// `true`, wenn `inhalt` wegen der Groessengrenze gekuerzt wurde.
     #[serde(rename = "truncated")]
     pub gekuerzt: bool,
+    /// Optionaler Hinweis zur Kuerzung oder Weiterbearbeitung.
     #[serde(rename = "hint")]
     pub hinweis: Option<String>,
     /// Exit-Code fuer das Ledger bei einem Fehler-Ergebnis mit eigener Zahl
@@ -184,6 +189,11 @@ impl WerkzeugAntwort {
     /// Escapes koennen den Inhalt bis auf das Sechsfache aufblaehen; ohne diese
     /// Kuerzung wuerde der Eltern-Prozess eine rechtmaessige Antwort als
     /// Protokollverletzung ablehnen.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `serde_json::Error`, wenn die Antwort nicht serialisiert werden
+    /// kann.
     pub fn als_zeile(&mut self) -> serde_json::Result<String> {
         loop {
             let zeile = serde_json::to_string(self)?;

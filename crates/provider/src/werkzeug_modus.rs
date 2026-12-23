@@ -116,6 +116,11 @@ fn kind_haerten() -> Result<(), ProviderFehler> {
 }
 
 /// Fuehrt den Werkzeug-Modus bis EOF auf stdin aus.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler`, wenn die Prozesshaertung, die Bestimmung des
+/// Arbeitsverzeichnisses oder die Ein-/Ausgabe auf stdin/stdout fehlschlaegt.
 pub fn werkzeug_modus_ausfuehren(zugriff: Zugriff) -> Result<(), ProviderFehler> {
     kind_haerten()?;
     // Das Kind erbt die strenge umask 077 des Hauptprozesses (dessen eigene

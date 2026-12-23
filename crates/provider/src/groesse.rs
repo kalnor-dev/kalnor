@@ -64,6 +64,12 @@ impl std::error::Error for GroessenFehler {}
 /// Arbeitskopie und meldet `ZuGross`, sobald die Summe `grenze` uebersteigt,
 /// und `ZuVieleEintraege` ueber `besuche` Eintraegen. Liefert die Summe. Ein
 /// fehlender `wurzel`-Ordner zaehlt als leer.
+///
+/// # Errors
+///
+/// Liefert `GroessenFehler::ZuGross`, wenn die Byte-Summe `grenze` uebersteigt,
+/// `GroessenFehler::ZuVieleEintraege` bei mehr als `besuche` Eintraegen oder
+/// `GroessenFehler::NichtLesbar` bei I/O-Fehlern.
 pub fn groesse_pruefen(wurzel: &Path, grenze: u64, besuche: usize) -> Result<u64, GroessenFehler> {
     match ordner_groesse(wurzel, besuche) {
         Ok(summe) if summe > grenze => Err(GroessenFehler::ZuGross {

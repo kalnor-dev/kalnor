@@ -568,7 +568,18 @@ pub(super) fn baue_tools(spez: &ProviderLaufSpez) -> Value {
 }
 
 pub(super) fn werkzeug_definitionen(zugriff: Zugriff) -> Value {
-    let mut werkzeuge = vec![
+    let mut werkzeuge = lese_werkzeug_definitionen();
+    if zugriff.schreibt() {
+        werkzeuge.extend(schreib_werkzeug_definitionen());
+    }
+    if zugriff.fuehrt_aus() {
+        werkzeuge.push(befehl_werkzeug_definition());
+    }
+    Value::Array(werkzeuge)
+}
+
+fn lese_werkzeug_definitionen() -> Vec<Value> {
+    vec![
         json!({
             "type": "function",
             "function": {
@@ -629,53 +640,64 @@ pub(super) fn werkzeug_definitionen(zugriff: Zugriff) -> Value {
                 }
             }
         }),
-        json!({
-            "type": "function",
-            "function": {
-                "name": "search",
-                "description": "Durchsucht Textdateien unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert .git, target, node_modules usw.).",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "pattern": {"type": "string", "description": "Gesuchte Teilzeichenkette oder regulärer Ausdruck (mit regex=true)"},
-                        "path": {"type": "string", "description": "Startpfad relativ zum Arbeitsverzeichnis"},
-                        "case_insensitive": {"type": "boolean", "description": "Groß-/Kleinschreibung ignorieren (Standard false)"},
-                        "regex": {"type": "boolean", "description": "Muster als regulären Ausdruck auswerten (Standard false)"},
-                        "file_glob": {"type": "string", "description": "Optionaler Dateifilter (z. B. '*.rs' oder 'src/**/*.ts')"}
-                    },
-                    "required": ["pattern", "path"]
-                }
+        search_werkzeug_definition(),
+        update_plan_werkzeug_definition(),
+    ]
+}
+
+fn search_werkzeug_definition() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "search",
+            "description": "Durchsucht Textdateien unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert .git, target, node_modules usw.).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string", "description": "Gesuchte Teilzeichenkette oder regulärer Ausdruck (mit regex=true)"},
+                    "path": {"type": "string", "description": "Startpfad relativ zum Arbeitsverzeichnis"},
+                    "case_insensitive": {"type": "boolean", "description": "Groß-/Kleinschreibung ignorieren (Standard false)"},
+                    "regex": {"type": "boolean", "description": "Muster als regulären Ausdruck auswerten (Standard false)"},
+                    "file_glob": {"type": "string", "description": "Optionaler Dateifilter (z. B. '*.rs' oder 'src/**/*.ts')"}
+                },
+                "required": ["pattern", "path"]
             }
-        }),
-        json!({
-            "type": "function",
-            "function": {
-                "name": "update_plan",
-                "description": "Pflegt einen kurzen strukturierten Arbeitsplan bei mehrschrittigen Aufgaben (bleibt bei langer Laufzeit und Kontext-Kompaktierung erhalten).",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "steps": {
-                            "type": "array",
-                            "description": "Geordnete Arbeitsschritte (höchstens 16)",
-                            "items": {
-                                "type": "object",
-                                "properties": {
-                                    "title": {"type": "string", "description": "Kurzer Schritttitel (max. 120 Zeichen)"},
-                                    "status": {"type": "string", "enum": ["pending", "in_progress", "done", "blocked"]}
-                                },
-                                "required": ["title", "status"]
-                            }
-                        },
-                        "notes": {"type": "string", "description": "Optionale knappe Notizen zu Entscheidungen oder Blockern"}
+        }
+    })
+}
+
+fn update_plan_werkzeug_definition() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "update_plan",
+            "description": "Pflegt einen kurzen strukturierten Arbeitsplan bei mehrschrittigen Aufgaben (bleibt bei langer Laufzeit und Kontext-Kompaktierung erhalten).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "description": "Geordnete Arbeitsschritte (höchstens 16)",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string", "description": "Kurzer Schritttitel (max. 120 Zeichen)"},
+                                "status": {"type": "string", "enum": ["pending", "in_progress", "done", "blocked"]}
+                            },
+                            "required": ["title", "status"]
+                        }
                     },
-                    "required": ["steps"]
-                }
+                    "notes": {"type": "string", "description": "Optionale knappe Notizen zu Entscheidungen oder Blockern"}
+                },
+                "required": ["steps"]
             }
-        }),
-    ];
-    if zugriff.schreibt() {
-        werkzeuge.push(json!({
+        }
+    })
+}
+
+fn schreib_werkzeug_definitionen() -> [Value; 2] {
+    [
+        json!({
             "type": "function",
             "function": {
                 "name": "write_file",
@@ -689,8 +711,8 @@ pub(super) fn werkzeug_definitionen(zugriff: Zugriff) -> Value {
                     "required": ["path", "content"]
                 }
             }
-        }));
-        werkzeuge.push(json!({
+        }),
+        json!({
             "type": "function",
             "function": {
                 "name": "replace_file",
@@ -705,24 +727,24 @@ pub(super) fn werkzeug_definitionen(zugriff: Zugriff) -> Value {
                     "required": ["path", "old", "new"]
                 }
             }
-        }));
-    }
-    if zugriff.fuehrt_aus() {
-        werkzeuge.push(json!({
-            "type": "function",
-            "function": {
-                "name": "execute_command",
-                "description": "Führt einen Shell-Befehl im Arbeitsordner ohne Netz aus; Frist in Sekunden (Standard 120, höchstens 900).",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "command": {"type": "string", "description": "Auszuführender Shell-Befehl"},
-                        "timeout_s": {"type": "integer", "description": "Frist in Sekunden (Standard 120, höchstens 900)"}
-                    },
-                    "required": ["command"]
-                }
+        }),
+    ]
+}
+
+fn befehl_werkzeug_definition() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "execute_command",
+            "description": "Führt einen Shell-Befehl im Arbeitsordner ohne Netz aus; Frist in Sekunden (Standard 120, höchstens 900).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "Auszuführender Shell-Befehl"},
+                    "timeout_s": {"type": "integer", "description": "Frist in Sekunden (Standard 120, höchstens 900)"}
+                },
+                "required": ["command"]
             }
-        }));
-    }
-    Value::Array(werkzeuge)
+        }
+    })
 }
