@@ -535,24 +535,11 @@ fn gueltiger_secret_name(name: &str) -> bool {
 }
 
 fn parse_env_keys(pfad: &Path) -> BTreeSet<String> {
-    let mut keys = BTreeSet::new();
-    let Ok(text) = fs::read_to_string(pfad) else {
-        return keys;
-    };
-    for zeile in text.lines() {
-        let t = zeile.trim();
-        if t.is_empty() || t.starts_with('#') {
-            continue;
-        }
-        let ohne_export = t.strip_prefix("export ").map(str::trim_start).unwrap_or(t);
-        if let Some((k, v)) = ohne_export.split_once('=') {
-            let k = k.trim();
-            if gueltiger_secret_name(k) && !v.trim().is_empty() {
-                keys.insert(k.to_owned());
-            }
-        }
-    }
-    keys
+    crate::konfig::lese_env_datei(pfad)
+        .into_iter()
+        .filter(|(k, v)| gueltiger_secret_name(k) && !v.is_empty())
+        .map(|(k, _)| k)
+        .collect()
 }
 
 fn format_env_zeile(name: &str, value: &str) -> String {
@@ -2556,5 +2543,26 @@ mod tests {
             ctrl_err,
             Err(SkillFehler::Status(StatusCode::BAD_REQUEST, _))
         ));
+    }
+
+    #[test]
+    fn env_secret_roundtrip_preserves_special_characters() {
+        let t = tempfile::tempdir().unwrap();
+        let pfad = t.path().join("keys.env");
+        let values = [
+            ("SIMPLE_KEY", "sk-123456"),
+            ("QUOTED_KEY", "val with \"quotes\" and \\slash\\"),
+            ("TRAIL_KEY", "end\\"),
+            ("HASH_KEY", "abc#def $HOME 'single'"),
+        ];
+        for (k, v) in values {
+            secret_in_datei_setzen(&pfad, k, v).unwrap();
+        }
+        let parsed = crate::konfig::lese_env_datei(&pfad);
+        for (k, v) in values {
+            assert_eq!(parsed.get(k).map(String::as_str), Some(v), "key {k}");
+        }
+        let keys = parse_env_keys(&pfad);
+        assert_eq!(keys.len(), values.len());
     }
 }

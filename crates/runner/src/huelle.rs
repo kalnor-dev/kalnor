@@ -69,6 +69,49 @@ impl Huelle {
     }
 }
 
+/// Prepares a temporary seccomp BPF file and shell starter when a Linux `bwrap`
+/// wrapper requests `--seccomp <SECCOMP_FD>` before `--`.
+///
+/// Returns `Ok(None)` if `programm` is not `bwrap` or no `--seccomp <fd>` flag is present.
+/// The caller must keep the returned [`kalnor_sandbox::SeccompDatei`] alive until the
+/// spawned child process has started.
+///
+/// # Errors
+/// Returns a [`kalnor_sandbox::SeccompFehler`] if the BPF filter cannot be generated or written.
+#[cfg(target_os = "linux")]
+pub(crate) fn bwrap_seccomp_vorbereiten(
+    programm: &Path,
+    argumente: &[OsString],
+    pid_datei: Option<&Path>,
+    run_id: &str,
+) -> Result<
+    Option<(kalnor_sandbox::SeccompDatei, PathBuf, Vec<OsString>)>,
+    kalnor_sandbox::SeccompFehler,
+> {
+    if programm != Path::new(BWRAP) {
+        return Ok(None);
+    }
+    let sep = argumente
+        .iter()
+        .position(|a| a == "--")
+        .unwrap_or(argumente.len());
+    let fd_text = kalnor_sandbox::SECCOMP_FD.to_string();
+    let needs_seccomp = argumente[..sep]
+        .windows(2)
+        .any(|w| w[0] == "--seccomp" && w[1] == fd_text.as_str());
+    if !needs_seccomp {
+        return Ok(None);
+    }
+    let dir = pid_datei
+        .and_then(Path::parent)
+        .filter(|p| !p.as_os_str().is_empty() && p.is_dir())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    let seccomp = kalnor_sandbox::SeccompDatei::anlegen(&dir, run_id)?;
+    let (starter, starter_args) = seccomp.aufruf(programm, argumente);
+    Ok(Some((seccomp, starter, starter_args)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;

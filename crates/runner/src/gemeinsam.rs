@@ -534,12 +534,25 @@ where
     lauf.uebergang(&spez.run_id, "starting", 0, lease.epoche, &spez.owner)?;
     lauf.uebergang(&spez.run_id, "running", 1, lease.epoche, &spez.owner)?;
 
-    let mut konfiguration = SupervisorKonfiguration::neu(
-        spez.programm.clone(),
-        spez.trampolin.clone(),
-        spez.run_id.clone(),
-    );
-    konfiguration.argumente = spez.argumente.clone();
+    let seccomp_wrap = match crate::huelle::bwrap_seccomp_vorbereiten(
+        &spez.programm,
+        &spez.argumente,
+        spez.pid_datei.as_deref(),
+        spez.run_id.as_str(),
+    ) {
+        Ok(wrap) => wrap,
+        Err(fehler) => {
+            return schliesse_fehler(lauf.as_ref(), spez, &lease, &format!("seccomp: {fehler}"));
+        }
+    };
+    let (_seccomp_guard, programm, argumente) = match seccomp_wrap {
+        Some((datei, starter, starter_args)) => (Some(datei), starter, starter_args),
+        None => (None, spez.programm.clone(), spez.argumente.clone()),
+    };
+
+    let mut konfiguration =
+        SupervisorKonfiguration::neu(programm, spez.trampolin.clone(), spez.run_id.clone());
+    konfiguration.argumente = argumente;
     konfiguration.arbeitsverzeichnis = spez.arbeitsverzeichnis.clone();
     konfiguration.cgroup_wurzel = spez.cgroup_wurzel.clone();
     konfiguration.env_erlaubt = spez.env_erlaubt.clone();

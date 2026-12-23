@@ -341,18 +341,32 @@ impl Projektion {
                 sandbox.overlay_arbeit = self.stufe.schreibt().then(|| ak.arbeit().to_path_buf());
             }
             ProjektionZiel::GitWorktree(wt) => {
+                let common = wt.common_dir();
+                let target_common = Path::new(BWRAP_COMMON_DIR);
                 sandbox.arbeitsverzeichnis_quelle = Some(wt.baum().to_path_buf());
                 sandbox.arbeitsverzeichnis_schreibbar = self.stufe.schreibt();
+                // Always keep `.git` (config, hooks, info, other refs) read-only inside the sandbox.
+                sandbox
+                    .abbildungen_ro
+                    .push((common.to_path_buf(), target_common.to_path_buf()));
                 if self.stufe.schreibt() {
-                    sandbox.abbildungen.push((
-                        wt.common_dir().to_path_buf(),
-                        PathBuf::from(BWRAP_COMMON_DIR),
-                    ));
-                } else {
-                    sandbox.abbildungen_ro.push((
-                        wt.common_dir().to_path_buf(),
-                        PathBuf::from(BWRAP_COMMON_DIR),
-                    ));
+                    let mut rw_subpaths = vec![
+                        PathBuf::from("worktrees").join(wt.worktree_name()),
+                        PathBuf::from("objects"),
+                    ];
+                    if let Some((prefix, _)) = wt.branch().rsplit_once('/') {
+                        rw_subpaths.push(PathBuf::from("refs/heads").join(prefix));
+                        rw_subpaths.push(PathBuf::from("logs/refs/heads").join(prefix));
+                    } else {
+                        rw_subpaths.push(PathBuf::from("refs/heads"));
+                        rw_subpaths.push(PathBuf::from("logs/refs/heads"));
+                    }
+                    for rel in rw_subpaths {
+                        let host = common.join(&rel);
+                        if host.is_dir() {
+                            sandbox.abbildungen.push((host, target_common.join(rel)));
+                        }
+                    }
                 }
                 sandbox.arbeitsverzeichnis_ro.push((
                     wt.bwrap_gitfile().to_path_buf(),
@@ -811,9 +825,33 @@ mod tests {
         assert!(sb.arbeitsverzeichnis_schreibbar);
         assert_eq!(sb.arbeitsverzeichnis_quelle.as_deref(), Some(wt.baum()));
         assert!(
+            sb.abbildungen_ro
+                .iter()
+                .any(|(_, z)| z == Path::new(BWRAP_COMMON_DIR)),
+            "common_dir must always be mounted read-only"
+        );
+        assert!(
+            !sb.abbildungen
+                .iter()
+                .any(|(_, z)| z == Path::new(BWRAP_COMMON_DIR)
+                    || z.ends_with("config")
+                    || z.ends_with("hooks")),
+            "common_dir, config, and hooks must never be writable"
+        );
+        assert!(sb.abbildungen.iter().any(|(_, z)| {
+            *z == Path::new(BWRAP_COMMON_DIR)
+                .join("worktrees")
+                .join(wt.worktree_name())
+        }));
+        assert!(
             sb.abbildungen
                 .iter()
-                .any(|(_, z)| z == Path::new(BWRAP_COMMON_DIR))
+                .any(|(_, z)| *z == Path::new(BWRAP_COMMON_DIR).join("objects"))
+        );
+        assert!(
+            sb.abbildungen
+                .iter()
+                .any(|(_, z)| *z == Path::new(BWRAP_COMMON_DIR).join("refs/heads/kalnor"))
         );
         assert!(
             sb.arbeitsverzeichnis_ro

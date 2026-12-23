@@ -49,10 +49,12 @@ test("workspace has no CDP endpoint and browser commands require a bearer", { ti
     stdio: ["ignore", "ignore", "pipe"]
   });
   let diagnostics = "";
+  let spawnError = null;
+  child.on("error", err => { spawnError = err; });
   child.stderr.on("data", chunk => { diagnostics += chunk; });
-  const exit = once(child, "exit");
+  const exit = once(child, "exit").catch(err => [null, err]);
   t.after(async () => {
-    if (child.exitCode === null) child.kill();
+    if (spawnError === null && child.exitCode === null) child.kill();
     await exit;
     fake.closeAllConnections();
     fake.close();
@@ -60,6 +62,7 @@ test("workspace has no CDP endpoint and browser commands require a bearer", { ti
   });
   async function until(condition) {
     for (let i = 0; i < 100; i++) {
+      if (spawnError !== null) assert.fail(`Failed to spawn Electron: ${spawnError.message}`);
       if (condition()) return;
       if (child.exitCode !== null) break;
       await delay(100);

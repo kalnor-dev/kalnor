@@ -109,8 +109,7 @@ jobs:
     name: Sandbox & end-to-end tests (bwrap, cgroup v2)
     runs-on: ubuntu-latest
     # Requires unprivileged user namespaces and a delegated cgroup v2 subtree.
-    # Runs as a separate job so missing kernel features never mask the fast checks.
-    continue-on-error: true
+    # Blocking so web security tests (Host 421, CSRF, CSP) and bwrap isolation cannot regress.
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -152,13 +151,21 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: desktop-shell/package-lock.json
-      - name: Install & production audit
+      - name: Install & full audit (incl. Electron devDependencies)
         working-directory: desktop-shell
         run: |
           npm ci
-          npm audit --omit=dev
+          npm audit
       - name: Unit tests (no Electron)
         working-directory: desktop-shell
         run: node --test appearance.test.js tray.test.js
+      - name: Electron security & connection tests
+        working-directory: desktop-shell
+        run: |
+          npx install-electron
+          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo aa-teardown || true
+          timeout 120 xvfb-run -a env ELECTRON_BIN=./node_modules/electron/dist/electron node --test security.test.js verbindung.test.js
       - name: Packaging script tests
         run: node --test scripts/package.test.mjs

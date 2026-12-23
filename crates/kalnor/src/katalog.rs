@@ -553,7 +553,7 @@ impl Katalog {
     #[must_use]
     pub fn geheimnisse_in(&self, konfig: Option<&Path>) -> BTreeMap<String, String> {
         match crate::konfig::geheimnis_datei_in(konfig, "mcp.env", Some(&self.pfade.repo)) {
-            Some(pfad) => lese_env(&pfad),
+            Some(pfad) => crate::konfig::lese_env_datei(&pfad),
             None => BTreeMap::new(),
         }
     }
@@ -778,31 +778,6 @@ pub fn ausfuehren(json: bool, pruefen: bool, abgleich: bool) -> Result<i32, Fehl
         }
     }
     Ok(i32::from(fehlgeschlagen))
-}
-
-fn lese_env(pfad: &Path) -> BTreeMap<String, String> {
-    let Ok(text) = std::fs::read_to_string(pfad) else {
-        return BTreeMap::new();
-    };
-    text.lines()
-        .filter_map(|zeile| {
-            let zeile = zeile.trim().strip_prefix("export ").unwrap_or(zeile.trim());
-            if zeile.starts_with('#') {
-                return None;
-            }
-            let (name, wert) = zeile.split_once('=')?;
-            let wert = wert.trim();
-            let wert = if wert.len() >= 2
-                && ((wert.starts_with('"') && wert.ends_with('"'))
-                    || (wert.starts_with('\'') && wert.ends_with('\'')))
-            {
-                &wert[1..wert.len() - 1]
-            } else {
-                wert
-            };
-            Some((name.trim().to_owned(), wert.to_owned()))
-        })
-        .collect()
 }
 
 /// Vorsatz fuer Werte aus der Umgebung des Kalnor-Prozesses (`${env:NAME}`).
