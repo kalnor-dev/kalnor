@@ -280,6 +280,23 @@ pub const VORGABE_LINUX: &[Gruppe] = &[
             "com.exafunction.windsurf",
         ],
     },
+    Gruppe {
+        name: "ide",
+        titel: "IDEs mit Terminal",
+        exakt: &[
+            "idea",
+            "pycharm",
+            "clion",
+            "rustrover",
+            "webstorm",
+            "goland",
+            "rider",
+            "phpstorm",
+            "rubymine",
+            "datagrip",
+        ],
+        praefix: &["jetbrains-", "com.jetbrains."],
+    },
 ];
 
 /// Feste Sperre des Systems.
@@ -658,6 +675,41 @@ mod tests {
     }
 
     #[test]
+    fn ide_gruppe_ist_auf_allen_systemen_vorgabe() {
+        let mut cfg = k();
+        for id in [
+            "jetbrains-rustrover",
+            "idea",
+            "devenv.exe",
+            "rustrover64.exe",
+            "com.jetbrains.rustrover",
+            "com.apple.dt.xcode",
+        ] {
+            assert_eq!(
+                app_pruefen(&cfg, id).unwrap_err().stufe,
+                Stufe::Vorgabe,
+                "{id}"
+            );
+        }
+        cfg.setze("jetbrains-", AppZustand::Erlaubt);
+        cfg.setze("idea", AppZustand::Erlaubt);
+        cfg.setze("devenv.exe", AppZustand::Erlaubt);
+        cfg.setze("rustrover64.exe", AppZustand::Erlaubt);
+        cfg.setze("com.jetbrains.", AppZustand::Erlaubt);
+        cfg.setze("com.apple.dt.xcode", AppZustand::Erlaubt);
+        for id in [
+            "jetbrains-rustrover",
+            "idea",
+            "devenv.exe",
+            "rustrover64.exe",
+            "com.jetbrains.rustrover",
+            "com.apple.dt.xcode",
+        ] {
+            assert!(app_pruefen(&cfg, id).is_ok(), "{id}");
+        }
+    }
+
+    #[test]
     fn eigene_sperre_gilt_in_beiden_modi() {
         let mut cfg = k();
         cfg.setze("org.kde.kate", AppZustand::Gesperrt);
@@ -826,7 +878,6 @@ mod tests {
             "mspaint.exe",
             "winword.exe",
             "excel.exe",
-            "devenv.exe",
             "codeblocks.exe",
             "com.apple.calculator",
             "com.apple.textedit",
