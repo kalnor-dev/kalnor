@@ -48,7 +48,7 @@ test("Bereits entfernter Eintrag wird nur nach erfolgreicher Neuladung bestätig
   app.post = async () => { throw Object.assign(new Error("Gespräch nicht gefunden"), { status: 404 }); };
   app.api = async (pfad) => pfad === "/api/runs" ? [zweig[3]] : { conversations: {} };
   await app.verwPapierkorb({ id: "c" });
-  assert.deepEqual(meldungen.pop(), ["Gespräch bereits entfernt. Liste aktualisiert.", false]);
+  assert.deepEqual(meldungen.pop(), ["Conversation already removed. List refreshed.", false]);
   app.api = async () => { throw new Error("offline"); };
   await app.verwPapierkorb({ id: "c" });
   assert.deepEqual(meldungen.pop(), ["Gespräch nicht gefunden", true]);

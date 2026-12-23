@@ -271,7 +271,7 @@ assert.equal($("auftragskarte-liste").children[0].textContent, "Änderungen prü
 $("auftragskarte-offen").open = true;
 bauen.state = "running";
 kontext.auftragskarteFuellen(kette);
-assert.equal($("auftragskarte-summe").textContent, "2 offene Aufträge");
+assert.equal($("auftragskarte-summe").textContent, "2 pending prompts");
 assert.equal($("auftragskarte-offen").open, true);
 bauen.state = "succeeded";
 delete bauen.last_event_at;
