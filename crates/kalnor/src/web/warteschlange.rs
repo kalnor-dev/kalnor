@@ -136,21 +136,11 @@ pub(super) async fn warteschlange_eintrag_entfernen(
 ) -> Response {
     let pfad = format!("/api/chains/{chain_id}/queue/{entry_id_str}");
     if RunId::parse(&chain_id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Ketten-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid chain ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let Ok(entry_id) = entry_id_str.parse::<u64>() else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Eintrags-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid entry ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: entry_id");
     };
     {
@@ -185,12 +175,7 @@ pub(super) async fn warteschlange_leeren(
 ) -> Response {
     let pfad = format!("/api/chains/{chain_id}/queue");
     let Ok(run_id) = RunId::parse(&chain_id) else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Ketten-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid chain ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     };
     let arbeit = zustand.clone();
@@ -224,21 +209,11 @@ pub(super) async fn warteschlange_eintrag_sofort(
 ) -> Response {
     let pfad = format!("/api/chains/{chain_id}/queue/{entry_id_str}/now");
     if RunId::parse(&chain_id).is_err() {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Ketten-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid chain ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: chain_id");
     }
     let Ok(entry_id) = entry_id_str.parse::<u64>() else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Eintrags-ID",
-            &pfad,
-        );
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid entry ID", &pfad);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: entry_id");
     };
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);

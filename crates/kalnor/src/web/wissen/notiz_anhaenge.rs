@@ -83,17 +83,17 @@ fn aus_wissen_fehler(fehler: WissenFehler) -> NotizAnhangFehler {
         },
         WissenFehler::NichtGefunden => NotizAnhangFehler::Andere {
             status: StatusCode::NOT_FOUND,
-            grund: "Notiz nicht gefunden".into(),
+            grund: "Note not found".into(),
             meldung: MELDUNG_NICHT_GEFUNDEN.into(),
         },
         WissenFehler::Verweigert => NotizAnhangFehler::Andere {
             status: StatusCode::FORBIDDEN,
-            grund: "Notiz-Scope nicht freigegeben".into(),
+            grund: "Note scope is not allowed".into(),
             meldung: MELDUNG_FIRMA_ODER_SCOPE.into(),
         },
         WissenFehler::ZuGross => NotizAnhangFehler::Andere {
             status: StatusCode::PAYLOAD_TOO_LARGE,
-            grund: "Notiz zu gross".into(),
+            grund: "Note is too large".into(),
             meldung: MELDUNG_ZU_GROSS.into(),
         },
         WissenFehler::Intern(detail) => NotizAnhangFehler::Andere {
@@ -117,11 +117,12 @@ fn notiz_lesen(
     };
     if inhalt.contains(&0) {
         return Err(aus_wissen_fehler(WissenFehler::Ungueltig(
-            "Notiz enthaelt Binaerdaten".into(),
+            "Note contains binary data".into(),
         )));
     }
-    let gesamt = String::from_utf8(inhalt)
-        .map_err(|_| aus_wissen_fehler(WissenFehler::Ungueltig("Notiz kein UTF-8".into())))?;
+    let gesamt = String::from_utf8(inhalt).map_err(|_| {
+        aus_wissen_fehler(WissenFehler::Ungueltig("Note is not valid UTF-8".into()))
+    })?;
     let zerlegt = kopf::zerlegen(&gesamt);
     let koerper = zerlegt.text.replace("\r\n", "\n").replace('\r', "\n");
     let datei_stamm = teile

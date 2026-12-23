@@ -417,7 +417,7 @@ fn mcp_upsert_eintrag_bauen(
     if note.chars().count() > MAX_MCP_NOTE || note.chars().any(char::is_control) {
         return Err((
             StatusCode::BAD_REQUEST,
-            "Hinweis ungültig (max. 200 Zeichen)",
+            "Invalid note (max. 200 characters)",
         ));
     }
     let McpEnvUndHeader {
@@ -564,7 +564,7 @@ pub(in crate::web) async fn mcps_setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/mcps";
     let Ok(Json(form)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let name_audit = form.name.trim().to_owned();

@@ -233,7 +233,7 @@ pub(in crate::web) async fn sources_setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/sources";
     let Ok(Json(form)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let ergebnis = tokio::task::spawn_blocking(move || {
@@ -350,7 +350,7 @@ pub(in crate::web) async fn wissen_init(
 ) -> Response {
     const PFAD: &str = "/api/settings/knowledge/init";
     let Ok(Json(form)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let ergebnis = tokio::task::spawn_blocking(move || {

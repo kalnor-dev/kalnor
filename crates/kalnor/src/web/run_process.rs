@@ -26,7 +26,7 @@ async fn lauf_gestartet_abschliessen(
             audit_fehler(
                 zustand,
                 "local_only_set",
-                "Schloss local_only konnte nicht gespeichert werden",
+                "Could not persist local_only lock",
                 Some(pfad),
             );
             return Err(json_fehler(
@@ -71,7 +71,7 @@ fn lauf_start_vorpruefen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::TOO_MANY_REQUESTS,
-                "zu viele laufende Kinder",
+                "Too many running child processes",
                 pfad,
             );
             return Err(json_fehler(
@@ -710,12 +710,7 @@ pub(super) async fn abbrechen(
         Ok(run_id) => run_id,
         Err(_) => {
             let pfad = format!("/api/runs/{id}/cancel");
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::BAD_REQUEST,
-                "ungültige Lauf-ID",
-                &pfad,
-            );
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
         }
     };

@@ -7,6 +7,16 @@
 const T = { lib: null, term: null, fit: null, ws: null, key: null, beob: null, farbe: null, gen: 0 };
 const kodierer = new TextEncoder();
 
+function tr(key, fallback) {
+  if (typeof window !== "undefined" && window.KalnorI18n && typeof window.KalnorI18n.t === "function") {
+    const value = window.KalnorI18n.t(key);
+    if (value && value !== key) {
+      return value;
+    }
+  }
+  return fallback;
+}
+
 function cssWert(name, ersatz) {
   const wert = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return wert || ersatz;
@@ -95,14 +105,14 @@ export async function oeffnen(flaeche, status, schluessel, beiEnde) {
   }
   schliessen();
   const gen = T.gen;
-  status.textContent = "Wird gestartet …";
+  status.textContent = tr("terminal.starting", "Starting ...");
   let lib;
   try {
     lib = await laden();
     await document.fonts.load('13px "Kalnor Mono"');
   } catch (fehler) {
     if (!lib) {
-      status.textContent = "Die Terminal-Anzeige konnte nicht geladen werden.";
+      status.textContent = tr("terminal.load_failed", "Could not load terminal view.");
       beiEnde();
       return;
     }
@@ -138,7 +148,7 @@ export async function oeffnen(flaeche, status, schluessel, beiEnde) {
   let verbunden = false;
   ws.addEventListener("open", () => {
     verbunden = true;
-    status.textContent = "Verbunden";
+    status.textContent = tr("terminal.connected", "Connected");
     term.focus();
   });
   ws.addEventListener("message", (ereignis) => {
@@ -150,9 +160,11 @@ export async function oeffnen(flaeche, status, schluessel, beiEnde) {
     if (gen !== T.gen) {
       return;
     }
-    status.textContent = verbunden ? "Beendet" : "Nicht verbunden: Terminal ausgeschaltet oder abgelehnt";
+    status.textContent = verbunden
+      ? tr("terminal.ended", "Ended")
+      : tr("terminal.disconnected", "Not connected: terminal disabled or rejected");
     if (verbunden) {
-      term.write("\r\n[Verbindung beendet]\r\n");
+      term.write("\r\n" + tr("terminal.connection_closed", "[Connection closed]") + "\r\n");
     }
     beiEnde();
   });

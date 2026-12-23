@@ -54,13 +54,13 @@ const MAX_WOERTER: usize = 8;
 const MAX_ID: usize = 512;
 const MAX_TREFFER: usize = 50;
 const MAX_FUNDSATZ: usize = 180;
-const MELDUNG_FEHLT: &str = "Registry nicht eingerichtet";
-const MELDUNG_UNGUELTIG: &str = "Notiz ungültig";
-const MELDUNG_NICHT_GEFUNDEN: &str = "Notiz nicht gefunden";
-const MELDUNG_ZU_GROSS: &str = "Notiz zu groß zum Anzeigen";
-const MELDUNG_FIRMA_ODER_SCOPE: &str = "Dieses Wissen ist auf diesem Rechner nicht freigegeben.";
+const MELDUNG_FEHLT: &str = "Registry is not configured";
+const MELDUNG_UNGUELTIG: &str = "Invalid note";
+const MELDUNG_NICHT_GEFUNDEN: &str = "Note not found";
+const MELDUNG_ZU_GROSS: &str = "Note is too large to display";
+const MELDUNG_FIRMA_ODER_SCOPE: &str = "This knowledge base is not enabled on this machine.";
 const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
-const MELDUNG_FIRMA: &str = "Firmenwissen ist auf diesem Rechner nicht freigegeben.";
+const MELDUNG_FIRMA: &str = "Company knowledge is not enabled on this machine.";
 const VERWALTUNG: [&str; 5] = [
     "index.md",
     "readme.md",
@@ -817,7 +817,7 @@ pub(super) fn aufloesen(
             return Err(WissenFehler::Verweigert);
         }
         if matches!(teile.get(1).copied(), Some("archiv" | "daily")) && teile.len() > 2 {
-            return Err(WissenFehler::Ungueltig("Notiz ist nur lesbar".into()));
+            return Err(WissenFehler::Ungueltig("Note is read-only".into()));
         }
     }
     let mut pfad = wurzel.clone();

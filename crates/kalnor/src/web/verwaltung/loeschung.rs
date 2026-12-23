@@ -46,7 +46,7 @@ pub(super) fn meta_setzen(
             _ if projekt.is_null() => None,
             Some("none") => Some("none".to_owned()),
             Some(pid) if projekte.projects.iter().any(|p| p.id == pid) => Some(pid.to_owned()),
-            _ => return Err(Fehl::eingabe("Projekt unbekannt")),
+            _ => return Err(Fehl::eingabe("Unknown project")),
         };
     }
     if let Some(wert) = body.get("local_only") {
@@ -132,12 +132,12 @@ pub(super) struct Eintrag {
 pub(super) fn laeufe_lesen(ledger: &SqliteLedger) -> Ergebnis<Vec<LaufInfo>> {
     let zustaende = ledger
         .alle_zustaende()
-        .map_err(|_| Fehl::intern("Ledger nicht lesbar"))?;
+        .map_err(|_| Fehl::intern("Could not read ledger"))?;
     let mut ausgabe = Vec::with_capacity(zustaende.len());
     for lauf in &zustaende {
         let ereignisse = ledger
             .ereignisse(&lauf.run_id)
-            .map_err(|_| Fehl::intern("Ledger nicht lesbar"))?;
+            .map_err(|_| Fehl::intern("Could not read ledger"))?;
         let start = crate::web::lauf_start(&ereignisse);
         let ist_lokal =
             start.is_some_and(|s| crate::web::externer_backend_name(&s.backend) == "local");
@@ -248,7 +248,7 @@ pub(super) fn ledger_oeffnen(daten: &Path) -> Ergebnis<SqliteLedger> {
     match crate::web::ledger_lesen(daten) {
         Ok(Some(l)) => Ok(l),
         Ok(None) => Err(Fehl::nicht_gefunden("Conversation not found")),
-        Err(_) => Err(Fehl::intern("Ledger nicht lesbar")),
+        Err(_) => Err(Fehl::intern("Could not read ledger")),
     }
 }
 

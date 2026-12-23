@@ -176,19 +176,14 @@ pub(super) async fn lauf_detail(
     let run_id = match RunId::parse(&id) {
         Ok(run_id) => run_id,
         Err(_) => {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::BAD_REQUEST,
-                "ungültige Lauf-ID",
-                &pfad,
-            );
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
         }
     };
     let Query(query) = match abfrage {
         Ok(query) => query,
         Err(_) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "ungültige Query", &pfad);
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid query", &pfad);
             return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
         }
     };
@@ -210,7 +205,7 @@ pub(super) async fn lauf_detail(
                     audit_abgewiesen(
                         &zustand,
                         StatusCode::BAD_REQUEST,
-                        "ungültige branch-ID",
+                        "Invalid branch ID",
                         &pfad,
                     );
                     return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: branch");

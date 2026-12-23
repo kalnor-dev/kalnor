@@ -143,7 +143,7 @@ async fn plan_erzeugen(
 ) -> Response {
     const PFAD: &str = "/api/settings/plans";
     let Ok(Json(anfrage)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let kind = anfrage.kind.clone();
@@ -243,7 +243,7 @@ async fn plan_uebernehmen(
 ) -> Response {
     const PFAD: &str = "/api/settings/plans/{plan_id}/apply";
     let Ok(Json(anfrage)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     let id = plan_id.clone();
