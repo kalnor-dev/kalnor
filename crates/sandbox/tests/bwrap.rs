@@ -1014,3 +1014,142 @@ fn git_worktree_in_bwrap_schreibt_commit_auf_branch_und_laesst_basis_unberuehrt(
     let wt_log = git(&repo, &["log", "--oneline", "kalnor/test"]);
     assert_eq!(String::from_utf8_lossy(&wt_log.stdout).lines().count(), 2);
 }
+
+#[test]
+fn unshare_net_erzwingt_egress_proxy_und_sperrt_host_loopback() {
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+    use std::time::Duration;
+
+    let Some(u) = umgebung() else { return };
+    if Command::new("python3").arg("--version").output().is_err() {
+        return;
+    }
+
+    // Host loopback service (represents e.g. `kalnor web` or an echo upstream).
+    let host_srv = TcpListener::bind("127.0.0.1:0").unwrap();
+    let host_port = host_srv.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_cl = Arc::clone(&stop);
+    let srv_thread = thread::spawn(move || {
+        let _ = host_srv.set_nonblocking(true);
+        while !stop_cl.load(Ordering::Relaxed) {
+            if let Ok((mut s, _)) = host_srv.accept() {
+                let _ = s.set_nonblocking(false);
+                let mut buf = [0_u8; 64];
+                if let Ok(n) = s.read(&mut buf) {
+                    let _ = s.write_all(&buf[..n]);
+                }
+            } else {
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+    });
+
+    let sock_dir = tempfile::tempdir().unwrap();
+    let sock_path = sock_dir.path().join("egress.sock");
+
+    // 1) SSRF protection active: direct host loopback fails AND proxy blocks both evil host and 127.0.0.1.
+    let mut p_block = kalnor_sandbox::EgressPolitik::default();
+    p_block.host_hinzufuegen("127.0.0.1").unwrap();
+    p_block.erlaubte_ports.insert(host_port);
+    let proxy_block =
+        kalnor_sandbox::EgressProxy::starten_unix(p_block, sock_path.clone(), None).unwrap();
+
+    let mut sb = sandbox(&u, false, false);
+    sb.abbildungen_ro = vec![(
+        sock_path.clone(),
+        PathBuf::from(kalnor_sandbox::EGRESS_SOCKET_ZIEL),
+    )];
+    let py_block = format!(
+        concat!(
+            "import socket\n",
+            "s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)\n",
+            "s.settimeout(1.0)\n",
+            "try:\n",
+            "    s.connect(('127.0.0.1', {port}))\n",
+            "    print('DIRECT_LEAKED')\n",
+            "except OSError:\n",
+            "    print('DIRECT_BLOCKED')\n",
+            "def send_uds(req):\n",
+            "    u = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n",
+            "    u.connect('{sock}')\n",
+            "    u.sendall(req.encode())\n",
+            "    data = b''\n",
+            "    while True:\n",
+            "        chunk = u.recv(4096)\n",
+            "        if not chunk: break\n",
+            "        data += chunk\n",
+            "    u.close()\n",
+            "    return data.decode(errors='replace')\n",
+            "r1 = send_uds('CONNECT evil.example:443 HTTP/1.1\\r\\nHost: evil.example:443\\r\\n\\r\\n')\n",
+            "r2 = send_uds('CONNECT 127.0.0.1:{port} HTTP/1.1\\r\\nHost: 127.0.0.1:{port}\\r\\n\\r\\n')\n",
+            "print('R1_403' if r1.startswith('HTTP/1.1 403') and 'host_not_in_allowlist' in r1 else r1)\n",
+            "print('R2_403' if r2.startswith('HTTP/1.1 403') and 'ssrf_private_address_blocked' in r2 else r2)\n",
+        ),
+        port = host_port,
+        sock = kalnor_sandbox::EGRESS_SOCKET_ZIEL
+    );
+    let out = lauf(
+        &sb,
+        "python3",
+        &[OsString::from("-c"), OsString::from(py_block)],
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(stdout.contains("DIRECT_BLOCKED"), "{stdout}");
+    assert!(stdout.contains("R1_403"), "{stdout}");
+    assert!(stdout.contains("R2_403"), "{stdout}");
+    assert_eq!(proxy_block.geblockte_ereignisse().len(), 2);
+    drop(proxy_block);
+
+    // 2) With private_ziele_erlaubt=true, tunnel forwards traffic through the read-only UDS mount.
+    let sock_ok = sock_dir.path().join("egress_ok.sock");
+    let mut p_ok = kalnor_sandbox::EgressPolitik::default();
+    p_ok.host_hinzufuegen("127.0.0.1").unwrap();
+    p_ok.erlaubte_ports.insert(host_port);
+    p_ok.private_ziele_erlaubt = true;
+    let proxy_ok = kalnor_sandbox::EgressProxy::starten_unix(p_ok, sock_ok.clone(), None).unwrap();
+
+    let mut sb_ok = sandbox(&u, false, false);
+    sb_ok.abbildungen_ro = vec![(
+        sock_ok.clone(),
+        PathBuf::from(kalnor_sandbox::EGRESS_SOCKET_ZIEL),
+    )];
+    let py_ok = format!(
+        "import socket\n\
+         u = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n\
+         u.connect('{sock}')\n\
+         u.sendall('CONNECT 127.0.0.1:{host_port} HTTP/1.1\\r\\nHost: 127.0.0.1:{host_port}\\r\\n\\r\\n'.encode())\n\
+         head = u.recv(1024).decode(errors='replace')\n\
+         assert head.startswith('HTTP/1.1 200'), head\n\
+         u.sendall(b'netns-ok')\n\
+         print(u.recv(64).decode())\n\
+         u.close()\n",
+        sock = kalnor_sandbox::EGRESS_SOCKET_ZIEL
+    );
+    let out_ok = lauf(
+        &sb_ok,
+        "python3",
+        &[OsString::from("-c"), OsString::from(py_ok)],
+    );
+    let stdout_ok = String::from_utf8_lossy(&out_ok.stdout);
+    assert!(
+        out_ok.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out_ok.stderr)
+    );
+    assert!(stdout_ok.contains("netns-ok"), "{stdout_ok}");
+
+    drop(proxy_ok);
+    stop.store(true, Ordering::SeqCst);
+    let _ = TcpStream::connect(format!("127.0.0.1:{host_port}"));
+    let _ = srv_thread.join();
+}

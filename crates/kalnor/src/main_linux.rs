@@ -35,6 +35,13 @@ pub(super) fn main() -> ExitCode {
 
     if argumente
         .get(1)
+        .is_some_and(|wert| wert == kalnor_sandbox::EGRESS_BRIDGE_MARKER)
+    {
+        kalnor_sandbox::egress_bridge_ausfuehren(argumente);
+    }
+
+    if argumente
+        .get(1)
         .is_some_and(|wert| wert == kalnor::llama::lauf::AUFSICHT_MARKER)
     {
         let Some(name) = argumente.get(2).and_then(|n| n.to_str()) else {

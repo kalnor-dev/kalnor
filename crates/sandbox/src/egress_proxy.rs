@@ -11,8 +11,14 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -154,26 +160,172 @@ pub struct ProxyAntwort {
 pub type CredentialHandler =
     Arc<dyn Fn(ProxyAnfrage) -> Result<ProxyAntwort, String> + Send + Sync>;
 
-/// Laufender Loopback-Egress-Proxy mit geordnetem `Drop`.
+/// Accepted client connection from either the loopback TCP listener or the Unix domain socket.
+enum ClientStream {
+    Tcp(TcpStream),
+    #[cfg(unix)]
+    Unix(UnixStream),
+}
+
+impl ClientStream {
+    fn try_clone(&self) -> io::Result<Self> {
+        match self {
+            Self::Tcp(s) => s.try_clone().map(Self::Tcp),
+            #[cfg(unix)]
+            Self::Unix(s) => s.try_clone().map(Self::Unix),
+        }
+    }
+
+    fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        match self {
+            Self::Tcp(s) => s.set_nonblocking(nonblocking),
+            #[cfg(unix)]
+            Self::Unix(s) => s.set_nonblocking(nonblocking),
+        }
+    }
+
+    fn set_read_timeout(&self, dur: Option<Duration>) -> io::Result<()> {
+        match self {
+            Self::Tcp(s) => s.set_read_timeout(dur),
+            #[cfg(unix)]
+            Self::Unix(s) => s.set_read_timeout(dur),
+        }
+    }
+
+    fn set_write_timeout(&self, dur: Option<Duration>) -> io::Result<()> {
+        match self {
+            Self::Tcp(s) => s.set_write_timeout(dur),
+            #[cfg(unix)]
+            Self::Unix(s) => s.set_write_timeout(dur),
+        }
+    }
+
+    fn shutdown(&self, how: Shutdown) -> io::Result<()> {
+        match self {
+            Self::Tcp(s) => s.shutdown(how),
+            #[cfg(unix)]
+            Self::Unix(s) => s.shutdown(how),
+        }
+    }
+}
+
+impl Read for ClientStream {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::Tcp(s) => s.read(buf),
+            #[cfg(unix)]
+            Self::Unix(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for ClientStream {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Tcp(s) => s.write(buf),
+            #[cfg(unix)]
+            Self::Unix(s) => s.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Tcp(s) => s.flush(),
+            #[cfg(unix)]
+            Self::Unix(s) => s.flush(),
+        }
+    }
+}
+
+/// Laufender Loopback- oder Unix-Socket-Egress-Proxy mit geordnetem `Drop`.
 pub struct EgressProxy {
     adresse: SocketAddr,
+    #[cfg(unix)]
+    unix_socket: Option<PathBuf>,
+    #[cfg(unix)]
+    unix_cleanup_dir: Option<PathBuf>,
     stopp: Arc<AtomicBool>,
     ereignisse: Arc<Mutex<Vec<EgressEreignis>>>,
     accept_thread: Option<JoinHandle<()>>,
 }
 
+struct ZaehlerWache(Arc<AtomicUsize>);
+
+impl Drop for ZaehlerWache {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn spawn_client_worker(
+    stream: ClientStream,
+    politik: Arc<EgressPolitik>,
+    ereignisse: Arc<Mutex<Vec<EgressEreignis>>>,
+    handler: Option<CredentialHandler>,
+    aktive: &Arc<AtomicUsize>,
+) {
+    let vorher = aktive.fetch_add(1, Ordering::AcqRel);
+    if vorher >= politik.max_verbindungen {
+        aktive.fetch_sub(1, Ordering::AcqRel);
+        let _ = stream.shutdown(Shutdown::Both);
+        return;
+    }
+    let ak = Arc::clone(aktive);
+    thread::spawn(move || {
+        let _wache = ZaehlerWache(ak);
+        verarbeite_verbindung(stream, &politik, &ereignisse, handler.as_ref());
+    });
+}
+
 impl EgressProxy {
     /// Startet den Proxy ohne Credential-Handler.
+    ///
+    /// # Errors
+    /// Returns [`EgressFehler::Bind`] if the loopback TCP listener cannot be bound.
     pub fn starten(politik: EgressPolitik) -> Result<Self, EgressFehler> {
         Self::starten_intern(politik, None)
     }
 
     /// Startet den Proxy mit Credential-Handler fuer `/upstream/<route>/...`.
+    ///
+    /// # Errors
+    /// Returns [`EgressFehler::Bind`] if the loopback TCP listener cannot be bound.
     pub fn starten_mit_handler(
         politik: EgressPolitik,
         handler: CredentialHandler,
     ) -> Result<Self, EgressFehler> {
         Self::starten_intern(politik, Some(handler))
+    }
+
+    /// Starts the egress proxy on a Unix domain socket with `0o600` permissions (for `--unshare-net`
+    /// sandboxes where only this socket is bind-mounted into the isolated network namespace).
+    ///
+    /// When `cleanup_dir` is `Some(dir)`, `Drop` attempts to remove `dir` after unlinking the
+    /// socket file.
+    ///
+    /// # Errors
+    /// Returns [`EgressFehler::Bind`] if binding or chmodding `socket_pfad` fails.
+    #[cfg(unix)]
+    pub fn starten_unix(
+        politik: EgressPolitik,
+        socket_pfad: PathBuf,
+        cleanup_dir: Option<PathBuf>,
+    ) -> Result<Self, EgressFehler> {
+        Self::starten_unix_intern(politik, socket_pfad, cleanup_dir, None)
+    }
+
+    /// Starts the egress proxy on a Unix domain socket with a parent-side [`CredentialHandler`].
+    ///
+    /// # Errors
+    /// Returns [`EgressFehler::Bind`] if binding or chmodding `socket_pfad` fails.
+    #[cfg(unix)]
+    pub fn starten_unix_mit_handler(
+        politik: EgressPolitik,
+        socket_pfad: PathBuf,
+        cleanup_dir: Option<PathBuf>,
+        handler: CredentialHandler,
+    ) -> Result<Self, EgressFehler> {
+        Self::starten_unix_intern(politik, socket_pfad, cleanup_dir, Some(handler))
     }
 
     fn starten_intern(
@@ -201,26 +353,13 @@ impl EgressProxy {
                         if stopp_cl.load(Ordering::Relaxed) {
                             break;
                         }
-                        let vorher = aktive.fetch_add(1, Ordering::AcqRel);
-                        if vorher >= politik.max_verbindungen {
-                            aktive.fetch_sub(1, Ordering::AcqRel);
-                            let _ = stream.shutdown(Shutdown::Both);
-                            continue;
-                        }
-                        let p = Arc::clone(&politik);
-                        let ev = Arc::clone(&ereignisse_cl);
-                        let h = handler.clone();
-                        let ak = Arc::clone(&aktive);
-                        thread::spawn(move || {
-                            struct ZaehlerWache(Arc<AtomicUsize>);
-                            impl Drop for ZaehlerWache {
-                                fn drop(&mut self) {
-                                    self.0.fetch_sub(1, Ordering::AcqRel);
-                                }
-                            }
-                            let _wache = ZaehlerWache(ak);
-                            verarbeite_verbindung(stream, &p, &ev, h.as_ref());
-                        });
+                        spawn_client_worker(
+                            ClientStream::Tcp(stream),
+                            Arc::clone(&politik),
+                            Arc::clone(&ereignisse_cl),
+                            handler.clone(),
+                            &aktive,
+                        );
                     }
                     Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
                         thread::sleep(Duration::from_millis(15));
@@ -232,6 +371,67 @@ impl EgressProxy {
 
         Ok(Self {
             adresse,
+            #[cfg(unix)]
+            unix_socket: None,
+            #[cfg(unix)]
+            unix_cleanup_dir: None,
+            stopp,
+            ereignisse,
+            accept_thread: Some(accept_thread),
+        })
+    }
+
+    #[cfg(unix)]
+    fn starten_unix_intern(
+        politik: EgressPolitik,
+        socket_pfad: PathBuf,
+        cleanup_dir: Option<PathBuf>,
+        handler: Option<CredentialHandler>,
+    ) -> Result<Self, EgressFehler> {
+        let listener =
+            UnixListener::bind(&socket_pfad).map_err(|e| EgressFehler::Bind(e.to_string()))?;
+        if let Err(e) =
+            std::fs::set_permissions(&socket_pfad, std::fs::Permissions::from_mode(0o600))
+        {
+            let _ = std::fs::remove_file(&socket_pfad);
+            return Err(EgressFehler::Bind(e.to_string()));
+        }
+        let _ = listener.set_nonblocking(true);
+
+        let stopp = Arc::new(AtomicBool::new(false));
+        let ereignisse = Arc::new(Mutex::new(Vec::new()));
+        let aktive = Arc::new(AtomicUsize::new(0));
+
+        let stopp_cl = Arc::clone(&stopp);
+        let ereignisse_cl = Arc::clone(&ereignisse);
+        let politik = Arc::new(politik);
+        let accept_thread = thread::spawn(move || {
+            while !stopp_cl.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        if stopp_cl.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        spawn_client_worker(
+                            ClientStream::Unix(stream),
+                            Arc::clone(&politik),
+                            Arc::clone(&ereignisse_cl),
+                            handler.clone(),
+                            &aktive,
+                        );
+                    }
+                    Err(ref e) if e.kind() == ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(15));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        Ok(Self {
+            adresse: SocketAddr::from(([127, 0, 0, 1], 0)),
+            unix_socket: Some(socket_pfad),
+            unix_cleanup_dir: cleanup_dir,
             stopp,
             ereignisse,
             accept_thread: Some(accept_thread),
@@ -248,6 +448,13 @@ impl EgressProxy {
     #[must_use]
     pub fn adresse(&self) -> SocketAddr {
         self.adresse
+    }
+
+    /// Path of the bound Unix domain socket, if started with [`Self::starten_unix`].
+    #[cfg(unix)]
+    #[must_use]
+    pub fn socket_pfad(&self) -> Option<&Path> {
+        self.unix_socket.as_deref()
     }
 
     /// Alle bisher protokollierten Egress-Entscheidungen.
@@ -272,6 +479,18 @@ impl EgressProxy {
 impl Drop for EgressProxy {
     fn drop(&mut self) {
         self.stopp.store(true, Ordering::SeqCst);
+        #[cfg(unix)]
+        if let Some(ref pfad) = self.unix_socket {
+            let _ = UnixStream::connect(pfad);
+            if let Some(t) = self.accept_thread.take() {
+                let _ = t.join();
+            }
+            let _ = std::fs::remove_file(pfad);
+            if let Some(ref dir) = self.unix_cleanup_dir {
+                let _ = std::fs::remove_dir(dir);
+            }
+            return;
+        }
         let _ = TcpStream::connect_timeout(&self.adresse, Duration::from_millis(200));
         if let Some(t) = self.accept_thread.take() {
             let _ = t.join();
@@ -333,7 +552,7 @@ fn pruefe_und_aufloesen(
     Ok((host, addrs[0]))
 }
 
-fn lese_http_kopf(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>), &'static str> {
+fn lese_http_kopf(stream: &mut ClientStream) -> Result<(Vec<u8>, Vec<u8>), &'static str> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0_u8; 2048];
     loop {
@@ -352,7 +571,7 @@ fn lese_http_kopf(stream: &mut TcpStream) -> Result<(Vec<u8>, Vec<u8>), &'static
     }
 }
 
-fn sende_403(stream: &mut TcpStream, grund: &str) {
+fn sende_403(stream: &mut ClientStream, grund: &str) {
     let body = format!("blocked-by-allowlist ({grund})\n");
     let resp = format!(
         "HTTP/1.1 403 Forbidden\r\nX-Kalnor-Egress: blocked-by-allowlist\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -363,7 +582,7 @@ fn sende_403(stream: &mut TcpStream, grund: &str) {
     let _ = stream.flush();
 }
 
-fn sende_fehler(stream: &mut TcpStream, status: u16, reason: &str, text: &str) {
+fn sende_fehler(stream: &mut ClientStream, status: u16, reason: &str, text: &str) {
     let resp = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         text.len(),
@@ -396,7 +615,7 @@ fn parse_host_port(autoritaet: &str, default_port: u16) -> Option<(String, u16)>
 }
 
 fn verarbeite_verbindung(
-    mut client: TcpStream,
+    mut client: ClientStream,
     politik: &EgressPolitik,
     ereignisse: &Mutex<Vec<EgressEreignis>>,
     handler: Option<&CredentialHandler>,
@@ -621,7 +840,7 @@ fn verarbeite_verbindung(
     sende_403(&mut client, "unsupported_scheme");
 }
 
-fn schreibe_proxy_antwort(stream: &mut TcpStream, ant: &ProxyAntwort) {
+fn schreibe_proxy_antwort(stream: &mut ClientStream, ant: &ProxyAntwort) {
     let reason = match ant.status {
         200 => "OK",
         201 => "Created",
@@ -660,7 +879,7 @@ fn schreibe_proxy_antwort(stream: &mut TcpStream, ant: &ProxyAntwort) {
     let _ = stream.flush();
 }
 
-fn tunnel_bidirektional(mut client: TcpStream, mut upstream: TcpStream, vorlauf: &[u8]) {
+fn tunnel_bidirektional(mut client: ClientStream, mut upstream: TcpStream, vorlauf: &[u8]) {
     if !vorlauf.is_empty() && upstream.write_all(vorlauf).is_err() {
         return;
     }

@@ -659,7 +659,7 @@ pub struct RunArgs {
     #[arg(long = "allow-command-net")]
     pub befehle_netz: bool,
 
-    /// Startet einen Host-Allowlist-HTTP-Egress-Proxy im Elternprozess (`HTTP_PROXY`/`HTTPS_PROXY` im Kind; nur claude, codex, agy).
+    /// Starts a host-allowlist HTTP egress proxy in the parent process (on Linux enforced inside `--unshare-net` via a bind-mounted Unix socket bridge; claude, codex, agy only).
     #[arg(long = "egress-proxy")]
     pub egress_proxy: bool,
 

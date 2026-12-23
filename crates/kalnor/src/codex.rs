@@ -394,6 +394,7 @@ pub fn huelle_fuer_lauf(
     projektion: &crate::huelle::Projektion,
     sitzungsablage: &Path,
     bild_ordner: Option<&Path>,
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
 ) -> Result<CodexHuelle, Fehler> {
     if !Path::new(BWRAP).is_file() {
         return Err(Fehler::Bedienung(format!(
@@ -447,9 +448,10 @@ pub fn huelle_fuer_lauf(
         .push((sitzungsablage.to_path_buf(), codex_home.join("sessions")));
     crate::huelle::gateway_einblenden(&mut sandbox, gateway);
     projektion.anwenden(&mut sandbox);
+    crate::huelle::egress_bridge_anwenden(&mut sandbox, egress_bridge);
     huelle_quellen_pruefen(&mut sandbox)?;
     let argumente = codex_args(profil, prompt, cwd)?;
-    huelle_bauen(&sandbox, programm, &argumente)
+    crate::huelle::huelle_bauen_mit_egress(&sandbox, programm, &argumente, egress_bridge)
 }
 
 /// Zaehlerfelder des Usage-Rohobjekts, die fuer den Vergleich zaehlen.

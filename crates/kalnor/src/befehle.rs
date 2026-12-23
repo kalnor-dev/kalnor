@@ -812,6 +812,35 @@ fn run_einzelversuch(
         }
         modell_prompt.push_str("--- ENDE KALNOR-BILDANHAENGE ---");
     }
+    let egress_proxy = if args.egress_proxy {
+        #[cfg(target_os = "linux")]
+        {
+            Some(crate::egress::starte_runner_egress_unix(
+                backend,
+                &args.egress_erlaubt,
+                &run_id,
+            )?)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Some(crate::egress::starte_runner_egress(
+                backend,
+                &args.egress_erlaubt,
+            )?)
+        }
+    } else {
+        None
+    };
+    #[cfg(target_os = "linux")]
+    let egress_bridge = egress_proxy.as_ref().and_then(|p| {
+        p.socket_pfad().map(|sock| crate::huelle::EgressBridgeSpec {
+            host_socket: sock.to_path_buf(),
+            bridge_exe: std::fs::canonicalize(&trampolin).unwrap_or_else(|_| trampolin.clone()),
+        })
+    });
+    #[cfg(not(target_os = "linux"))]
+    let egress_bridge: Option<crate::huelle::EgressBridgeSpec> = None;
+
     let mut plan = match lauf_plan(
         backend,
         &args,
@@ -826,6 +855,7 @@ fn run_einzelversuch(
         _bild_temp
             .as_ref()
             .map_or(&[][..], codex::BildTempOrdner::pfade),
+        egress_bridge.as_ref(),
     ) {
         Ok(plan) => plan,
         Err(fehler) => {
@@ -1001,14 +1031,9 @@ fn run_einzelversuch(
     }
     schreibe_stderr(&format!("run: {run_id}"));
 
-    let egress_proxy = if args.egress_proxy {
-        Some(crate::egress::starte_runner_egress(
-            backend,
-            &args.egress_erlaubt,
-        )?)
-    } else {
-        None
-    };
+    #[cfg(target_os = "linux")]
+    let egress_proxy_url: Option<String> = None;
+    #[cfg(not(target_os = "linux"))]
     let egress_proxy_url = egress_proxy.as_ref().map(|p| p.url());
 
     let timeout = Duration::from_secs(args.timeout.unwrap_or(STANDARD_TIMEOUT));
@@ -1791,6 +1816,7 @@ fn lauf_plan(
     hat_bilder: bool,
     codex_bild_ordner: Option<&Path>,
     codex_bild_pfade: &[PathBuf],
+    egress_bridge: Option<&crate::huelle::EgressBridgeSpec>,
 ) -> Result<LaufPlan, Fehler> {
     match backend {
         Backend::Claude => {
@@ -1824,6 +1850,7 @@ fn lauf_plan(
                 &programm,
                 projektion,
                 &konfig::daten_verzeichnis()?,
+                egress_bridge,
             )?;
             Ok(LaufPlan::Claude {
                 profil,
@@ -1871,6 +1898,7 @@ fn lauf_plan(
                 projektion,
                 ablage,
                 codex_bild_ordner,
+                egress_bridge,
             )?;
             Ok(LaufPlan::Codex {
                 profil,
@@ -1909,6 +1937,7 @@ fn lauf_plan(
                 projektion,
                 &konfig::daten_verzeichnis()?,
                 codex_bild_ordner,
+                egress_bridge,
             )?;
             Ok(LaufPlan::Agy {
                 profil,
