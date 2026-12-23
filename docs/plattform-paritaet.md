@@ -27,6 +27,8 @@ lokale Gleichwertigkeit von Kalnor auf **Linux**, **macOS** und **Windows**.
 | **Phase 4** | Vollständige Parität in `kalnor`: `run`, `chat`, `chain`, `web`, `local`, `schedule`, `tasks` und `hook pre-tool-use` auf macOS und Windows; `rust-macos`-CI um das `kalnor`-Binary erweitern | Offen |
 | **Phase 5** | Paketbau, Apple-Notarisierung, Windows-OSS-Signierung, vollständige 3-OS-Ende-zu-Ende-Isolationsmatrix in der CI | Offen |
 
+> **Stand Windows-CI (2026-12-23):** Alle 10 portablen Bibliotheks-Crates laufen auf `windows-latest` mit striktem Clippy (`-D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic`) und Unit-/Integrationstests. Das Binary-Crate `kalnor` selbst baut unter Windows aktuell noch nicht (176 Kompilierfehler in nicht gekapselten Unix-Modulen wie `wissen`, `zeitplan`, `env_sync`, die auf `[target.'cfg(not(windows))'.dependencies]` zugreifen) — Schließung ist Teil von Phase 4.
+
 ## Technische Zuordnung der Schutzschichten
 
 | Schicht | Linux (Referenz) | macOS (Ziel) | Windows (Ziel) |

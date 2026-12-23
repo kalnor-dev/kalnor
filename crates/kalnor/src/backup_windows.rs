@@ -153,7 +153,7 @@ fn pruefe_sqlite(daten: &[u8]) -> Result<BTreeMap<String, u64>, String> {
 fn sha256(daten: &[u8]) -> String {
     let mut hex = String::with_capacity(64);
     for byte in Sha256::digest(daten) {
-        write!(&mut hex, "{byte:02x}").expect("Schreiben in String");
+        let _ = write!(&mut hex, "{byte:02x}");
     }
     hex
 }

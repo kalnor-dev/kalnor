@@ -228,6 +228,7 @@ pub fn anwenden_geprueft(
 }
 
 /// Bestimmt, ob das Ergebnis einer Teil-Hunk-Anwendung mit `\n` endet.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) fn ergebnis_endet_mit_umbruch(
     alt: &str,
     neu: &str,

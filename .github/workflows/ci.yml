@@ -76,8 +76,14 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy (kalnor-desktop FFI & safety comments)
-        run: cargo clippy -p kalnor-desktop --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
+      - name: Clippy (10 portable library crates, no unwrap/expect/panic)
+        run: >-
+          cargo clippy
+          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
+          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-provider --lib --
+          -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test
@@ -106,8 +112,14 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy (kalnor-desktop FFI & safety comments)
-        run: cargo clippy -p kalnor-desktop --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
+      - name: Clippy (10 portable library crates, no unwrap/expect/panic)
+        run: >-
+          cargo clippy
+          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
+          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-provider --lib --
+          -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test
