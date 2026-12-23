@@ -9577,7 +9577,7 @@ function zeigeFreigabe(offen) {
   if (aktuelleFreigabe?.run_id === offen?.run_id && aktuelleFreigabe?.approval_id === offen?.approval_id) {
     return;
   }
-  aktuelleFreigabe = offen && { run_id: offen.run_id, approval_id: offen.approval_id, sendet: false, unvollstaendig: offen.json.includes(tr("app.p1_91997426a6", "[redacted:")) };
+  aktuelleFreigabe = offen && { run_id: offen.run_id, approval_id: offen.approval_id, sendet: false, unvollstaendig: offen.json.includes("[geschwärzt:") };
   const dlg = $("dlg-freigabe");
   if (dlg.open) {
     dlg.close();
