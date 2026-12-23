@@ -34,11 +34,11 @@ assert.match(grund({ backend: "deepseek", extern: true }), /nur mit claude und c
 assert.match(grund({ backend: "kimi" }), /nur mit claude und codex/);
 assert.match(grund({ backend: "local" }), /nur mit claude und codex/);
 assert.strictEqual(grund({ backend: "codex" }), "");
-assert.match(grund({ access: "none" }), /Kein Zugriff/);
+assert.match(grund({ access: "none" }), /No access/);
 assert.match(grund({ access: "read" }), /Schreiben/);
 assert.strictEqual(grund({ access: "exec" }), "");
 assert.match(grund({ hatWerkzeuge: false }), /keine MCP-Server/);
-assert.match(grund({ katalog: null, katalogFehler: "Keine Verbindung" }), /^Katalog nicht verfügbar: Keine/);
+assert.match(grund({ katalog: null, katalogFehler: "Keine Verbindung" }), /^Catalog unavailable: Keine/);
 assert.match(grund({ katalog: null }), /geladen/);
 assert.match(grund({ katalog: { servers: [{ name: "harmlos" }] } }), /fehlt im Katalog/);
 assert.match(grund({ desktop: { an: false, erlaubt: ["org.kde.kcalc"] } }), /ausgeschaltet/);
@@ -49,8 +49,8 @@ assert.ok(desktopOptionen(frei({ access: "read" })).optionen.slice(1).every((x) 
 
 // ---------- Weitere Server: der Desktop laeuft allein ----------
 const mit = (server, gewaehlt) => frei({ katalog: katalogMit(undefined, [server]), gewaehlt: gewaehlt });
-assert.match(grund(mit({ name: "web", classification: { provides_private: false, provides_untrusted: true, can_send: true } }, ["web"])), /nur allein/);
-assert.match(grund(mit({ name: "roh" }, ["roh"])), /nur allein/, "nicht eingestufter Fremdserver");
+assert.match(grund(mit({ name: "web", classification: { provides_private: false, provides_untrusted: true, can_send: true } }, ["web"])), /only run alone/);
+assert.match(grund(mit({ name: "roh" }, ["roh"])), /only run alone/, "nicht eingestufter Fremdserver");
 assert.strictEqual(grund(mit({ name: "doku", classification: { provides_private: false, provides_untrusted: false, can_send: false } }, ["doku"])), "");
 assert.strictEqual(grund(mit({ name: "web", classification: { provides_private: false, provides_untrusted: true, can_send: true } }, [])), "", "nur gewaehlte zaehlen");
 
@@ -76,9 +76,9 @@ assert.strictEqual(desktopRisikoUeberChip(katalogMit(undefined, [{ name: "roh" }
 assert.strictEqual(desktopRisikoUeberChip(katalogMit(), []), false);
 assert.strictEqual(
   desktopFrage("org.kde.kcalc", 10),
-  "Der Lauf darf org.kde.kcalc 10 Minuten bedienen, ohne weitere Freigabe je Schritt. Hat die App keine Barrierefreiheit, fragt KDE zusätzlich. Nur für diesen Auftrag?"
+  "Der Lauf darf org.kde.kcalc 10 Minuten, without further per-step approval. If the app lacks accessibility support, KDE will prompt separately. Allow for this task only?"
 );
-assert.match(desktopFrage("org.kde.kcalc", 1), /1 Minute bedienen/);
+assert.match(desktopFrage("org.kde.kcalc", 1), /1 Minute,/);
 assert.match(desktopFrage("org.kde.kcalc", 999), /10 Minuten/, "ungueltige Dauer: Standard");
 assert.strictEqual(desktopMinuten(1.5), 10);
 assert.strictEqual(desktopMinuten(60), 60);
@@ -96,9 +96,9 @@ assert.strictEqual(desktopSchritt("mcp__playwright__browser_click", {}), null);
 assert.strictEqual(desktopSchritt("execute_command", {}), null);
 assert.strictEqual(desktopSchritt("desktop_Gross", {}), null);
 assert.strictEqual(desktopSchritt("desktop_fenster_info", {}).text, "Desktop: fenster info");
-assert.strictEqual(desktopSchritt("mcp__desktop__desktop_baum", {}).text, "Liest die Oberfläche");
-assert.strictEqual(desktopSchritt("desktop_key", { kombination: "ctrl+s" }).text, "Drückt ctrl+s");
-assert.match(desktopSchritt("mcp__kalnor__desktop_start", { app_id: "org.kde.kcalc" }).text, /Startet die Sitzung für org.kde.kcalc \(im Hintergrund\)/);
+assert.strictEqual(desktopSchritt("mcp__desktop__desktop_baum", {}).text, "Reads the UI");
+assert.strictEqual(desktopSchritt("desktop_key", { kombination: "ctrl+s" }).text, "Presses ctrl+s");
+assert.match(desktopSchritt("mcp__kalnor__desktop_start", { app_id: "org.kde.kcalc" }).text, /Startet die Sitzung for org.kde.kcalc \(im Hintergrund\)/);
 assert.match(desktopSchritt("desktop_start", { app_id: "x", modus: "pixel" }).text, /mit Bild/);
 const ev = (type, payload, ts) => ({ type: type, ts: ts || "2026-11-23T10:00:00Z", payload: payload });
 const liste = desktopSchritte(
@@ -116,8 +116,8 @@ const liste = desktopSchritte(
   "run_00000000000000000000000000000001"
 );
 assert.deepStrictEqual(liste.map((x) => [x.text, x.ok]), [
-  ["Drückt „7“", true],
-  ["Liest die Oberfläche (43 Elemente)", true],
+  ["Presses „7“", true],
+  ["Reads the UI (43 Elemente)", true],
   ["Schreibt in ein Feld", false],
   ["Bedient ein Element", null]
 ]);
@@ -147,7 +147,7 @@ assert.match(os.optionen[1].text, /Fenster: Rechner/);
 assert.match(os.optionen[2].grund, /^Gesperrt: Vorgabe-Sperre/);
 assert.strictEqual(os.optionen[2].gesperrtApp, true);
 assert.match(os.optionen[3].grund, /^Gesperrt: fest gesperrt/);
-assert.match(desktopOptionen(sp({ apps: [laufend[1], laufend[2]] })).grund, /Keine laufende App/);
+assert.match(desktopOptionen(sp({ apps: [laufend[1], laufend[2]] })).grund, /No running app/);
 assert.match(desktopOptionen(sp({ apps: [], appsFehler: "KWin nicht erreichbar" })).grund, /nicht lesbar/);
 assert.match(desktopOptionen(sp({ an: false })).grund, /ausgeschaltet/);
 // Erlaubte Apps der Tabelle erscheinen auch ohne Fenster; eine laufende wird nicht doppelt gefuehrt
@@ -201,8 +201,8 @@ assert.match(desktopModusText("allowlist"), /ohne Eintrag sind gesperrt/);
 assert.match(desktopModusText("sperrliste"), /ohne Eintrag sind erlaubt/);
 // Hinweis zur alten Datei
 assert.strictEqual(desktopHinweis({ conflicts: [], discarded: [] }), "");
-assert.match(desktopHinweis({ conflicts: ["a", "b"] }), /widersprach sich bei a, b\. Diese Apps gelten als gesperrt/);
-assert.match(desktopHinweis({ discarded: ["firefox"] }), /ohne Wirkung.*firefox/);
+assert.match(desktopHinweis({ conflicts: ["a", "b"] }), /widersprach sich bei a, b\. These apps are treated as blocked/);
+assert.match(desktopHinweis({ discarded: ["firefox"] }), /no effect.*firefox/);
 // Auswahl: laufend + installiert, einmal je App, nie fest, nie schon in der Tabelle, Suche ueber Name und ID
 const inst = [
   { app_id: "org.kde.kate", alias: "", name: "Kate", category: "Utility", blocked: false },
@@ -231,7 +231,7 @@ assert.ok(!desktopAuswahlListe([], inst, [{ app_id: "firefox", state: "erlaubt" 
 assert.ok(!desktopAuswahlListe(laufend, inst, [{ app_id: "firefox", state: "erlaubt" }], "").some((a) => a.app_id === "org.mozilla.firefox"), "laufendes Fenster mit Alias in der Tabelle: nicht anbieten");
 // Hinzufuegen: App und Alias zusammen, derselbe Zustand
 assert.strictEqual(desktopAnzahl(1), "1 Eintrag");
-assert.strictEqual(desktopAnzahl(5), "5 Einträge");
+assert.strictEqual(desktopAnzahl(5), "5 entries");
 const mitApp = desktopMitApp([], { app_id: "org.mozilla.firefox", alias: "firefox" }, "erlaubt");
 assert.deepStrictEqual(mitApp.map((a) => [a.app_id, a.state]), [["org.mozilla.firefox", "erlaubt"], ["firefox", "erlaubt"]]);
 assert.deepStrictEqual(desktopMitApp([], { app_id: "a", alias: "" }, "gesperrt").map((a) => a.app_id), ["a"]);

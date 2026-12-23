@@ -50,12 +50,12 @@ assert.match(opt(mitMail, "isoliert").grund, /Trifecta/, "mail privat+fremd plus
 assert.strictEqual(opt(frei({ gewaehlt: ["harmlos"] }), "isoliert").grund, "");
 
 // ---------- Sperren mit Grund ----------
-assert.match(browserOptionen(frei({ access: "none" })).grund, /Kein Zugriff/, "Kein Zugriff heisst keine Werkzeuge");
-assert.match(browserOptionen(frei({ access: "read" })).grund, /Schreiben/, "Lesen ist eine Schreibobergrenze: navigate braucht mcp_write");
+assert.match(browserOptionen(frei({ access: "none" })).grund, /No access/, "Kein Zugriff heisst keine Werkzeuge");
+assert.match(browserOptionen(frei({ access: "read" })).grund, /Write/, "Lesen ist eine Schreibobergrenze: navigate braucht mcp_write");
 assert.strictEqual(browserOptionen(frei({ access: "exec" })).grund, "", "exec reicht wie write");
 assert.match(browserOptionen(frei({ hatWerkzeuge: false })).grund, /keine MCP-Server/, "Backend ohne MCP");
 assert.match(browserOptionen(frei({ katalog: null, katalogFehler: "Katalog nicht verfügbar: Registry nicht eingerichtet" })).grund, /^Katalog nicht verfügbar/);
-assert.match(browserOptionen(frei({ katalog: null, katalogFehler: "Keine Verbindung zum Server" })).grund, /^Katalog nicht verfügbar: Keine/);
+assert.match(browserOptionen(frei({ katalog: null, katalogFehler: "Keine Verbindung zum Server" })).grund, /^Catalog unavailable: Keine/);
 assert.match(browserOptionen(frei({ katalog: null })).grund, /geladen/);
 const ohneServer = frei({ katalog: { servers: [{ name: "harmlos", classification: { provides_private: false, provides_untrusted: false, can_send: false } }] } });
 assert.match(opt(ohneServer, "isoliert").grund, /fehlt im Katalog/, "fehlender Server");
@@ -70,8 +70,8 @@ assert.match(opt(extern, "profil").grund, /external/);
 assert.strictEqual(opt(extern, "isoliert").grund, "", "eigener Browser liefert nichts Privates");
 // Nicht eingestuft: nie ueber den Chip waehlbar
 const roh = frei({ katalog: { servers: [{ name: "playwright" }, { name: "playwrightIsolated" }] } });
-assert.match(opt(roh, "profil").grund, /nicht eingestuft/);
-assert.match(opt(roh, "isoliert").grund, /nicht eingestuft/);
+assert.match(opt(roh, "profil").grund, /not classified/);
+assert.match(opt(roh, "isoliert").grund, /not classified/);
 
 // ---------- Gespraech ohne Projekt (Allgemein, Kein Zugriff): Recherche nur mit eingeschalteter Einstellung ----------
 const allg = (extra) => Object.assign({ hatWerkzeuge: true, access: "none", allgemein: true, katalog: katalog(), katalogFehler: "", extern: false, gewaehlt: [], rechercheAn: true, rechercheBackend: true, anhaenge: 0 }, extra);
@@ -81,15 +81,15 @@ assert.deepStrictEqual(r.optionen.map((x) => x.wert), ["aus", "recherche"]);
 assert.strictEqual(r.optionen[1].grund, "", "Einstellung an, keine Anhaenge: waehlbar");
 assert.match(r.optionen[1].titel, /Recherche im eigenen Browser/);
 r = browserOptionen(allg({ rechercheAn: false }));
-assert.match(r.grund, /ausgeschaltet.*Einstellungen, Bedienung/, "aus: gesperrt mit Grund und Verweis");
-assert.match(r.optionen[1].grund, /Einstellungen, Bedienung/);
+assert.match(r.grund, /turned off.*Settings, Interaction/, "aus: gesperrt mit Grund und Verweis");
+assert.match(r.optionen[1].grund, /Settings, Interaction/);
 assert.strictEqual(r.optionen[0].grund, "", "aus ist nie gesperrt");
 assert.match(browserOptionen(allg({ rechercheBackend: false })).grund, /claude und codex/);
 r = browserOptionen(allg({ anhaenge: 2 }));
 assert.strictEqual(r.grund, "", "Anhaenge sperren nur die Option");
-assert.match(r.optionen[1].grund, /Anhängen nicht möglich/);
+assert.match(r.optionen[1].grund, /Not available with attachments/);
 // Mit Projekt gilt weiter die alte Regel: none heisst keine Werkzeuge
-assert.match(browserOptionen(frei({ access: "none", allgemein: false, rechercheAn: true })).grund, /Kein Zugriff/);
+assert.match(browserOptionen(frei({ access: "none", allgemein: false, rechercheAn: true })).grund, /No access/);
 assert.ok(!browserOptionen(frei({ access: "none" })).optionen.some((x) => x.wert === "recherche"));
 
 // ---------- Bestaetigungszeile ----------
@@ -97,23 +97,23 @@ assert.strictEqual(browserBestaetigungNoetig("profil", false), true);
 assert.strictEqual(browserBestaetigungNoetig("profil", true), false);
 assert.strictEqual(browserBestaetigungNoetig("isoliert", false), false);
 assert.strictEqual(browserBestaetigungNoetig("aus", false), false);
-assert.match(BROWSER_FRAGE, /angemeldeten Konten.*Daten senden.*Nur für diesen Auftrag\?/);
+assert.match(BROWSER_FRAGE, /logged-in browser accounts.*send data.*this task only\?/);
 
 // ---------- Lesbare Zeilen im Verlauf ----------
 const zeile = (name, e) => browserSchritt(name, e).text;
-assert.strictEqual(zeile("mcp__playwrightIsolated__browser_navigate", { url: "https://example.com/a/b?x=1" }), "Öffnet example.com");
-assert.strictEqual(zeile("mcp__kalnor__playwrightIsolated__browser_navigate", { url: "https://example.com" }), "Öffnet example.com");
-assert.strictEqual(zeile("playwright__browser_navigate", { url: "http://localhost:8080/x" }), "Öffnet localhost:8080");
+assert.strictEqual(zeile("mcp__playwrightIsolated__browser_navigate", { url: "https://example.com/a/b?x=1" }), "Opens example.com");
+assert.strictEqual(zeile("mcp__kalnor__playwrightIsolated__browser_navigate", { url: "https://example.com" }), "Opens example.com");
+assert.strictEqual(zeile("playwright__browser_navigate", { url: "http://localhost:8080/x" }), "Opens localhost:8080");
 assert.strictEqual(zeile("mcp__playwrightIsolated__browser_click", { element: "Anmelden-Knopf", ref: "e12" }), "Klickt „Anmelden-Knopf“");
 assert.strictEqual(zeile("mcp__playwrightIsolated__browser_click", {}), "Klickt ein Element");
 assert.strictEqual(zeile("mcp__playwrightIsolated__browser_type", { element: "Suchfeld", text: "geheim" }), "Tippt in „Suchfeld“", "getippter Text steht nie in der Zeile");
-assert.strictEqual(zeile("mcp__playwrightIsolated__browser_press_key", { key: "Enter" }), "Drückt Enter");
+assert.strictEqual(zeile("mcp__playwrightIsolated__browser_press_key", { key: "Enter" }), "Presses Enter");
 assert.strictEqual(zeile("mcp__playwrightIsolated__browser_snapshot", {}), "Liest die Seite");
 assert.strictEqual(zeile("mcp__playwrightIsolated__browser_take_screenshot", {}), "Macht ein Bildschirmfoto");
-assert.strictEqual(zeile("mcp__playwrightIsolated__browser_fill_form", { fields: [{ value: "x" }] }), "Füllt ein Formular aus");
+assert.strictEqual(zeile("mcp__playwrightIsolated__browser_fill_form", { fields: [{ value: "x" }] }), "Fills out a form");
 assert.strictEqual(zeile("mcp__playwrightIsolated__browser_etwas_neues", {}), "Browser: etwas neues");
-assert.strictEqual(zeile("mcp__playwrightIsolated__browser_navigate", { url: "kein url" }), "Öffnet kein url");
-assert.strictEqual(zeile("mcp__playwrightIsolated__browser_navigate", null), "Öffnet eine Seite");
+assert.strictEqual(zeile("mcp__playwrightIsolated__browser_navigate", { url: "kein url" }), "Opens kein url");
+assert.strictEqual(zeile("mcp__playwrightIsolated__browser_navigate", null), "Opens a page");
 assert.strictEqual(browserSchritt("mcp__playwright__browser_click", {}).profil, true);
 assert.strictEqual(browserSchritt("mcp__playwrightIsolated__browser_click", {}).profil, false);
 for (const fremd of ["execute_command", "mcp__mail__browser_x", "mcp__playwrightIsolated__click", "read_file", "", null, undefined, "mcp__playwrightX__browser_click"]) {
@@ -133,7 +133,7 @@ const schritte = browserSchritte([
   ev("tool_result", { call_id: "c", output: "Fehler", is_error: true }),
   ev("tool_call", { name: "mcp__playwrightIsolated__browser_snapshot", call_id: "d", input: {} })
 ]);
-assert.deepStrictEqual(schritte.map((s) => [s.text, s.ok]), [["Öffnet example.com", true], ["Klickt „Link“", false], ["Liest die Seite", null]]);
+assert.deepStrictEqual(schritte.map((s) => [s.text, s.ok]), [["Opens example.com", true], ["Klickt „Link“", false], ["Liest die Seite", null]]);
 assert.deepStrictEqual(browserSchritte(null), []);
 assert.deepStrictEqual(browserSchritte([{ type: "tool_call" }, null].filter(Boolean)), []);
 
