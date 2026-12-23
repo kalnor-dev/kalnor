@@ -53,13 +53,13 @@ assert.strictEqual(opt(frei({ gewaehlt: ["harmlos"] }), "isoliert").grund, "");
 assert.match(browserOptionen(frei({ access: "none" })).grund, /No access/, "Kein Zugriff heisst keine Werkzeuge");
 assert.match(browserOptionen(frei({ access: "read" })).grund, /Write/, "Lesen ist eine Schreibobergrenze: navigate braucht mcp_write");
 assert.strictEqual(browserOptionen(frei({ access: "exec" })).grund, "", "exec reicht wie write");
-assert.match(browserOptionen(frei({ hatWerkzeuge: false })).grund, /keine MCP-Server/, "Backend ohne MCP");
+assert.match(browserOptionen(frei({ hatWerkzeuge: false })).grund, /does not support MCP servers/, "Backend ohne MCP");
 assert.match(browserOptionen(frei({ katalog: null, katalogFehler: "Katalog nicht verfügbar: Registry nicht eingerichtet" })).grund, /^Katalog nicht verfügbar/);
 assert.match(browserOptionen(frei({ katalog: null, katalogFehler: "Keine Verbindung zum Server" })).grund, /^Catalog unavailable: Keine/);
-assert.match(browserOptionen(frei({ katalog: null })).grund, /geladen/);
+assert.match(browserOptionen(frei({ katalog: null })).grund, /loading/);
 const ohneServer = frei({ katalog: { servers: [{ name: "harmlos", classification: { provides_private: false, provides_untrusted: false, can_send: false } }] } });
-assert.match(opt(ohneServer, "isoliert").grund, /fehlt im Katalog/, "fehlender Server");
-assert.match(opt(ohneServer, "profil").grund, /fehlt im Katalog/);
+assert.match(opt(ohneServer, "isoliert").grund, /missing from the catalog/, "fehlender Server");
+assert.match(opt(ohneServer, "profil").grund, /missing from the catalog/);
 assert.strictEqual(opt(ohneServer, "aus").grund, "", "aus ist nie gesperrt");
 // Ganze Sperre: jede Option nennt denselben Grund, aus bleibt frei
 const gesperrt = browserOptionen(frei({ access: "read" }));

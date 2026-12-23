@@ -15053,7 +15053,7 @@ function wissenFehlerText(fehler) {
   if (fehler.status === 409 && d && d.code === "changed" && d.current) {
     return tr("app.s_803131a71f", "Changed in the meantime. Nothing was overwritten; reloading the note.");
   }
-  return fehler.message || "Fehlgeschlagen";
+  return fehler.message || tr("app.p2_1c47a9734b", "Failed");
 }
 
 function wissenPruefenLassen(n, istWiderspruch) {
@@ -15104,14 +15104,14 @@ function wissenAktionenBauen(n) {
     } else if (nochOffen) {
       wissenKnopf(ziel, tr("app.s_2019ffd29d", "Confirm"), "primaer", () => wissenBestaetigen(n));
     }
-    wissenKnopf(ziel, "Bearbeiten", n.conflict || nochOffen ? "" : "primaer", () => wissenBearbeiten(n));
-    wissenKnopf(ziel, "Verwerfen", "ghost", () => wissenVerwerfen(n));
+    wissenKnopf(ziel, tr("settings.config.mcp_edit", "Edit"), n.conflict || nochOffen ? "" : "primaer", () => wissenBearbeiten(n));
+    wissenKnopf(ziel, tr("html.common.discard", "Discard"), "ghost", () => wissenVerwerfen(n));
   }
   const aktivZiel = aktiverNotizComposer();
   const istMit = notizIstInZiel(aktivZiel, n.id);
   const mitKnopf = wissenKnopf(ziel, istMit ? "Nicht mitgeben" : "Mitgeben", "ghost", () => {
     const jetztMit = notizUmschalten(aktivZiel, n);
-    toast(jetztMit ? "Notiz wird mitgegeben" : "Notiz nicht mehr mitgegeben");
+    toast(jetztMit ? "Notiz wird mitgegeben" : tr("app.p2_ffcd40161e", "Note detached"));
     wissenAktionenBauen(n);
   });
   mitKnopf.ariaPressed = istMit ? "true" : "false";
@@ -15176,7 +15176,7 @@ async function wissenVerwerfen(n, nach, review) {
   $("w-fehler").textContent = "";
   try {
     const a = await post("/api/knowledge/discard", { id: n.id, sha256: n.sha256, review: Boolean(review) });
-    wissenMerke("Verworfen", a.commit, nach ? () => nach(true) : null);
+    wissenMerke(tr("app.p2_54730c6647", "Discarded"), a.commit, nach ? () => nach(true) : null);
     if (nach) {
       nach(false);
     } else {
@@ -15228,7 +15228,7 @@ function wissenProjektWahl(ziel, aktuell, mitAllgemein) {
     o.value = p;
     sel.appendChild(o);
   });
-  const neu = el("option", "", "Neues Projekt …");
+  const neu = el("option", "", tr("app.p1_3e24c9a5b2", "New project ..."));
   neu.value = "__neu__";
   sel.appendChild(neu);
   sel.value = aktuell || "";
@@ -15254,7 +15254,7 @@ function wissenZuordnungBauen(n) {
   box.hidden = false;
   box.appendChild(el("span", "w-feld-name", tr("app.s_f439ea61bd", "Belongs to")));
   const lies = wissenProjektWahl(box, n.project_set ? n.project : "", true);
-  wissenKnopf(box, "Speichern", "primaer", async () => {
+  wissenKnopf(box, tr("settings.config.secrets_save", "Save"), "primaer", async () => {
     $("w-fehler").textContent = "";
     try {
       const a = await post("/api/knowledge/project", { id: n.id, sha256: n.sha256, project: lies() });
@@ -15263,14 +15263,14 @@ function wissenZuordnungBauen(n) {
       if (a.unchanged) {
         toast(tr("app.s_08ac344fec", "No change"));
       } else {
-        wissenMerke("Zuordnung gespeichert", a.commit);
+        wissenMerke(tr("app.p2_efc145aef9", "Assignment saved"), a.commit);
       }
       wissenNeuLaden();
     } catch (fehler) {
       $("w-fehler").textContent = wissenFehlerText(fehler);
     }
   });
-  wissenKnopf(box, "Abbrechen", "ghost", () => {
+  wissenKnopf(box, tr("settings.desktop.cancel", "Cancel"), "ghost", () => {
     box.hidden = true;
     leeren(box);
   });
@@ -15294,21 +15294,21 @@ function wissenWidersprucheLeiste(n, index, d, nach, fehlerKnoten) {
     wissenKnopf(knoepfe, "A gilt", "", () => waehlen("a", ""));
     wissenKnopf(knoepfe, "B gilt", "", () => waehlen("b", ""));
   }
-  const neu = wissenKnopf(knoepfe, "Neu formulieren", "ghost", () => {
+  const neu = wissenKnopf(knoepfe, tr("app.p2_18ce16ceb9", "Rephrase"), "ghost", () => {
     neu.hidden = true;
     const feld = document.createElement("textarea");
     feld.className = "eingabe w-wsp-feld";
     feld.rows = 4;
-    feld.ariaLabel = "Neue Aussage anstelle des Widerspruchs";
+    feld.ariaLabel = tr("app.p2_4dc6239b75", "New statement replacing the contradiction");
     const vor = [d.a ? d.a.text : "", d.b ? d.b.text : ""].filter(Boolean).join("\n");
     feld.value = vor || String(d.lines || "").split("\n").slice(1).join("\n");
     const zeile = el("div", "w-wsp-knoepfe");
-    wissenKnopf(zeile, "Speichern", "primaer", () => {
+    wissenKnopf(zeile, tr("settings.config.secrets_save", "Save"), "primaer", () => {
       if (feld.value.trim()) {
         waehlen("neu", feld.value);
       }
     });
-    wissenKnopf(zeile, "Abbrechen", "ghost", () => {
+    wissenKnopf(zeile, tr("settings.desktop.cancel", "Cancel"), "ghost", () => {
       feld.remove();
       zeile.remove();
       neu.hidden = false;
@@ -15393,7 +15393,7 @@ function wissenUngespeichert() {
 function wissenTabTitel() {
   const t = $("tab-wissen");
   const ungespeichert = wissenUngespeichert();
-  t.textContent = ungespeichert ? "Wissen · ungespeichert" : "Wissen";
+  t.textContent = ungespeichert ? "Wissen · ungespeichert" : tr("nav.knowledge", "Knowledge");
   $("arbeit-zu").title = ungespeichert ? tr("app.s_60111abdd2", "Close workspace (Knowledge: unsaved)") : tr("app.s_33e3f88168", "Close workspace");
 }
 
@@ -15509,7 +15509,7 @@ async function wissenSpeichern() {
     if (a.unchanged) {
       toast(tr("app.s_08ac344fec", "No change"));
     } else {
-      wissenMerke("Gespeichert", a.commit);
+      wissenMerke(tr("app.p2_5e2338e211", "Saved"), a.commit);
     }
     wissenNeuLaden();
   } catch (fehler) {
@@ -15628,7 +15628,7 @@ function wissenEditorBauen() {
   feld.value = b.text;
   feld.rows = 18;
   feld.spellcheck = true;
-  feld.ariaLabel = "Text der Notiz (Markdown)";
+  feld.ariaLabel = tr("app.p2_9745a5e26a", "Note text (Markdown)");
   feld.addEventListener("input", () => {
     b.text = feld.value;
     b.esc = false;
@@ -15647,9 +15647,9 @@ function wissenEditorBauen() {
     }
   });
   const leiste = el("div", "w-editor-leiste");
-  const speichern = wissenKnopf(leiste, "Speichern", "primaer", wissenSpeichern);
+  const speichern = wissenKnopf(leiste, tr("settings.config.secrets_save", "Save"), "primaer", wissenSpeichern);
   speichern.id = "w-speichern";
-  wissenKnopf(leiste, "Abbrechen", "ghost", wissenAbbrechen);
+  wissenKnopf(leiste, tr("settings.desktop.cancel", "Cancel"), "ghost", wissenAbbrechen);
   const status = el("span", "w-editor-status feld-info");
   status.id = "w-editor-status";
   leiste.appendChild(status);
@@ -15709,7 +15709,7 @@ function wissenNeuBauen() {
   const f = W.neu;
   const ziel = $("w-neu");
   leeren(ziel);
-  ziel.appendChild(el("h3", "w-titel", "Neue Notiz"));
+  ziel.appendChild(el("h3", "w-titel", tr("html.knowledge.new_note", "New note")));
   const zeile = (name, knoten) => {
     const z = el("div", "w-form-zeile");
     z.appendChild(el("span", "w-feld-name", name));
@@ -15759,7 +15759,7 @@ function wissenNeuBauen() {
   const leiste = el("div", "w-editor-leiste");
   const knopfEntwurf = wissenKnopf(leiste, "Festhalten", "primaer", () => absenden(false));
   const knopfBestaetigt = wissenKnopf(leiste, tr("app.s_d9f474ea23", "Record and confirm"), "", () => absenden(true));
-  wissenKnopf(leiste, "Abbrechen", "ghost", () => {
+  wissenKnopf(leiste, tr("settings.desktop.cancel", "Cancel"), "ghost", () => {
     W.neu = null;
     wissenGehe({ v: "uebersicht" });
   });
@@ -15785,7 +15785,7 @@ function wissenNeuBauen() {
       zweit.hidden = true;
       sperren(false);
     });
-    const ab = wissenKnopf(zweitKnoepfe, "Abbrechen", "ghost", () => {
+    const ab = wissenKnopf(zweitKnoepfe, tr("settings.desktop.cancel", "Cancel"), "ghost", () => {
       sicht.value = "privat";
       sichtGeaendert();
     });
@@ -15825,7 +15825,7 @@ function wissenNeuBauen() {
     } catch (fehlerObj) {
       f.laeuft = false;
       sperren(sicht.value !== "privat" && !f.erweitert);
-      fehler.textContent = fehlerObj.message || "Festhalten fehlgeschlagen";
+      fehler.textContent = fehlerObj.message || tr("app.p2_17727a8e39", "Capture failed");
     }
   };
   f.gebaut = true;
@@ -15857,7 +15857,7 @@ function wissenMarkierungZeigen() {
   const label = art && feld(art, "label") ? feld(art, "label").textContent.trim() : "";
   const zeit = art && feld(art, "zeit") ? feld(art, "zeit").textContent.trim() : "";
   W.markText = text;
-  W.markHerkunft = "Antwort von " + (label || "Backend") + (zeit ? ", " + zeit : "");
+  W.markHerkunft = tr("app.p2_887f3029e7", "Reply from ") + (label || "Backend") + (zeit ? ", " + zeit : "");
   leiste.hidden = false;
 }
 
@@ -15865,7 +15865,7 @@ function wissenAusAntwort(knoten) {
   const text = knoten.antwortText || "";
   const label = feld(knoten, "label") ? feld(knoten, "label").textContent.trim() : "";
   const zeit = feld(knoten, "zeit") ? feld(knoten, "zeit").textContent.trim() : "";
-  wissenFesthalten({ text: text, titel: wissenTitelAusText(text), herkunft: "Antwort von " + (label || "Backend") + (zeit ? ", " + zeit : "") });
+  wissenFesthalten({ text: text, titel: wissenTitelAusText(text), herkunft: tr("app.p2_887f3029e7", "Reply from ") + (label || "Backend") + (zeit ? ", " + zeit : "") });
 }
 
 /* ---------- Durchsicht ----------
@@ -15985,7 +15985,7 @@ async function dsEntscheiden(art) {
     } else if (art === "verwerfen") {
       const a = await post("/api/knowledge/discard", { id: n.id, sha256: n.sha256, review: true });
       DS.zaehl.v += 1;
-      wissenMerke("Verworfen", a.commit, nachUndo);
+      wissenMerke(tr("app.p2_54730c6647", "Discarded"), a.commit, nachUndo);
       dsWeiter({ art: "verworfen", titel: n.title });
     } else {
       const a = await post("/api/knowledge/later", { id: n.id, review: true });
@@ -16001,7 +16001,7 @@ async function dsEntscheiden(art) {
         nachUndo();
         return true;
       });
-      dsWeiter({ art: "später", titel: n.title });
+      dsWeiter({ art: tr("app.p2_bfaef50e7e", "later"), titel: n.title });
     }
     ladeWissen(true);
   } catch (fehler) {
@@ -16061,7 +16061,7 @@ function dsNotizBauen(ziel) {
   wissenVerweise(text, n.id.split("/")[0]);
   wissenWidersprueche(text, n, () => dsNotizLaden(), $("ds-fehler"));
   if (!n.text.trim()) {
-    text.appendChild(el("p", "feld-info", "Diese Notiz hat noch keinen Text."));
+    text.appendChild(el("p", "feld-info", tr("app.p1_cc0efbbfe9", "This note has no text yet.")));
   }
   ziel.appendChild(text);
   const leiste = el("div", "w-aktionen ds-leiste");
@@ -16069,12 +16069,12 @@ function dsNotizBauen(ziel) {
     const b = wissenKnopf(leiste, tr("app.s_2019ffd29d", "Confirm"), "primaer", () => dsEntscheiden("bestaetigen"));
     b.id = "ds-bestaetigen";
   }
-  wissenKnopf(leiste, "Bearbeiten", "", () => {
+  wissenKnopf(leiste, tr("settings.config.mcp_edit", "Edit"), "", () => {
     wissenOeffneNotiz(n.id);
     wissenBearbeiten(n);
   });
   wissenKnopf(leiste, tr("app.s_a1ec84cf04", "Later"), "", () => dsEntscheiden("spaeter"));
-  wissenKnopf(leiste, "Verwerfen", "ghost", () => dsEntscheiden("verwerfen"));
+  wissenKnopf(leiste, tr("html.common.discard", "Discard"), "ghost", () => dsEntscheiden("verwerfen"));
   ziel.appendChild(leiste);
 }
 
@@ -16083,7 +16083,7 @@ function renderDurchsicht() {
     return;
   }
   const gesamt = DS.ids.length;
-  const umfang = DS.projekt ? DS.projekt : "aller Projekte";
+  const umfang = DS.projekt ? DS.projekt : tr("app.p2_b0d606c235", "all projects");
   $("ds-titel").textContent = "Durchsicht " + umfang;
   $("ds-zaehler").textContent = gesamt && DS.pos < gesamt ? DS.pos + 1 + " von " + gesamt : "";
   const portion = DS.daten ? DS.daten.portion : 10;
@@ -16098,15 +16098,15 @@ function renderDurchsicht() {
   const ziel = $("ds-inhalt");
   leeren(ziel);
   if (DS.laedt) {
-    ziel.appendChild(el("p", "feld-info", "Wird geladen …"));
+    ziel.appendChild(el("p", "feld-info", tr("settings.loading", "Loading …")));
     return;
   }
   if (DS.fehler) {
-    ziel.appendChild(wissenZustandKarte("Wissen nicht erreichbar", DS.fehler, "Erneut versuchen", dsLaden));
+    ziel.appendChild(wissenZustandKarte(tr("app.p1_9b20576fcf", "Knowledge base unreachable"), DS.fehler, "Erneut versuchen", dsLaden));
     return;
   }
   if (!DS.daten || !DS.daten.configured) {
-    ziel.appendChild(wissenZustandKarte("Registry nicht eingerichtet", "Den Ordner mit dem Wissen legst du in den Einstellungen fest.", tr("app.s_dd5e857e5d", "Open settings"), () => geheZu("#/einstellungen")));
+    ziel.appendChild(wissenZustandKarte(tr("app.p1_c41f30c30d", "Registry not configured"), tr("app.p1_e60fe0c7e3", "You configure the knowledge folder in Settings."), tr("app.s_dd5e857e5d", "Open settings"), () => geheZu("#/einstellungen")));
     return;
   }
   if (DS.pos >= gesamt) {
@@ -16116,7 +16116,7 @@ function renderDurchsicht() {
     if (!getan) {
       box.appendChild(el("p", "", tr("app.s_6310f185cf", "Nothing to review in ") + (DS.projekt ? DS.projekt : "allen Projekten") + "."));
     } else {
-      box.appendChild(el("p", "", getan + " durchgesehen: " + z.b + tr("app.s_f17a74d2ba", " confirmed, ") + z.s + tr("app.s_a9efd8f703", " later, ") + z.v + " verworfen."));
+      box.appendChild(el("p", "", getan + " durchgesehen: " + z.b + tr("app.s_f17a74d2ba", " confirmed, ") + z.s + tr("app.s_a9efd8f703", " later, ") + z.v + tr("app.p1_5a0b0cf6fd", " discarded.")));
     }
     const leiste = el("div", "w-aktionen");
     if (DS.daten.counts.stock + DS.daten.counts.urgent > 0 || getan) {
@@ -16128,11 +16128,11 @@ function renderDurchsicht() {
     return;
   }
   if (DS.notizFehler) {
-    ziel.appendChild(wissenZustandKarte("Notiz nicht lesbar", DS.notizFehler, "Weiter", () => dsWeiter(null)));
+    ziel.appendChild(wissenZustandKarte(tr("app.p1_76111d8106", "Could not read note"), DS.notizFehler, tr("app.p2_1e14bdf34c", "Continue"), () => dsWeiter(null)));
     return;
   }
   if (!DS.notiz) {
-    ziel.appendChild(el("p", "feld-info", "Notiz wird geladen …"));
+    ziel.appendChild(el("p", "feld-info", tr("app.p1_ef5b0c9c8e", "Loading note ...")));
     return;
   }
   dsNotizBauen(ziel);
@@ -16201,7 +16201,7 @@ function renderStartWissen() {
   if (l.stock) {
     teile.push(l.stock + " aus dem Bestand");
   }
-  $("start-wissen-text").textContent = "alle Projekte: " + teile.join(" · ") + " · Portion " + dsPortionText(d.portion);
+  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + " · Portion " + dsPortionText(d.portion);
 }
 
 
@@ -16251,7 +16251,7 @@ function renderBrowserReiter() {
       text.appendChild(el("span", "b-url mono", kuerzen(s.url, 160)));
     }
     li.appendChild(text);
-    li.appendChild(el("span", "b-status", s.ok === null ? tr("app.s_3e4dd76dfa", "running …") : s.ok ? "ok" : "Fehler"));
+    li.appendChild(el("span", "b-status", s.ok === null ? tr("app.s_3e4dd76dfa", "running …") : s.ok ? "ok" : tr("sidebar.filter_error", "Error")));
     if (s.profil) {
       li.appendChild(el("span", "b-profil", "mit Anmeldungen"));
     }
@@ -16285,7 +16285,7 @@ function renderBrowserReiter() {
   info.hidden = !start.backend;
   const wahl = browserWert(start.mcp);
   info.textContent = wahl === "aus"
-    ? "Letzter Auftrag: kein Browser im Startprotokoll eingetragen."
+    ? tr("app.p2_9fe7c780da", "Last run: no browser recorded in start log.")
     : "Browser im Startprotokoll des letzten Auftrags: " + BROWSER_SERVER[wahl] + ".";
 }
 
@@ -16368,8 +16368,8 @@ function desktopStatusZeile() {
   $("dt-status").textContent = aktiv
     ? tr("app.s_35adc3fb53", "Session running: ") + DT.app + " · noch " + desktopRestText((DT.ende - Date.now()) / 1000)
     : DT.gestoppt
-      ? "Sitzung gestoppt."
-      : "Keine laufende Desktop-Sitzung.";
+      ? tr("app.p2_7d9451a041", "Session stopped.")
+      : tr("app.p2_204d8226e6", "No active desktop session.");
 }
 
 function renderDesktopReiter() {
@@ -16382,7 +16382,7 @@ function renderDesktopReiter() {
     const text = el("span", "b-text");
     text.appendChild(el("span", "b-titel", x.text));
     li.appendChild(text);
-    li.appendChild(el("span", "b-status", x.ok === null ? tr("app.s_3e4dd76dfa", "running …") : x.ok ? "ok" : "Fehler"));
+    li.appendChild(el("span", "b-status", x.ok === null ? tr("app.s_3e4dd76dfa", "running …") : x.ok ? "ok" : tr("sidebar.filter_error", "Error")));
     liste.appendChild(li);
   });
   $("dt-leer").hidden = schritte.length > 0;
@@ -16401,9 +16401,9 @@ async function desktopStoppen() {
     await post("/api/runs/" + encodeURIComponent(id) + "/desktop/stop", {});
     DT.aktiv = false;
     DT.gestoppt = true;
-    melde("Desktop-Sitzung gestoppt, Lauf abgebrochen");
+    melde(tr("app.p2_c9c4391930", "Desktop session stopped, run canceled"));
   } catch (fehler) {
-    melde("Stopp fehlgeschlagen: " + fehler.message);
+    melde(tr("app.p2_d515e97a1b", "Stop failed: ") + fehler.message);
   } finally {
     DT.sendet = false;
     aktualisiereReiter();
@@ -16452,14 +16452,14 @@ function aktualisiereBand() {
   $("d-aend-text").textContent =
     (n === 1 ? "1 Datei" : n + " Dateien") +
     tr("app.s_fb2934409e", " in the working copy — apply to save them to the project folder.") +
-    (laufend ? tr("app.s_3b2e56cf13", " Applying is available once ") + (ketteIstAnsicht() ? "die Kette" : "der Lauf") + " beendet ist." : "");
+    (laufend ? tr("app.s_3b2e56cf13", " Applying is available once ") + (ketteIstAnsicht() ? "die Kette" : tr("app.p2_2a072604c8", "the run")) + " beendet ist." : "");
   $("band-uebernehmen").disabled = laufend;
 }
 
 /* ---------- Änderungen ---------- */
 
 const ART = {
-  new: { text: "Neu", ikone: "plus", class: "art-neu" },
+  new: { text: tr("app.p1_d9b1e13f3b", "New"), ikone: "plus", class: "art-neu" },
   changed: { text: tr("app.s_01de835dcc", "Changed"), ikone: "pen", class: "art-geaendert" },
   deleted: { text: tr("app.s_f0ace241e5", "Deleted"), ikone: "minus", class: "art-geloescht" }
 };
@@ -16623,7 +16623,7 @@ function fuelleGesperrteListe(ul, liste) {
   liste.forEach((e) => {
     const li = el("li", "datei-li datei-info-zeile");
     const pfad = el("span", "mono datei-info-pfad", e.path || "");
-    const grund = el("span", "datei-info-grund", e.reason || "Gesperrt");
+    const grund = el("span", "datei-info-grund", e.reason || tr("app.p2_45f96e9160", "Blocked"));
     li.append(pfad, grund);
     ul.appendChild(li);
   });
@@ -16681,7 +16681,7 @@ function gitText(g) {
     return { text: tr("app.s_990d261d43", "unknown (timed out)"), unsauber: false };
   }
   if (!g.repo) {
-    return { text: "kein Git-Repository", unsauber: false };
+    return { text: tr("app.p2_1dfb4f1a37", "no Git repository"), unsauber: false };
   }
   const teile = [];
   teile.push(g.detached ? "abgetrennter HEAD" : "Branch " + (g.branch || "?"));
@@ -16743,7 +16743,7 @@ function renderAenderungen() {
   if (!A.daten || !A.daten.working_copy) {
     zustandKarte(zustand, {
       ikone: "folder",
-      title: "Keine Arbeitskopie",
+      title: tr("app.p2_6e4d7f92d4", "No working copy"),
       text: tr("app.s_dfc48509a6", "This run did not modify a working copy. Writing levels (Write, Execute) always place their changes in a working copy; Read-only or No access creates none.")
     });
     return;
@@ -16784,8 +16784,8 @@ function renderAenderungen() {
     } else if (zuletzt && zuletzt.kind === "verworfen") {
       zustandKarte(zustand, {
         ikone: "ban",
-        title: "Verworfen",
-        text: "Die Arbeitskopie wurde verworfen. Der Ordner " + basis + tr("app.s_15943185ff", " remained unchanged.")
+        title: tr("app.p2_54730c6647", "Discarded"),
+        text: tr("app.p2_c336474fdf", "The working copy was discarded. Folder ") + basis + tr("app.s_15943185ff", " remained unchanged.")
       });
     } else {
       zustandKarte(zustand, {
@@ -16802,13 +16802,13 @@ function renderAenderungen() {
     $("a-gesperrt").hidden = !k.blocked.length;
     if (k.blocked.length) {
       $("a-gesperrt").open = false;
-      $("a-gesperrt-titel").textContent = "Technische Sperren (" + k.blocked.length + tr("app.s_2661668893", ", never applied)");
+      $("a-gesperrt-titel").textContent = tr("app.p2_b4b5c9bcef", "Technical blocks (") + k.blocked.length + tr("app.s_2661668893", ", never applied)");
       fuelleGesperrteListe($("a-gesperrt-liste"), k.blocked);
     }
     $("a-ignoriert").hidden = !k.ignored.length;
     if (k.ignored.length) {
       $("a-ignoriert").open = false;
-      $("a-ignoriert-titel").textContent = "Von Git ignoriert (" + k.ignored.length + " Dateien, bleiben im Cache)";
+      $("a-ignoriert-titel").textContent = "Von Git ignoriert (" + k.ignored.length + tr("app.p2_c710ba27f1", " files, kept in cache)");
       fuelleIgnorierteGruppen($("a-ignoriert-liste"), k.ignored);
     }
     $("a-abgeschnitten").hidden = !A.daten.truncated;
@@ -16830,12 +16830,12 @@ function renderAenderungen() {
   }
   $("a-gesperrt").hidden = !k.blocked.length;
   if (k.blocked.length) {
-    $("a-gesperrt-titel").textContent = "Technische Sperren (" + k.blocked.length + tr("app.s_2661668893", ", never applied)");
+    $("a-gesperrt-titel").textContent = tr("app.p2_b4b5c9bcef", "Technical blocks (") + k.blocked.length + tr("app.s_2661668893", ", never applied)");
     fuelleGesperrteListe($("a-gesperrt-liste"), k.blocked);
   }
   $("a-ignoriert").hidden = !k.ignored.length;
   if (k.ignored.length) {
-    $("a-ignoriert-titel").textContent = "Von Git ignoriert (" + k.ignored.length + " Dateien, bleiben im Cache)";
+    $("a-ignoriert-titel").textContent = "Von Git ignoriert (" + k.ignored.length + tr("app.p2_c710ba27f1", " files, kept in cache)");
     fuelleIgnorierteGruppen($("a-ignoriert-liste"), k.ignored);
   }
   $("a-abgeschnitten").hidden = !A.daten.truncated;
@@ -16894,7 +16894,7 @@ async function ladeDiff(pfad) {
     }
     zustandKarte(box, {
       ikone: "alert",
-      title: "Vergleich nicht ladbar",
+      title: tr("app.p2_e49c1242b7", "Could not load comparison"),
       text: fehler.message,
       error: true,
       action: "Erneut versuchen",
@@ -17083,7 +17083,7 @@ function renderDiff(eintrag, d) {
   ganzBox.hidden = true;
   if (lesbar) {
     const aktionen = el("span", "diff-aktionen");
-    const ganz = el("button", "knopf klein-knopf", "Ganze Datei");
+    const ganz = el("button", "knopf klein-knopf", tr("app.p2_8fcb3b48d3", "Whole file"));
     ganz.type = "button";
     ganz.ariaPressed = "false";
     ganz.addEventListener("click", () => {
@@ -17097,7 +17097,7 @@ function renderDiff(eintrag, d) {
     });
     aktionen.appendChild(ganz);
     if (/\.html?$/i.test(String(eintrag.path))) {
-      const vorschau = el("button", "knopf klein-knopf", "Vorschau");
+      const vorschau = el("button", "knopf klein-knopf", tr("workspace.tab_preview", "Preview"));
       vorschau.type = "button";
       vorschau.addEventListener("click", () => oeffneInVorschau(String(eintrag.path)));
       aktionen.appendChild(vorschau);
@@ -17123,7 +17123,7 @@ function renderDiff(eintrag, d) {
     return;
   }
   if (!hunks.length) {
-    box.appendChild(el("p", "diff-leer", eintrag.kind === "deleted" ? tr("app.s_a18b518acf", "The file will be deleted.") : rechte ? tr("app.s_a052105d8b", "No text differences; only permissions changed.") : "Keine Textunterschiede, nur Metadaten."));
+    box.appendChild(el("p", "diff-leer", eintrag.kind === "deleted" ? tr("app.s_a18b518acf", "The file will be deleted.") : rechte ? tr("app.s_a052105d8b", "No text differences; only permissions changed.") : tr("app.p2_29088fdaf5", "No text differences, metadata only.")));
     return;
   }
   $("a-umbruch-label").hidden = false;
@@ -17136,7 +17136,7 @@ function renderDiff(eintrag, d) {
   if (flach.lines.length > gezeigt) {
     const mehr = el("button", "knopf diff-mehr");
     mehr.type = "button";
-    const beschriftung = () => "Weitere " + Math.min(DIFF_SCHRITT, flach.lines.length - gezeigt) + " von " + (flach.lines.length - gezeigt) + " Zeilen anzeigen";
+    const beschriftung = () => "Weitere " + Math.min(DIFF_SCHRITT, flach.lines.length - gezeigt) + " von " + (flach.lines.length - gezeigt) + tr("app.p2_b4c5af6534", " lines to show");
     mehr.textContent = beschriftung();
     mehr.addEventListener("click", () => {
       const bis = Math.min(flach.lines.length, gezeigt + DIFF_SCHRITT);
@@ -17180,14 +17180,14 @@ function fuelleUebernehmen() {
   $("ue-text").textContent =
     n === 0
       ? tr("app.s_fb91589c47", "There is nothing left to apply.")
-      : (n === 1 ? "1 Datei wird" : n + " Dateien werden") + " in den echten Ordner " + basis + " geschrieben.";
+      : (n === 1 ? "1 Datei wird" : n + " Dateien werden") + tr("app.p2_579319957c", " into the target folder ") + basis + " geschrieben.";
   artChips($("ue-zahlen"), zaehleArt(k.bereit));
   const bleibt = [];
   if (k.ignored.length) {
     bleibt.push(k.ignored.length + " ignoriert");
   }
   if (k.blocked.length) {
-    bleibt.push(k.blocked.length + " gesperrt");
+    bleibt.push(k.blocked.length + tr("app.p2_ab71662ee0", " blocked"));
   }
   $("ue-bleibt").textContent = bleibt.length ? tr("app.s_ea0566fffd", "Not applied: ") + bleibt.join(", ") + ". Sie bleiben in der Arbeitskopie." : "";
   if ($("ue-branch-ergebnis")) {
@@ -17308,7 +17308,7 @@ async function fuehreBranchSichernAus() {
       $("ue-fehler").textContent = tr("app.s_f213376145", "The changes have changed since you viewed them. Please review again.");
       return;
     }
-    $("ue-fehler").textContent = fehler.message || "Branch-Sicherung fehlgeschlagen.";
+    $("ue-fehler").textContent = fehler.message || tr("app.p2_b53b88a216", "Branch backup failed.");
     if (branchBtn) {
       const istGit = Boolean(D.aend.daten && D.aend.daten.git && D.aend.daten.git.repo === true);
       branchBtn.disabled = !istGit;
@@ -17393,7 +17393,7 @@ function undoFehlerText(fehler, was) {
   if (grund === "undo_conflicts") {
     const liste = Array.isArray(d.conflicts) ? d.conflicts.slice(0, 3).join(", ") : "";
     return (
-      tr("app.s_ee141db242", "Undo unavailable: ") + (liste ? liste + " wurde" : "Dateien wurden") + tr("app.s_2116d74d74", " changed since applying. Nothing was overwritten.")
+      tr("app.s_ee141db242", "Undo unavailable: ") + (liste ? liste + " wurde" : tr("app.p2_328c742835", "files were")) + tr("app.s_2116d74d74", " changed since applying. Nothing was overwritten.")
     );
   }
   if (grund === "undo_unavailable") {
@@ -17440,7 +17440,7 @@ async function fuehreUebernehmenAus(ausDialog, auswahlBody) {
     }
     A.recent = { kind: "uebernommen", target: ziel };
     A.auswahl = null;
-    const text = tr("app.s_b4cbc68050", "Applied: ") + zahl(["new", "files_new"]) + " neu, " + zahl(["changed", "files_changed"]) + tr("app.s_8bd29e40f2", " changed, ") + zahl(["deleted", "files_deleted"]) + tr("app.s_34affbfba2", " deleted");
+    const text = tr("app.s_b4cbc68050", "Applied: ") + zahl(["new", "files_new"]) + tr("app.p1_44567e7e88", " new, ") + zahl(["changed", "files_changed"]) + tr("app.s_8bd29e40f2", " changed, ") + zahl(["deleted", "files_deleted"]) + tr("app.s_34affbfba2", " deleted");
     if (bericht && bericht.undo_available) {
       hinweisZeigen(text, uebernahmeRueckgaengig);
     } else {
@@ -17490,7 +17490,7 @@ async function uebernahmeRueckgaengig() {
   try {
     const b = await post("/api/runs/" + lauf0() + "/changes/apply/undo", {});
     D.aend.recent = null;
-    toast(tr("app.s_35dfd2ebfa", "Apply reverted: ") + dateienText(berichtZahl(b, ["files"]) || 0) + " wieder offen, der Ordner steht wie vorher.", false, 6000);
+    toast(tr("app.s_35dfd2ebfa", "Apply reverted: ") + dateienText(berichtZahl(b, ["files"]) || 0) + tr("app.p2_fe70a62589", " open again, folder unchanged."), false, 6000);
     await nachAktion();
     return true;
   } catch (fehler) {
@@ -17517,7 +17517,7 @@ async function verwerfenSofort() {
     A.recent = { kind: "verworfen" };
     A.auswahl = null;
     const n = berichtZahl(b, ["discarded"]) || k.alle.length;
-    hinweisZeigen("Verworfen: " + dateienText(n) + tr("app.s_53b30eae0a", ". The project folder remained unchanged"), verwerfenRueckgaengig);
+    hinweisZeigen(tr("app.p2_90ebb84f0b", "Discarded: ") + dateienText(n) + tr("app.s_53b30eae0a", ". The project folder remained unchanged"), verwerfenRueckgaengig);
     A.aktion = false;
     await nachAktion();
   } catch (fehler) {
@@ -17604,12 +17604,12 @@ async function uebernehmeErgebnisKommentar() {
     return;
   }
   const text = $("e-kommentar-text").value.trim();
-  const zeilen = ["Datei: " + E.pfad];
+  const zeilen = [tr("app.p2_f5f5c727ba", "File: ") + E.pfad];
   if (E.meta) {
     zeilen.push(E.meta);
   }
   if (text) {
-    zeilen.push("Hinweis: " + text);
+    zeilen.push(tr("app.p2_971f3370bc", "Note: ") + text);
   }
   const block = zeilen.join("\n");
   const feld = $("folge-prompt");
@@ -17696,7 +17696,7 @@ async function ladeErgebnisse(sichtbar) {
 
 function ergebnisZustand(d) {
   if (d.state === "open") {
-    return { text: "Offen in der Arbeitskopie", klasse: "z-offen" };
+    return { text: tr("app.p2_8a2e5e6b7c", "Open in working copy"), klasse: "z-offen" };
   }
   if (d.state === "applied") {
     return d.in_project
@@ -17704,7 +17704,7 @@ function ergebnisZustand(d) {
       : { text: tr("app.s_a6d067983d", "Applied, no longer present"), klasse: "z-verworfen" };
   }
   if (d.state === "discarded") {
-    return { text: "Verworfen", klasse: "z-verworfen" };
+    return { text: tr("app.p2_54730c6647", "Discarded"), klasse: "z-verworfen" };
   }
   return d.in_project ? { text: "Im Projektordner", klasse: "z-uebernommen" } : { text: "Unklar", klasse: "z-verworfen" };
 }
@@ -17757,7 +17757,7 @@ function ergebnisZeile(d) {
   kopieren.type = "button";
   const kSlot = el("span", "ikone-slot");
   kSlot.appendChild(ikone("copy"));
-  const kLabel = el("span", "knopf-text", "Pfad kopieren");
+  const kLabel = el("span", "knopf-text", tr("app.p2_e260ae9074", "Copy path"));
   kopieren.appendChild(kSlot);
   kopieren.appendChild(kLabel);
   kopieren.addEventListener("click", () => kopiere(d.abs_path, kopieren, kSlot, kLabel));
@@ -17775,7 +17775,7 @@ function renderErgebnisse() {
   if (E.error && !E.daten) {
     zustandKarte(zustand, {
       ikone: "alert",
-      title: "Ergebnisse nicht ladbar",
+      title: tr("app.p2_64ecd5ba4b", "Could not load outputs"),
       text: E.error,
       error: true,
       action: "Erneut versuchen",
@@ -17795,7 +17795,7 @@ function renderErgebnisse() {
     const z = r && r.daten && r.daten.access !== undefined ? r.daten.access : listenLauf(D.letzter).access;
     zustandKarte(zustand, {
       ikone: "file",
-      title: "Keine Dateien entstanden",
+      title: tr("app.p2_efc59c7143", "No files created"),
       text:
         z === "read" || z === "none"
           ? tr("app.s_ebe11ca1e4", "Read-only access does not create files. The code is in the reply: save the reply or download individual code blocks. Choose Write access to modify files in the project folder.")
@@ -17843,7 +17843,7 @@ async function oeffneErgebnis(d, mitKommentar) {
 
 /* Inhalt einer Datei der Unterhaltung (Bild, Video, Audio oder Klartext) lesend in `ziel` zeigen; nur DOM-Knoten */
 async function ladeDateiInhalt(pfad, ziel) {
-  ziel.replaceChildren(el("p", "feld-info", "Wird geladen …"));
+  ziel.replaceChildren(el("p", "feld-info", tr("settings.loading", "Loading …")));
   D.erg.pfad = pfad;
   D.erg.meta = "";
   D.erg.istBild = false;
@@ -17906,9 +17906,9 @@ async function ladeDateiInhalt(pfad, ziel) {
       let meldung = tr("app.s_bb3fe51836", "No preview available for this file. Please download it.");
       if (!antwort.ok) {
         try {
-          meldung = (await antwort.json()).error || "Datei nicht lesbar";
+          meldung = (await antwort.json()).error || tr("app.p2_89029f0744", "Could not read file");
         } catch (fehler) {
-          meldung = "Datei nicht lesbar";
+          meldung = tr("app.p2_89029f0744", "Could not read file");
         }
       }
       ziel.replaceChildren(el("p", "feld-info", meldung));
@@ -17927,7 +17927,7 @@ async function ladeDateiInhalt(pfad, ziel) {
       ziel.appendChild(el("p", "feld-info", tr("app.s_de3bdf324f", "Preview is truncated. Download to get the full file.")));
     }
   } catch (fehler) {
-    ziel.replaceChildren(el("p", "feld-info", "Keine Verbindung zum Server"));
+    ziel.replaceChildren(el("p", "feld-info", tr("app.p1_003d5d4782", "No connection to server")));
   }
 }
 
@@ -18038,7 +18038,7 @@ function uebernehmeVorschauKommentar() {
   const skripte = D.v.scripts ? "an" : "aus";
   const zeilen = ["Vorschau-Datei: " + D.v.file + " (" + breite + ", Skripte " + skripte + ")"];
   if (hinweis) {
-    zeilen.push("Hinweis: " + hinweis);
+    zeilen.push(tr("app.p2_971f3370bc", "Note: ") + hinweis);
   }
   const block = zeilen.join("\n");
   const feld = $("folge-prompt");
@@ -18102,7 +18102,7 @@ async function exportiereGespraech() {
       { credentials: "same-origin" }
     );
     if (!antwort.ok) {
-      let meldung = "Export fehlgeschlagen (" + antwort.status + ")";
+      let meldung = tr("app.p2_9544660db1", "Export failed (") + antwort.status + ")";
       try {
         const daten = await antwort.json();
         if (daten && daten.error) {
@@ -18122,7 +18122,7 @@ async function exportiereGespraech() {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     melde(voll ? tr("app.s_ff9e50f137", "Conversation exported in full as Markdown.") : tr("app.s_ee9b53241b", "Conversation exported as Markdown."));
   } catch (fehler) {
-    $("d-fehler").textContent = fehler.message || "Export fehlgeschlagen";
+    $("d-fehler").textContent = fehler.message || tr("app.p2_32906e8779", "Export failed");
     $("d-fehler").hidden = false;
     melde($("d-fehler").textContent);
   } finally {
@@ -18228,16 +18228,16 @@ async function oeffneVorschauReiter() {
     return;
   }
   if (!D.v.files.length) {
-    vorschauKarte({ ikone: "eye", title: tr("app.s_64ffbde258", "No preview available"), text: "Es gibt noch keine HTML-Datei im Stand dieser Unterhaltung." });
+    vorschauKarte({ ikone: "eye", title: tr("app.s_64ffbde258", "No preview available"), text: tr("app.p2_abef3bbcad", "No HTML file exists in this conversation state yet.") });
   } else if (D.v.aktiv) {
     $("v-rahmen").hidden = false;
     $("v-zustand").replaceChildren();
   } else if (D.v.geschlossen) {
     vorschauKarte({
       ikone: "eye",
-      title: "Vorschau geschlossen",
-      text: "Die Seite wird nicht mehr ausgeliefert.",
-      action: "Vorschau starten",
+      title: tr("app.p2_bc3c4e7644", "Preview closed"),
+      text: tr("app.p2_740a228c97", "This page is no longer served."),
+      action: tr("app.p2_0bb8401fba", "Start preview"),
       primaer: true,
       beiAktion: () => startVorschau(D.v.file)
     });
@@ -18293,11 +18293,11 @@ async function startVorschau(datei, skripteRueckfall) {
       D.v.blocked = fehler.message;
     }
     if (D.v.aktiv) {
-      toast("Vorschau konnte nicht neu geladen werden: " + fehler.message, true);
+      toast(tr("app.p2_e821024363", "Could not reload preview: ") + fehler.message, true);
     } else {
       vorschauKarte({
         ikone: "alert",
-        title: "Vorschau nicht startbar",
+        title: tr("app.p2_7c7cddf55e", "Preview not startable"),
         text: fehler.message,
         error: true,
         action: "Erneut versuchen",
@@ -18316,7 +18316,7 @@ async function schliesseVorschau() {
   try {
     await post("/api/runs/" + lauf0() + "/preview/close", {});
   } catch (fehler) {
-    toast("Vorschau beenden fehlgeschlagen: " + fehler.message, true);
+    toast(tr("app.p2_0d63a11be8", "Failed to close preview: ") + fehler.message, true);
   }
   vorschauNavigiere("about:blank");
   D.v.aktiv = false;
@@ -18398,7 +18398,7 @@ async function fuehreAbbruchAus() {
   } catch (fehler) {
     abbruchAngefordert.delete(id);
     zeigeAbbruchStand();
-    toast("Abbrechen fehlgeschlagen: " + fehler.message, true);
+    toast(tr("app.p2_087ac9722e", "Cancel failed: ") + fehler.message, true);
   }
   tick(true);
 }
@@ -18437,10 +18437,10 @@ const KOSTEN_HINWEIS = {
 
 const ZUGRIFF_TEXTE = {
   none: {
-    name: "Kein Dateizugriff",
-    kurz: "Kein Zugriff",
+    name: tr("app.p2_0ae867c340", "No file access"),
+    kurz: tr("html.access.none", "No access"),
     ikone: "ban",
-    text: "Das Modell sieht keine Dateien und antwortet nur auf Basis deines Auftrags."
+    text: tr("app.p2_42e7c10010", "The model sees no files and answers based only on your prompt.")
   },
   read: {
     name: "Lesen im Arbeitsordner",
@@ -18449,8 +18449,8 @@ const ZUGRIFF_TEXTE = {
     text: tr("app.s_8cfc2d9cc5", "The model can read and search files in the workspace folder, but cannot modify anything.")
   },
   write: {
-    name: "Schreiben im Arbeitsordner",
-    kurz: "Schreiben",
+    name: tr("app.p2_83c87474c7", "Write in working folder"),
+    kurz: tr("html.access.write", "Write"),
     ikone: "pen",
     text: tr("app.s_43c20de12c", "The model can create and edit files, but only in a working copy. Nothing changes in the project folder until you apply.")
   },
@@ -18489,7 +18489,7 @@ function stufenAlle(b) {
   alle.sort((x, y) => rang(x) - rang(y));
   return alle.map((stufe) => ({
     stufe: stufe,
-    reason: Object.prototype.hasOwnProperty.call(gesperrt, stufe) ? String(gesperrt[stufe] || "Gesperrt") : null
+    reason: Object.prototype.hasOwnProperty.call(gesperrt, stufe) ? String(gesperrt[stufe] || tr("app.p2_45f96e9160", "Blocked")) : null
   }));
 }
 
@@ -18521,9 +18521,9 @@ function zugriffText(stufe, b) {
   const netz = z.commands_network ? z.commands_network[stufe] : null;
   let text = notiz || basis.text;
   if (netz === true) {
-    text += " Befehle haben Netz.";
+    text += tr("app.p2_ea887a1f66", " Commands have network access.");
   } else if (netz === false && notiz.indexOf("Netz") === -1) {
-    text += " Befehle haben kein Netz.";
+    text += tr("app.p2_4596123901", " Commands have no network access.");
   }
   return Object.assign({}, basis, { name: label || basis.name, kurz: label || basis.kurz, text: text });
 }
@@ -18597,13 +18597,13 @@ function browserOptionen(z) {
   }
   let grund = "";
   if (!z.hatWerkzeuge) {
-    grund = "Dieses Backend kann keine MCP-Server.";
+    grund = tr("app.p2_6b59840636", "This backend does not support MCP servers.");
   } else if (z.access === "none") {
     grund = tr("app.s_22b4bcdafc", "\"No access\" means no tools, including MCP servers. Browser control requires \"Write\" access or higher.");
   } else if (z.access === "read") {
     grund = tr("app.s_4e6873b3e1", "Opening and interacting with pages are write tools (approval per step). This requires \"Write\" access; \"Read\" is a hard ceiling.");
   } else if (!z.katalog) {
-    grund = z.katalogFehler ? (z.katalogFehler.indexOf("Katalog") === 0 ? z.katalogFehler : tr("app.s_5fddc50dde", "Catalog unavailable: ") + z.katalogFehler) : "Der Katalog wird noch geladen.";
+    grund = z.katalogFehler ? (z.katalogFehler.indexOf("Katalog") === 0 ? z.katalogFehler : tr("app.s_5fddc50dde", "Catalog unavailable: ") + z.katalogFehler) : tr("app.p2_f6e51c1daa", "Catalog is still loading.");
   }
   const server = z.katalog && Array.isArray(z.katalog.servers) ? z.katalog.servers : [];
   const andere = server.filter((s) => (z.gewaehlt || []).indexOf(s.name) !== -1 && BROWSER_NAMEN.indexOf(s.name) === -1).map(mcpEinstufung).filter((e) => e.bekannt);
@@ -18612,18 +18612,18 @@ function browserOptionen(z) {
       return grund;
     }
     if ((z.gewaehlt || []).indexOf("desktop") !== -1) {
-      return "Browser und Desktop gehen nicht im selben Lauf.";
+      return tr("app.p2_376dc68339", "Browser and desktop cannot be used in the same run.");
     }
     const s = server.find((x) => x.name === name);
     if (!s) {
-      return "Der Server „" + name + "“ fehlt im Katalog (Registry).";
+      return "Der Server „" + name + tr("app.p2_f107d32475", "\" is missing from the catalog (registry).");
     }
     const e = mcpEinstufung(s);
     if (!e.bekannt) {
       return "Der Server „" + name + tr("app.s_33cfe45691", "\" is not classified. You can only confirm this under \"More options\".");
     }
     if (z.extern && e.privat) {
-      return "Dieses Backend (Klasse external) bekommt keinen Server, der Privates liefert.";
+      return tr("app.p2_991121f5b4", "This backend (external class) cannot receive servers that return private data.");
     }
     const alle = andere.concat([e]);
     if (alle.some((x) => x.privat) && alle.some((x) => x.fremd) && alle.some((x) => x.senden)) {
@@ -18634,9 +18634,9 @@ function browserOptionen(z) {
   return {
     grund: grund,
     optionen: [
-      { wert: "aus", titel: "Aus", text: "Das Modell bekommt keinen Browser.", grund: "", bestaetigen: false },
-      { wert: "isoliert", titel: "Eigener Browser", text: "Leerer Browser ohne deine Anmeldungen und Cookies. Er kann Seiten lesen und Daten senden. Jeder Schritt braucht deine Freigabe.", grund: pruefe(BROWSER_SERVER.isoliert), bestaetigen: false },
-      { wert: "profil", titel: "Mit deinen Anmeldungen", text: "Dein Browserprofil mit angemeldeten Konten. Der Lauf kann sie benutzen und Daten senden. Jeder Schritt braucht deine Freigabe.", grund: pruefe(BROWSER_SERVER.profil), bestaetigen: true }
+      { wert: "aus", titel: "Aus", text: tr("app.p2_7d26d2f021", "The model gets no browser access."), grund: "", bestaetigen: false },
+      { wert: "isoliert", titel: "Eigener Browser", text: tr("app.p2_820fcca502", "Empty browser without your logins or cookies. It can read pages and send data. Every step requires your approval."), grund: pruefe(BROWSER_SERVER.isoliert), bestaetigen: false },
+      { wert: "profil", titel: "Mit deinen Anmeldungen", text: tr("app.p2_48988f54e0", "Your browser profile with signed-in accounts. The run can use them and send data. Every step requires your approval."), grund: pruefe(BROWSER_SERVER.profil), bestaetigen: true }
     ]
   };
 }
@@ -18654,7 +18654,7 @@ function rechercheOptionen(z) {
   return {
     grund: grund,
     optionen: [
-      { wert: "aus", titel: "Aus", text: "Das Modell bekommt keinen Browser.", grund: "", bestaetigen: false },
+      { wert: "aus", titel: "Aus", text: tr("app.p2_7d26d2f021", "The model gets no browser access."), grund: "", bestaetigen: false },
       { wert: "recherche", titel: "Recherche im eigenen Browser", text: tr("app.s_9304eca3ce", "Clean browser without logins. It reads pages and navigates without per-step approval. No form input, no attachments."), grund: grund || anhang, bestaetigen: false }
     ]
   };
@@ -18688,7 +18688,7 @@ const BROWSER_AKTIONEN = {
   select_option: tr("app.s_26938de0f2", "Selects an option"),
   snapshot: "Liest die Seite",
   take_screenshot: "Macht ein Bildschirmfoto",
-  wait_for: "Wartet auf die Seite",
+  wait_for: tr("app.p2_c0efb4605f", "Waiting for page"),
   tabs: "Verwaltet Tabs",
   evaluate: tr("app.s_b353d66d07", "Runs a script on the page"),
   run_code_unsafe: tr("app.s_b353d66d07", "Runs a script on the page"),
@@ -18812,24 +18812,24 @@ function desktopOptionen(z) {
   if (DESKTOP_BACKENDS.indexOf(z.backend) === -1) {
     grund = "Desktop gibt es nur mit claude und codex (die Bildschirmfotos gehen nur an sie).";
   } else if (!z.hatWerkzeuge) {
-    grund = "Dieses Backend kann keine MCP-Server.";
+    grund = tr("app.p2_6b59840636", "This backend does not support MCP servers.");
   } else if (z.access === "none") {
     grund = tr("app.s_c4834b8f0e", "\"No access\" means no tools, including MCP servers. Desktop control requires \"Write\" access or higher.");
   } else if (z.access === "read") {
-    grund = "Klicken und Tippen sind schreibende Werkzeuge (Freigabe je Schritt). Das geht erst ab dem Zugriff „Schreiben“; „Lesen“ ist eine Schreibobergrenze.";
+    grund = tr("app.p2_c7d99735a1", "Click and type are write tools (per-step approval). Requires \"Write\" access; \"Read\" is a hard write ceiling.");
   } else if (!z.katalog) {
-    grund = z.katalogFehler ? (z.katalogFehler.indexOf("Katalog") === 0 ? z.katalogFehler : tr("app.s_5fddc50dde", "Catalog unavailable: ") + z.katalogFehler) : "Der Katalog wird noch geladen.";
+    grund = z.katalogFehler ? (z.katalogFehler.indexOf("Katalog") === 0 ? z.katalogFehler : tr("app.s_5fddc50dde", "Catalog unavailable: ") + z.katalogFehler) : tr("app.p2_f6e51c1daa", "Catalog is still loading.");
   } else if (!eintrag) {
-    grund = "Der Server „desktop“ fehlt im Katalog (Registry).";
+    grund = tr("app.p2_8f055119d6", "The 'desktop' server is missing from the catalog (registry).");
   } else if (z.extern && mcpEinstufung(eintrag).privat) {
-    grund = "Dieses Backend (Klasse external) bekommt keinen Server, der Privates liefert.";
+    grund = tr("app.p2_991121f5b4", "This backend (external class) cannot receive servers that return private data.");
   } else if (!config.an) {
     grund = "Desktop ist ausgeschaltet (desktop_bedienen in desktop.v1.json).";
   } else if (!bedienbar) {
     grund = config.appsFehler
-      ? "Die laufenden Apps sind nicht lesbar: " + config.appsFehler + "."
+      ? tr("app.p2_36b0a5732a", "Could not read running apps: ") + config.appsFehler + "."
       : modus === "allowlist" && !gelistet.length
-        ? "Keine App ist als erlaubt eingetragen (Einstellungen, Bedienung)."
+        ? tr("app.p2_a337ce41ec", "No app is allowlisted (Settings, Automation).")
         : tr("app.s_2e086e0715", "No running app is controllable (start the app or check blocked apps).");
   } else if (andere.some((e) => !e.bekannt || e.senden)) {
     grund = tr("app.s_fbd284f4b9", "Desktop control can only run alone: another server with egress or without classification is selected.");
@@ -18840,12 +18840,12 @@ function desktopOptionen(z) {
       grund = tr("app.s_0cf9169022", "Trifecta rule: the \"desktop\" server is classified as private, untrusted, and sending; the core blocks it unless unclassified and confirmed by you.");
     }
   }
-  const optionen = [{ wert: "aus", titel: "Aus", text: "Das Modell bekommt keinen Zugriff auf den Desktop.", grund: "", bestaetigen: false }];
+  const optionen = [{ wert: "aus", titel: "Aus", text: tr("app.p2_c12c7c8849", "The model gets no desktop access."), grund: "", bestaetigen: false }];
   const lauf = (app, titel) => "Der Lauf bedient genau diese App, " + desktopMinuten(config.minuten) + tr("app.s_91cdbc6bf0", " minutes, in the background via accessibility APIs without per-step approval. The \"Desktop\" tab shows every step and has a Stop button.") + (titel ? " Fenster: " + titel : "");
   /* Laufende Apps (vom Server nach derselben zentralen Prüfung eingestuft) und eingetragene erlaubte Apps;
      gesperrte bleiben sichtbar, ausgegraut mit Grund */
   zeilen.forEach((a) => {
-    const g = a.blocked ? "Gesperrt: " + (a.reason || "gesperrt") : grund;
+    const g = a.blocked ? tr("app.p2_dc8d973493", "Blocked: ") + (a.reason || "gesperrt") : grund;
     optionen.push({ wert: a.app_id, titel: a.name || a.app_id, text: lauf(a.app_id, a.title), grund: g, bestaetigen: true, gesperrtApp: Boolean(a.blocked) });
   });
   return { grund: grund, optionen: optionen };
@@ -18964,7 +18964,7 @@ function desktopSchluesselSetzen(apps, key, zustand) {
 
 /* Bestätigungszeile beim Freigeben einer Vorgabe-Sperre */
 function desktopFreigabeFrage(name) {
-  return name + " kann Daten senden oder in deinem Namen handeln. Freigeben?";
+  return name + tr("app.p2_5fe3ccb067", " can send data or act on your behalf. Allow?");
 }
 
 /* Anzeigename: bekannter Name, sonst die ID */
@@ -19036,7 +19036,7 @@ function desktopMitApp(apps, app, zustand) {
 
 /* Erklärzeile zum Modus */
 function desktopModusText(modus) {
-  return modus === "allowlist" ? "Apps ohne Eintrag sind gesperrt. Hier steht, was erlaubt ist." : "Apps ohne Eintrag sind erlaubt. Hier steht, was gesperrt bleibt.";
+  return modus === "allowlist" ? "Apps ohne Eintrag sind gesperrt. Hier steht, was erlaubt ist." : tr("app.p2_b480344e4c", "Unlisted apps are allowed. Items listed here remain blocked.");
 }
 
 /* Hinweis zur Datei: Widersprüche, nicht übernommene Einträge; "" wenn nichts zu sagen ist */
@@ -19045,7 +19045,7 @@ function desktopHinweis(d) {
   const w = d && Array.isArray(d.conflicts) ? d.conflicts : [];
   const v = d && Array.isArray(d.discarded) ? d.discarded : [];
   if (w.length) {
-    teile.push("Die alte Datei widersprach sich bei " + w.join(", ") + tr("app.s_0b37f84a0b", ". These apps are treated as blocked. Check the entries."));
+    teile.push(tr("app.p2_5741b57769", "The old file had a conflict at ") + w.join(", ") + tr("app.s_0b37f84a0b", ". These apps are treated as blocked. Check the entries."));
   }
   if (v.length) {
     teile.push(tr("app.s_c3f2f3b6f3", "Legacy allow entries with no effect were not migrated: ") + v.join(", ") + ".");
@@ -19060,13 +19060,17 @@ function desktopAnzahl(n) {
 
 /* Zeile zum Zustand einer Vorgabe-/Gruppenzeile */
 function desktopZustandText(z) {
-  return z === "erlaubt" ? "erlaubt" : z === "teils" ? "teils erlaubt" : "gesperrt (Vorgabe)";
+  return z === "erlaubt"
+    ? tr("app.p2_allowed", "allowed")
+    : z === "teils"
+      ? tr("app.p2_partially_allowed", "partially allowed")
+      : tr("app.p2_blocked_default", "blocked (default)");
 }
 
 function desktopFrage(app, minuten) {
   const name = app && app !== "an" ? app : "den Desktop";
   const n = desktopMinuten(minuten);
-  return "Der Lauf darf " + name + " " + n + (n === 1 ? " Minute" : " Minuten") + tr("app.s_a2849bcecc", ", without further per-step approval. If the app lacks accessibility support, KDE will prompt separately. Allow for this task only?");
+  return tr("app.p2_96c889f7d2", "The run may use ") + name + " " + n + (n === 1 ? " Minute" : " Minuten") + tr("app.s_a2849bcecc", ", without further per-step approval. If the app lacks accessibility support, KDE will prompt separately. Allow for this task only?");
 }
 
 /* Dauer der Zustimmung in Minuten: ganze Zahl 1 bis 60, sonst 10 */
@@ -19108,9 +19112,9 @@ function desktopSchritt(name, eingabe) {
   const aktion = m[1];
   let text;
   if (aktion === "start") {
-    text = "Startet die Sitzung" + (typeof e.app_id === "string" && e.app_id ? tr("app.s_773cd37e2d", " for ") + kurz(e.app_id, 80) : "") + (e.modus === "pixel" ? " (mit Bild)" : " (im Hintergrund)");
+    text = tr("app.p2_980c3eda81", "Starts the session") + (typeof e.app_id === "string" && e.app_id ? tr("app.s_773cd37e2d", " for ") + kurz(e.app_id, 80) : "") + (e.modus === "pixel" ? " (mit Bild)" : " (im Hintergrund)");
   } else if (aktion === "stop") {
-    text = "Beendet die Sitzung";
+    text = tr("app.p2_7e550af038", "Ends the session");
   } else if (aktion === "screenshot") {
     text = "Macht ein Bildschirmfoto";
   } else if (aktion === "click") {
@@ -19256,8 +19260,8 @@ function notizSperrLage(notizen, backendKlasse, backendName) {
   const bereich = hatPrivat && hatFirma ? "privat und Firma" : hatPrivat ? "privat" : hatFirma ? "Firma" : "privat oder Firma";
   const ziel = backendName || "dieses Backend";
   const meldung = blockiert.length === 1
-    ? "1 Notiz (" + bereich + ") darf nicht an " + ziel + " (externe API) gesendet werden."
-    : blockiert.length + " Notizen (" + bereich + tr("app.s_dec2811e09", ") cannot be sent to ") + ziel + " (externe API) gesendet werden.";
+    ? tr("app.p2_476d29d2b3", "1 note (") + bereich + tr("app.p2_99559542f8", ") cannot be sent to ") + ziel + " (external API)."
+    : blockiert.length + tr("app.p2_notes_prefix", " notes (") + bereich + tr("app.s_dec2811e09", ") cannot be sent to ") + ziel + " (external API).";
   return { blockiert: blockiert, erlaubt: erlaubt, meldung: meldung };
 }
 
@@ -19371,7 +19375,7 @@ function renderNeuWerkzeuge() {
   if (!N.katalog) {
     $("neu-mcp-info").textContent = N.katalogFehler
       ? (N.katalogFehler.indexOf("Katalog") === 0 ? N.katalogFehler : tr("app.s_5fddc50dde", "Catalog unavailable: ") + N.katalogFehler)
-      : "Katalog wird geladen …";
+      : tr("app.p2_2981c9cbfb", "Loading catalog ...");
     $("neu-katalog-einrichten").hidden = !N.katalogFehler;
     $("neu-mcp-risiko-box").hidden = true;
     $("neu-skills-box").hidden = true;
@@ -19419,7 +19423,7 @@ function renderNeuWerkzeuge() {
     sh.disabled = !haken.checked;
     sh.addEventListener("change", aktualisiereMcp);
     schreib.appendChild(sh);
-    schreib.appendChild(el("span", "", "schreibende Werkzeuge erlauben (Freigabe je Aufruf)"));
+    schreib.appendChild(el("span", "", tr("app.p2_6955f99b39", "allow write tools (approval per call)")));
     zeile.appendChild(schreib);
     if (gesperrt) {
       zeile.appendChild(el("span", "mcp-hinweis", tr("app.s_02757a40a5", "Not selectable: this backend (external class) cannot receive a server that exposes private data.")));
@@ -19450,7 +19454,7 @@ function renderNeuWerkzeuge() {
   }
   $("neu-skills-info").textContent = skills.length
     ? skills.length + tr("app.s_fd75c6a228", " skills in the catalog. The model only sees the index and loads guides on demand.")
-    : "Keine Skills im Katalog.";
+    : tr("app.p2_4c076bd44e", "No skills in catalog.");
   aktualisiereMcp();
   browserZuruecksetzen();
 }
@@ -19479,7 +19483,7 @@ function aktualisiereMcp() {
     /* Schreibende Werkzeuge gibt es erst ab write (read ist eine Schreibobergrenze, der Server lehnt sie sonst ab) */
     const stufeOk = !N.access || N.access === "write" || N.access === "exec";
     write.disabled = !use.checked || !stufeOk;
-    zeile.querySelector(".mcp-schreiben").title = stufeOk ? "" : "Schreibende Werkzeuge gibt es erst ab dem Zugriff „Schreiben“.";
+    zeile.querySelector(".mcp-schreiben").title = stufeOk ? "" : tr("app.p2_3f359f2c2d", "Write tools require at least \"Write\" access.");
     if (write.disabled) {
       write.checked = false;
     }
@@ -19588,7 +19592,7 @@ async function ladeNeuBackends() {
     if (!N.backends) {
       zustandKarte(box, {
         ikone: "alert",
-        title: "Backends nicht ladbar",
+        title: tr("app.p2_4ba48c0424", "Could not load backends"),
         text: fehler.message,
         error: true,
         action: "Erneut versuchen",
@@ -19622,7 +19626,7 @@ function renderNeuBackends() {
     if (b.startable === false || leer) {
       const g = feld(karte, "grund");
       g.hidden = false;
-      g.textContent = leer ? "Nicht startbar: Kontingent ist leer." : unbekannt(b.reason) ? "Nicht startbar" : "Nicht startbar: " + b.reason;
+      g.textContent = leer ? "Nicht startbar: Kontingent ist leer." : unbekannt(b.reason) ? "Nicht startbar" : tr("app.p2_bbd5f8d684", "Not startable: ") + b.reason;
     }
     radio.addEventListener("change", () => {
       if (radio.checked) {
@@ -19713,7 +19717,7 @@ function renderNeuModell() {
     return;
   }
   if (!modelle.length) {
-    auswahl.appendChild(new Option("Standard der CLI", ""));
+    auswahl.appendChild(new Option(tr("app.p1_cfe3cedd30", "CLI default"), ""));
     auswahl.disabled = true;
     N.model = "";
     renderNeuEffort();
@@ -19927,7 +19931,7 @@ function backendLabel() {
 
 function modellLabel() {
   const m = modelleVon(N.backend).find((x) => x.id === N.model);
-  return m ? m.name || m.id : "Standard der CLI";
+  return m ? m.name || m.id : tr("app.p1_cfe3cedd30", "CLI default");
 }
 
 const ZEIT_TEXTE = { 300: "5 Min.", 900: "15 Min.", 1800: "30 Min.", 3600: "1 Std.", 7200: "2 Std.", 14400: "4 Std." };
@@ -19953,7 +19957,7 @@ function aktualisiereLesehinweis() {
 function neuPromptGrund(prompt) {
   const laenge = Array.from(prompt).length;
   if (prompt.trim().startsWith("-")) {
-    return "Der Auftrag darf nicht mit „-“ beginnen.";
+    return tr("app.p1_e1e3d4563a", "The prompt must not start with '-'.");
   }
   if (laenge > MAX_PROMPT) {
     return tr("app.s_5193ea4e58", "The prompt is too long (at most ") + ZAHL.format(MAX_PROMPT) + " Zeichen).";
@@ -19978,7 +19982,7 @@ function pruefeNeu() {
     return pruefeNeuKette(grund, prompt);
   }
   const zeit = $("neu-zeit").value;
-  const teile = [backendLabel(), modellLabel(), N.allgemein ? ALLGEMEIN_NAME : N.cwd ? N.cwdAnzeige || N.cwd : "kein Ordner"];
+  const teile = [backendLabel(), modellLabel(), N.allgemein ? ALLGEMEIN_NAME : N.cwd ? N.cwdAnzeige || N.cwd : tr("app.p2_46c3f82e6e", "no folder")];
   if (N.access) {
     teile.push(zugriffKompakt(N.access, N.backend));
   }
@@ -19995,7 +19999,7 @@ function pruefeNeu() {
   if ($("dlg-neu").open && !N.sendet) {
     if (notizLage.blockiert.length) {
       $("neu-fehler").textContent = notizLage.meldung;
-    } else if ($("neu-fehler").textContent.indexOf("externe API) gesendet werden.") !== -1) {
+    } else if ($("neu-fehler").textContent.indexOf("(external API).") !== -1) {
       $("neu-fehler").textContent = "";
     }
   }
@@ -20119,7 +20123,7 @@ async function sendeNeu() {
   N.sendet = true;
   const knopf = $("neu-start");
   knopf.disabled = true;
-  knopf.textContent = "Startet …";
+  knopf.textContent = tr("branches.starting", "Starting …");
   try {
     const body = neuBody($("neu-prompt").value);
     const antwort = await post("/api/runs", body);
@@ -20140,7 +20144,7 @@ async function sendeNeu() {
     zeigeNeuFehler(fehler.message);
   } finally {
     N.sendet = false;
-    knopf.textContent = "Starten";
+    knopf.textContent = tr("html.common.start", "Start");
     pruefeNeu();
   }
 }
@@ -20235,7 +20239,7 @@ function composerFehler(meldung, feldName) {
 /* Was fehlt zum Senden? Liefert { feld, text } oder null; dieselben Bedingungen wie pruefeNeu */
 function composerBlock(prompt) {
   if (!N.backends) {
-    return { feld: "backend", text: "Die Backends sind noch nicht geladen." };
+    return { feld: "backend", text: tr("app.p2_088b1025f2", "Backends have not loaded yet.") };
   }
   if (!N.backend || N.backend.startable === false || quotaLeer(N.backend.backend)) {
     return { feld: "backend", text: N.backend ? tr("app.s_c269703522", "This backend cannot be started. Choose another.") : tr("app.s_2b478ad967", "No backend can be started. Check your settings.") };
@@ -20251,7 +20255,7 @@ function composerBlock(prompt) {
     return { feld: "prompt", text: grund };
   }
   if (!auftragHatInhalt("c", prompt)) {
-    return { feld: "prompt", text: "Der Auftrag ist leer." };
+    return { feld: "prompt", text: tr("app.p2_2516e0c615", "The prompt is empty.") };
   }
   /* Ist der Desktop der einzige Server ohne Einstufung, bestätigt die Zeile des Chips vor dem Senden */
   if (!mcpRisikoOk() && !(desktopEffektiv() !== "aus" && desktopRisikoUeberChip(N.katalog, mcpGewaehlt()))) {
@@ -20306,7 +20310,7 @@ function browserChipAktualisieren() {
   $("c-browser-text").textContent = BROWSER_CHIP_TEXT[wert];
   $("c-browser").ariaDisabled = z.grund ? "true" : "false";
   $("c-browser").classList.toggle("voll", wert === "profil");
-  $("c-browser").title = z.grund ? "Browser gesperrt: " + z.grund : tr("app.s_ae776b8a9a", "Browser for this run: ") + BROWSER_CHIP_TEXT[wert].replace("Browser: ", "").replace("Browser ", "");
+  $("c-browser").title = z.grund ? tr("app.p2_0bc8e299aa", "Browser blocked: ") + z.grund : tr("app.s_ae776b8a9a", "Browser for this run: ") + BROWSER_CHIP_TEXT[wert].replace("Browser: ", "").replace("Browser ", "");
   if (wert !== "profil") {
     browserFrageZu();
   }
@@ -20375,7 +20379,7 @@ function desktopChipAktualisieren() {
   $("c-desktop-text").textContent = wert === "aus" ? "Desktop aus" : wert === "an" ? "Desktop: an" : "Desktop: " + wert;
   chip.ariaDisabled = z.grund ? "true" : "false";
   chip.classList.toggle("voll", wert !== "aus");
-  chip.title = z.grund ? "Desktop gesperrt: " + z.grund : wert === "aus" ? tr("app.s_5d9d781e9f", "Desktop for this run") : tr("app.s_87646f558a", "Desktop for this run: ") + wert;
+  chip.title = z.grund ? tr("app.p2_ae2fab295d", "Desktop blocked: ") + z.grund : wert === "aus" ? tr("app.s_5d9d781e9f", "Desktop for this run") : tr("app.s_87646f558a", "Desktop for this run: ") + wert;
   if (wert === "aus") {
     desktopFrageZu();
   }
@@ -20436,7 +20440,7 @@ function composerAktualisieren() {
   const prompt = $("c-prompt").value;
   if (N.allgemein) {
     $("c-projekt-text").textContent = ALLGEMEIN_NAME;
-    $("c-projekt").title = "Ohne Projekt (Allgemein): kein Arbeitsordner, kein Dateizugriff";
+    $("c-projekt").title = tr("app.p2_72aa0b4213", "No project (General): no working folder, no file access");
   } else if (N.cwd) {
     const info = projektNameFuerPfad(N.cwd, N.cwdAnzeige);
     $("c-projekt-text").textContent = info.name;
@@ -20448,7 +20452,7 @@ function composerAktualisieren() {
   aktualisiereKopfArbeitsraum();
   let backendText = "Lade Backends …";
   if (N.backends) {
-    backendText = N.backend ? backendName(N.backend.backend) + " · " + modellLabel() : "Kein Backend startbar";
+    backendText = N.backend ? backendName(N.backend.backend) + " · " + modellLabel() : tr("app.p2_78db54c748", "No backend startable");
   }
   $("c-backend-text").textContent = backendText;
   const effort = !$("neu-reasoning-box").hidden;
@@ -20457,7 +20461,7 @@ function composerAktualisieren() {
     const wert = $("neu-reasoning").value;
     const mEffort = modelleVon(N.backend).find((x) => x.id === N.model);
     const standard = mEffort && typeof mEffort.effort_default === "string" ? EFFORT_TEXT[mEffort.effort_default] || mEffort.effort_default : "";
-    $("c-effort-text").textContent = "Denktiefe " + (wert ? EFFORT_TEXT[wert] || wert : standard ? "Standard (" + standard + ")" : "Standard");
+    $("c-effort-text").textContent = "Denktiefe " + (wert ? EFFORT_TEXT[wert] || wert : standard ? tr("app.p2_6295512ed4", "Default (") + standard + ")" : tr("view_menu.standard", "Standard"));
   }
   const istAgy = Boolean(N.backend && N.backend.backend === "agy");
   if ($("c-agent")) {
@@ -20478,7 +20482,7 @@ function composerAktualisieren() {
   }
   const stufe = N.access;
   const z = stufe && N.backend ? zugriffText(stufe, N.backend) : null;
-  $("c-zugriff-text").textContent = z ? z.kurz : "Zugriff";
+  $("c-zugriff-text").textContent = z ? z.kurz : tr("html.common.access", "Access");
   /* Allgemein: Zugriff fest, der Chip zeigt nur das Wort */
   $("c-zugriff").disabled = !z || N.allgemein;
   const voll = stufe === "exec";
@@ -20488,10 +20492,10 @@ function composerAktualisieren() {
     setzeIkone($("c-zugriff-ikone"), "alert");
   }
   $("c-zugriff").title = !z
-    ? "Zugriff"
+    ? tr("html.common.access", "Access")
     : N.allgemein
-      ? "Zugriff: " + z.name + tr("app.s_9c2ead1b95", " (locked without a project)")
-      : "Zugriff: " + z.name;
+      ? tr("app.p2_88506a873d", "Access: ") + z.name + tr("app.s_9c2ead1b95", " (locked without a project)")
+      : tr("app.p2_88506a873d", "Access: ") + z.name;
   const wtChip = $("c-worktree");
   if (wtChip) {
     const zeigeWt = worktreeMoeglich();
@@ -20499,8 +20503,8 @@ function composerAktualisieren() {
     wtChip.ariaPressed = N.worktree ? "true" : "false";
     $("c-worktree-text").textContent = N.worktree ? "Git-Branch (Worktree)" : "Arbeitskopie (Overlay)";
     wtChip.title = N.worktree
-      ? "Schreibt in einen eigenen Aufgaben-Branch (Git-Worktree), wenn der Ordner ein Git-Repo ist"
-      : "Schreibt nur in eine isolierte Arbeitskopie (ohne Git-Branch)";
+      ? tr("app.p2_60ff5fcd7c", "Writes to a dedicated task branch (Git worktree) if the folder is a Git repository")
+      : tr("app.p2_d7fbbdcd73", "Writes only to an isolated working copy (no Git branch)");
   }
   const loChip = $("c-local-only");
   if (loChip) {
@@ -20610,7 +20614,7 @@ function composerFuelle(name) {
     const projektOrdner = new Set();
     const festeProjekte = (V && Array.isArray(V.projekte) ? V.projekte : []).filter((p) => Boolean(p.folder));
     if (festeProjekte.length) {
-      const gp = composerGruppe(pop, "Projekte");
+      const gp = composerGruppe(pop, tr("palette.group.projects", "Projects"));
       festeProjekte.forEach((p) => {
         projektOrdner.add(p.folder);
         composerOption(gp, {
@@ -20644,9 +20648,9 @@ function composerFuelle(name) {
         g.appendChild(el("p", "cpop-leer", S.recent === null ? "Lade …" : "Noch kein Ordner benutzt."));
       }
     }
-    const ga = composerGruppe(pop, "Ohne Arbeitsordner");
+    const ga = composerGruppe(pop, tr("app.p2_3ab67ef66b", "Without working folder"));
     composerOption(ga, {
-      titel: "Ohne Projekt (Allgemein)",
+      titel: tr("app.p2_b0bb71c4f9", "No project (General)"),
       text: tr("app.s_333b477113", "Questions and chats without file access. Access is locked to \"No access\"."),
       gewaehlt: N.allgemein,
       beiWahl: () => {
@@ -20657,7 +20661,7 @@ function composerFuelle(name) {
     });
     const g2 = el("div", "cpop-gruppe cpop-aktion");
     g2.role = "group";
-    g2.ariaLabel = "Ordner und Projekte";
+    g2.ariaLabel = tr("app.p2_d9c593f167", "Folders and projects");
     composerOption(g2, {
       titel: tr("app.s_42c3a302b1", "Choose another folder…"),
       beiWahl: () => {
@@ -20666,7 +20670,7 @@ function composerFuelle(name) {
       }
     });
     composerOption(g2, {
-      titel: "Neues Projekt anlegen …",
+      titel: tr("app.p2_046ab5e6b3", "Create new project ..."),
       beiWahl: () => {
         composerPopoverZu(false);
         projektDialog(null, {
@@ -20687,7 +20691,7 @@ function composerFuelle(name) {
       const gesperrt = b.startable === false || leer;
       composerOption(g, {
         titel: backendName(b.backend),
-        text: gesperrt ? (leer ? "Nicht startbar: Kontingent ist leer." : unbekannt(b.reason) ? "Nicht startbar" : "Nicht startbar: " + b.reason) : unbekannt(b.class_text) ? "" : b.class_text,
+        text: gesperrt ? (leer ? "Nicht startbar: Kontingent ist leer." : unbekannt(b.reason) ? "Nicht startbar" : tr("app.p2_bbd5f8d684", "Not startable: ") + b.reason) : unbekannt(b.class_text) ? "" : b.class_text,
         gewaehlt: Boolean(N.backend) && N.backend.backend === b.backend,
         gesperrt: gesperrt,
         beiWahl: () => {
@@ -20703,7 +20707,7 @@ function composerFuelle(name) {
     }
     const modelle = modelleVon(N.backend);
     if (N.backend) {
-      const gm = composerGruppe(pop, "Modell");
+      const gm = composerGruppe(pop, tr("html.common.model", "Model"));
       modelle.forEach((m) => {
         composerOption(gm, {
           titel: (m.name || m.id) + (m.default ? " (Standard)" : ""),
@@ -20759,7 +20763,7 @@ function composerFuelle(name) {
     const g = composerGruppe(pop, "Browser");
     const aktuell = browserEffektiv();
     if (z.grund) {
-      g.appendChild(el("p", "cpop-leer", "Gesperrt: " + z.grund));
+      g.appendChild(el("p", "cpop-leer", tr("app.p2_dc8d973493", "Blocked: ") + z.grund));
     }
     z.optionen.forEach((o) => {
       composerOption(g, {
@@ -20780,7 +20784,7 @@ function composerFuelle(name) {
     const g = composerGruppe(pop, "Desktop");
     const aktuell = desktopEffektiv();
     if (z.grund) {
-      g.appendChild(el("p", "cpop-leer", "Gesperrt: " + z.grund));
+      g.appendChild(el("p", "cpop-leer", tr("app.p2_dc8d973493", "Blocked: ") + z.grund));
     }
     z.optionen.forEach((o) => {
       composerOption(g, {
@@ -20799,7 +20803,7 @@ function composerFuelle(name) {
       });
     });
   } else if (name === "zugriff") {
-    const g = composerGruppe(pop, "Zugriff");
+    const g = composerGruppe(pop, tr("html.common.access", "Access"));
     stufenAlle(N.backend).forEach((eintrag) => {
       const t = zugriffText(eintrag.stufe, N.backend);
       composerOption(g, {
@@ -21147,7 +21151,7 @@ function anhangNehmen(ziel, dateien) {
       eintrag.fehler = tr("app.s_0ab89fcb2b", "The file is larger than 10 MB.");
     } else if (datei.size === 0) {
       eintrag.status = "fehler";
-      eintrag.fehler = "Die Datei ist leer.";
+      eintrag.fehler = tr("app.p2_0dc1f15d2a", "The file is empty.");
     }
     liste.push(eintrag);
     z.setze(liste);
@@ -21202,7 +21206,7 @@ function anhangAufbauen(ziel) {
     }
     const weg = el("button", "anhang-weg", "entfernen");
     weg.type = "button";
-    weg.ariaLabel = "Anhang " + e.name + " entfernen";
+    weg.ariaLabel = "Anhang " + e.name + tr("app.p1_8b86f1224b", " remove");
     weg.addEventListener("click", () => anhangEntfernen(ziel, e));
     li.appendChild(weg);
     ul.appendChild(li);
@@ -21228,7 +21232,7 @@ function anhangGrund(ziel) {
     return tr("app.s_07924c99e9", "Attachments are still uploading.");
   }
   if (liste.some((e) => e.status === "fehler")) {
-    return "Ein Anhang hat einen Fehler. Entferne ihn oder lade ihn neu hoch.";
+    return tr("app.p2_598f96e872", "An attachment has an error. Remove or re-upload it.");
   }
   return "";
 }
@@ -21236,7 +21240,7 @@ function anhangGrund(ziel) {
 /* Rückfrage vor dem Senden an einen externen Anbieter (kein Browser-Dialog) */
 function anhangExternFrage(ziel, anbieter) {
   const z = ANH_ZIELE[ziel];
-  $(z.externText).textContent = tr("app.s_ac333da25a", "The attachments will be sent to ") + anbieter + " (externe API). Senden?";
+  $(z.externText).textContent = tr("app.s_ac333da25a", "The attachments will be sent to ") + anbieter + tr("app.p2_d8d0d90294", " (external API). Send?");
   $(z.extern).hidden = false;
   $(z.ja).focus();
 }
@@ -21457,14 +21461,14 @@ function notizDarstellen(ziel) {
   liste.forEach((n) => {
     const gesperrt = notizIstGesperrt(n, b.klasse);
     const li = el("li", "anhang-chip notiz-chip" + (gesperrt ? " notiz-chip-gesperrt" : ""));
-    li.appendChild(el("span", "anhang-name", "Notiz: " + n.title));
+    li.appendChild(el("span", "anhang-name", tr("app.p2_5deea3a666", "Note: ") + n.title));
     const sicht = WISSEN_SICHT[n.visibility] || n.visibility;
-    const meta = "· " + sicht + (gesperrt ? " · geht nicht an " + (b.name || "dieses Backend") : "");
+    const meta = "· " + sicht + (gesperrt ? tr("app.p2_38436f1307", " · not sent to ") + (b.name || "dieses Backend") : "");
     li.appendChild(el("span", "anhang-meta", meta));
     const weg = el("button", "anhang-weg notiz-weg", "×");
     weg.type = "button";
-    weg.ariaLabel = "Notiz " + n.title + " entfernen";
-    weg.title = "Entfernen";
+    weg.ariaLabel = tr("app.p1_df7efab02c", "Note ") + n.title + tr("app.p1_8b86f1224b", " remove");
+    weg.title = tr("archive.remove", "Remove");
     weg.addEventListener("click", () => notizEntfernen(ziel, n.id));
     li.appendChild(weg);
     ul.appendChild(li);
@@ -21489,7 +21493,7 @@ function notizHinzufuegen(ziel, n) {
     return true;
   }
   if (liste.length >= NOTIZ_MAX_ANZAHL) {
-    toast(tr("app.s_0b2c4cd811", "At most ") + NOTIZ_MAX_ANZAHL + " Notizen je Auftrag.", true);
+    toast(tr("app.s_0b2c4cd811", "At most ") + NOTIZ_MAX_ANZAHL + tr("app.p2_638de0db43", " notes per prompt."), true);
     return false;
   }
   liste.push(notizKurz(n));
@@ -21598,13 +21602,13 @@ function notizPopRender(ziel) {
   leeren(pop);
   const b = notizBackendInfo(ziel);
   if (NOTIZ_POP.laedt) {
-    pop.appendChild(el("p", "cpop-leer", "Suche …"));
+    pop.appendChild(el("p", "cpop-leer", tr("app.p2_eba2fb7998", "Search ...")));
   } else if (NOTIZ_POP.fehler) {
     pop.appendChild(el("p", "cpop-leer", NOTIZ_POP.fehler));
   } else if (W.daten && !W.daten.configured) {
-    pop.appendChild(el("p", "cpop-leer", "Wissens-Registry ist nicht eingerichtet."));
+    pop.appendChild(el("p", "cpop-leer", tr("app.p2_223012baaf", "Knowledge registry is not configured.")));
   } else if (!NOTIZ_POP.ergebnis.length) {
-    pop.appendChild(el("p", "cpop-leer", "Keine passende Notiz gefunden."));
+    pop.appendChild(el("p", "cpop-leer", tr("app.p2_2bfddee0d8", "No matching note found.")));
   } else {
     NOTIZ_POP.ergebnis.forEach((n, i) => {
       const gesperrt = notizIstGesperrt(n, b.klasse);
@@ -21632,7 +21636,7 @@ function notizPopRender(ziel) {
         teile.push(n.project);
       }
       if (gesperrt) {
-        teile.push("geht nicht an " + (b.name || "dieses Backend"));
+        teile.push(tr("app.p2_38bd671dc5", "not sent to ") + (b.name || "dieses Backend"));
       }
       inhalt.appendChild(el("span", "cpop-text", teile.join(" · ")));
       opt.appendChild(inhalt);
@@ -21842,17 +21846,17 @@ function notizChipsVerdrahten() {
 
 const SLASH_BEFEHLE_LOKAL = [
   { befehl: "/diff", aliase: ["/changes"], beschreibung: tr("app.s_e5f8bbdec4", "Show working copy changes"), gruppe: "lokal", mitArg: false },
-  { befehl: "/status", aliase: [], beschreibung: "Status und Details anzeigen", gruppe: "lokal", mitArg: false },
+  { befehl: "/status", aliase: [], beschreibung: tr("app.p2_ef6fa5b863", "Show status and details"), gruppe: "lokal", mitArg: false },
   { befehl: "/usage", aliase: ["/quota"], beschreibung: tr("app.s_fb703d1d5c", "Check quotas and usage"), gruppe: "lokal", mitArg: false },
   { befehl: "/cost", aliase: [], beschreibung: tr("app.s_855c53fe46", "Open cost overview"), gruppe: "lokal", mitArg: false },
-  { befehl: "/model", aliase: ["/models"], beschreibung: "Modell-Auswahl fokussieren", gruppe: "lokal", mitArg: false },
+  { befehl: "/model", aliase: ["/models"], beschreibung: tr("app.p2_d8cdd82f51", "Focus model selector"), gruppe: "lokal", mitArg: false },
   { befehl: "/terminal", aliase: [], beschreibung: tr("app.s_6f22d2f3d0", "Open integrated terminal"), gruppe: "lokal", mitArg: false },
   { befehl: "/wissen", aliase: [], beschreibung: tr("app.s_ce75911abd", "Open knowledge panel"), gruppe: "lokal", mitArg: false },
-  { befehl: "/glossar", aliase: [], beschreibung: "Begriffe und Git-Hilfe nachschlagen", gruppe: "lokal", mitArg: true },
+  { befehl: "/glossar", aliase: [], beschreibung: tr("app.p2_9bfc15d591", "Look up terms and Git help"), gruppe: "lokal", mitArg: true },
   { befehl: "/erklaere", aliase: ["/erkläre", "/explain"], beschreibung: "Einen Begriff im Glossar nachschlagen", gruppe: "lokal", mitArg: true },
   { befehl: "/mcp", aliase: ["/settings", "/config"], beschreibung: tr("app.s_1c2e42d6c1", "Open settings and tools"), gruppe: "lokal", mitArg: false },
   { befehl: "/clear", aliase: ["/new"], beschreibung: tr("app.s_f1909d3cca", "Start a new conversation"), gruppe: "lokal", mitArg: false },
-  { befehl: "/compact", aliase: [], beschreibung: "Session komprimieren (frische Sitzung mit Zusammenfassung)", gruppe: "lokal", mitArg: true },
+  { befehl: "/compact", aliase: [], beschreibung: tr("composer.compact_desc", "Compact session (fresh session with summary)"), gruppe: "lokal", mitArg: true },
   { befehl: "/help", aliase: [], beschreibung: tr("app.s_7cbc34f33b", "Overview of local commands"), gruppe: "lokal", mitArg: false }
 ];
 
@@ -21861,21 +21865,21 @@ const SLASH_BEFEHLE_BACKEND = {
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/review", beschreibung: tr("app.s_695e7600e4", "Review changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/security-review", beschreibung: tr("app.s_1f50d8f4ed", "Security review of changes"), gruppe: "backend", backend: "claude", mitArg: true },
-    { befehl: "/init", beschreibung: "Projekt-Kontext initialisieren", gruppe: "backend", backend: "claude", mitArg: true },
+    { befehl: "/init", beschreibung: tr("app.p2_7e4eb29271", "Initialize project context"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/pr-comments", beschreibung: tr("app.s_55f4a5f00c", "Check pull request comments"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/memory", beschreibung: tr("app.s_7a749adf1e", "Edit project memory"), gruppe: "backend", backend: "claude", mitArg: true }
   ],
   codex: [
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "codex", mitArg: true },
     { befehl: "/review", beschreibung: tr("app.s_695e7600e4", "Review changes"), gruppe: "backend", backend: "codex", mitArg: true },
-    { befehl: "/init", beschreibung: "AGENTS.md im Projekt anlegen", gruppe: "backend", backend: "codex", mitArg: true }
+    { befehl: "/init", beschreibung: tr("app.p2_ed58cb637d", "Create AGENTS.md in project"), gruppe: "backend", backend: "codex", mitArg: true }
   ],
   agy: [
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "agy", mitArg: true },
     { befehl: "/grill-me", beschreibung: tr("app.s_3bc1eae2aa", "Refine plan with follow-up questions"), gruppe: "backend", backend: "agy", mitArg: true },
     { befehl: "/boost", beschreibung: tr("app.s_fba50752c2", "Thorough analysis and verification"), gruppe: "backend", backend: "agy", mitArg: true },
     { befehl: "/goal", beschreibung: tr("app.s_7551194050", "Run a longer task until complete"), gruppe: "backend", backend: "agy", mitArg: true },
-    { befehl: "/teamwork", beschreibung: "Aufgabe im Agenten-Team bearbeiten", gruppe: "backend", backend: "agy", mitArg: true },
+    { befehl: "/teamwork", beschreibung: tr("app.p2_cc737e912e", "Work on task in agent team"), gruppe: "backend", backend: "agy", mitArg: true },
     { befehl: "/swarm", beschreibung: "Mehrere Agenten parallel koordinieren", gruppe: "backend", backend: "agy", mitArg: true },
     { befehl: "/browser", beschreibung: tr("app.s_6a7479d4e3", "Inspect a website or app in the browser"), gruppe: "backend", backend: "agy", mitArg: true },
     { befehl: "/learn", beschreibung: "Erkenntnis dauerhaft festhalten", gruppe: "backend", backend: "agy", mitArg: true },
@@ -22094,7 +22098,7 @@ function befehlPopRender(ziel) {
   leeren(pop);
   const backend = befehlAktivesBackend(ziel);
   if (!BEFEHL_POP.ergebnis.length) {
-    pop.appendChild(el("p", "cpop-leer", "Kein passender Befehl gefunden."));
+    pop.appendChild(el("p", "cpop-leer", tr("app.p2_ed3a38d7a9", "No matching command found.")));
   } else {
     let letzteGruppe = "";
     BEFEHL_POP.ergebnis.forEach((item, i) => {
@@ -22352,8 +22356,8 @@ function sendeHinweiseAktualisieren() {
   $("folge-hinweis").textContent = sendeHinweis(alt);
   $("ein-senden-strg").checked = alt;
   $("ein-senden-info").textContent = alt
-    ? "Strg+Enter sendet, Enter bricht um. Gilt im Eingabefeld, im Folgeauftrag und im Dialog."
-    : "Aus: Enter sendet, Umschalt+Enter bricht um. Strg+Enter sendet ebenfalls.";
+    ? tr("app.p2_129fcb6df7", "Ctrl+Enter sends, Enter inserts a newline. Applies to composer, follow-up, and dialog.")
+    : tr("app.p2_078d6bfb52", "Off: Enter sends, Shift+Enter inserts a newline. Ctrl+Enter also sends.");
   if (S.ansicht === "detail" && D.geladen) {
     aktualisiereFolge();
   }
@@ -22401,7 +22405,7 @@ function aktualisiereOrdnerFuss() {
       ziel.textContent = tr("app.s_430208d7b3", "Not selectable: ") + daten.display + " (" + daten.reason + ").";
     } else {
       ziel.textContent =
-        tr("app.s_430208d7b3", "Not selectable: ") + daten.display + (!daten.parent ? ". Der Home-Ordner selbst ist als Arbeitsordner gesperrt." : ". Dieser Ordner ist als Arbeitsordner nicht erlaubt.");
+        tr("app.s_430208d7b3", "Not selectable: ") + daten.display + (!daten.parent ? ". Der Home-Ordner selbst ist als Arbeitsordner gesperrt." : tr("app.p2_10181ec969", ". This folder is not allowed as a working folder."));
     }
   }
 }
@@ -22448,7 +22452,7 @@ async function navigiereOrdner(pfad) {
     }
     zustandKarte(zustand, {
       ikone: "alert",
-      title: "Ordner nicht ladbar",
+      title: tr("app.p2_76db6ecce6", "Could not load folders"),
       text: fehler.message,
       error: true,
       action: "Erneut versuchen",
@@ -22537,9 +22541,9 @@ function renderOrdnerListe() {
   });
   zustand.replaceChildren();
   if (!alle.length) {
-    zustandKarte(zustand, { ikone: "folder", title: "Keine Unterordner", text: tr("app.s_2286ceca39", "This folder has no visible subfolders.") });
+    zustandKarte(zustand, { ikone: "folder", title: tr("app.p2_85411805a8", "No subfolders"), text: tr("app.s_2286ceca39", "This folder has no visible subfolders.") });
   } else if (!sichtbar.length) {
-    zustandKarte(zustand, { ikone: "search", title: "Keine Treffer", text: "Kein Unterordner passt zum Filter." });
+    zustandKarte(zustand, { ikone: "search", title: tr("app.p1_6df7e9f71b", "No matches"), text: tr("app.p2_fdf7172827", "No subfolder matches this filter.") });
   } else if (daten.truncated) {
     zustand.appendChild(el("p", "feld-info", tr("app.s_e01992c4e3", "The list is truncated to 1000 entries. Use the filter to narrow down.")));
   }
@@ -22654,7 +22658,7 @@ const UNTEN_HOEHE_MAX = 520;
 const UNTEN_HOEHE_STANDARD = 240;
 
 const ZONEN = {
-  liste: { variable: "--breite-links", min: 260, max: 640, standard: 340, richtung: 1, name: "Liste" },
+  liste: { variable: "--breite-links", min: 260, max: 640, standard: 340, richtung: 1, name: tr("view_menu.list", "List") },
   arbeit: { variable: "--breite-arbeitsbereich", min: 360, anteil: 0.7, standard: 560, richtung: -1, name: "Arbeitsbereich" },
   details: { variable: "--breite-details", min: 260, max: 640, standard: 320, richtung: -1, name: "Details" }
 };
@@ -22666,7 +22670,7 @@ const BEREICHE = [
   { id: "kontext", titel: "Kontext", zone: "details", position: 0, offen: true, ikone: "folder", dockbar: true, zonen: ["details", "unten"], zusammenfassung: () => bereichSummeAusFeldern(["d-backend", "d-modell", "d-ordner"]) },
   { id: "aktivitaet", titel: tr("app.s_1c4aaccf80", "Activity"), zone: "details", position: 1, offen: true, ikone: "route", dockbar: true, zonen: ["details", "unten"], zusammenfassung: () => bereichSummeAusFeldern(["d-akt-phase", "d-akt-schritte-meta", "d-akt-sub-meta"]) },
   { id: "terminal", titel: "Terminal", zone: "details", position: 2, offen: true, ikone: "terminal", dockbar: true, zonen: ["arbeit", "details", "unten"], zusammenfassung: () => "" },
-  { id: "kosten", titel: "Kosten", zone: "details", position: 3, offen: true, ikone: "chart", dockbar: true, zonen: ["details", "unten"], zusammenfassung: () => bereichSummeAusFeldern(["d-dauer", "d-eingabe", "d-ausgabe"]) }
+  { id: "kosten", titel: tr("costs.title", "Costs"), zone: "details", position: 3, offen: true, ikone: "chart", dockbar: true, zonen: ["details", "unten"], zusammenfassung: () => bereichSummeAusFeldern(["d-dauer", "d-eingabe", "d-ausgabe"]) }
 ];
 
 function layoutStandard(fensterBreite) {
@@ -23142,9 +23146,9 @@ function layoutAnwenden() {
   });
   const verdeckt = !mobil && detailsVerdeckt();
   const listeWeicht = !mobil && L.eff.liste.modus === "weicht";
-  $("zone-liste-knopf").title = listeWeicht ? tr("app.s_058784e14a", "List yields to workspace. Click to overlay it on the transcript") : "Liste ein- oder ausblenden";
+  $("zone-liste-knopf").title = listeWeicht ? tr("app.s_058784e14a", "List yields to workspace. Click to overlay it on the transcript") : tr("html.header.toggle_list", "Show or hide list");
   $("zone-details-knopf").disabled = vollflaeche;
-  $("zone-details-knopf").title = vollflaeche ? tr("app.s_f1df51824a", "Details: only for conversations") : verdeckt ? "Details sind vom Arbeitsbereich verdeckt. Klick holt sie nach vorn" : "Details ein- oder ausblenden";
+  $("zone-details-knopf").title = vollflaeche ? tr("app.s_f1df51824a", "Details: only for conversations") : verdeckt ? "Details sind vom Arbeitsbereich verdeckt. Klick holt sie nach vorn" : tr("header.details_title", "Show or hide details");
   $("zone-details-knopf").querySelector(".knopf-text").textContent = verdeckt && !vollflaeche ? "Details verdeckt" : "Details";
   $("zone-arbeit-knopf").disabled = !mitArbeit;
   $("zone-arbeit-knopf").title = mitArbeit ? "Arbeitsbereich ein- oder ausblenden" : tr("app.s_2f8b0e5eef", "Workspace: only in an open run");
@@ -23306,7 +23310,7 @@ function layoutFokus(an) {
 
 function layoutVorlage(name) {
   const vorher = layoutKopie(L.z);
-  const titel = { fokus: "Fokus", standard: "Standard", ueberblick: tr("app.s_8f963287af", "Overview") }[name];
+  const titel = { fokus: "Fokus", standard: tr("view_menu.standard", "Standard"), ueberblick: tr("app.s_8f963287af", "Overview") }[name];
   if (name === "fokus") {
     L.z.fokus = true;
   } else {
@@ -24169,14 +24173,14 @@ function meldeLaufWechsel(laeufe) {
   laeufe.forEach((l) => {
     const vorher = laufZustandVorher.get(l.run_id);
     if (!erst && vorher !== undefined && vorher !== l.state && laeuft(vorher) && !laeuft(l.state)) {
-      const titel = unbekannt(l.title) ? "Lauf " + l.run_id : kuerzen(bereinigeTitel(l.title), 60);
+      const titel = unbekannt(l.title) ? tr("app.p2_58c8f4683b", "Run ") + l.run_id : kuerzen(bereinigeTitel(l.title), 60);
       const status = zustandInfo(l.state).text.toLowerCase();
-      melde("Lauf „" + titel + "“: " + status);
+      melde(tr("app.p2_3a32c60b8f", "Run \"") + titel + "“: " + status);
       mitteilungSenden(l, titel, "Status: " + status);
     } else if (!erst && vorher !== "waiting_input" && l.state === "waiting_input") {
-      const titel = unbekannt(l.title) ? "Lauf " + l.run_id : kuerzen(bereinigeTitel(l.title), 60);
-      melde("Lauf „" + titel + "“: wartet auf Freigabe oder Eingabe");
-      mitteilungSenden(l, titel, "Wartet auf Freigabe oder Eingabe");
+      const titel = unbekannt(l.title) ? tr("app.p2_58c8f4683b", "Run ") + l.run_id : kuerzen(bereinigeTitel(l.title), 60);
+      melde(tr("app.p2_3a32c60b8f", "Run \"") + titel + tr("app.p2_898598e76e", "\": waiting for approval or input"));
+      mitteilungSenden(l, titel, tr("app.p2_478e51aba4", "Waiting for approval or input"));
     }
     laufZustandVorher.set(l.run_id, l.state);
   });
@@ -24493,13 +24497,13 @@ const KETTE_STUFEN = [
   ["implement", "Umsetzen"],
   ["check", tr("app.s_5af98a0f46", "Verify")],
   ["review", "Review"],
-  ["repair", "Reparatur"]
+  ["repair", tr("html.new_run.repair", "Repair")]
 ];
 
 const KETTE_ROLLEN = [
-  ["plan", "Planer", "Liest Auftrag und Projekt und schreibt den Plan (nur Lesen)."],
-  ["implement", "Umsetzer", "Setzt den Plan in der Arbeitskopie um, auch die Reparatur."],
-  ["review", "Reviewer", "Bewertet das Ergebnis je Kriterium (nur Lesen)."]
+  ["plan", "Planer", tr("app.p2_97a63d7f55", "Reads prompt and project and writes the plan (read-only).")],
+  ["implement", "Umsetzer", tr("app.p2_8dbf6d9674", "Implements the plan in the working copy, including repair.")],
+  ["review", "Reviewer", tr("app.p2_4ead89e086", "Reviews the result against each criterion (read-only).")]
 ];
 
 const KETTE_RANG = { external: 0, subscription: 1, local: 2 };
@@ -24513,27 +24517,27 @@ const KETTE_AUSGANG_KURZ = {
   invalid_output: tr("app.s_265fefacc0", "invalid output"),
   path_violation: tr("app.s_fd75b1fdde", "path violation"),
   check_failed: "rot",
-  error: "Fehler",
-  timeout: "Zeitlimit",
+  error: tr("sidebar.filter_error", "Error"),
+  timeout: tr("html.new_run.timeout", "Timeout"),
   cancelled: "abgebrochen",
   orphaned: "unterbrochen"
 };
 
 const KETTE_AUSGANG_LANG = {
-  ok: "Der Schritt ist ohne Beanstandung beendet.",
+  ok: tr("app.p2_3e0a8f6c76", "The step finished without issues."),
   invalid_output: tr("app.s_aec4511c94", "The model output was invalid and was discarded."),
   path_violation: tr("app.s_3ba02fd05d", "The builder modified files outside the plan's paths. The chain stops before verification and review."),
   check_failed: tr("app.s_6c56a29b39", "At least one verification command failed."),
-  error: "Der Schritt ist mit einem Fehler beendet.",
-  timeout: "Der Schritt hat das Zeitlimit erreicht.",
-  cancelled: "Der Schritt wurde abgebrochen.",
+  error: tr("app.p2_70f54bc7ec", "The step ended with an error."),
+  timeout: tr("app.p2_2e8673d19f", "The step reached its timeout."),
+  cancelled: tr("app.p2_4c4ea43483", "The step was canceled."),
   orphaned: tr("app.s_36adfa2862", "The step was interrupted (supervisor exited). Run `kalnor recover` to clean up.")
 };
 
 const KETTE_GRUENDE = {
   chain_time: "Die Kettenzeit ist abgelaufen.",
   budget: "Das Budget ist erreicht.",
-  unknown_cost: "Die Kosten sind unbekannt, ein Budget ist aber gesetzt.",
+  unknown_cost: tr("app.p2_af257ac421", "Costs are unknown, but a budget is set."),
   max_steps: tr("app.s_9af86ed4f9", "The maximum number of steps has been reached.")
 };
 
@@ -24615,7 +24619,7 @@ function ketteKostenText(c) {
     teile.push(typeof gemeldet === "number" && gemeldet > 0 ? "Abo (API-Gegenwert " + usdMicro(gemeldet) + ")" : "Abo");
   }
   if (lokal && !teile.length) {
-    teile.push("lokal, kostenlos");
+    teile.push(tr("app.p2_aba4676549", "local, free"));
   }
   return teile.length ? teile.join(" + ") : usdMicro(0);
 }
@@ -24685,7 +24689,7 @@ function ketteSetzeModus(modus) {
   $("neu-kette").hidden = !kette;
   $("neu-modus-info").textContent = kette
     ? tr("app.s_f02eea6848", "Plan, build, verify, and review in sequence, each step with its own model. Results stay in a working copy until you apply them.")
-    : "Ein Lauf mit einem Modell.";
+    : tr("html.new_run.single_run_hint", "One run using a single model.");
   if (kette) {
     ketteLadeDefaults();
     routerVorschauPruefen();
@@ -24848,7 +24852,7 @@ function ketteFuelleRolle(name) {
   const sm = feld(k, "modell");
   leeren(sm);
   if (!b || b.backend !== "local") {
-    sm.appendChild(new Option("Standard des Backends", ""));
+    sm.appendChild(new Option(tr("app.p2_1d1ecec184", "Backend default"), ""));
   }
   modelle.forEach((m) => sm.appendChild(new Option((m.name || m.id) + (m.default ? " (Standard)" : ""), m.id)));
   if (wahl.model && !modelle.some((m) => m.id === wahl.model)) {
@@ -24919,7 +24923,7 @@ function renderKetteChecks() {
     return;
   }
   if (c.error) {
-    info.textContent = "Die Datei .kalnor/checks.json ist nicht verwendbar: " + c.error;
+    info.textContent = tr("app.p2_a5b0e2f6d2", "File .kalnor/checks.json is unusable: ") + c.error;
     return;
   }
   const liste = Array.isArray(c.commands) ? c.commands : [];
@@ -24965,11 +24969,11 @@ function pruefeNeuKette(grund, prompt) {
   /* Beim Router sind nur die gewählten Rollen feste Vorgaben; der Rest bleibt dem Router */
   const gewaehlt = rollen.filter((r) => r && r.backend);
   if (!N.cwd) {
-    problem = "kein Ordner";
+    problem = tr("app.p2_46c3f82e6e", "no folder");
   } else if (grund || !prompt.trim()) {
-    problem = "Auftrag";
+    problem = tr("palette.badge.prompt", "Prompt");
   } else if (!K.defaults || !N.backends) {
-    problem = "lädt";
+    problem = tr("app.p2_9f600087a6", "loading");
   } else if (!auto && rollen.some((r) => !r || !r.backend)) {
     problem = "Rollen";
   } else if (
@@ -24978,9 +24982,9 @@ function pruefeNeuKette(grund, prompt) {
       return !b || b.startable === false || quotaLeer(b.backend);
     })
   ) {
-    problem = "Backend nicht startbar";
+    problem = tr("app.p2_867f8c4f3f", "Backend not startable");
   } else if (gewaehlt.some((r) => r.backend === "local" && !r.model)) {
-    problem = "Modell";
+    problem = tr("html.common.model", "Model");
   } else if (!ketteUnabhaengig()) {
     problem = tr("app.s_d7f321eaaf", "Independence");
   } else if (!ketteBudgetGueltig()) {
@@ -24994,19 +24998,19 @@ function pruefeNeuKette(grund, prompt) {
   }
   $("nk-budget").closest(".gruppe").querySelector('[data-fehler="budget"]').textContent = ketteBudgetGueltig() ? "" : tr("app.s_1421625281", "Amount in USD, up to 6 decimal places, e.g. 2.50");
   $("nk-budget-equiv").closest(".gruppe").querySelector('[data-fehler="budget_equiv"]').textContent = !auto || ketteBudgetEquivGueltig() ? "" : tr("app.s_1421625281", "Amount in USD, up to 6 decimal places, e.g. 2.50");
-  const teile = ["Kette", KETTE_KLASSE_KURZ[K.klasse] || K.klasse];
+  const teile = [tr("html.chain.title", "Chain"), KETTE_KLASSE_KURZ[K.klasse] || K.klasse];
   if (auto) {
     teile.push("Router");
   }
   gewaehlt.forEach((r) => teile.push(backendName(r.backend)));
-  teile.push(N.cwd ? N.cwdAnzeige || N.cwd : "kein Ordner");
+  teile.push(N.cwd ? N.cwdAnzeige || N.cwd : tr("app.p2_46c3f82e6e", "no folder"));
   $("neu-summe").textContent = teile.join(" · ");
   const bereit = !problem && !K.sendet;
   $("neu-start").disabled = !bereit;
   return bereit;
 }
 
-const KETTE_KLASSE_KURZ = { subscription: "Abo", external: "Extern", local: "Lokal" };
+const KETTE_KLASSE_KURZ = { subscription: "Abo", external: "Extern", local: tr("privacy.local", "Local") };
 
 function zeigeKetteFehler(fehler) {
   leereFehler();
@@ -25019,7 +25023,7 @@ function zeigeKetteFehler(fehler) {
       const id = daten.chain_run_id;
       ziel.appendChild(document.createTextNode(" "));
       ziel.appendChild(
-        ketteKnopf("Laufende Kette ansehen", null, () => {
+        ketteKnopf(tr("app.p2_1af3c8d2ac", "View running chain"), null, () => {
           $("dlg-neu").close();
           geheZuLauf(id);
         })
@@ -25047,7 +25051,7 @@ async function sendeNeuKette() {
   K.sendet = true;
   const knopf = $("neu-start");
   knopf.disabled = true;
-  knopf.textContent = "Startet …";
+  knopf.textContent = tr("branches.starting", "Starting …");
   const auto = K.route === "auto";
   const roles = {};
   KETTE_ROLLEN.forEach((r) => {
@@ -25106,7 +25110,7 @@ async function sendeNeuKette() {
     zeigeKetteFehler(fehler);
   } finally {
     K.sendet = false;
-    knopf.textContent = "Starten";
+    knopf.textContent = tr("html.common.start", "Start");
     pruefeNeu();
   }
 }
@@ -25200,7 +25204,7 @@ function ketteZuruecksetzen() {
   $("app").classList.remove("ist-kette");
   $("panel-verlauf").classList.remove("ist-kette", "mit-ereignissen");
   $("k-ereignisse-knopf").ariaPressed = "false";
-  $("k-ereignisse-knopf").textContent = "Technische Ereignisse anzeigen";
+  $("k-ereignisse-knopf").textContent = tr("html.chain.show_tech_events", "Show technical events");
   if (COCKPIT && COCKPIT.planGate) {
     COCKPIT.planGate.reset();
   }
@@ -25289,7 +25293,7 @@ function ketteEskalationText(e) {
   }
   if (e.state === "blocked") {
     const gruende = typeof RV_GRUND === "object" ? RV_GRUND : {};
-    return "Eskalation blockiert (" + (gruende[e.reason] || String(e.reason)) + "): Die Reparatur lief auf der Rolle des Umsetzers.";
+    return "Eskalation blockiert (" + (gruende[e.reason] || String(e.reason)) + tr("app.p2_3450158ab4", "): Repair ran using the builder role.");
   }
   return "";
 }
@@ -25308,7 +25312,7 @@ function ketteWartetText(w) {
   if (!w || typeof w !== "object") {
     return "";
   }
-  return "Wartet bis " + ketteUhrzeit(w.until) + " (" + String(w.backend) + ", " + String(w.class) + tr("app.s_43cfff40e1", "); then the same entry runs again.");
+  return tr("app.p2_ae2efac5c1", "Waiting until ") + ketteUhrzeit(w.until) + " (" + String(w.backend) + ", " + String(w.class) + tr("app.s_43cfff40e1", "); then the same entry runs again.");
 }
 
 /* Text zu einem Schritt, der nach einem Ausfall auswich: von welcher Rolle auf welche, nach welcher Klasse */
@@ -25349,7 +25353,7 @@ function ketteStufeMarke(schritte, alle) {
 function ketteStufenZustand(schritte, laeuftK, wartend, key) {
   /* Wartet die Kette nach einem Ausfall dieser Stufe, steht „wartet bis HH:MM“ statt des Fehlers */
   if (laeuftK && wartend && typeof wartend === "object" && wartend.step === key) {
-    return { kind: "wait", text: "wartet bis " + ketteUhrzeit(wartend.until) };
+    return { kind: "wait", text: tr("app.p2_ff9674596a", "waiting until ") + ketteUhrzeit(wartend.until) };
   }
   const letzt = schritte[schritte.length - 1];
   if (!letzt) {
@@ -25367,7 +25371,7 @@ function ketteStufenZustand(schritte, laeuftK, wartend, key) {
   if (letzt.outcome === "orphaned") {
     return { kind: "unk", text: "unterbrochen" };
   }
-  return { kind: "err", text: KETTE_AUSGANG_KURZ[letzt.outcome] || "Fehler" };
+  return { kind: "err", text: KETTE_AUSGANG_KURZ[letzt.outcome] || tr("sidebar.filter_error", "Error") };
 }
 
 function ketteStufen(s) {
@@ -25391,13 +25395,13 @@ function ketteStufen(s) {
 function ketteUrteilInfo(s, laeuftK, angefordert) {
   const grund = s.status && s.status !== "completed" ? ketteGrund(s.detail) : "";
   if (laeuftK && s.supervisor_gone === true) {
-    return { kind: "unk", titel: "Supervisor beendet", text: tr("app.s_f4b1499075", "The supervisor is no longer running; run kalnor recover to clean up the chain.") };
+    return { kind: "unk", titel: tr("app.p2_eb7732fa5f", "Supervisor exited"), text: tr("app.s_f4b1499075", "The supervisor is no longer running; run kalnor recover to clean up the chain.") };
   }
   if (s.state === "waiting_plan_approval" && !angefordert) {
-    return { kind: "wait", titel: "Plan wartet auf Freigabe", text: tr("app.s_aeeb237945", "Review the plan above and approve it for implementation.") };
+    return { kind: "wait", titel: tr("app.p2_f832468aff", "Plan waiting for approval"), text: tr("app.s_aeeb237945", "Review the plan above and approve it for implementation.") };
   }
   if (laeuftK && s.waiting && typeof s.waiting === "object" && !angefordert) {
-    return { kind: "wait", titel: "Kette wartet", text: ketteWartetText(s.waiting) };
+    return { kind: "wait", titel: tr("app.p2_9e7124f1ed", "Chain waiting"), text: ketteWartetText(s.waiting) };
   }
   if (laeuftK) {
     const offen = (Array.isArray(s.steps) ? s.steps : []).filter((x) => x.outcome === null || x.outcome === undefined);
@@ -25406,7 +25410,7 @@ function ketteUrteilInfo(s, laeuftK, angefordert) {
     return {
       kind: angefordert ? "wait" : "run",
       titel: angefordert ? "Abbruch angefordert …" : tr("app.s_35c64d35ef", "Chain running"),
-      text: akt ? "Aktuell: " + name + (akt.attempt > 1 ? ", Versuch " + akt.attempt : "") + "." : "Die Kette startet."
+      text: akt ? tr("app.p2_fb892427c9", "Current: ") + name + (akt.attempt > 1 ? ", Versuch " + akt.attempt : "") + "." : tr("app.p2_714110b324", "The chain is starting.")
     };
   }
   let info;
@@ -25420,7 +25424,7 @@ function ketteUrteilInfo(s, laeuftK, angefordert) {
         info = erledigt
           ? {
               kind: erledigt === "übernommen" ? "ok" : "stop",
-              titel: erledigt === "übernommen" ? tr("app.s_8a6d19cde4", "Applied (without review)") : "Verworfen (ohne Review)",
+              titel: erledigt === "übernommen" ? tr("app.s_8a6d19cde4", "Applied (without review)") : tr("app.p2_9dbb1e683c", "Discarded (without review)"),
               text:
                 tr("acceptance.fast_verdict_text", "All automated checks passed. No independent review was executed in fast mode.") +
                 " " +
@@ -25435,7 +25439,7 @@ function ketteUrteilInfo(s, laeuftK, angefordert) {
         info = erledigt
           ? {
               kind: erledigt === "übernommen" ? "ok" : "stop",
-              titel: erledigt === "übernommen" ? tr("app.s_12eea0dc2e", "Applied") : "Verworfen",
+              titel: erledigt === "übernommen" ? tr("app.s_12eea0dc2e", "Applied") : tr("app.p2_54730c6647", "Discarded"),
               text:
                 tr("app.s_b6add3f9c8", "All checks passed and the reviewer confirmed every criterion. ") +
                 (erledigt === "übernommen" ? tr("app.s_cf9a3bbf0f", "The changes are saved in the project folder.") : tr("app.s_156d569de6", "The changes were discarded; the project folder is unchanged."))
@@ -25462,15 +25466,15 @@ function ketteUrteilInfo(s, laeuftK, angefordert) {
       info = { kind: "err", titel: tr("app.s_3596c9a47d", "Issues open"), text: tr("app.s_d59f7eb8bc", "The result does not fully meet the plan. Review checks and feedback before applying.") };
       break;
     case "unreviewed":
-      info = { kind: "err", titel: "Nicht reviewt", text: tr("app.s_6cf8aa7c12", "The reviewer failed to return a valid assessment twice.") };
+      info = { kind: "err", titel: tr("app.p2_7592094b67", "Not reviewed"), text: tr("app.s_6cf8aa7c12", "The reviewer failed to return a valid assessment twice.") };
       break;
     default:
       if (s.state === "cancelled" || s.status === "killed") {
-        info = { kind: "stop", titel: "Abgebrochen", text: tr("app.s_b06b7cafad", "The chain was aborted. The target folder is unchanged.") };
+        info = { kind: "stop", titel: tr("sidebar.filter_canceled", "Canceled"), text: tr("app.s_b06b7cafad", "The chain was aborted. The target folder is unchanged.") };
       } else if (s.state === "unknown") {
         info = { kind: "unk", titel: "Unterbrochen", text: tr("app.s_4d5429a7dd", "The chain supervisor exited. Run `kalnor recover` to clean up.") };
       } else {
-        info = { kind: "err", titel: "Fehler", text: "Die Kette ist nicht zu Ende gekommen." };
+        info = { kind: "err", titel: tr("sidebar.filter_error", "Error"), text: tr("app.p2_a5ff85a438", "The chain did not finish.") };
       }
   }
   if (grund) {
@@ -25623,7 +25627,7 @@ function renderKetteUrteil(s) {
     box.appendChild(el("p", "k-urteil-text warnung", "Grund: " + info.grund));
   }
   if (s.ready && typeof s.ready.note === "string" && s.ready.note) {
-    box.appendChild(el("p", "k-urteil-text warnung", "Hinweis: " + s.ready.note));
+    box.appendChild(el("p", "k-urteil-text warnung", tr("app.p2_971f3370bc", "Note: ") + s.ready.note));
   }
   if (!laeuftK && s.folder_reserved) {
     box.appendChild(
@@ -25631,10 +25635,10 @@ function renderKetteUrteil(s) {
     );
   }
   const daten = el("dl", "k-daten");
-  ketteDatenFeld(daten, "Ordner", s.cwd_display || s.cwd || "–");
+  ketteDatenFeld(daten, tr("app.p2_33029ba120", "Folder"), s.cwd_display || s.cwd || "–");
   ketteDatenFeld(daten, "Vertraulichkeit", KETTE_KLASSE_KURZ[s.class] || String(s.class || "–"));
   K.dauerKnoten = ketteDatenFeld(daten, "Dauer", ketteDauerText(r));
-  ketteDatenFeld(daten, "Kosten", ketteKostenText(s.cost) || "–");
+  ketteDatenFeld(daten, tr("costs.title", "Costs"), ketteKostenText(s.cost) || "–");
   if (s.ready) {
     ketteDatenFeld(daten, "Reparaturen", String(zahlOder(s.ready.repairs, 0)));
   }
@@ -25727,7 +25731,7 @@ function ketteSchrittKopf(schritt, stufeKey) {
     kopf.appendChild(el("span", "", "wiederholt nach Warten (" + String(schritt.after_failure.class) + ")"));
   }
   if (typeof schritt.reset_files === "number") {
-    kopf.appendChild(el("span", "", "Arbeitskopie verworfen: " + schritt.reset_files + " Datei(en)"));
+    kopf.appendChild(el("span", "", tr("app.p2_4bb76fd427", "Working copy discarded: ") + schritt.reset_files + tr("app.p2_f020061e08", " file(s)")));
   }
   if (schritt.backend) {
     kopf.appendChild(
@@ -25767,7 +25771,7 @@ function ketteTickets(plan) {
     }
     const pfade = t.execution && Array.isArray(t.execution.write_paths) ? t.execution.write_paths : [];
     const p = el("p", "k-klein");
-    p.appendChild(document.createTextNode("Darf schreiben: "));
+    p.appendChild(document.createTextNode(tr("app.p2_8153bd09c8", "Write allowed: ")));
     p.appendChild(el("span", "mono", pfade.length ? pfade.join(", ") : "–"));
     k.appendChild(p);
     const kriterien = Array.isArray(t.kriterien) ? t.kriterien : [];
@@ -25791,7 +25795,7 @@ function ketteAusgabeZeile(run, c) {
   const pre = el("pre", "k-ausgabe mono");
   pre.hidden = true;
   const url = "/api/chains/" + encodeURIComponent(run) + "/checks/" + c.round + "/" + c.index + "/output";
-  const zeigen = ketteKnopf("Ausgabe anzeigen", "eye", async () => {
+  const zeigen = ketteKnopf(tr("app.p2_39cfcb3766", "Show output"), "eye", async () => {
     if (!pre.hidden) {
       pre.hidden = true;
       return;
@@ -25802,16 +25806,16 @@ function ketteAusgabeZeile(run, c) {
       try {
         const antwort = await fetch(url, { credentials: "same-origin" });
         if (!antwort.ok) {
-          throw new Error("Keine Ausgabe vorhanden");
+          throw new Error(tr("app.p2_ea5f5d823f", "No output available"));
         }
         const text = await antwort.text();
         K.ausgaben.set(schluessel, text.length > 60000 ? tr("app.s_cb34265925", "… (start truncated, full output in download)\n") + text.slice(text.length - 60000) : text);
       } catch (fehler) {
-        pre.textContent = "Ausgabe nicht ladbar: " + fehler.message;
+        pre.textContent = tr("app.p2_3edbdc45f8", "Could not load output: ") + fehler.message;
         return;
       }
     }
-    pre.textContent = K.ausgaben.get(schluessel) || "(leer)";
+    pre.textContent = K.ausgaben.get(schluessel) || tr("app.p2_ac5c662e1c", "(empty)");
     pre.hidden = false;
   });
   akt.appendChild(zeigen);
@@ -25826,7 +25830,7 @@ function ketteAusgabeZeile(run, c) {
   box.appendChild(akt);
   box.appendChild(pre);
   if (K.ausgaben.has(schluessel)) {
-    pre.textContent = K.ausgaben.get(schluessel) || "(leer)";
+    pre.textContent = K.ausgaben.get(schluessel) || tr("app.p2_ac5c662e1c", "(empty)");
     pre.hidden = false;
   }
   return box;
@@ -25938,7 +25942,7 @@ function ketteKoerper(s, stufe) {
     knoten.push(versuch);
   });
   if (!knoten.length) {
-    knoten.push(el("p", "k-klein", "Dieser Schritt ist noch nicht gestartet."));
+    knoten.push(el("p", "k-klein", tr("app.p2_d52c46383d", "This step has not started yet.")));
   }
   return knoten;
 }
@@ -26002,7 +26006,7 @@ function renderKette() {
   if (!s) {
     if (K.statusFehler && K.sig.fehler !== K.statusFehler) {
       K.sig.fehler = K.statusFehler;
-      zustandKarte($("k-urteil"), { ikone: "alert", title: "Kette nicht ladbar", text: K.statusFehler, error: true });
+      zustandKarte($("k-urteil"), { ikone: "alert", title: tr("app.p2_7a69252a6b", "Could not load chain"), text: K.statusFehler, error: true });
     }
     return;
   }
@@ -26188,7 +26192,7 @@ function ketteBerichtTabelle(k) {
   const schritte = Array.isArray(k.steps) ? k.steps : [];
   const tabelle = el("table", "k-tabelle a-tabelle");
   const kopf = el("tr");
-  ["Schritt", "Modell", "Dauer und Zeitanteil", "Anfragen", "Tokens", "Cache-Treffer", "Kosten und Kostenanteil"].forEach((name) => {
+  [tr("app.p2_41b8e19043", "Step"), tr("html.common.model", "Model"), "Dauer und Zeitanteil", "Anfragen", "Tokens", tr("app.p2_9bd7b54ea4", "Cache hit"), tr("app.p2_65ca2b6c21", "Cost and cost share")].forEach((name) => {
     const th = el("th", "", name);
     th.scope = "col";
     kopf.appendChild(th);
@@ -26206,12 +26210,12 @@ function ketteBerichtTabelle(k) {
     const name = (KETTE_STUFEN.find((x) => x[0] === s.step) || [0, String(s.step)])[1];
     const th = el("th", "", name + (zahlOder(s.attempt, 1) > 1 ? ", Versuch " + s.attempt : ""));
     th.scope = "row";
-    th.dataset.label = "Schritt";
+    th.dataset.label = tr("app.p2_41b8e19043", "Step");
     const ausgang = s.outcome ? KETTE_AUSGANG_KURZ[s.outcome] || (s.outcome === "ok" ? "ok" : String(s.outcome)) : tr("app.s_bf662880f5", "running");
     th.appendChild(el("span", "k-klein a-zusatz", ausgang));
     zeile.appendChild(th);
 
-    kbZelle(zeile, "Modell").textContent = modell ? ketteRolleText({ backend: s.backend, model: s.model, effort: s.effort }) : "Host";
+    kbZelle(zeile, tr("html.common.model", "Model")).textContent = modell ? ketteRolleText({ backend: s.backend, model: s.model, effort: s.effort }) : "Host";
 
     const dauer = zahlOder(s.duration_ms, null);
     kbMitBalken(
@@ -26226,7 +26230,7 @@ function ketteBerichtTabelle(k) {
       const turn = s.requests_kind === "turn";
       req.appendChild(el("span", "zahl", ZAHL.format(s.requests) + (turn ? " Turn" : s.requests === 1 ? " Anfrage" : " Anfragen")));
       if (turn) {
-        req.title = "Ein Turn ist ein Codex-Aggregat mit mehreren Modellaufrufen, keine einzelne Anfrage.";
+        req.title = tr("app.p2_396d2f8f60", "A turn is a Codex aggregate of multiple model calls, not a single request.");
       }
       if (typeof s.tool_calls === "number" && s.tool_calls > 0) {
         req.appendChild(el("span", "k-klein a-zusatz", ZAHL.format(s.tool_calls) + (s.tool_calls === 1 ? " Werkzeugaufruf" : " Werkzeugaufrufe")));
@@ -26239,7 +26243,7 @@ function ketteBerichtTabelle(k) {
     const t = s.tokens && typeof s.tokens === "object" ? s.tokens : {};
     if (modell) {
       [
-        ["Neu", t.input_new],
+        [tr("app.p1_d9b1e13f3b", "New"), t.input_new],
         ["Cache gelesen", t.cache_read],
         ["Cache geschrieben", t.cache_write],
         ["Ausgabe", t.output]
@@ -26251,10 +26255,10 @@ function ketteBerichtTabelle(k) {
       tok.textContent = "–";
     }
 
-    kbZelle(zeile, "Cache-Treffer", "num").textContent =
+    kbZelle(zeile, tr("app.p2_9bd7b54ea4", "Cache hit"), "num").textContent =
       typeof s.cache_hit_pct === "number" ? KOMPAKT.format(s.cache_hit_pct) + " %" : modell ? "unbekannt" : "–";
 
-    const kosten = kbZelle(zeile, "Kosten", "num");
+    const kosten = kbZelle(zeile, tr("costs.title", "Costs"), "num");
     const wert = zahlOder(s.cost_micro_usd, null);
     kbMitBalken(
       kosten,
@@ -26283,7 +26287,7 @@ function renderKetteBericht() {
     });
   if (!k) {
     meta.textContent = "";
-    ziel.appendChild(el("p", "k-klein", KB.fehler ? "Auswertung nicht ladbar: " + KB.fehler : tr("app.s_db217d4170", "Loading…")));
+    ziel.appendChild(el("p", "k-klein", KB.fehler ? tr("app.p2_1bff52a450", "Could not load evaluation: ") + KB.fehler : tr("app.s_db217d4170", "Loading…")));
     if (KB.fehler) {
       ziel.appendChild(erneut());
     }
@@ -26291,14 +26295,14 @@ function renderKetteBericht() {
   }
   if (KB.fehler) {
     /* Aktualisierung gescheitert: die Tabelle zeigt den letzten geladenen Stand, nicht den der Kette */
-    ziel.appendChild(el("p", "k-klein", "Aktualisierung fehlgeschlagen (" + KB.fehler + "). Die Werte unten sind veraltet."));
+    ziel.appendChild(el("p", "k-klein", tr("app.p2_0fe1fa633d", "Refresh failed (") + KB.fehler + "). Die Werte unten sind veraltet."));
     ziel.appendChild(erneut());
   }
   meta.textContent = [kbDauer(zahlOder(k.wall_ms, null)), ketteBerichtKostenKette(k)].filter((x) => x !== "–").join(" · ");
   const daten = el("dl", "k-daten");
   ketteDatenFeld(daten, "Dauer", kbDauer(zahlOder(k.wall_ms, null)));
   ketteDatenFeld(daten, tr("app.s_9ccfeb2350", "Host (verification)"), typeof k.host_ms === "number" ? kbDauer(k.host_ms) : "–");
-  ketteDatenFeld(daten, "Kosten", ketteBerichtKostenKette(k));
+  ketteDatenFeld(daten, tr("costs.title", "Costs"), ketteBerichtKostenKette(k));
   const c = k.cost || {};
   ketteDatenFeld(daten, "Kostenbasis", KB_KOSTENBASIS[c.basis] || "keine");
   ketteDatenFeld(daten, "Reparaturen", kbZahl(k.repairs, true));
@@ -26311,7 +26315,7 @@ function renderKetteBericht() {
       el(
         "p",
         "k-klein",
-        tr("app.s_4e687f580c", "Cross-check via ") + probe.steps + " Schritt(e): gemeldet " + usdMicro(probe.reported_micro_usd) + " gegen berechnet " + usdMicro(probe.computed_micro_usd) + "."
+        tr("app.s_4e687f580c", "Cross-check via ") + probe.steps + tr("app.p2_04c3e77981", " step(s): reported ") + usdMicro(probe.reported_micro_usd) + " gegen berechnet " + usdMicro(probe.computed_micro_usd) + "."
       )
     );
   }
@@ -26319,9 +26323,9 @@ function renderKetteBericht() {
   wrap.appendChild(ketteBerichtTabelle(k));
   ziel.appendChild(wrap);
   const schritte = Array.isArray(k.steps) ? k.steps : [];
-  const hinweise = ["Kosten sind der API-Gegenwert zum Listenpreis; ein Abo kostet pro Token nichts. Host-Schritte haben weder Modell noch Kosten."];
+  const hinweise = [tr("app.p2_78daa072bd", "Costs reflect API list-price equivalent; subscriptions cost nothing per token. Host steps have no model or cost.")];
   if (schritte.some((x) => x.requests_kind === "turn")) {
-    hinweise.push("Ein Turn ist ein Codex-Aggregat mit mehreren Modellaufrufen, keine einzelne Anfrage.");
+    hinweise.push(tr("app.p2_396d2f8f60", "A turn is a Codex aggregate of multiple model calls, not a single request."));
   }
   ziel.appendChild(el("p", "fussnote", hinweise.join(" ")));
 }
@@ -26334,35 +26338,35 @@ function renderKetteBericht() {
 const RV = { gen: 0, laedt: false, daten: null, abfrage: "" };
 
 const RV_GRUND = {
-  not_target_tier: "nicht auf der Zielstufe",
-  not_previous: "nicht der bisherige Eintrag",
+  not_target_tier: tr("app.p2_7b9cc2b725", "not on target tier"),
+  not_previous: tr("app.p2_24429e1835", "not the prior entry"),
   needs_allow_escalation: "nur mit --allow-escalation",
   not_auto: tr("app.s_33f87b78fd", "not auto-selectable"),
   above_max_tier: tr("app.s_88fc948a2c", "above --max-tier"),
-  class_not_allowed: "Klasse erlaubt das Backend nicht",
+  class_not_allowed: tr("app.p2_8e0789d348", "Confidentiality class does not allow this backend"),
   codex_exec: "codex nie mit exec",
-  effort_unsupported: "Backend kennt den Effort nicht",
+  effort_unsupported: tr("app.p2_a6ecaad579", "Backend does not support this effort level"),
   same_backend_as_builder: "gleiches Backend wie der Umsetzer",
   below_builder_tier: "unter der Stufe des Umsetzers",
-  pinned_reviewer_conflict: "passt nicht zum festen Reviewer",
-  no_price: "kein Preis",
+  pinned_reviewer_conflict: tr("app.p2_5c1ea985a0", "does not match fixed reviewer"),
+  no_price: tr("app.p2_6ab801ddb0", "no pricing"),
   quota_exhausted: tr("app.s_fe280266c1", "Quota exhausted"),
-  quota_empty: "Kontingent leer",
-  quota_low: "Kontingent knapp",
+  quota_empty: tr("app.p2_8aa1f45f8a", "Quota exhausted"),
+  quota_low: tr("app.p2_5425fe0a0e", "Quota low"),
   no_reviewer: tr("app.s_2407e1f238", "no eligible reviewer"),
   over_budget_usd: tr("app.s_9f6fdb2ea1", "over budget (USD)"),
   over_budget_equiv: tr("app.s_cb65126849", "over equivalent-cost budget"),
-  no_reviewer_in_budget: "kein Reviewer im Budget",
-  no_candidate: "kein geeigneter Eintrag",
+  no_reviewer_in_budget: tr("app.p2_8730b7abde", "no reviewer within budget"),
+  no_candidate: tr("app.p2_12dea4d6f2", "no suitable entry"),
   top_tier: tr("app.s_18142353f4", "highest tier reached"),
-  unknown_cost_usd: "bisherige Kosten (USD) unbekannt",
-  unknown_cost_equiv: "bisheriger Gegenwert unbekannt",
-  previous_not_in_ladder: "bisheriger Eintrag nicht in der Leiter"
+  unknown_cost_usd: tr("app.p2_62148663a9", "prior cost (USD) unknown"),
+  unknown_cost_equiv: tr("app.p2_b3200039dc", "prior equivalent unknown"),
+  previous_not_in_ladder: tr("app.p2_43719ee500", "prior entry not in ladder")
 };
 const RV_ANLASS = { initial: "erste Wahl", plan_retry: "Planer-Wiederholung", escalation: "Eskalation", repeat: "Wiederholung" };
 const RV_RUECKFALL = { above_start_tier: tr("app.s_700813cf43", "above starting tier"), below_start_tier: "unter der Startstufe", same_tier: "gleiche Stufe" };
 const RV_GRUNDLAGE = { measured: "gemessen", unmeasured_start_order: "Startordnung (ungemessen)" };
-const RV_SCHRITT = { plan: "Planer", implement: "Umsetzer", repair: "Reparatur", review: "Reviewer" };
+const RV_SCHRITT = { plan: "Planer", implement: "Umsetzer", repair: tr("html.new_run.repair", "Repair"), review: "Reviewer" };
 
 function rvText(tabelle, code) {
   return typeof code === "string" ? tabelle[code] || code : "–";
@@ -26411,16 +26415,16 @@ function rvKopf(w) {
   const q = w.quota || {};
   const sha = typeof p.sha256 === "string" ? p.sha256.slice(0, 12) : "–";
   box.appendChild(
-    el("p", "feld-info", "Politik " + (p.source === "override" ? "Override" : "eingebettet") + " (" + sha + "), Klasse " + String(w.class) + ", Zugriff " + String(w.access))
+    el("p", "feld-info", "Politik " + (p.source === "override" ? "Override" : "eingebettet") + " (" + sha + "), Klasse " + String(w.class) + tr("app.p2_1118cd16f7", ", access ") + String(w.access))
   );
   box.appendChild(
     el(
       "p",
       "feld-info",
-      "Merkmale: Dateien " + rvZahl(f.repo_files) + ", Bytes " + rvZahl(f.repo_bytes) + ", Tickets " + rvZahl(f.tickets) + ", Kriterien " + rvZahl(f.criteria) + ", Schreibpfade " + rvZahl(f.write_paths)
+      tr("app.p2_bff658e906", "Features: files ") + rvZahl(f.repo_files) + ", Bytes " + rvZahl(f.repo_bytes) + ", Tickets " + rvZahl(f.tickets) + ", Kriterien " + rvZahl(f.criteria) + ", Schreibpfade " + rvZahl(f.write_paths)
     )
   );
-  const messung = m.source === "no_ledger" ? "kein Protokoll" : rvZahl(m.chains) + " Ketten (Fenster " + rvZahl(m.last_chains) + ", gemessen ab " + rvZahl(m.min_samples) + " Werten)";
+  const messung = m.source === "no_ledger" ? "kein Protokoll" : rvZahl(m.chains) + tr("app.p2_c839b2bcc3", " chains (window ") + rvZahl(m.last_chains) + ", gemessen ab " + rvZahl(m.min_samples) + " Werten)";
   const kontingente = q.source === "snapshot" ? "Snapshot" : q.source === "ledger" ? "Protokoll (letzte Beobachtungen)" : "nicht abgefragt";
   box.appendChild(el("p", "feld-info", "Kontingente: " + kontingente + "; Messwerte: " + messung));
   const vorgaben = rvVorgaben(w);
@@ -26457,7 +26461,7 @@ function rvKandidaten(d) {
   details.appendChild(el("summary", "k-klein", "Kandidaten (" + liste.length + ")"));
   const tabelle = el("table", "k-tabelle a-tabelle");
   const kopf = el("tr");
-  ["Stufe", "Eintrag", "Rang", "Gegenwert", "Ergebnis"].forEach((name) => {
+  ["Stufe", "Eintrag", "Rang", "Gegenwert", tr("html.common.result", "Result")].forEach((name) => {
     const th = el("th", "", name);
     th.scope = "col";
     kopf.appendChild(th);
@@ -26472,7 +26476,7 @@ function rvKandidaten(d) {
     kbZelle(zeile, "Eintrag").textContent = String(c.id);
     kbZelle(zeile, "Rang", "num").textContent = typeof c.rank === "number" ? String(c.rank) : "–";
     kbZelle(zeile, "Gegenwert", "num").textContent = typeof c.estimate_equiv_micro_usd === "number" ? usdMicro(c.estimate_equiv_micro_usd) : "–";
-    kbZelle(zeile, "Ergebnis").textContent = c.filtered ? rvText(RV_GRUND, c.filtered) : "geeignet";
+    kbZelle(zeile, tr("html.common.result", "Result")).textContent = c.filtered ? rvText(RV_GRUND, c.filtered) : "geeignet";
     koerper.appendChild(zeile);
   });
   tabelle.appendChild(koerper);
@@ -26485,7 +26489,7 @@ function rvKandidaten(d) {
 function rvEntscheidungen(w) {
   const tabelle = el("table", "k-tabelle a-tabelle");
   const kopf = el("tr");
-  ["Schritt", "Anlass", "Klasse", "Ergebnis", "Wahl oder Grund", "Grundlage"].forEach((name) => {
+  [tr("app.p2_41b8e19043", "Step"), "Anlass", "Klasse", tr("html.common.result", "Result"), "Wahl oder Grund", "Grundlage"].forEach((name) => {
     const th = el("th", "", name);
     th.scope = "col";
     kopf.appendChild(th);
@@ -26498,12 +26502,12 @@ function rvEntscheidungen(w) {
     const zeile = el("tr");
     const th = el("th", "", rvOrt(d));
     th.scope = "row";
-    th.dataset.label = "Schritt";
+    th.dataset.label = tr("app.p2_41b8e19043", "Step");
     zeile.appendChild(th);
     kbZelle(zeile, "Anlass").textContent = rvText(RV_ANLASS, d.reason);
     kbZelle(zeile, "Klasse").textContent = String(d.task_class);
     const [art, wahl] = rvErgebnis(d);
-    kbZelle(zeile, "Ergebnis").textContent = art;
+    kbZelle(zeile, tr("html.common.result", "Result")).textContent = art;
     const zelle = kbZelle(zeile, "Wahl oder Grund");
     zelle.appendChild(el("span", "", wahl));
     zelle.appendChild(rvKandidaten(d));
@@ -26610,9 +26614,9 @@ async function routerVorschauLaden() {
   knopf.disabled = false;
   RV.daten = daten;
   if (fehler) {
-    meldung.textContent = "Vorschau nicht ladbar: " + fehler;
+    meldung.textContent = tr("app.p2_5eaa9a7fc5", "Could not load preview: ") + fehler;
   } else {
-    meldung.textContent = cwd ? "" : "Ohne Ordner sind die Ordnermerkmale unbekannt.";
+    meldung.textContent = cwd ? "" : tr("app.p2_30f7d6bacb", "Without a folder, folder features are unknown.");
   }
   renderRouterVorschau();
 }
@@ -26746,7 +26750,7 @@ function renderKettenVerbrauch() {
     if (KV.fehler) {
       zustandKarte(ziel, {
         ikone: "alert",
-        title: "Auswertung nicht ladbar",
+        title: tr("app.p2_653cc97462", "Could not load evaluation"),
         text: KV.fehler,
         error: true,
         action: "Erneut versuchen",
@@ -26761,18 +26765,18 @@ function renderKettenVerbrauch() {
   if (!ketten.length) {
     zustandKarte(ziel, {
       ikone: "chart",
-      title: "Keine Ketten im Zeitraum",
+      title: tr("app.p2_77fc0a8769", "No chains in this period"),
       text: tr("app.s_af95d25580", "Choose a longer period or start a chain.")
     });
     return;
   }
   const t = d.totals || {};
   const daten = el("dl", "k-daten");
-  ketteDatenFeld(daten, "Ketten", kbZahl(t.n_chains, true));
+  ketteDatenFeld(daten, tr("costs.source_chains", "Chains"), kbZahl(t.n_chains, true));
   ketteDatenFeld(daten, "Dauer", typeof t.wall_ms === "number" ? kbDauer(t.wall_ms) : typeof t.wall_ms_known === "number" ? "≥ " + kbDauer(t.wall_ms_known) : "–");
   ketteDatenFeld(
     daten,
-    "Kosten",
+    tr("costs.title", "Costs"),
     typeof t.cost_micro_usd === "number" ? usdMicro(t.cost_micro_usd) : typeof t.cost_micro_usd_known === "number" ? "≥ " + usdMicro(t.cost_micro_usd_known) : "–"
   );
   ketteDatenFeld(daten, "Reparaturen", kbZahl(t.repairs, true));
@@ -26780,11 +26784,11 @@ function renderKettenVerbrauch() {
   kopf.appendChild(daten);
 
   const gruppen = Array.isArray(d.groups) ? d.groups : [];
-  const kopfNamen = { role: "Rolle", model: "Modell", verdict: "Urteil" };
+  const kopfNamen = { role: "Rolle", model: tr("html.common.model", "Model"), verdict: "Urteil" };
   const tabelle = el("table", "k-tabelle a-tabelle");
   const thead = el("thead");
   const kopfZeile = el("tr");
-  [kopfNamen[KV.gruppe] || "Gruppe", "Ketten", "Schritte", "Dauer Σ", "Dauer Median", "Dauer p80", "Kosten Σ", "Kosten Median", "Kosten p80", "Erfolgsquote", "Reparaturquote", "Kosten je Kriterium"].forEach(
+  [kopfNamen[KV.gruppe] || "Gruppe", tr("costs.source_chains", "Chains"), tr("app.p2_4ca5384a22", "Steps"), "Dauer Σ", "Dauer Median", "Dauer p80", tr("app.p2_8a146ef5e0", "Total cost"), tr("app.p2_0a03071630", "Median cost"), tr("app.p2_067354b545", "Cost p80"), "Erfolgsquote", "Reparaturquote", tr("app.p2_c374c4b701", "Cost per criterion")].forEach(
     (name) => {
       const th = el("th", "", name);
       th.scope = "col";
@@ -26805,8 +26809,8 @@ function renderKettenVerbrauch() {
     const num = (label, text) => {
       kbZelle(zeile, label, "num").textContent = text;
     };
-    num("Ketten", kbZahl(g.n_chains, true));
-    num("Schritte", kbZahl(g.n_steps, true));
+    num(tr("costs.source_chains", "Chains"), kbZahl(g.n_chains, true));
+    num(tr("app.p2_4ca5384a22", "Steps"), kbZahl(g.n_steps, true));
     const dauer = g.duration_ms || {};
     kbMitBalken(
       kbZelle(zeile, "Dauer Σ", "num"),
@@ -26818,16 +26822,16 @@ function renderKettenVerbrauch() {
     num("Dauer p80", kettenWert(dauer.p80, kbDauer));
     const kosten = g.cost_micro_usd || {};
     kbMitBalken(
-      kbZelle(zeile, "Kosten Σ", "num"),
+      kbZelle(zeile, tr("app.p2_8a146ef5e0", "Total cost"), "num"),
       kettenSumme(kosten, usdMicro),
       typeof kosten.sum === "number" && gesamtKosten > 0 ? kosten.sum / gesamtKosten : null,
       "Kostenanteil"
     );
-    num("Kosten Median", kettenWert(kosten.median, usdMicro));
-    num("Kosten p80", kettenWert(kosten.p80, usdMicro));
+    num(tr("app.p2_0a03071630", "Median cost"), kettenWert(kosten.median, usdMicro));
+    num(tr("app.p2_067354b545", "Cost p80"), kettenWert(kosten.p80, usdMicro));
     num("Erfolgsquote", kettenQuote(g.ok_rate));
     num("Reparaturquote", kettenQuote(g.repair_rate));
-    num("Kosten je Kriterium", kettenWert(g.cost_per_criterion_micro_usd, usdMicro));
+    num(tr("app.p2_c374c4b701", "Cost per criterion"), kettenWert(g.cost_per_criterion_micro_usd, usdMicro));
     koerper.appendChild(zeile);
   });
   tabelle.appendChild(koerper);
@@ -26842,11 +26846,11 @@ function renderKettenVerbrauch() {
 
 function ketteAbbruchText() {
   const k = ketteIstAnsicht();
-  $("abbruch-titel").textContent = k ? "Kette abbrechen?" : "Lauf abbrechen?";
+  $("abbruch-titel").textContent = k ? "Kette abbrechen?" : tr("dialog.cancel_run", "Cancel run?");
   $("abbruch-text").textContent = k
     ? tr("app.s_656cb472ef", "The current step is stopped and no further step starts. Costs already incurred remain. The target folder stays unchanged.")
-    : "Der Lauf wird beendet. Bereits angefallene Kosten bleiben bestehen.";
-  $("abbruch-ja").textContent = k ? "Kette abbrechen" : "Lauf abbrechen";
+    : tr("html.dialog.cancel_run_body", "The run will be stopped. Costs already incurred remain.");
+  $("abbruch-ja").textContent = k ? "Kette abbrechen" : tr("html.dialog.cancel_run", "Cancel run");
 }
 
 function ketteAbbruchPfad(id) {
@@ -26909,7 +26913,7 @@ function ketteInstallieren() {
     const an = !$("panel-verlauf").classList.contains("mit-ereignissen");
     $("panel-verlauf").classList.toggle("mit-ereignissen", an);
     $("k-ereignisse-knopf").ariaPressed = an ? "true" : "false";
-    $("k-ereignisse-knopf").textContent = an ? "Technische Ereignisse ausblenden" : "Technische Ereignisse anzeigen";
+    $("k-ereignisse-knopf").textContent = an ? "Technische Ereignisse ausblenden" : tr("html.chain.show_tech_events", "Show technical events");
   });
 }
 
@@ -27055,7 +27059,7 @@ function themePaketeStarten() {
       manager.refresh(appearanceAusSpeicher());
       return manager;
     }).catch((error) => {
-      melde("Theme-Pakete konnten nicht geladen werden: " + error.message);
+      melde(tr("app.p2_c816737cd5", "Could not load theme packages: ") + error.message);
       themePackagesReady = null;
       return null;
     });
@@ -27137,7 +27141,7 @@ function mitteilungEinstellungAktualisieren() {
   const aktiv = speicherLesen().mitteilungen === true && erlaubt;
   schalter.checked = aktiv;
   if (Notification.permission === "denied") {
-    info.textContent = "Im Browser blockiert – bitte in den Seiteneinstellungen freigeben.";
+    info.textContent = tr("app.p2_995398554c", "Blocked in browser - please allow it in site settings.");
   } else if (aktiv) {
     info.textContent = tr("app.s_2d8b302281", "Active for background tabs.");
   } else {
@@ -27239,7 +27243,7 @@ function installieren() {
       sitzungBeendet(true);
     } catch (fehler) {
       if (!S.sitzungEnde) {
-        toast("Abmelden fehlgeschlagen: " + fehler.message, true);
+        toast(tr("app.p2_16729be21c", "Sign-out failed: ") + fehler.message, true);
       }
     }
   });
@@ -27285,10 +27289,10 @@ function installieren() {
       const knopf = $("abgemeldet-kopieren");
       try {
         await navigator.clipboard.writeText("kalnor web login");
-        knopf.textContent = "Kopiert";
-        window.setTimeout(() => { knopf.textContent = "Kopieren"; }, 1800);
+        knopf.textContent = tr("apply.conflict_branch_copied", "Copied");
+        window.setTimeout(() => { knopf.textContent = tr("auth.copy", "Copy"); }, 1800);
       } catch (fehler) {
-        toast("Befehl markieren und manuell kopieren.", true);
+        toast(tr("app.p2_3b58a3cd1f", "Select the command and copy it manually."), true);
       }
     });
   }
@@ -27323,11 +27327,11 @@ function installieren() {
           if (eingabe) eingabe.value = "";
           window.location.reload();
         } else {
-          fehler.textContent = "Anmeldung fehlgeschlagen (" + res.status + ").";
+          fehler.textContent = tr("app.p2_d856a8a643", "Sign-in failed (") + res.status + ").";
           fehler.hidden = false;
         }
       } catch (err) {
-        fehler.textContent = "Server nicht erreichbar.";
+        fehler.textContent = tr("app.p2_c67b19924b", "Server unreachable.");
         fehler.hidden = false;
       } finally {
         knopf.disabled = false;
@@ -27473,7 +27477,7 @@ function installieren() {
           }
         }, 1800);
       } catch (e) {
-        toast("Kopieren fehlgeschlagen.", true);
+        toast(tr("app.p2_d5e5b4bcf9", "Copy failed."), true);
       }
     });
   }
@@ -27580,7 +27584,7 @@ function installieren() {
       waehrungNeuZeichnen();
     } catch (fehler) {
       feld.value = vorher;
-      $("ein-waehrung-info").textContent = "Nicht gespeichert: " + fehler.message;
+      $("ein-waehrung-info").textContent = tr("settings.common.not_saved_prefix", "Not saved: ") + fehler.message;
     }
     feld.disabled = false;
   });
@@ -27592,10 +27596,10 @@ function installieren() {
     try {
       const antwort = await post("/api/settings/research", { enabled: an });
       N.recherche = antwort.enabled === true;
-      $("ein-recherche-info").textContent = N.recherche ? "Recherche ohne Projekt ist an." : "Recherche ohne Projekt ist aus.";
+      $("ein-recherche-info").textContent = N.recherche ? "Recherche ohne Projekt ist an." : tr("app.p2_c3f74451ec", "Research without project is off.");
     } catch (fehler) {
       feld.checked = !an;
-      $("ein-recherche-info").textContent = "Nicht gespeichert: " + fehler.message;
+      $("ein-recherche-info").textContent = tr("settings.common.not_saved_prefix", "Not saved: ") + fehler.message;
     }
     feld.disabled = false;
     composerAktualisieren();
@@ -27626,7 +27630,7 @@ function installieren() {
     themeCycleKnopfSynchronisieren(gueltig);
     appearanceGemeinsamSpeichern();
     const label = gueltig === "light" ? "Hell" : gueltig === "dark" ? "Dunkel" : "System";
-    melde("Design: " + label);
+    melde(tr("app.p2_31627a84a2", "Theme: ") + label);
   };
   $("ein-theme-cycle")?.addEventListener("click", () => themeWaehlen(({ system: "light", light: "dark", dark: "system" })[speicherLesen().theme || "dark"]));
   $("am-theme-cycle")?.addEventListener("click", () => themeWaehlen(({ system: "light", light: "dark", dark: "system" })[speicherLesen().theme || "dark"]));
@@ -28348,7 +28352,7 @@ function zeigeWortErklaeren(wort) {
     $("wort-erklaeren-ki").hidden = true;
   } else {
     $("wort-erklaeren-titel").textContent = "„" + wort + "“";
-    $("wort-erklaeren-kat").textContent = "Nicht im Glossar";
+    $("wort-erklaeren-kat").textContent = tr("app.p2_e7b6da0253", "Not in glossary");
     $("wort-erklaeren-kat").hidden = false;
     $("wort-erklaeren-text").textContent = tr("app.s_b1fcd8c26c", "This term is not in the glossary yet. You can ask the AI to explain it directly.");
     $("wort-erklaeren-ki").hidden = false;
@@ -28604,7 +28608,7 @@ function cockpitInstallieren() {
       renderListe();
       composerAktualisieren();
       aktualisiereKopfArbeitsraum();
-      toast("Projekt „" + p.name + "“ aktiv.");
+      toast(tr("app.p1_b5f4a02db3", "Project \"") + p.name + tr("app.p2_7b0c48990f", "\" active."));
     },
     newRun: () => neuerAuftrag(),
     openTerminal: () => {
@@ -28621,7 +28625,7 @@ function cockpitInstallieren() {
       themeCycleKnopfSynchronisieren(gueltig);
       themeFamilieSynchronisieren();
       appearanceGemeinsamSpeichern();
-      melde("Design: " + (gueltig === "light" ? "Hell" : gueltig === "dark" ? "Dunkel" : "System"));
+      melde(tr("app.p2_31627a84a2", "Theme: ") + (gueltig === "light" ? "Hell" : gueltig === "dark" ? "Dunkel" : "System"));
     },
     updateWindowTitle: (wartend) => {
       document.title = fensterTitel(wartend, Math.max(0, laufendeAnzahl() - wartend));
@@ -28656,7 +28660,7 @@ function cockpitInstallieren() {
       zeigeKonfliktBox(summary.selectedConflicts);
       $("ue-ja").hidden = false;
       $("ue-ja").textContent = tr("app.s_285fa78c88", "Apply selection");
-      $("ue-abbrechen").textContent = "Abbrechen";
+      $("ue-abbrechen").textContent = tr("settings.desktop.cancel", "Cancel");
       pruefeUebernehmen();
       $("dlg-uebernehmen").showModal();
     },
@@ -28691,7 +28695,7 @@ function cockpitInstallieren() {
       waehleZweig(neuId);
       D.frisch = 6;
       tick(true);
-      toast("Neuer Zweig gestartet.");
+      toast(tr("app.p2_297c1ac79e", "New branch started."));
     },
   };
 

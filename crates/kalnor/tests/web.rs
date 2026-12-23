@@ -11004,7 +11004,7 @@ fn ketten_auswertung_laedt_bei_kettenwechsel_und_nach_fehler_richtig() {
         .and_then(|t| t.split("/* ---------- R23: Verbrauch").next())
         .expect("renderKetteBericht");
     assert!(
-        render.contains("Aktualisierung fehlgeschlagen") && render.contains("veraltet"),
+        render.contains("Refresh failed") && render.contains("veraltet"),
         "Fehler bei vorhandenen Daten wird nicht angezeigt"
     );
     let probe = Command::new("node").arg("--version").output();
@@ -11108,7 +11108,7 @@ fn ketten_oberflaeche_wertet_disposition_aus_und_setzt_berichtsdaten_nur_als_tex
         "\"applied\"",
         "\"discarded\"",
         "Übernommen",
-        "Verworfen",
+        "Discarded",
     ] {
         assert!(urteil.contains(stueck), "ketteUrteilInfo ohne {stueck}");
     }
@@ -17910,7 +17910,7 @@ fn arbeitsraum_sichtbarkeit_und_antigravity_bezeichnung() {
     assert!(js.contains("agy: \"Antigravity\""));
     assert!(js.contains("function aktualisiereKopfArbeitsraum()"));
     assert!(js.contains("function gruppeNeuerLauf(g)"));
-    assert!(js.contains("Neues Projekt anlegen …"));
+    assert!(js.contains("Create new project ..."));
 
     let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
     let argumente = home.join("backends-args.txt");

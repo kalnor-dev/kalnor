@@ -51,19 +51,19 @@ assert.strictEqual(lage.meldung, "");
 lage = notizSperrLage([priv, pub], "external", "DeepSeek");
 assert.deepStrictEqual(lage.blockiert, [priv]);
 assert.deepStrictEqual(lage.erlaubt, [pub]);
-assert.match(lage.meldung, /^1 Notiz \(privat\) darf nicht an DeepSeek \(externe API\)/);
+assert.match(lage.meldung, /^1 note \(privat\) cannot be sent to DeepSeek \(external API\)/);
 
 lage = notizSperrLage([firma], "external", "Kimi");
-assert.match(lage.meldung, /^1 Notiz \(Firma\) darf nicht an Kimi \(externe API\)/);
+assert.match(lage.meldung, /^1 note \(Firma\) cannot be sent to Kimi \(external API\)/);
 
 lage = notizSperrLage([priv, { id: "private/d.md", visibility: "privat" }, pub], "external", "DeepSeek");
 assert.strictEqual(lage.blockiert.length, 2);
 assert.deepStrictEqual(lage.erlaubt, [pub]);
-assert.match(lage.meldung, /^2 Notizen \(privat\) cannot be sent to DeepSeek \(externe API\)/);
+assert.match(lage.meldung, /^2 notes \(privat\) cannot be sent to DeepSeek \(external API\)/);
 
 lage = notizSperrLage([priv, firma], "external", "DeepSeek");
 assert.strictEqual(lage.blockiert.length, 2);
-assert.match(lage.meldung, /^2 Notizen \(privat und Firma\) cannot be sent to DeepSeek \(externe API\)/);
+assert.match(lage.meldung, /^2 notes \(privat und Firma\) cannot be sent to DeepSeek \(external API\)/);
 
 // ---------- wissenAuswahlBereich ----------
 const ids = ["a", "b", "c", "d"];
