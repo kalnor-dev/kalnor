@@ -39,6 +39,7 @@ jobs:
         run: cargo test --workspace --lib --bins
       - name: Contracts & architecture
         run: |
+          cargo fetch --locked
           cargo test -p kalnor-protokoll --test conformance
           cargo test -p kalnor --test architektur --test lizenzen
       - name: Crate integration tests without sandbox
