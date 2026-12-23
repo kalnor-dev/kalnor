@@ -22,28 +22,28 @@ use crate::install_state::{
     CURRENT_APP_VERSION, CURRENT_SCHEMA_VERSION, Kompatibilitaet, pruefe_kompatibilitaet,
 };
 
-/// Argumente für `kalnor uninstall`.
+/// Arguments for `kalnor uninstall`.
 #[derive(Debug, Clone, Args, Default)]
 pub struct UninstallArgs {
-    /// Entfernt nur Dienste, Caches, Electron-Profil und Laufzeitdateien; behält Konfiguration und App-Daten.
+    /// Remove only services, caches, Electron profile, and runtime files; keep config and app data.
     #[arg(long)]
     pub keep_config: bool,
-    /// Entfernt zusätzlich App-Daten (Ledger, Sitzungen, Worktrees, Logs).
+    /// Also remove app data (ledger, sessions, worktrees, logs).
     #[arg(long)]
     pub purge_data: bool,
-    /// Entfernt zusätzlich Konfiguration und Geheimnisse (`~/.config/kalnor`).
+    /// Also remove configuration and secrets (`~/.config/kalnor`).
     #[arg(long)]
     pub purge_config: bool,
-    /// Entfernt Dienste, Caches, Electron-Profil, App-Daten und Konfiguration (lässt Wissens-Repo unberührt).
+    /// Remove services, caches, Electron profile, app data, and configuration (leaves knowledge repo untouched).
     #[arg(long)]
     pub purge_all: bool,
-    /// Zeigt nur an, was entfernt würde, ohne Änderungen vorzunehmen.
+    /// Show what would be removed without making changes.
     #[arg(long)]
     pub dry_run: bool,
-    /// Bestätigt ohne Rückfrage (erfordert ein Modus-Flag wie `--keep-config` oder `--purge-all`).
+    /// Confirm without prompting (requires a mode flag such as `--keep-config` or `--purge-all`).
     #[arg(long)]
     pub yes: bool,
-    /// Erlaubt `--purge-*` auch dann, wenn die gespeicherten Daten von einer neueren Version stammen.
+    /// Allow `--purge-*` even when stored data originates from a newer version.
     #[arg(long)]
     pub force_version_mismatch: bool,
 }

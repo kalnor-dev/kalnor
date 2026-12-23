@@ -866,19 +866,19 @@ impl FehlerKlasse {
         }
     }
 
-    /// Verstaendliche deutsche Kurzbeschreibung fuer Terminal, Chat und Web.
+    /// Human-readable English summary for terminal, chat, and web UI.
     #[must_use]
     pub fn beschreibung(self) -> &'static str {
         match self {
-            FehlerKlasse::Overloaded => "Anbieter überlastet oder nicht erreichbar",
-            FehlerKlasse::RateLimited => "Anfragegrenze erreicht (Rate-Limit)",
-            FehlerKlasse::QuotaWindow => "Kontingentfenster erschöpft",
-            FehlerKlasse::Billing => "Guthaben leer oder Abrechnungsproblem",
-            FehlerKlasse::Auth => "Schlüssel ungültig oder nicht berechtigt",
-            FehlerKlasse::ContextLength => "Eingabe länger als das Kontextfenster",
-            FehlerKlasse::Policy => "Vom Anbieter durch eine Inhaltsregel abgelehnt",
-            FehlerKlasse::InvalidRequest => "Anfrage vom Anbieter als ungültig abgelehnt",
-            FehlerKlasse::Other => "Sonstiger Fehler",
+            FehlerKlasse::Overloaded => "Provider overloaded or unreachable",
+            FehlerKlasse::RateLimited => "Request rate limit reached",
+            FehlerKlasse::QuotaWindow => "Quota window exhausted",
+            FehlerKlasse::Billing => "Out of credit or billing issue",
+            FehlerKlasse::Auth => "Invalid key or unauthorized",
+            FehlerKlasse::ContextLength => "Input exceeds context window",
+            FehlerKlasse::Policy => "Rejected by provider content policy",
+            FehlerKlasse::InvalidRequest => "Request rejected as invalid by provider",
+            FehlerKlasse::Other => "Other error",
         }
     }
 

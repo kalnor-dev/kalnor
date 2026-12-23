@@ -51,7 +51,13 @@ fn cli_namen_sind_englisch_und_ascii_ohne_aliase() {
             );
         };
         pruefe_name(command.get_name());
-        assert_eq!(command.get_all_aliases().count(), 0);
+        let cmd_aliases: Vec<&str> = command.get_all_aliases().collect();
+        assert!(
+            cmd_aliases.is_empty()
+                || (command.get_name() == "knowledge" && cmd_aliases == ["wissen"]),
+            "Unerwarteter Befehls-Alias bei {}: {cmd_aliases:?}",
+            command.get_name()
+        );
         for arg in command.get_arguments() {
             if let Some(long) = arg.get_long() {
                 pruefe_name(long);

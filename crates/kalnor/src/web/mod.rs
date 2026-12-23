@@ -7734,7 +7734,7 @@ mod tests {
         assert!(
             wert["message"]
                 .as_str()
-                .is_some_and(|m| m.contains("Anfragegrenze erreicht") && m.contains("2 min")),
+                .is_some_and(|m| m.contains("Request rate limit reached") && m.contains("2 min")),
             "{wert}"
         );
         assert_eq!(fehler_json(&[aufgabe("a")]), Value::Null);

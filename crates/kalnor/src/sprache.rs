@@ -38,15 +38,15 @@ pub enum Sprachfehler {
 impl fmt::Display for Sprachfehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Format => "Die Aufnahme muss eine PCM16-WAV-Datei mit 16 kHz und einem Kanal sein.",
-            Self::ZuGross => "Die Aufnahme überschreitet das Limit von 60 Sekunden oder die WAV-Dateigröße.",
-            Self::Belegt => "Eine andere Aufnahme wird gerade transkribiert.",
-            Self::ModellFehlt => "Das lokale Sprachmodell fehlt. Installiere das Kalnor-Paket oder setze KALNOR_WHISPER_MODEL.",
-            Self::ProgrammFehlt => "Die lokale Spracherkennung fehlt. Installiere das Kalnor-Paket oder setze KALNOR_WHISPER_BIN.",
-            Self::Frist => "Die lokale Spracherkennung hat das Zeitlimit erreicht.",
-            Self::Abbruch => "Spracheingabe abgebrochen.",
-            Self::KeineSprache => "Keine Sprache erkannt.",
-            Self::Verarbeitung => "Die lokale Spracherkennung konnte die Aufnahme nicht verarbeiten.",
+            Self::Format => "Recording must be a 16 kHz mono PCM16 WAV file.",
+            Self::ZuGross => "Recording exceeds the 60-second limit or WAV file size.",
+            Self::Belegt => "Another recording is currently being transcribed.",
+            Self::ModellFehlt => "Local speech model is missing. Install the Kalnor package or set KALNOR_WHISPER_MODEL.",
+            Self::ProgrammFehlt => "Local speech recognizer is missing. Install the Kalnor package or set KALNOR_WHISPER_BIN.",
+            Self::Frist => "Local speech recognition timed out.",
+            Self::Abbruch => "Voice input cancelled.",
+            Self::KeineSprache => "No speech detected.",
+            Self::Verarbeitung => "Local speech recognition could not process the recording.",
         })
     }
 }

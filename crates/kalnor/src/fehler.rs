@@ -126,55 +126,106 @@ impl fmt::Display for Fehler {
             #[cfg(not(windows))]
             Fehler::Llama(_, text) => write!(f, "{text}"),
             #[cfg(not(windows))]
-            Fehler::Vertraulichkeit(text) => write!(f, "Vertraulichkeit: {text}"),
+            Fehler::Vertraulichkeit(text) => write!(f, "Confidentiality: {text}"),
             #[cfg(not(windows))]
             Fehler::Schreiben(fehler) => write!(f, "{fehler}"),
-            Fehler::Io(fehler) => write!(f, "Dateisystem: {fehler}"),
+            Fehler::Io(fehler) => write!(f, "Filesystem: {fehler}"),
             #[cfg(not(windows))]
             Fehler::Ledger(fehler) => write!(f, "Ledger: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Event(fehler) => write!(f, "Ereignis-Speicher: {fehler}"),
+            Fehler::Event(fehler) => write!(f, "Event store: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Zustand(fehler) => write!(f, "Zustands-Speicher: {fehler}"),
+            Fehler::Zustand(fehler) => write!(f, "State store: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Lebenszyklus(fehler) => write!(f, "Lebenszyklus: {fehler}"),
+            Fehler::Lebenszyklus(fehler) => write!(f, "Lifecycle: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Claude(fehler) => write!(f, "Claude-Lauf: {fehler}"),
+            Fehler::Claude(fehler) => write!(f, "Claude run: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Codex(fehler) => write!(f, "Codex-Lauf: {fehler}"),
+            Fehler::Codex(fehler) => write!(f, "Codex run: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Agy(fehler) => write!(f, "Agy-Lauf: {fehler}"),
+            Fehler::Agy(fehler) => write!(f, "Agy run: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Provider(fehler) => write!(f, "Provider-Lauf: {fehler}"),
+            Fehler::Provider(fehler) => write!(f, "Provider run: {fehler}"),
             #[cfg(not(windows))]
             Fehler::Recovery(fehler) => write!(f, "Recovery: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::PidDatei(fehler) => write!(f, "PID-Datei: {fehler}"),
+            Fehler::PidDatei(fehler) => write!(f, "PID file: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Prozess(fehler) => write!(f, "Prozess: {fehler}"),
+            Fehler::Prozess(fehler) => write!(f, "Process: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Stat(fehler) => write!(f, "Prozessstatus: {fehler}"),
+            Fehler::Stat(fehler) => write!(f, "Process status: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::RunId(fehler) => write!(f, "Lauf-ID: {fehler}"),
+            Fehler::RunId(fehler) => write!(f, "Run ID: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Konfiguration(fehler) => write!(f, "Konfiguration: {fehler}"),
+            Fehler::Konfiguration(fehler) => write!(f, "Configuration: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Zulaessigkeit(fehler) => write!(f, "Zulaessigkeit: {fehler}"),
+            Fehler::Zulaessigkeit(fehler) => write!(f, "Eligibility: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Preis(fehler) => write!(f, "Preistabelle: {fehler}"),
+            Fehler::Preis(fehler) => write!(f, "Price table: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Arbeitskopie(fehler) => write!(f, "Arbeitskopie: {fehler}"),
+            Fehler::Arbeitskopie(fehler) => write!(f, "Workcopy: {fehler}"),
             Fehler::GitWorktree(fehler) => write!(f, "{fehler}"),
             Fehler::Json(fehler) => write!(f, "JSON: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Zeit(fehler) => write!(f, "Zeitstempel: {fehler}"),
+            Fehler::Zeit(fehler) => write!(f, "Timestamp: {fehler}"),
             #[cfg(not(windows))]
-            Fehler::Zeitformat(fehler) => write!(f, "Zeitformat: {fehler}"),
+            Fehler::Zeitformat(fehler) => write!(f, "Time format: {fehler}"),
         }
     }
 }
 
-impl std::error::Error for Fehler {}
+impl std::error::Error for Fehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Fehler::Bedienung(_) => None,
+            #[cfg(not(windows))]
+            Fehler::Llama(..) | Fehler::Vertraulichkeit(_) => None,
+            #[cfg(not(windows))]
+            Fehler::Schreiben(fehler) => Some(fehler),
+            Fehler::Io(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Ledger(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Event(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Zustand(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Lebenszyklus(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Claude(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Codex(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Agy(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Provider(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Recovery(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::PidDatei(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Prozess(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Stat(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::RunId(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Konfiguration(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Zulaessigkeit(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Preis(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Arbeitskopie(fehler) => Some(fehler),
+            Fehler::GitWorktree(fehler) => Some(fehler),
+            Fehler::Json(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Zeit(fehler) => Some(fehler),
+            #[cfg(not(windows))]
+            Fehler::Zeitformat(fehler) => Some(fehler),
+        }
+    }
+}
 
 impl From<std::io::Error> for Fehler {
     fn from(fehler: std::io::Error) -> Self {

@@ -934,7 +934,7 @@ fn deepseek_vierhundertzwei_ist_guthaben_mit_einer_anfrage() {
     let ursache = beendet.failure.as_ref().expect("failure");
     assert_eq!(ursache.class, kalnor_protokoll::FehlerKlasse::Billing);
     assert!(
-        stderr.contains("fehler: Guthaben leer oder Abrechnungsproblem (deepseek"),
+        stderr.contains("fehler: Out of credit or billing issue (deepseek"),
         "stderr: {stderr}"
     );
 }
@@ -3615,7 +3615,7 @@ fn fehlerklassen_ueber_http_ohne_wiederholung() {
             ),
             FehlerKlasse::Auth,
             401,
-            "Schlüssel ungültig oder nicht berechtigt",
+            "Invalid key or unauthorized",
         ),
         (
             script_eintrag(
@@ -3624,13 +3624,13 @@ fn fehlerklassen_ueber_http_ohne_wiederholung() {
             ),
             FehlerKlasse::ContextLength,
             400,
-            "Eingabe länger als das Kontextfenster",
+            "Input exceeds context window",
         ),
         (
             script_eintrag(400, json!({"error": {"message": "unbekanntes Feld"}})),
             FehlerKlasse::InvalidRequest,
             400,
-            "Anfrage vom Anbieter als ungültig abgelehnt",
+            "Request rejected as invalid by provider",
         ),
     ];
     for (eintrag, klasse, status, text) in faelle {
@@ -3677,7 +3677,7 @@ fn rate_limit_mit_langem_retry_after_endet_sofort_mit_wartezeit() {
     let ursache = run_finished(&ereignisse).failure.clone().expect("failure");
     assert_eq!(ursache.class, FehlerKlasse::RateLimited);
     assert_eq!(ursache.retry_after_ms, Wert::Bekannt(600_000));
-    assert!(stderr.contains("Wartezeit von 10 min"), "{stderr}");
+    assert!(stderr.contains("wait of 10 min"), "{stderr}");
 }
 
 #[test]

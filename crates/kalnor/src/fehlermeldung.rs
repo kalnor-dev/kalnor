@@ -37,38 +37,38 @@ pub fn dauer_text(sekunden: u64) -> String {
 
 fn hinweis(f: &LaufFehler, jetzt_unix: Option<u64>) -> String {
     match f.class {
-        FehlerKlasse::Overloaded => "Später erneut versuchen.".to_owned(),
+        FehlerKlasse::Overloaded => "Try again later.".to_owned(),
         FehlerKlasse::RateLimited => match f.retry_after_ms {
             Wert::Bekannt(ms) => format!(
-                "Der Anbieter nennt eine Wartezeit von {}; danach erneut versuchen.",
+                "The provider requested a wait of {}; try again afterward.",
                 dauer_text(ms.div_ceil(1000))
             ),
-            Wert::Unbekannt => "Kurz warten und erneut versuchen.".to_owned(),
+            Wert::Unbekannt => "Wait briefly and try again.".to_owned(),
         },
         FehlerKlasse::QuotaWindow => match f.resets_at {
             Wert::Bekannt(reset) => {
                 let ab = utc_text(reset).unwrap_or_else(|| reset.to_string());
                 match jetzt_unix {
-                    None => format!("Zurückgesetzt um {ab}."),
+                    None => format!("Resets at {ab}."),
                     Some(jetzt) if reset > jetzt => {
-                        format!("Zurückgesetzt um {ab} (in {}).", dauer_text(reset - jetzt))
+                        format!("Resets at {ab} (in {}).", dauer_text(reset - jetzt))
                     }
-                    Some(_) => format!("Zurückgesetzt seit {ab}; erneut versuchen."),
+                    Some(_) => format!("Reset since {ab}; try again."),
                 }
             }
-            Wert::Unbekannt => "Reset-Zeit unbekannt.".to_owned(),
+            Wert::Unbekannt => "Reset time unknown.".to_owned(),
         },
-        FehlerKlasse::Billing => "Guthaben oder Zahlungsart beim Anbieter prüfen.".to_owned(),
+        FehlerKlasse::Billing => "Check credit balance or payment method with the provider.".to_owned(),
         FehlerKlasse::Auth => {
-            "Schlüssel und Berechtigung prüfen; Kalnor wiederholt nicht.".to_owned()
+            "Check API key and permissions; Kalnor does not retry.".to_owned()
         }
         FehlerKlasse::ContextLength => {
-            "Eingabe kürzen oder ein Modell mit größerem Kontext wählen.".to_owned()
+            "Shorten the input or choose a model with a larger context window.".to_owned()
         }
-        FehlerKlasse::Policy => "Auftrag anders formulieren; Kalnor wiederholt nicht.".to_owned(),
-        FehlerKlasse::InvalidRequest => "Modellname oder Optionen prüfen.".to_owned(),
+        FehlerKlasse::Policy => "Rephrase the request; Kalnor does not retry.".to_owned(),
+        FehlerKlasse::InvalidRequest => "Check the model name or options.".to_owned(),
         FehlerKlasse::Other => {
-            "Technische Details unten prüfen; bei wiederholtem Fehler ein neues Gespräch oder anderes Modell starten."
+            "Check technical details below; if the error persists, start a new conversation or choose another model."
                 .to_owned()
         }
     }
@@ -140,14 +140,14 @@ mod tests {
         assert!(text.contains("2026-11-"), "{text}");
         assert!(text.contains("UTC"), "{text}");
         assert!(text.contains("in 1 h 20 min"), "{text}");
-        assert!(meldung(&f, 1_794_099_001).contains("Zurückgesetzt seit"));
+        assert!(meldung(&f, 1_794_099_001).contains("Reset since"));
         let absolut = meldung_absolut(&f);
         assert!(
-            absolut.contains("Zurückgesetzt um") && !absolut.contains("(in "),
+            absolut.contains("Resets at") && !absolut.contains("(in "),
             "{absolut}"
         );
         f.resets_at = Wert::Unbekannt;
-        assert!(meldung(&f, 0).contains("Reset-Zeit unbekannt"));
+        assert!(meldung(&f, 0).contains("Reset time unknown"));
     }
 
     #[test]
