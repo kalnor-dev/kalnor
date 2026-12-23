@@ -21,7 +21,9 @@ use serde::Deserialize;
 use crate::fehler::{Ergebnis, fehler};
 use crate::plattform::System;
 
+/// Standard-Zeitlimit einer Desktop-Sitzung in Sekunden.
 pub const ZEITLIMIT_STANDARD_S: u64 = 600;
+/// Standard-Leerlauffrist einer Desktop-Sitzung in Sekunden.
 pub const LEERLAUF_STANDARD_S: u64 = 60;
 const ZEITLIMIT_MAX_S: u64 = 3600;
 const LEERLAUF_MAX_S: u64 = 600;
@@ -36,6 +38,7 @@ pub enum SperrModus {
 }
 
 impl SperrModus {
+    /// Liefert den kanonischen Konfigurationsnamen (`"sperrliste"` oder `"allowlist"`).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -48,11 +51,14 @@ impl SperrModus {
 /// Zustand einer gelisteten App.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppZustand {
+    /// App darf bedient werden (sofern nicht fest gesperrt).
     Erlaubt,
+    /// App ist ausdruecklich gesperrt.
     Gesperrt,
 }
 
 impl AppZustand {
+    /// Liefert den Konfigurationsnamen (`"erlaubt"` oder `"gesperrt"`).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -61,6 +67,7 @@ impl AppZustand {
         }
     }
 
+    /// Parst `"erlaubt"` oder `"gesperrt"`; liefert `None` fuer andere Texte.
     #[must_use]
     pub fn aus_name(name: &str) -> Option<Self> {
         match name {
@@ -74,6 +81,7 @@ impl AppZustand {
 /// App-Tabelle samt Befund der Ueberfuehrung alter Felder.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppTabelle {
+    /// Zuordnung normalisierter App-IDs auf ihren Zustand.
     pub apps: BTreeMap<String, AppZustand>,
     /// IDs, die in der Datei widerspruechlich standen (gelten als `gesperrt`).
     pub widerspruch: Vec<String>,
@@ -116,6 +124,11 @@ pub fn tabelle_zusammenfuehren(
 /// Liest die Tabelle aus einem JSON-Objekt (neue Tabelle `apps` plus alte Felder). `streng`: ein
 /// ungueltiger Eintrag ist ein Fehler (Server); sonst faellt er weg (Anzeige, fail-closed durch Wegfall
 /// nur bei Erlaubt-Eintraegen: ein ungueltiger Sperr-Eintrag kann nichts erlauben).
+///
+/// # Errors
+///
+/// Liefert `Fehler` im strengen Modus bei ungueltigen Feldtypen, unbekannten
+/// Zustaenden oder Mustern in App-IDs.
 pub fn tabelle_aus_wert(wert: &serde_json::Value, streng: bool) -> Ergebnis<AppTabelle> {
     use serde_json::Value;
     let mut eintraege: Vec<(String, AppZustand)> = Vec::new();
@@ -210,17 +223,21 @@ struct Roh {
     audit_datei: Option<PathBuf>,
 }
 
+/// Geladene Konfiguration fuer `kalnor-desktop-mcp`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Konfig {
     /// Serverseitiger Einschalter; Standard false.
     pub desktop_bedienen: bool,
+    /// Grundverhalten fuer nicht gelistete Apps.
     pub modus: SperrModus,
     /// App-Tabelle: exakte App-IDs (klein geschrieben) oder Schluessel der Vorgabeliste. `erlaubt`
     /// hebt auch eine Vorgabe-Sperre auf; die feste Sperre bleibt immer.
     pub apps: BTreeMap<String, AppZustand>,
     /// IDs, die in einer alten Datei widerspruechlich standen (gelten als `gesperrt`).
     pub widerspruch: Vec<String>,
+    /// Maximale Gesamtdauer einer Sitzung.
     pub zeitlimit: Duration,
+    /// Maximale Inaktivitaetsdauer bis zum automatischen Sitzungsende.
     pub leerlauf: Duration,
     /// Existiert diese Datei, endet die Sitzung sofort und bleibt gesperrt.
     pub notaus_datei: PathBuf,
@@ -252,6 +269,11 @@ impl Konfig {
     }
 
     /// Parst den JSON-Text; `notaus_standard` gilt ohne eigene Angabe.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei ungueltigem JSON, unbekannten Feldern, unzulaessigem
+    /// Modus, ungueltigen Zeitlimits oder fehlerhaften App-Tabelleneintraegen.
     pub fn aus_text(text: &str, notaus_standard: PathBuf) -> Ergebnis<Self> {
         let roh: Roh = serde_json::from_str(text)
             .map_err(|e| fehler(format!("desktop.v1.json ungueltig: {e}")))?;
@@ -295,6 +317,11 @@ impl Konfig {
     }
 
     /// Laedt die Datei; fehlt sie, gilt der Standard (alles aus).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn die Datei nicht lesbar ist (ausser `NotFound`)
+    /// oder ihr Inhalt `aus_text` verletzt.
     pub fn laden(pfad: &Path, notaus_standard: PathBuf) -> Ergebnis<Self> {
         match std::fs::read_to_string(pfad) {
             Ok(text) => Self::aus_text(&text, notaus_standard),

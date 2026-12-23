@@ -91,6 +91,7 @@ const ZUSTAENDE_ZEIGEN: &[&str] = &[
     "required",
 ];
 
+/// AT-SPI-Client fuer den Hintergrund-Weg unter Linux (gebunden an genau einen Bus-Namen).
 pub struct Atspi {
     bus: Connection,
     /// Eindeutiger Bus-Name der gebundenen App.
@@ -103,6 +104,11 @@ fn zf(was: &str, e: impl std::fmt::Display) -> crate::fehler::Fehler {
 
 impl Atspi {
     /// Verbindet mit dem Barrierefreiheits-Bus (Adresse vom Session-Bus).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn der Session-Bus oder `org.a11y.Bus` nicht
+    /// erreichbar ist, die Frist ablaeuft oder die Bus-Adresse ungueltig ist.
     pub async fn verbinden() -> Ergebnis<Self> {
         let sitzung = Connection::session()
             .await
@@ -146,6 +152,11 @@ impl Atspi {
 
     /// Findet die App am Bus: PID eines KWin-Fensters der App-ID gleich der PID
     /// des Bus-Namens. Genau ein Treffer, sonst Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn kein Fenster mit PID vorliegt, die Registry nicht
+    /// antwortet oder null bzw. mehrere AT-SPI-Eintraege zur App-ID passen.
     pub async fn binden(&mut self, app_id: &str, fenster: &[Fenster]) -> Ergebnis<App> {
         let pids: BTreeSet<u32> = fenster
             .iter()
@@ -213,11 +224,17 @@ impl Atspi {
         })
     }
 
+    /// Loest die Bindung an die aktuelle App.
     pub fn loesen(&mut self) {
         self.gebunden = None;
     }
 
     /// Ein Knoten (ohne Kinder) oder, mit `tiefe > 0`, ein Teilbaum.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn keine App gebunden ist oder der Wurzelknoten
+    /// nicht ueber AT-SPI gelesen werden kann.
     pub async fn baum(&mut self, wurzel: Option<&str>, g: Grenzen) -> Ergebnis<Knoten> {
         let bus = self.ziel()?;
         let pfad = wurzel.unwrap_or(WURZEL).to_owned();
@@ -228,6 +245,12 @@ impl Atspi {
             .map(|(k, _)| k)
     }
 
+    /// Liest einen einzelnen Knoten ohne Kinder.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn keine App gebunden ist oder der Knoten nicht
+    /// gelesen werden kann.
     pub async fn knoten(&mut self, id: &str) -> Ergebnis<Knoten> {
         let bus = self.ziel()?;
         let mut budget = 1;
@@ -237,6 +260,12 @@ impl Atspi {
             .map(|(k, _)| k)
     }
 
+    /// Fuehrt die Aktion mit `index` ueber `org.a11y.atspi.Action::DoAction` aus.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn keine App gebunden ist, `index` nicht in `i32`
+    /// passt oder der DBus-Aufruf fehlschlaegt bzw. die Frist ueberschreitet.
     pub async fn aktion(&mut self, id: &str, index: usize) -> Ergebnis<bool> {
         let bus = self.ziel()?;
         let p = self.proxy(&bus, id, ACTION).await?;
@@ -247,6 +276,12 @@ impl Atspi {
             .map_err(|e| zf("DoAction", e))
     }
 
+    /// Setzt den Textinhalt ueber `org.a11y.atspi.EditableText::SetTextContents`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn keine App gebunden ist oder der DBus-Aufruf
+    /// fehlschlaegt bzw. die Frist ueberschreitet.
     pub async fn text_setzen(&mut self, id: &str, text: &str) -> Ergebnis<bool> {
         let bus = self.ziel()?;
         let p = self.proxy(&bus, id, EDITABLE).await?;
@@ -256,6 +291,12 @@ impl Atspi {
             .map_err(|e| zf("SetTextContents", e))
     }
 
+    /// Setzt `CurrentValue` ueber `org.a11y.atspi.Value`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn keine App gebunden ist oder der DBus-Aufruf
+    /// fehlschlaegt bzw. die Frist ueberschreitet.
     pub async fn wert_setzen(&mut self, id: &str, wert: f64) -> Ergebnis<()> {
         let bus = self.ziel()?;
         let p = self.proxy(&bus, id, VALUE).await?;
@@ -348,34 +389,7 @@ fn lesen<'a>(
             k.aktionen = l.into_iter().map(|(n, _, _)| n).collect();
         }
         if !geheim {
-            if hat(TEXT) {
-                let p = a.proxy(bus, pfad, TEXT).await?;
-                let n: i32 = tokio::time::timeout(FRIST, p.get_property("CharacterCount"))
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .unwrap_or(0);
-                if n > 0 {
-                    let bis = n.min(i32::try_from(MAX_TEXT).unwrap_or(200));
-                    let t: Option<String> =
-                        tokio::time::timeout(FRIST, p.call("GetText", &(0i32, bis)))
-                            .await
-                            .ok()
-                            .and_then(Result::ok);
-                    k.wert = t.filter(|t| !t.is_empty());
-                }
-            }
-            if k.wert.is_none() && hat(VALUE) {
-                let p = a.proxy(bus, pfad, VALUE).await?;
-                let w: Option<f64> = tokio::time::timeout(FRIST, p.get_property("CurrentValue"))
-                    .await
-                    .ok()
-                    .and_then(Result::ok);
-                k.wert = w.map(|w| w.to_string());
-                k.wert_setzbar = w.is_some();
-            } else if hat(VALUE) {
-                k.wert_setzbar = true;
-            }
+            lese_knoten_wert(a, bus, pfad, &hat, &mut k).await?;
         }
         let sichtbar = wurzel || alle.contains(&"showing");
         if !geheim && tiefe > 0 && sichtbar && Instant::now() < ende {
@@ -407,4 +421,41 @@ fn lesen<'a>(
         }
         Ok((k, alle.contains(&"showing")))
     })
+}
+
+async fn lese_knoten_wert(
+    a: &Atspi,
+    bus: &str,
+    pfad: &str,
+    hat: &impl Fn(&str) -> bool,
+    k: &mut Knoten,
+) -> Ergebnis<()> {
+    if hat(TEXT) {
+        let p = a.proxy(bus, pfad, TEXT).await?;
+        let n: i32 = tokio::time::timeout(FRIST, p.get_property("CharacterCount"))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .unwrap_or(0);
+        if n > 0 {
+            let bis = n.min(i32::try_from(MAX_TEXT).unwrap_or(200));
+            let t: Option<String> = tokio::time::timeout(FRIST, p.call("GetText", &(0i32, bis)))
+                .await
+                .ok()
+                .and_then(Result::ok);
+            k.wert = t.filter(|t| !t.is_empty());
+        }
+    }
+    if k.wert.is_none() && hat(VALUE) {
+        let p = a.proxy(bus, pfad, VALUE).await?;
+        let w: Option<f64> = tokio::time::timeout(FRIST, p.get_property("CurrentValue"))
+            .await
+            .ok()
+            .and_then(Result::ok);
+        k.wert = w.map(|w| w.to_string());
+        k.wert_setzbar = w.is_some();
+    } else if hat(VALUE) {
+        k.wert_setzbar = true;
+    }
+    Ok(())
 }

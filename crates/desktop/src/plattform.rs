@@ -4,8 +4,11 @@
 /// Betriebssystem, fuer das gebaut wurde.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum System {
+    /// Linux (AT-SPI, KWin, optional Portal/PipeWire).
     Linux,
+    /// Windows (UI Automation).
     Windows,
+    /// macOS (AXUIElement).
     MacOs,
 }
 
@@ -13,11 +16,14 @@ impl System {
     /// Das System dieses Programms.
     #[cfg(target_os = "windows")]
     pub const AKTUELL: Self = Self::Windows;
+    /// Das System dieses Programms.
     #[cfg(target_os = "macos")]
     pub const AKTUELL: Self = Self::MacOs;
+    /// Das System dieses Programms.
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     pub const AKTUELL: Self = Self::Linux;
 
+    /// Liefert den kleingeschriebenen Systemnamen (`"linux"`, `"windows"`, `"macos"`).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {

@@ -8,12 +8,17 @@
 
 use serde_json::{Value, json};
 
-/// Grenzen eines Baumabrufs (Knoten, Tiefe, Textlaenge, Kinder je Knoten).
+/// Hoechste Anzahl ausgegebener Knoten je Baumabruf.
 pub const MAX_KNOTEN: usize = 300;
+/// Hoechste erlaubte Abruftiefe fuer einen Baumabruf.
 pub const MAX_TIEFE: usize = 12;
+/// Standard-Abruftiefe, wenn der Aufrufer keine Tiefe angibt.
 pub const STANDARD_TIEFE: usize = 8;
+/// Hoechste Anzahl Kinder je ausgegebenem Knoten.
 pub const MAX_KINDER: usize = 100;
+/// Hoechstlaenge ausgegebener Textfelder in Zeichen.
 pub const MAX_TEXT: usize = 200;
+/// Hoechstlaenge eines per `setze_text` gesetzten Texts in Zeichen.
 pub const MAX_SETZ_TEXT: usize = 2000;
 
 /// AT-SPI-Rolle `ATSPI_ROLE_PASSWORD_TEXT`.
@@ -27,31 +32,41 @@ pub const ROLLE_TERMINAL: u32 = 59;
 pub struct Knoten {
     /// Objektpfad am Bus der gebundenen App (`/org/a11y/atspi/accessible/..`).
     pub id: String,
+    /// Numerische Rollenkennung des Backends (z.B. AT-SPI `Role`).
     pub rolle_nr: u32,
+    /// Textueller Rollenname des Elements.
     pub rolle: String,
+    /// Barrierefreier Name bzw. Beschriftung des Elements.
     pub name: String,
     /// Text oder Zahlenwert; `None`, wenn nicht lesbar oder gesperrt.
     pub wert: Option<String>,
+    /// Aktive Zustaende des Elements (z.B. `focused`, `checked`).
     pub zustaende: Vec<String>,
+    /// Namen der vom Element angebotenen Aktionen.
     pub aktionen: Vec<String>,
     /// Hat die Schnittstelle EditableText.
     pub bearbeitbar: bool,
     /// Hat die Schnittstelle Value mit Schreibrecht.
     pub wert_setzbar: bool,
+    /// Direkte Kindknoten in Baumreihenfolge.
     pub kinder: Vec<Knoten>,
 }
 
 /// Die gebundene App am Barrierefreiheits-Bus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct App {
+    /// Anzeigename der App.
     pub name: String,
+    /// Prozesskennung der App.
     pub pid: u32,
 }
 
 /// Grenzen fuer `Backend::a11y_baum`.
 #[derive(Debug, Clone, Copy)]
 pub struct Grenzen {
+    /// Maximale Abstiegstiefe ab dem Wurzelknoten.
     pub tiefe: usize,
+    /// Maximale Gesamtzahl gesammelter Knoten.
     pub knoten: usize,
 }
 

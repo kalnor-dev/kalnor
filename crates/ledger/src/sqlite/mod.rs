@@ -81,6 +81,13 @@ impl SqliteLedger {
     }
 
     /// Oeffnet (oder erzeugt) die Datenbank unter `pfad`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `LedgerFehler::Oeffnen`, wenn die Datei nicht geoeffnet werden
+    /// kann oder Windows ohne NTFS-Dateischutz abgelehnt wird,
+    /// `LedgerFehler::ZuNeueDatenbank` bei hoeherer Schema-Version oder
+    /// `LedgerFehler::Einrichten` bei WAL-/Schema-Fehlern.
     pub fn oeffnen(pfad: impl AsRef<Path>) -> Result<Self, LedgerFehler> {
         dateispeicher_pruefen()?;
         let mut verbindung = Connection::open(pfad.as_ref())
@@ -99,6 +106,12 @@ impl SqliteLedger {
     ///
     /// Es werden weder Datei noch Schema angelegt; WAL und Schema-Einrichtung
     /// bleiben aus, damit kein Schreibzugriff entsteht.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `LedgerFehler::Fehlt`, wenn `pfad` keine Datei ist,
+    /// `LedgerFehler::Oeffnen` unter Windows oder bei SQLite-Oeffnungsfehlern
+    /// sowie `LedgerFehler::Einrichten`, wenn das Timeout nicht gesetzt werden kann.
     pub fn oeffnen_nur_lesen(pfad: impl AsRef<Path>) -> Result<Self, LedgerFehler> {
         dateispeicher_pruefen()?;
         let pfad = pfad.as_ref();
@@ -122,6 +135,12 @@ impl SqliteLedger {
     /// Ereignisse so, wie sie in der Datenbank stehen: Freitext geschwaerzt.
     /// Fuer Anzeige und Ausgabe; funktionale Leser nutzen `ereignisse`
     /// (Rohtext).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Datenbankfehlern,
+    /// `EventStoreFehler::Serialisierung` bei ungueltigem JSON oder
+    /// `EventStoreFehler::Intern` bei vergiftetem Verbindungs-Mutex.
     pub fn ereignisse_gefiltert(&self, run_id: &RunId) -> Result<Vec<Ereignis>, EventStoreFehler> {
         let rohe = {
             let verbindung = sperre_event(&self.verbindung)?;
@@ -221,6 +240,11 @@ impl SqliteLedger {
     /// `run_started`-Ereignisse aller Ketten (Backend `chain`) ueber eine
     /// Abfrage, ohne die Ereignisse aller Laeufe zu laden. Ein Treffer des
     /// Textfilters wird nach dem Parsen noch auf Typ und Backend geprueft.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite`, `EventStoreFehler::Serialisierung`
+    /// oder `EventStoreFehler::Intern` bei vergiftetem Verbindungs-Mutex.
     pub fn ketten_starts(&self) -> Result<Vec<Ereignis>, EventStoreFehler> {
         let rohe = {
             let verbindung = sperre_event(&self.verbindung)?;
@@ -246,6 +270,11 @@ impl SqliteLedger {
     /// aller Laeufe zu laden (rein lesend; Router-Vorschau, O9). Ein Treffer des
     /// Textfilters wird nach dem Parsen noch auf den Typ geprueft. Die Reihenfolge ist
     /// nicht zugesagt: Aufrufer ordnen nach `observed_at`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite`, `EventStoreFehler::Serialisierung`
+    /// oder `EventStoreFehler::Intern` bei vergiftetem Verbindungs-Mutex.
     pub fn quota_beobachtungen(&self) -> Result<Vec<Ereignis>, EventStoreFehler> {
         let rohe = {
             let verbindung = sperre_event(&self.verbindung)?;
@@ -267,6 +296,11 @@ impl SqliteLedger {
 
     /// Alle `task_submitted`- und `run_started`-Ereignisse (kanonisch/geschwaerzt)
     /// ueber eine Abfrage, ohne restliche Ereignisse aller Laeufe zu laden.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite`, `EventStoreFehler::Serialisierung`
+    /// oder `EventStoreFehler::Intern` bei vergiftetem Verbindungs-Mutex.
     pub fn beziehungs_ereignisse(&self) -> Result<Vec<Ereignis>, EventStoreFehler> {
         let rohe = {
             let verbindung = sperre_event(&self.verbindung)?;
@@ -294,6 +328,11 @@ impl SqliteLedger {
     }
 
     /// Hoechste vorhandene Ereignis-Sequenz je `run_id` ueber eine einzelne Index-Abfrage.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Datenbankfehlern oder
+    /// `EventStoreFehler::Intern` bei vergiftetem Mutex oder negativer Sequenznummer.
     pub fn lauf_max_seqs(
         &self,
     ) -> Result<std::collections::HashMap<String, u64>, EventStoreFehler> {
@@ -317,6 +356,12 @@ impl SqliteLedger {
     }
 
     /// Liefert alle Lauf-Zustaende, nach Run-ID sortiert.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ZustandsFehler::Sqlite` bei Datenbankfehlern oder
+    /// `ZustandsFehler::Intern` bei vergiftetem Mutex, ungueltiger Lauf-ID
+    /// oder negativen Zaehlern.
     pub fn alle_zustaende(&self) -> Result<Vec<LaufZustand>, ZustandsFehler> {
         let verbindung = sperre_zustand(&self.verbindung)?;
         let mut anfrage = verbindung.prepare(
@@ -354,6 +399,11 @@ impl SqliteLedger {
     }
 
     /// Prueft, ob der SQLite-FTS5-Suchindex (`run_search_fts`) im Schema vorhanden ist.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Datenbankfehlern oder
+    /// `EventStoreFehler::Intern` bei vergiftetem Verbindungs-Mutex.
     pub fn hat_suchindex(&self) -> Result<bool, EventStoreFehler> {
         let verbindung = sperre_event(&self.verbindung)?;
         hat_suchindex_auf_verbindung(&verbindung).map_err(EventStoreFehler::from)
@@ -365,6 +415,11 @@ impl SqliteLedger {
     ///
     /// Auf einer nur-lesend geoeffneten v1-Datenbank ohne `run_search_fts` faellt
     /// die Suche schreibfrei auf einen geheimnisgefilterten Scan zurueck.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `EventStoreFehler::Sqlite` bei Abfragefehlern oder
+    /// `EventStoreFehler::Intern` bei vergiftetem Mutex oder Limit-Konvertierung.
     pub fn suche(&self, anfrage: &SuchAnfrage) -> Result<Vec<SuchTreffer>, EventStoreFehler> {
         let Some(fts_query) = sanitisiere_fts5_query(&anfrage.query) else {
             return Ok(Vec::new());
@@ -392,105 +447,120 @@ impl SqliteLedger {
                 projekt_filter.as_deref(),
             );
         }
-
-        let mut stmt = verbindung.prepare(
-            "SELECT
-                 d.run_id,
-                 d.backend,
-                 d.model,
-                 d.cwd,
-                 COALESCE(l.zustand, 'unknown') AS zustand,
-                 d.started_ts,
-                 d.updated_ts,
-                 d.task,
-                 snippet(run_search_fts, 1, '«', '»', '…', 20) AS snip_task,
-                 snippet(run_search_fts, 2, '«', '»', '…', 24) AS snip_assistant,
-                 snippet(run_search_fts, 3, '«', '»', '…', 20) AS snip_tool,
-                 snippet(run_search_fts, 4, '«', '»', '…', 20) AS snip_error,
-                 snippet(run_search_fts, 0, '«', '»', '…', 12) AS snip_run_id,
-                 bm25(run_search_fts, 3.0, 4.0, 2.0, 1.5, 1.0) AS score
-             FROM run_search_fts
-             JOIN run_search_doc d ON d.doc_id = run_search_fts.rowid
-             LEFT JOIN lauf l ON l.run_id = d.run_id
-             WHERE run_search_fts MATCH ?1
-               AND (?2 IS NULL OR lower(d.backend) = lower(?2))
-               AND (?3 IS NULL OR instr(lower(d.cwd), lower(?3)) > 0 OR instr(d.cwd, ?3) > 0)
-             ORDER BY score ASC, d.updated_ts DESC, d.run_id DESC
-             LIMIT ?4",
-        )?;
-        let limit_i64 = event_u64_zu_i64(limit as u64)?;
-        let zeilen = stmt.query_map(
-            params![fts_query, backend_filter, projekt_filter, limit_i64],
-            |zeile| {
-                Ok((
-                    zeile.get::<_, String>(0)?,
-                    zeile.get::<_, String>(1)?,
-                    zeile.get::<_, String>(2)?,
-                    zeile.get::<_, String>(3)?,
-                    zeile.get::<_, String>(4)?,
-                    zeile.get::<_, String>(5)?,
-                    zeile.get::<_, String>(6)?,
-                    zeile.get::<_, String>(7)?,
-                    zeile.get::<_, String>(8)?,
-                    zeile.get::<_, String>(9)?,
-                    zeile.get::<_, String>(10)?,
-                    zeile.get::<_, String>(11)?,
-                    zeile.get::<_, String>(12)?,
-                    zeile.get::<_, f64>(13)?,
-                ))
-            },
-        )?;
-        let mut treffer = Vec::new();
-        for zeile in zeilen {
-            let (
-                run_id,
-                backend,
-                model,
-                cwd,
-                state,
-                started_ts,
-                updated_ts,
-                task,
-                snip_task,
-                snip_assistant,
-                snip_tool,
-                snip_error,
-                snip_run_id,
-                score,
-            ) = zeile?;
-            let (matched_field, roh_snippet) = waehle_snippet(
-                &snip_task,
-                &snip_assistant,
-                &snip_tool,
-                &snip_error,
-                &snip_run_id,
-            );
-            let snippet = kalnor_security::filtern(&einzeilig(roh_snippet));
-            let task_preview = kalnor_security::filtern(&auftrag_vorschau(&task));
-            treffer.push(SuchTreffer {
-                run_id,
-                backend: if backend.is_empty() {
-                    "unknown".to_owned()
-                } else {
-                    backend
-                },
-                model: if model.is_empty() {
-                    "unknown".to_owned()
-                } else {
-                    model
-                },
-                cwd,
-                state,
-                started_ts,
-                updated_ts,
-                task_preview,
-                snippet,
-                matched_field: matched_field.to_owned(),
-                rank_score: bm25_zu_rank_score(score),
-            });
-        }
-        Ok(treffer)
+        suche_mit_fts(
+            &verbindung,
+            &fts_query,
+            backend_filter.as_deref(),
+            projekt_filter.as_deref(),
+            limit,
+        )
     }
+}
+
+fn suche_mit_fts(
+    verbindung: &Connection,
+    fts_query: &str,
+    backend_filter: Option<&str>,
+    projekt_filter: Option<&str>,
+    limit: usize,
+) -> Result<Vec<SuchTreffer>, EventStoreFehler> {
+    let mut stmt = verbindung.prepare(
+        "SELECT
+             d.run_id,
+             d.backend,
+             d.model,
+             d.cwd,
+             COALESCE(l.zustand, 'unknown') AS zustand,
+             d.started_ts,
+             d.updated_ts,
+             d.task,
+             snippet(run_search_fts, 1, '«', '»', '…', 20) AS snip_task,
+             snippet(run_search_fts, 2, '«', '»', '…', 24) AS snip_assistant,
+             snippet(run_search_fts, 3, '«', '»', '…', 20) AS snip_tool,
+             snippet(run_search_fts, 4, '«', '»', '…', 20) AS snip_error,
+             snippet(run_search_fts, 0, '«', '»', '…', 12) AS snip_run_id,
+             bm25(run_search_fts, 3.0, 4.0, 2.0, 1.5, 1.0) AS score
+         FROM run_search_fts
+         JOIN run_search_doc d ON d.doc_id = run_search_fts.rowid
+         LEFT JOIN lauf l ON l.run_id = d.run_id
+         WHERE run_search_fts MATCH ?1
+           AND (?2 IS NULL OR lower(d.backend) = lower(?2))
+           AND (?3 IS NULL OR instr(lower(d.cwd), lower(?3)) > 0 OR instr(d.cwd, ?3) > 0)
+         ORDER BY score ASC, d.updated_ts DESC, d.run_id DESC
+         LIMIT ?4",
+    )?;
+    let limit_i64 = event_u64_zu_i64(limit as u64)?;
+    let zeilen = stmt.query_map(
+        params![fts_query, backend_filter, projekt_filter, limit_i64],
+        |zeile| {
+            Ok((
+                zeile.get::<_, String>(0)?,
+                zeile.get::<_, String>(1)?,
+                zeile.get::<_, String>(2)?,
+                zeile.get::<_, String>(3)?,
+                zeile.get::<_, String>(4)?,
+                zeile.get::<_, String>(5)?,
+                zeile.get::<_, String>(6)?,
+                zeile.get::<_, String>(7)?,
+                zeile.get::<_, String>(8)?,
+                zeile.get::<_, String>(9)?,
+                zeile.get::<_, String>(10)?,
+                zeile.get::<_, String>(11)?,
+                zeile.get::<_, String>(12)?,
+                zeile.get::<_, f64>(13)?,
+            ))
+        },
+    )?;
+    let mut treffer = Vec::new();
+    for zeile in zeilen {
+        let (
+            run_id,
+            backend,
+            model,
+            cwd,
+            state,
+            started_ts,
+            updated_ts,
+            task,
+            snip_task,
+            snip_assistant,
+            snip_tool,
+            snip_error,
+            snip_run_id,
+            score,
+        ) = zeile?;
+        let (matched_field, roh_snippet) = waehle_snippet(
+            &snip_task,
+            &snip_assistant,
+            &snip_tool,
+            &snip_error,
+            &snip_run_id,
+        );
+        let snippet = kalnor_security::filtern(&einzeilig(roh_snippet));
+        let task_preview = kalnor_security::filtern(&auftrag_vorschau(&task));
+        treffer.push(SuchTreffer {
+            run_id,
+            backend: if backend.is_empty() {
+                "unknown".to_owned()
+            } else {
+                backend
+            },
+            model: if model.is_empty() {
+                "unknown".to_owned()
+            } else {
+                model
+            },
+            cwd,
+            state,
+            started_ts,
+            updated_ts,
+            task_preview,
+            snippet,
+            matched_field: matched_field.to_owned(),
+            rank_score: bm25_zu_rank_score(score),
+        });
+    }
+    Ok(treffer)
 }
 
 impl From<rusqlite::Error> for LedgerFehler {

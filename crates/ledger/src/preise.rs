@@ -26,15 +26,21 @@ pub const FENSTER_OFF_PEAK: &str = "off_peak";
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FensterEintrag {
+    /// Eindeutiger Fenstername innerhalb eines Preiseintrags.
     pub name: String,
     /// Promptlaengen-Stufe: das Fenster gilt nur, wenn die Promptlaenge des
     /// Requests (siehe [`prompt_laenge`]) groesser als dieser Wert ist.
     #[serde(default, rename = "prompt_tokens_over")]
     pub prompt_ueber: Option<u64>,
+    /// Preis fuer ungecachte Eingabe-Tokens in Mikro-USD je Million.
     pub input_uncached_micro_usd_per_mtok: Wert<u64>,
+    /// Preis fuer Cache-Lese-Tokens in Mikro-USD je Million.
     pub cache_read_micro_usd_per_mtok: Wert<u64>,
+    /// Preis fuer Cache-Schreib-Tokens in Mikro-USD je Million.
     pub cache_write_micro_usd_per_mtok: Wert<u64>,
+    /// Preis fuer Ausgabe-Tokens in Mikro-USD je Million.
     pub output_micro_usd_per_mtok: Wert<u64>,
+    /// Preis fuer Reasoning-Tokens in Mikro-USD je Million.
     pub reasoning_micro_usd_per_mtok: Wert<u64>,
 }
 
@@ -43,8 +49,11 @@ pub struct FensterEintrag {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreisEintrag {
+    /// Anbietername (z.B. `anthropic`, `deepseek`, `openai`).
     pub provider: String,
+    /// Modellname beim Anbieter.
     pub model: String,
+    /// Verfuegbare Zeit- oder Promptlaengen-Preisfenster.
     #[serde(rename = "windows")]
     pub fenster: Vec<FensterEintrag>,
 }
@@ -53,9 +62,12 @@ pub struct PreisEintrag {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreisTabelle {
+    /// Kennung der Preistabellen-Version.
     pub version: String,
+    /// Quellenangabe der hinterlegten Preise.
     #[serde(rename = "source")]
     pub quelle: String,
+    /// Alle provider/model-Preiseintraege.
     #[serde(rename = "entries")]
     pub eintraege: Vec<PreisEintrag>,
 }
@@ -90,6 +102,12 @@ impl From<serde_json::Error> for PreisFehler {
 }
 
 /// Laedt eine Preistabelle aus JSON und validiert sie gegen das Preisschema.
+///
+/// # Errors
+///
+/// Liefert `PreisFehler::Parsen` bei ungueltigem JSON, `PreisFehler::Schema`
+/// bei Schema-, Eindeutigkeits-, Stufen- oder Erreichbarkeitsverletzungen und
+/// `PreisFehler::Typen`, wenn sich das Dokument nicht deserialisieren laesst.
 pub fn laden(text: &str) -> Result<PreisTabelle, PreisFehler> {
     let wert: Value = serde_json::from_str(text)?;
     validierer()?
@@ -227,6 +245,11 @@ fn validierer() -> Result<&'static jsonschema::Validator, PreisFehler> {
 impl PreisTabelle {
     /// Eingebettete Preistabelle aus `config/prices.v3.json`, einmalig geladen
     /// und gegen das Schema validiert.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `PreisFehler`, falls die eingebettete Tabelle nicht geladen oder
+    /// validiert werden kann.
     pub fn eingebettet() -> Result<&'static PreisTabelle, PreisFehler> {
         static TABELLE: OnceLock<Result<PreisTabelle, PreisFehler>> = OnceLock::new();
         TABELLE
@@ -333,10 +356,15 @@ pub fn waehle_fenster<'a>(
 /// Zaehler eines `usage`-Ereignisses; Basis der Listenpreis-Rechnung.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TokenZaehler {
+    /// Ungecachte Eingabe-Tokens.
     pub input_uncached: Wert<u64>,
+    /// Aus dem Cache gelesene Eingabe-Tokens.
     pub cache_read: Wert<u64>,
+    /// In den Cache geschriebene Eingabe-Tokens.
     pub cache_write: Wert<u64>,
+    /// Gesamte Ausgabe-Tokens inklusive Reasoning-Anteil.
     pub output: Wert<u64>,
+    /// Davon-Anteil der Reasoning-Tokens an `output`.
     pub reasoning: Wert<u64>,
 }
 

@@ -12,9 +12,13 @@ use crate::projektion::{Billing, Projektion, Request};
 /// Zeitfilter fuer Verbrauchsberichte. Kalendergrenzen werden in UTC bestimmt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Berichtszeitraum {
+    /// Aktueller UTC-Kalendertag ab `00:00:00Z`.
     Heute,
+    /// Laufende ISO-Woche ab Montag `00:00:00Z`.
     Woche,
+    /// Laufender UTC-Kalendermonat ab dem 1. um `00:00:00Z`.
     Monat,
+    /// Alle gespeicherten Eintraege ohne Zeitfilter.
     Gesamt,
 }
 
@@ -38,7 +42,9 @@ impl Berichtszeitraum {
 /// Aggregat je Backend und bedientem Modell (oder `unknown`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ModellBericht {
+    /// Normalisierter Backend-Name oder `"unknown"`.
     pub backend: String,
+    /// Bedienendes Modell oder `"unknown"`.
     pub model: String,
     /// Herkunft der Zeile: `kalnor` (Ledger), `external` (interaktive
     /// Sitzungen ausserhalb von Kalnor) oder `all` (Summenzeilen).
@@ -48,14 +54,18 @@ pub struct ModellBericht {
     /// Maschine einer Archivzeile (`source` = `archive`); sonst nicht vorhanden.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
+    /// Anzahl eindeutiger Laeufe in dieser Gruppe.
     #[serde(rename = "run_count")]
     pub anzahl_laeufe: u64,
     /// Sitzungen (nur externe Zeilen; Ledger-Zeilen zaehlen Laeufe).
     #[serde(rename = "session_count")]
     pub anzahl_sitzungen: u64,
+    /// Anzahl gezaehlter physischer Anfragen nach Deduplizierung.
     #[serde(rename = "request_count")]
     pub anzahl_requests: u64,
+    /// Aufsummierte Token-Zaehler je Token-Art.
     pub tokens: TokenSummen,
+    /// Aufsummierte Kosten je Spalte in Mikro-USD.
     #[serde(rename = "cost")]
     pub kosten: KostenSummen,
     /// Bekannte Request-Millisekunden; unbekannte Dauern werden separat gezaehlt.
@@ -141,27 +151,75 @@ pub fn usage_tage(laeufe: &[Vec<Ereignis>]) -> Option<(String, String)> {
     }))
 }
 
+#[derive(Default)]
+struct GruppenAkkumulator {
+    tokens: TokenSummen,
+    kosten: KostenSummen,
+    dauer_ms: FeldSumme,
+    requests: u64,
+    lauf_ids: BTreeSet<String>,
+    rate_output: u64,
+    rate_dauer_ms: u64,
+}
+
+fn akkumuliere_request(
+    akku: &mut GruppenAkkumulator,
+    request: &Request,
+    projektion: &Projektion,
+    nutzung: &kalnor_protocol::ereignis::Nutzung,
+) {
+    akku.lauf_ids.insert(request.run_id.clone());
+    akku.requests = akku.requests.saturating_add(1);
+    akku.tokens = akku.tokens.plus(&TokenSummen::aus_request(request));
+    if let Some(billing) = projektion
+        .billings
+        .iter()
+        .find(|billing| billing.request_id == request.request_id)
+    {
+        akku.kosten = akku.kosten.plus(&KostenSummen::aus_billing(billing));
+    }
+    if let Some(Wert::Bekannt(ms)) = &nutzung.duration_ms {
+        akku.dauer_ms.bekannt = akku.dauer_ms.bekannt.saturating_add(*ms);
+        // Nur Anfragen mit bekannter Dauer UND bekannter Ausgabe
+        // gehen in die Rate ein; aeltere Anfragen ohne Dauer machen
+        // sie nicht unbekannt.
+        if let Some(ausgabe) = request.tokens_output.bekannt() {
+            akku.rate_dauer_ms = akku.rate_dauer_ms.saturating_add(*ms);
+            akku.rate_output = akku.rate_output.saturating_add(*ausgabe);
+        }
+    } else {
+        akku.dauer_ms.unbekannt = akku.dauer_ms.unbekannt.saturating_add(1);
+    }
+}
+
+fn waehle_nutzungsmodell(
+    nutzung: &kalnor_protocol::ereignis::Nutzung,
+    fallback_modell: Option<&String>,
+) -> String {
+    let gemeldete_modelle: Vec<_> = nutzung
+        .models
+        .iter()
+        .filter(|modell| modell.as_str() != "unknown")
+        .collect();
+    match gemeldete_modelle.as_slice() {
+        [modell] => (*modell).clone(),
+        [] => fallback_modell
+            .cloned()
+            .unwrap_or_else(|| "unknown".to_owned()),
+        _ => "unknown".to_owned(),
+    }
+}
+
 fn bericht_gruppiert<K: Ord + Clone>(
     laeufe: &[(Vec<Ereignis>, Projektion)],
     zeitraum: Berichtszeitraum,
     jetzt: time::OffsetDateTime,
     schluessel: impl Fn(time::OffsetDateTime) -> K,
 ) -> Vec<(K, ModellBericht)> {
-    use std::collections::{BTreeMap, BTreeSet};
-
-    #[derive(Default)]
-    struct Akkumulator {
-        tokens: TokenSummen,
-        kosten: KostenSummen,
-        dauer_ms: FeldSumme,
-        requests: u64,
-        lauf_ids: BTreeSet<String>,
-        rate_output: u64,
-        rate_dauer_ms: u64,
-    }
+    use std::collections::BTreeMap;
 
     let grenze = zeitraum.start_utc(jetzt);
-    let mut gruppen: BTreeMap<(K, String, String), Akkumulator> = BTreeMap::new();
+    let mut gruppen: BTreeMap<(K, String, String), GruppenAkkumulator> = BTreeMap::new();
     let mut globale_dedupe_keys = BTreeSet::new();
     let mut geordnet: Vec<_> = laeufe.iter().collect();
     geordnet.sort_by_key(|(_, projektion)| {
@@ -188,12 +246,8 @@ fn bericht_gruppiert<K: Ord + Clone>(
                 anderer => anderer.to_owned(),
             },
         );
-        let fallback_modell = gestartet.and_then(|lauf| {
-            lauf.model
-                .bekannt()
-                .filter(|m| m.as_str() != "unknown")
-                .cloned()
-        });
+        let fallback_modell =
+            gestartet.and_then(|lauf| lauf.model.bekannt().filter(|m| m.as_str() != "unknown"));
         let usage: Vec<_> = ereignisse
             .iter()
             .filter_map(|ereignis| match &ereignis.payload {
@@ -211,49 +265,16 @@ fn bericht_gruppiert<K: Ord + Clone>(
             ) else {
                 continue;
             };
-            if grenze.is_some_and(|grenze| request_zeit < grenze) {
+            if grenze.is_some_and(|grenze| request_zeit < grenze)
+                || !globale_dedupe_keys.insert(request.dedupe_key.clone())
+            {
                 continue;
             }
-            if !globale_dedupe_keys.insert(request.dedupe_key.clone()) {
-                continue;
-            }
-            let gemeldete_modelle: Vec<_> = nutzung
-                .models
-                .iter()
-                .filter(|modell| modell.as_str() != "unknown")
-                .collect();
-            let model = match gemeldete_modelle.as_slice() {
-                [modell] => (*modell).clone(),
-                [] => fallback_modell
-                    .clone()
-                    .unwrap_or_else(|| "unknown".to_owned()),
-                _ => "unknown".to_owned(),
-            };
+            let model = waehle_nutzungsmodell(nutzung, fallback_modell);
             let akku = gruppen
                 .entry((schluessel(request_zeit), backend.clone(), model))
                 .or_default();
-            akku.lauf_ids.insert(request.run_id.clone());
-            akku.requests = akku.requests.saturating_add(1);
-            akku.tokens = akku.tokens.plus(&TokenSummen::aus_request(request));
-            if let Some(billing) = projektion
-                .billings
-                .iter()
-                .find(|billing| billing.request_id == request.request_id)
-            {
-                akku.kosten = akku.kosten.plus(&KostenSummen::aus_billing(billing));
-            }
-            if let Some(Wert::Bekannt(ms)) = &nutzung.duration_ms {
-                akku.dauer_ms.bekannt = akku.dauer_ms.bekannt.saturating_add(*ms);
-                // Nur Anfragen mit bekannter Dauer UND bekannter Ausgabe
-                // gehen in die Rate ein; aeltere Anfragen ohne Dauer machen
-                // sie nicht unbekannt.
-                if let Some(ausgabe) = request.tokens_output.bekannt() {
-                    akku.rate_dauer_ms = akku.rate_dauer_ms.saturating_add(*ms);
-                    akku.rate_output = akku.rate_output.saturating_add(*ausgabe);
-                }
-            } else {
-                akku.dauer_ms.unbekannt = akku.dauer_ms.unbekannt.saturating_add(1);
-            }
+            akkumuliere_request(akku, request, projektion, nutzung);
         }
     }
     gruppen
@@ -287,8 +308,10 @@ fn bericht_gruppiert<K: Ord + Clone>(
 /// Summe eines Zahlenfeldes: bekannte Werte aufsummiert, unbekannte gezaehlt.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct FeldSumme {
+    /// Summe aller bekannten Werte.
     #[serde(rename = "known")]
     pub bekannt: u64,
+    /// Anzahl der Eintraege mit unbekanntem Wert.
     #[serde(rename = "unknown")]
     pub unbekannt: u64,
 }
@@ -312,10 +335,15 @@ impl FeldSumme {
 /// Token-Summen je Art.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct TokenSummen {
+    /// Summe der ungecachten Eingabe-Tokens.
     pub input_uncached: FeldSumme,
+    /// Summe der aus dem Cache gelesenen Tokens.
     pub cache_read: FeldSumme,
+    /// Summe der in den Cache geschriebenen Tokens.
     pub cache_write: FeldSumme,
+    /// Summe der Ausgabe-Tokens.
     pub output: FeldSumme,
+    /// Summe der Reasoning-Tokens.
     pub reasoning: FeldSumme,
 }
 
@@ -363,8 +391,11 @@ impl TokenSummen {
 /// Kosten-Summen je Spalte.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 pub struct KostenSummen {
+    /// Gemeldete Kosten in Mikro-USD.
     pub reported: FeldSumme,
+    /// Aus Preistabellen berechnete Kosten in Mikro-USD.
     pub computed: FeldSumme,
+    /// Durch Rechnungen belegte Kosten in Mikro-USD.
     pub billed: FeldSumme,
 }
 
@@ -389,20 +420,30 @@ impl KostenSummen {
 /// Bericht fuer einen einzelnen Lauf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LaufBericht {
+    /// Kennung des Laufs.
     pub run_id: String,
+    /// Anzahl gezaehlter physischer Anfragen.
     pub anzahl_requests: u64,
+    /// Anzahl verworfener Duplikate anhand von `dedupe_key`.
     pub verworfen_duplikate: u64,
+    /// Token-Summen des Laufs.
     pub tokens: TokenSummen,
+    /// Kosten-Summen des Laufs.
     pub kosten: KostenSummen,
 }
 
 /// Bericht fuer einen Zeitraum ueber mehrere Laeufe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ZeitraumBericht {
+    /// Anzahl beruecksichtigter Laeufe.
     pub anzahl_laeufe: u64,
+    /// Anzahl gezaehlter physischer Anfragen.
     pub anzahl_requests: u64,
+    /// Anzahl verworfener Duplikate anhand von `dedupe_key`.
     pub verworfen_duplikate: u64,
+    /// Token-Summen ueber den Zeitraum.
     pub tokens: TokenSummen,
+    /// Kosten-Summen ueber den Zeitraum.
     pub kosten: KostenSummen,
     /// Cache-Hit-Anteil in Promille (`0..=1000`), ganzzahlig gerundet; unbekannt ohne
     /// bekannte Eingabe-/Cache-Read-Tokens.

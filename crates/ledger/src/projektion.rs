@@ -18,11 +18,14 @@ use crate::preise::{PreisTabelle, TokenZaehler, listenpreis, waehle_fenster};
 /// Quelle eines Laufes (Live-Strom oder spaeterer Import).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Quelle {
+    /// Live waehrend eines laufenden Auftrags erfasste Ereignisse.
     Live,
+    /// Nachtraeglich aus einer externen Quelle importierte Ereignisse.
     Import,
 }
 
 impl Quelle {
+    /// Liefert die stabile Protokoll-Bezeichnung (`"live"` oder `"import"`).
     #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -37,15 +40,22 @@ impl Quelle {
 /// tragen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BillingModus {
+    /// Nutzung ueber ein festes Abo/Seat-Kontingent.
     SubscriptionSeat,
+    /// Verbrauchsgenaue Abrechnung direkt ueber eine Anbieter-API.
     ApiMetered,
+    /// Abrechnung ueber Guthaben bei einem Gateway/Aggregator.
     GatewayCredit,
+    /// Lokale Ausfuehrung ohne Anbieterkosten.
     Local,
+    /// Gemischter Abrechnungsmodus innerhalb eines Laufs.
     Mixed,
+    /// Nicht bekannter Abrechnungsmodus.
     Unbekannt,
 }
 
 impl BillingModus {
+    /// Liefert den kanonischen Protokoll-String des Abrechnungsmodus.
     #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -64,58 +74,96 @@ impl BillingModus {
 /// Quota-Fenster eines Abos, sofern bekannt.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BillingEingaben {
+    /// Tatsaechlich abgerechnete Mikro-USD je `provider_request_id`.
     pub rechnungen: BTreeMap<String, u64>,
+    /// Optionales Quota-Fenster bei `SubscriptionSeat`-Laeufen.
     pub quota_fenster: Option<Wert<String>>,
 }
 
 /// Ein projizierter `request`-Datensatz nach `schemas/request.schema.json`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Request {
+    /// Version des `request`-Schemas.
     pub schema_version: u64,
+    /// Kennung des zugehoerigen Laufs.
     pub run_id: String,
+    /// Lauf-lokale Anfragekennung (`req-<index>`).
     pub request_id: String,
+    /// Optionale Kennung der uebergeordneten Anfrage.
     pub parent: Option<String>,
+    /// Anbietername der Nutzungsmeldung.
     pub provider: String,
+    /// Vom Lauf angefordertes Modell.
     pub model_requested: Wert<String>,
+    /// Tatsaechlich bedienendes Modell, sofern eindeutig bekannt.
     pub model_served: Wert<String>,
+    /// Genutzter API-Endpunkt.
     pub endpoint: Wert<String>,
+    /// Dienst-/Preisstufe beim Anbieter.
     pub tier: Wert<String>,
+    /// Optionale Schluesselkennung des Anbieters.
     pub request_key: Wert<String>,
+    /// Ungecachte Eingabe-Tokens dieser Anfrage.
     pub tokens_input_uncached: Wert<u64>,
+    /// Aus dem Cache gelesene Eingabe-Tokens dieser Anfrage.
     pub tokens_cache_read: Wert<u64>,
+    /// In den Cache geschriebene Eingabe-Tokens dieser Anfrage.
     pub tokens_cache_write: Wert<u64>,
+    /// Gesamte Ausgabe-Tokens inklusive Reasoning-Anteil.
     pub tokens_output: Wert<u64>,
+    /// Davon-Anteil der Reasoning-Tokens an `tokens_output`.
     pub tokens_reasoning: Wert<u64>,
+    /// Einheit fuer nicht-Token-basierte Abrechnung (`"none"` wenn unbenutzt).
     pub units_kind: String,
+    /// Anzahl der Einheiten gemaess `units_kind`.
     pub units: Wert<u64>,
+    /// Unveraendertes Roh-Usage-Objekt des Anbieters.
     pub raw_usage_json: Value,
+    /// Wanduhrzeit der Anfrage in Millisekunden.
     pub wall_ms: Wert<u64>,
+    /// Aktive Laufzeit der Anfrage in Millisekunden.
     pub active_ms: Wert<u64>,
+    /// Stabiler SHA-256-Deduplizierungsschluessel der Anfrage.
     pub dedupe_key: String,
+    /// Herkunft (`"live"` oder `"import"`).
     pub source: String,
 }
 
 /// Ein projizierter `billing`-Datensatz nach `schemas/billing.schema.json`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Billing {
+    /// Version des `billing`-Schemas.
     pub schema_version: u64,
+    /// Kennung des zugehoerigen Laufs.
     pub run_id: String,
+    /// Lauf-lokale Anfragekennung (`req-<index>`).
     pub request_id: String,
+    /// Abrechnungsmodus als Protokoll-String.
     pub billing_mode: String,
+    /// Kostengrundlage (`"actual_bill"`, `"estimate"` oder `"unknown"`).
     pub cost_basis: String,
+    /// Vom Anbieter/CLI direkt gemeldete Kosten in Mikro-USD.
     pub cost_reported_micro_usd: Wert<u64>,
+    /// Aus Preistabelle und Tokens berechnete Listenpreiskosten in Mikro-USD.
     pub cost_computed_micro_usd: Wert<u64>,
+    /// Durch echte Rechnung belegte Kosten in Mikro-USD.
     pub cost_billed_micro_usd: Wert<u64>,
+    /// Abrechnungsstatus (`"billed"`, `"estimated"` oder `"unknown"`).
     pub cost_status: String,
+    /// Verwendete Version der Preistabelle, falls ein Eintrag gefunden wurde.
     pub price_table_version: Wert<String>,
+    /// Zugeordnetes Quota-Fenster bei Abo-Laeufen.
     pub quota_window_id: Option<Wert<String>>,
 }
 
 /// Gesamte Projektion eines Laufs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Projektion {
+    /// Kennung des Laufs, falls mindestens ein Ereignis vorhanden war.
     pub run_id: Option<String>,
+    /// Projizierte physische Anfragen in Ereignis-Reihenfolge.
     pub requests: Vec<Request>,
+    /// Zugehoerige Abrechnungsdatensaetze in derselben Reihenfolge.
     pub billings: Vec<Billing>,
     /// Endstatus aus dem letzten `run_finished`-Ereignis dieses Laufs, falls vorhanden.
     pub end_status: Option<LaufEndStatus>,

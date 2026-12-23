@@ -2,10 +2,14 @@
 
 use crate::fehler::{Ergebnis, fehler};
 
+/// Linux evdev-Code fuer die linke Maustaste (`BTN_LEFT`).
 pub const BTN_LINKS: i32 = 0x110;
+/// Linux evdev-Code fuer die rechte Maustaste (`BTN_RIGHT`).
 pub const BTN_RECHTS: i32 = 0x111;
+/// Linux evdev-Code fuer die mittlere Maustaste (`BTN_MIDDLE`).
 pub const BTN_MITTE: i32 = 0x112;
 
+/// Hoechstlaenge einer einzelnen Texteingabe in Unicode-Zeichen.
 pub const MAX_TEXT_ZEICHEN: usize = 500;
 
 const SHIFT: i32 = 0xffe1;
@@ -13,6 +17,10 @@ const STRG: i32 = 0xffe3;
 const ALT: i32 = 0xffe9;
 
 /// Taste aus einem Zeichen. Nur Zeichen ohne Steuerwirkung ausser `\n` und `\t`.
+///
+/// # Errors
+///
+/// Liefert `Fehler` fuer Steuerzeichen ausser `\n` und `\t`.
 pub fn zeichen_keysym(c: char) -> Ergebnis<i32> {
     match c {
         '\n' => Ok(0xff0d),
@@ -50,12 +58,19 @@ fn benannte_taste(name: &str) -> Option<i32> {
 /// Zerlegte Kombination: Modifier (Strg, Alt, Shift) und genau eine Taste.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Kombination {
+    /// X11-Keysyms der gedrueckten Modifier-Tasten.
     pub modifier: Vec<i32>,
+    /// X11-Keysym der eigentlichen Taste.
     pub taste: i32,
 }
 
 /// `strg+shift+s`, `ctrl+a`, `Return`, `F5`, `alt+Left`. Super/Meta/AltGr sind
 /// nicht erlaubt (Compositor-Kuerzel), ebenso Strg+Alt+(Entf|Backspace|F1..F12).
+///
+/// # Errors
+///
+/// Liefert `Fehler`, wenn die Kombination leer, zu lang, unbekannt, doppelt
+/// oder aus Sicherheitsgruenden gesperrt ist.
 pub fn kombination(text: &str) -> Ergebnis<Kombination> {
     let text = text.trim();
     if text.is_empty() || text.len() > 40 {

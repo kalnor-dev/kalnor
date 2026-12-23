@@ -5,15 +5,22 @@ use crate::fehler::{Ergebnis, fehler};
 /// Pixelformate, die der Grab aushandelt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pixel {
+    /// 32 Bit: Blau, Gruen, Rot, Fuellbyte (Alpha wird auf 255 gesetzt).
     Bgrx,
+    /// 32 Bit: Blau, Gruen, Rot, Alpha.
     Bgra,
+    /// 32 Bit: Rot, Gruen, Blau, Fuellbyte (Alpha wird auf 255 gesetzt).
     Rgbx,
+    /// 32 Bit: Rot, Gruen, Blau, Alpha.
     Rgba,
+    /// 24 Bit: Rot, Gruen, Blau (Alpha wird auf 255 gesetzt).
     Rgb,
+    /// 24 Bit: Blau, Gruen, Rot (Alpha wird auf 255 gesetzt).
     Bgr,
 }
 
 impl Pixel {
+    /// Bytes je Pixel fuer dieses Format (`3` oder `4`).
     #[must_use]
     pub fn bytes(self) -> usize {
         match self {
@@ -27,6 +34,11 @@ impl Pixel {
 pub const PNG_MAX: usize = 4_500_000;
 
 /// Wandelt einen Frame in tightly packed RGBA (alpha immer 255 bei `x`-Formaten).
+///
+/// # Errors
+///
+/// Liefert `Fehler`, wenn Breite oder Hoehe `0` sind, `stride` kleiner als
+/// `b * f.bytes()` ist oder `daten` fuer den angegebenen Frame zu kurz ist.
 pub fn zu_rgba(f: Pixel, b: usize, h: usize, stride: usize, daten: &[u8]) -> Ergebnis<Vec<u8>> {
     let bpp = f.bytes();
     if b == 0 || h == 0 || stride < b * bpp || daten.len() < stride * (h - 1) + b * bpp {
@@ -66,6 +78,11 @@ fn png_kodieren(rgba: &[u8], b: usize, h: usize) -> Ergebnis<Vec<u8>> {
 }
 
 /// Schneidet `(x, y, b, h)` aus einem dichten RGBA-Bild; ausserhalb des Bildes ist ein Fehler.
+///
+/// # Errors
+///
+/// Liefert `Fehler`, wenn der Zuschnitt leer ist, ausserhalb von `(fb, fh)` liegt
+/// oder `rgba` zu kurz ist.
 pub fn zuschneiden(
     rgba: &[u8],
     (fb, fh): (usize, usize),
@@ -110,6 +127,11 @@ fn halbieren(rgba: &[u8], b: usize, h: usize) -> (Vec<u8>, usize, usize) {
 }
 
 /// PNG (breite, hoehe, bytes); wird halbiert, solange es `max` ueberschreitet.
+///
+/// # Errors
+///
+/// Liefert `Fehler`, wenn die PNG-Kodierung fehlschlaegt oder selbst ein
+/// 1x1-Bild `max` noch ueberschreitet.
 pub fn zu_png(rgba: &[u8], b: usize, h: usize, max: usize) -> Ergebnis<(Vec<u8>, usize, usize)> {
     let (mut daten, mut b, mut h) = (rgba.to_vec(), b, h);
     loop {

@@ -34,18 +34,27 @@ pub enum Quelle {
     Fenster,
     /// Ein ganzer Bildschirm; `x`/`y` ist die Stromposition (logisch, Compositor-Raum).
     /// Der Server bindet die Sitzung dann selbst an genau ein Fenster und schneidet zu.
-    Monitor { x: f64, y: f64 },
+    Monitor {
+        /// Horizontale Stromposition im Compositor-Raum.
+        x: f64,
+        /// Vertikale Stromposition im Compositor-Raum.
+        y: f64,
+    },
 }
 
 /// Von der Zustimmung des Menschen festgelegte Stromgroesse (logische Pixel).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Strom {
+    /// Breite des freigegebenen Stroms in logischen Pixeln.
     pub breite: f64,
+    /// Hoehe des freigegebenen Stroms in logischen Pixeln.
     pub hoehe: f64,
+    /// Art der freigegebenen Quelle (Fenster oder Monitor).
     pub quelle: Quelle,
 }
 
 impl Strom {
+    /// Erzeugt eine Fenster-Strombeschreibung mit gegebener Groesse.
     #[must_use]
     pub fn fenster(breite: f64, hoehe: f64) -> Self {
         Self {
@@ -76,14 +85,20 @@ fn gleich_geo(f: &Fenster, g: (f64, f64, f64, f64)) -> bool {
 
 /// Ein Einzelbild des freigegebenen Fensters, RGBA, dicht gepackt.
 pub struct Frame {
+    /// Gepackte 8-Bit-RGBA-Pixeldaten (`breite * hoehe * 4` Bytes).
     pub rgba: Vec<u8>,
+    /// Breite des Frames in Pixeln.
     pub breite: usize,
+    /// Hoehe des Frames in Pixeln.
     pub hoehe: usize,
 }
 
+/// Scroll-Achse fuer Mausrad-Ereignisse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Achse {
+    /// Vertikales Scrollen (hoch/runter).
     Vertikal,
+    /// Horizontales Scrollen (links/rechts).
     Horizontal,
 }
 
@@ -99,10 +114,15 @@ pub trait Backend {
     /// Fenster mit dieser UUID aktivieren und nach vorn holen (Fokus kann
     /// asynchron folgen; der Aufrufer pollt `fenster()`).
     async fn aktivieren(&mut self, uuid: &str) -> Ergebnis<()>;
+    /// Nimmt ein Einzelbild der freigegebenen Quelle auf.
     async fn bild(&mut self) -> Ergebnis<Frame>;
+    /// Bewegt den Zeiger an die absoluten Stromkoordinaten `(x, y)`.
     async fn zeiger(&mut self, x: f64, y: f64) -> Ergebnis<()>;
+    /// Drueckt oder loest die Maustaste mit evdev-`code`.
     async fn knopf(&mut self, code: i32, gedrueckt: bool) -> Ergebnis<()>;
+    /// Drueckt oder loest die Taste mit X11-`keysym`.
     async fn taste(&mut self, keysym: i32, gedrueckt: bool) -> Ergebnis<()>;
+    /// Sendet diskrete Scroll-Schritte entlang `achse`.
     async fn rad(&mut self, achse: Achse, schritte: i32) -> Ergebnis<()>;
     /// Portalsitzung schliessen (stoppt Eingabe und Strom sofort); idempotent.
     async fn ende(&mut self);
@@ -112,6 +132,11 @@ pub trait Backend {
 
     /// Ist `id` eine zulaessige Elementkennung dieses Backends? Standard: AT-SPI-Objektpfad
     /// (Linux); Windows und macOS pruefen die Form von `knoten_id`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert [`crate::knoten_id::NodeIdError::InvalidFormat`], wenn `id`
+    /// nicht dem Format des Backends entspricht.
     fn id_pruefen(&self, id: &str) -> Result<(), crate::knoten_id::NodeIdError> {
         id_pruefen(id)
     }
@@ -133,9 +158,11 @@ pub trait Backend {
     async fn a11y_aktion(&mut self, _id: &str, _index: usize) -> Ergebnis<bool> {
         Err(fehler("AT-SPI nicht verfuegbar"))
     }
+    /// Setzt den Textinhalt eines bearbeitbaren Elements.
     async fn a11y_text_setzen(&mut self, _id: &str, _text: &str) -> Ergebnis<bool> {
         Err(fehler("AT-SPI nicht verfuegbar"))
     }
+    /// Setzt den numerischen Wert eines Elements mit `Value`-Schnittstelle.
     async fn a11y_wert_setzen(&mut self, _id: &str, _wert: f64) -> Ergebnis<()> {
         Err(fehler("AT-SPI nicht verfuegbar"))
     }
@@ -162,14 +189,21 @@ pub struct Vorgabe {
     pub stopp_datei: Option<std::path::PathBuf>,
 }
 
-/// Umgebungsvariablen, die Kalnor dem Server setzt (nie das Modell).
+/// Umgebungsvariable fuer die erlaubte App-ID der Auftragsfreigabe.
 pub const ENV_APP: &str = "KALNOR_DESKTOP_SESSION_APP";
+/// Umgebungsvariable fuer das Ablaufende der Auftragsfreigabe (Unix-Sekunden).
 pub const ENV_ENDE: &str = "KALNOR_DESKTOP_SESSION_ENDE";
+/// Umgebungsvariable fuer die optionale Stopp-Datei der Arbeitsflaeche.
 pub const ENV_STOPP: &str = "KALNOR_DESKTOP_STOPP_DATEI";
 
 impl Vorgabe {
     /// Liest die Vorgabe; ohne `ENV_APP` gibt es keine. Fail-closed: App ohne
     /// gueltiges Ende (Sekunden seit Epoche) ist ein Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn `ENV_APP` gesetzt ist, `ENV_ENDE` aber fehlt oder
+    /// keine gueltige Sekundenanzahl enthaelt.
     pub fn aus_umgebung(get: impl Fn(&str) -> Option<String>) -> Ergebnis<Option<Self>> {
         let Some(app) = get(ENV_APP).filter(|a| !a.trim().is_empty()) else {
             return Ok(None);
@@ -194,8 +228,15 @@ impl Vorgabe {
 /// Ergebnis eines Werkzeugs.
 #[derive(Debug)]
 pub enum Antwort {
+    /// Textuelle Werkzeugantwort.
     Text(String),
-    Bild { text: String, png: Vec<u8> },
+    /// Bildschirmfoto als PNG samt erlaeuterndem Begleittext.
+    Bild {
+        /// Hinweis mit App-ID und Bildgroesse.
+        text: String,
+        /// Kodiertes PNG-Bild.
+        png: Vec<u8>,
+    },
 }
 
 struct Aktiv {
@@ -213,7 +254,9 @@ struct Aktiv {
     letzte: Instant,
 }
 
+/// Zustandsautomat einer Desktop-Sitzung mit allen Sicherheitspruefungen.
 pub struct Sitzung<B: Backend> {
+    /// Zugehoeriges System- oder Test-Backend.
     pub backend: B,
     konfig: Konfig,
     aktiv: Option<Aktiv>,
@@ -229,6 +272,10 @@ const MAX_SCHRITTE: i64 = 20;
 
 impl<B: Backend> Sitzung<B> {
     /// Ist `desktop_bedienen` aus, gibt es keine Sitzung (der Server startet nicht).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn `konfig.desktop_bedienen` auf `false` steht.
     pub fn neu(backend: B, konfig: Konfig, notaus_signal: Arc<AtomicBool>) -> Ergebnis<Self> {
         if !konfig.desktop_bedienen {
             return Err(fehler(
@@ -252,6 +299,7 @@ impl<B: Backend> Sitzung<B> {
         self
     }
 
+    /// Gibt `true` zurueck, solange eine Sitzung aktiv ist.
     #[must_use]
     pub fn laeuft(&self) -> bool {
         self.aktiv.is_some()
@@ -531,16 +579,15 @@ impl<B: Backend> Sitzung<B> {
     // --- Werkzeuge -------------------------------------------------------
 
     /// Pixel-Sitzung (Portal); siehe `start_modus`.
+    ///
+    /// # Errors
+    ///
+    /// Siehe [`Self::start_modus`].
     pub async fn start(&mut self, app_id: &str, now: Instant) -> Ergebnis<Antwort> {
         self.start_modus(app_id, Modus::Pixel, now).await
     }
 
-    pub async fn start_modus(
-        &mut self,
-        app_id: &str,
-        modus: Modus,
-        now: Instant,
-    ) -> Ergebnis<Antwort> {
+    fn start_vorpruefen(&self, app_id: &str) -> Ergebnis<String> {
         if !self.konfig.desktop_bedienen {
             return Err(fehler("desktop_bedienen ist aus"));
         }
@@ -573,6 +620,24 @@ impl<B: Backend> Sitzung<B> {
                 ));
             }
         }
+        Ok(id)
+    }
+
+    /// Startet eine neue Desktop-Sitzung im angegebenen `modus`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler`, wenn `desktop_bedienen` aus ist, Not-Aus aktiv ist,
+    /// bereits eine Sitzung laeuft, die App gesperrt oder nicht freigegeben ist,
+    /// die Audit-Datei nicht schreibbar ist oder das Backend/die Quellenpruefung
+    /// fehlschlaegt.
+    pub async fn start_modus(
+        &mut self,
+        app_id: &str,
+        modus: Modus,
+        now: Instant,
+    ) -> Ergebnis<Antwort> {
+        let id = self.start_vorpruefen(app_id)?;
         self.audit(json!({"ereignis": "start", "app": id,
             "modus": if modus == Modus::Hintergrund { "hintergrund" } else { "pixel" },
             "auftragsfreigabe": self.vorgabe.is_some(),
@@ -595,6 +660,15 @@ impl<B: Backend> Sitzung<B> {
                 return Err(e);
             }
         };
+        self.pixel_sitzung_aktivieren(id, strom, now).await
+    }
+
+    async fn pixel_sitzung_aktivieren(
+        &mut self,
+        id: String,
+        strom: Strom,
+        now: Instant,
+    ) -> Ergebnis<Antwort> {
         let geprueft = match strom.quelle {
             Quelle::Fenster => self
                 .quelle_pruefen(&id, strom)
@@ -727,6 +801,11 @@ impl<B: Backend> Sitzung<B> {
         ))
     }
 
+    /// Beendet die laufende Sitzung (idempotent).
+    ///
+    /// # Errors
+    ///
+    /// Liefert in der aktuellen Umsetzung keinen Fehler (Rueckgabewert fuer einheitliche Tool-Signatur).
     pub async fn stop(&mut self) -> Ergebnis<Antwort> {
         self.beenden("manuell").await;
         Ok(Antwort::Text("Sitzung beendet".into()))
@@ -788,6 +867,12 @@ impl<B: Backend> Sitzung<B> {
         Ok(())
     }
 
+    /// Liest den Barrierefreiheitsbaum der gebundenen App als bereinigtes JSON.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, abgelaufenen Fristen/Not-Aus,
+    /// ungueltiger Wurzel-ID, nicht schreibbarem Audit-Protokoll oder Backend-Fehler.
     pub async fn baum(
         &mut self,
         wurzel: Option<&str>,
@@ -833,6 +918,12 @@ impl<B: Backend> Sitzung<B> {
         Ok(Antwort::Text(text))
     }
 
+    /// Fuehrt eine Barrierefreiheits-Aktion auf dem Element `id` aus.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, Frist/Not-Aus, ungueltiger ID,
+    /// gesperrtem/deaktiviertem Element, fehlender Aktion, Audit- oder Backend-Fehler.
     pub async fn aktion(
         &mut self,
         id: &str,
@@ -874,6 +965,13 @@ impl<B: Backend> Sitzung<B> {
         ))
     }
 
+    /// Setzt den Text eines bearbeitbaren, nicht gesperrten Elements.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, zu langem Text, unerlaubten
+    /// Steuerzeichen, Frist/Not-Aus, ungueltiger ID, nicht bearbeitbarem oder
+    /// gesperrtem Element, Audit- oder Backend-Fehler.
     pub async fn text_setzen(&mut self, id: &str, text: &str, now: Instant) -> Ergebnis<Antwort> {
         self.modus_pruefen(Modus::Hintergrund)?;
         if text.chars().count() > MAX_SETZ_TEXT {
@@ -910,6 +1008,12 @@ impl<B: Backend> Sitzung<B> {
         ))
     }
 
+    /// Setzt den endlichen Zahlenwert eines nicht gesperrten Elements mit `wert_setzbar`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, nicht endlichem Wert, Frist/Not-Aus,
+    /// ungueltiger ID, gesperrtem oder nicht setzbarem Element, Audit- oder Backend-Fehler.
     pub async fn wert_setzen(&mut self, id: &str, wert: f64, now: Instant) -> Ergebnis<Antwort> {
         self.modus_pruefen(Modus::Hintergrund)?;
         if !wert.is_finite() {
@@ -933,6 +1037,12 @@ impl<B: Backend> Sitzung<B> {
         ))
     }
 
+    /// Erstellt ein PNG-Bildschirmfoto des freigegebenen Fensters.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, Frist/Not-Aus, gebrochener Fensterbindung,
+    /// fehlgeschlagener Aufnahme/Zuschnitt/PNG-Kodierung oder Audit-Fehler.
     pub async fn screenshot(&mut self, now: Instant) -> Ergebnis<Antwort> {
         self.modus_pruefen(Modus::Pixel)?;
         self.tor(now).await?;
@@ -968,6 +1078,11 @@ impl<B: Backend> Sitzung<B> {
         Ok(Antwort::Bild { text, png })
     }
 
+    /// Liefert Statusinformationen zur laufenden Sitzung und zum gebundenen Fenster.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei Frist/Not-Aus, fehlender Sitzung oder Backend-Fehler.
     pub async fn window_info(&mut self, now: Instant) -> Ergebnis<Antwort> {
         self.tor(now).await?;
         let a = self.aktiv.as_ref().ok_or_else(|| fehler("keine Sitzung"))?;
@@ -1008,6 +1123,12 @@ impl<B: Backend> Sitzung<B> {
         Ok(Antwort::Text(info.to_string()))
     }
 
+    /// Sendet einen Einfach- oder Doppelklick an Bildkoordinaten `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, unbekanntem Knopf, Frist/Not-Aus,
+    /// Koordinaten ausserhalb des Fensters, Fokus-/Bindungsverlust, Audit- oder Backend-Fehler.
     pub async fn klick(
         &mut self,
         x: f64,
@@ -1037,6 +1158,12 @@ impl<B: Backend> Sitzung<B> {
         Ok(Antwort::Text(format!("Klick bei ({x},{y}) ausgefuehrt")))
     }
 
+    /// Tippt `text` in kleinen Abschnitten mit Fokus-Nachpruefung.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, leerem/zu langem Text, verbotenen
+    /// Steuerzeichen, Frist/Not-Aus, Fokus-/Bindungsverlust, Audit- oder Backend-Fehler.
     pub async fn text(&mut self, text: &str, now: Instant) -> Ergebnis<Antwort> {
         self.modus_pruefen(Modus::Pixel)?;
         let zeichen: Vec<char> = text.chars().collect();
@@ -1067,6 +1194,12 @@ impl<B: Backend> Sitzung<B> {
         Ok(Antwort::Text(format!("{} Zeichen getippt", syms.len())))
     }
 
+    /// Sendet eine validierte Tastenkombination und loest Modifier auch bei Fehlern.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, ungueltiger/gesperrter Kombination,
+    /// Frist/Not-Aus, Fokus-/Bindungsverlust, Audit- oder Backend-Fehler.
     pub async fn key(&mut self, kombi: &str, now: Instant) -> Ergebnis<Antwort> {
         self.modus_pruefen(Modus::Pixel)?;
         let k = kombination(kombi)?;
@@ -1091,6 +1224,12 @@ impl<B: Backend> Sitzung<B> {
         Ok(Antwort::Text(format!("Taste '{kombi}' gesendet")))
     }
 
+    /// Sendet Mausrad-Schritte an Bildkoordinaten `(x, y)`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `Fehler` bei falschem Modus, ungueltigen Schrittweiten, Frist/Not-Aus,
+    /// Koordinaten ausserhalb des Fensters, Fokus-/Bindungsverlust, Audit- oder Backend-Fehler.
     pub async fn scroll(
         &mut self,
         x: f64,
