@@ -1256,7 +1256,7 @@ pub fn erzeugen(daten: &Path, refresh: bool) -> Lagebild {
             ));
             Ansicht::mit(
                 crate::anbieter::Registry::eingebettet_ungeprueft()
-                    .unwrap_or_else(|f| panic!("eingebettete providers.v1.json ungueltig: {f}")),
+                    .unwrap_or_else(|_| crate::anbieter::Registry::leer()),
             )
         }
     };

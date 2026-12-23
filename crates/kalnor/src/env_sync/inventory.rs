@@ -359,7 +359,7 @@ fn mcp_server(env_dir: &Path, profil: &str, home: &Path) -> Value {
             let url = entry.get("url").and_then(Value::as_str).unwrap_or("");
             let tr = entry.get("type").and_then(Value::as_str).unwrap_or("stdio");
             bekannt.insert(name.clone());
-            result.get_mut("claude").unwrap().push(json!({
+            result.entry("claude").or_default().push(json!({
                 "name": name,
                 "host": url_host(url),
                 "transport": tr,
@@ -380,7 +380,7 @@ fn mcp_server(env_dir: &Path, profil: &str, home: &Path) -> Value {
                     {
                         let raw_url = rest.split_whitespace().next().unwrap_or("");
                         bekannt.insert(name.to_owned());
-                        result.get_mut("claude").unwrap().push(json!({
+                        result.entry("claude").or_default().push(json!({
                             "name": name,
                             "host": url_host(raw_url),
                             "transport": "http",
@@ -402,7 +402,7 @@ fn mcp_server(env_dir: &Path, profil: &str, home: &Path) -> Value {
             {
                 let raw = rest.split('.').next().unwrap_or("").trim_matches('"');
                 if !raw.is_empty() && gesehen.insert(raw.to_owned()) {
-                    result.get_mut("codex").unwrap().push(json!({
+                    result.entry("codex").or_default().push(json!({
                         "name": raw,
                         "host": "",
                         "transport": "stdio",
@@ -422,7 +422,7 @@ fn mcp_server(env_dir: &Path, profil: &str, home: &Path) -> Value {
         {
             for (name, entry) in servers {
                 let url = entry.get("url").and_then(Value::as_str).unwrap_or("");
-                result.get_mut(agent).unwrap().push(json!({
+                result.entry(agent).or_default().push(json!({
                     "name": name,
                     "host": url_host(url),
                     "transport": if url.is_empty() { "stdio" } else { "http" },

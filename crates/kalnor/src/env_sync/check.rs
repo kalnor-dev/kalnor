@@ -86,7 +86,9 @@ fn pruefe_anweisung(env_dir: &Path, home: &Path) -> CheckPunkt {
                 .unwrap_or("?");
             fehlend.push(format!(
                 "{label}/{}",
-                z.file_name().unwrap().to_string_lossy()
+                z.file_name()
+                    .map(|n| n.to_string_lossy())
+                    .unwrap_or_default()
             ));
         } else if z.exists() {
             vorhanden += 1;

@@ -312,7 +312,13 @@ fn basis_konfiguration(cgroup_wurzel: &str, pid_datei: &str) -> SupervisorKonfig
 }
 
 fn neue_run_id() -> RunId {
-    RunId::neu().expect("RunId erzeugen")
+    match RunId::neu() {
+        Ok(id) => id,
+        Err(fehler) => {
+            eprintln!("RunId erzeugen: {fehler}");
+            std::process::exit(1);
+        }
+    }
 }
 
 struct VerwerfeZiel;
