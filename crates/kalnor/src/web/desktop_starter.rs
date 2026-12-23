@@ -5,12 +5,10 @@
 //! `$XDG_DATA_HOME/applications/kalnor.desktop`) sowie das passende SVG-Icon
 //! atomar und ohne Symlink-Folge.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{FAVICON_RUHIG_SVG, WebFehler, aktuelles_programm, zufalls_hex};
+use super::{FAVICON_RUHIG_SVG, WebFehler, aktuelles_programm};
 
 /// Dateiname des Desktop-Starters.
 pub(crate) const DESKTOP_DATEI: &str = "kalnor.desktop";
@@ -144,58 +142,19 @@ fn sicheren_ordner_anlegen(basis: &Path, ziel: &Path) -> Result<(), WebFehler> {
     Ok(())
 }
 
-/// Schreibt eine Datei atomar (`create_new`, `O_NOFOLLOW`, `sync_all`, `rename`) und lehnt
+/// Schreibt eine Datei atomar (`create_new`, `sync_all`, `rename`) und lehnt
 /// Symlinks am Zielpfad ab.
 fn atomar_ohne_symlink_schreiben(pfad: &Path, inhalt: &[u8]) -> Result<(), WebFehler> {
-    if let Ok(meta) = fs::symlink_metadata(pfad)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-    {
-        return Err(WebFehler::Bedienung(format!(
-            "Zieldatei ist ein Symlink oder keine reguläre Datei: {}",
-            pfad.display()
-        )));
-    }
-    let ordner = pfad
-        .parent()
-        .ok_or_else(|| WebFehler::Bedienung("Zielpfad ohne Elternordner".to_owned()))?;
-    let name = pfad
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| WebFehler::Bedienung("Ungültiger Dateiname".to_owned()))?;
-    let suffix = zufalls_hex(6)?;
-    let tmp = ordner.join(format!(".{name}.tmp.{suffix}"));
-    let schreiben = (|| -> std::io::Result<()> {
-        let mut datei = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(&tmp)?;
-        datei.write_all(inhalt)?;
-        datei.sync_all()
-    })();
-    if let Err(fehler) = schreiben {
-        let _ = fs::remove_file(&tmp);
-        return Err(WebFehler::Io(fehler));
-    }
-    // Direkt vor dem Rename noch einmal gegen Symlink pruefen.
-    if let Ok(meta) = fs::symlink_metadata(pfad)
-        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-    {
-        let _ = fs::remove_file(&tmp);
-        return Err(WebFehler::Bedienung(format!(
-            "Zieldatei ist ein Symlink oder keine reguläre Datei: {}",
-            pfad.display()
-        )));
-    }
-    if let Err(fehler) = fs::rename(&tmp, pfad) {
-        let _ = fs::remove_file(&tmp);
-        return Err(WebFehler::Io(fehler));
-    }
-    if let Ok(dir) = File::open(ordner) {
-        let _ = dir.sync_all();
-    }
-    Ok(())
+    kalnor_geheimnis::fs_atomic::atomic_write(pfad, inhalt).map_err(|fehler| {
+        if fehler.kind() == std::io::ErrorKind::InvalidInput {
+            WebFehler::Bedienung(format!(
+                "Zieldatei ist ein Symlink oder keine reguläre Datei: {}",
+                pfad.display()
+            ))
+        } else {
+            WebFehler::Io(fehler)
+        }
+    })
 }
 
 /// Entfernt eine regulaere Datei, ohne Symlinks zu folgen oder zu loeschen.

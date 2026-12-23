@@ -7,9 +7,8 @@
 //!   keine Dateipfade, keine Geheimnisse).
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -341,17 +340,8 @@ fn schreibe_datei_atomar(ziel: &Path, inhalt: &[u8]) -> Result<(), String> {
         .ok_or_else(|| "Zielpfad ohne Elternordner".to_owned())?;
     fs::create_dir_all(ordner).map_err(|e| e.to_string())?;
     let _ = fs::set_permissions(ordner, fs::Permissions::from_mode(0o700));
-    let tmp = ordner.join(format!(".tmp-{}", std::process::id()));
-    let mut datei = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)
-        .map_err(|e| format!("Sync-Datei nicht schreibbar: {e}"))?;
-    datei.write_all(inhalt).map_err(|e| e.to_string())?;
-    datei.sync_all().map_err(|e| e.to_string())?;
-    fs::rename(&tmp, ziel).map_err(|e| e.to_string())
+    kalnor_geheimnis::fs_atomic::atomic_write(ziel, inhalt)
+        .map_err(|e| format!("Sync-Datei nicht schreibbar: {e}"))
 }
 
 fn exportiere_lokale_daten(

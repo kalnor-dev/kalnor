@@ -11,9 +11,9 @@ pub mod skills;
 pub mod sync;
 mod webhook;
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs;
+use std::io::Read;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -23,7 +23,6 @@ use serde_json::{Map, Value};
 use crate::cli::{EnvArgs, EnvBefehl};
 use crate::fehler::Fehler;
 use crate::katalog::KatalogPfade;
-use crate::kette::dateien::zufall_hex;
 
 /// Ermittelt HOME sauber ohne leere Werte.
 pub(crate) fn home_dir() -> Result<PathBuf, Fehler> {
@@ -170,36 +169,7 @@ pub(crate) fn atomar_schreiben_modus(
     inhalt: &[u8],
     modus: u32,
 ) -> std::io::Result<()> {
-    let ordner = pfad
-        .parent()
-        .ok_or_else(|| std::io::Error::other("Pfad ohne Elternordner"))?;
-    let name = pfad
-        .file_name()
-        .ok_or_else(|| std::io::Error::other("Pfad ohne Dateiname"))?
-        .to_string_lossy();
-    let hex = zufall_hex(6)?;
-    let tmp = ordner.join(format!(".{name}.tmp.{hex}"));
-    let ergebnis = (|| {
-        let mut datei = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(modus)
-            .open(&tmp)?;
-        datei.write_all(inhalt)?;
-        datei.sync_all()
-    })();
-    if let Err(e) = ergebnis {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp, pfad) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e);
-    }
-    if let Ok(dir) = File::open(ordner) {
-        let _ = dir.sync_all();
-    }
-    Ok(())
+    kalnor_geheimnis::fs_atomic::atomic_write_mode(pfad, inhalt, modus)
 }
 
 /// Liest eine bestehende JSON-Objekt-Datei; fehlt sie oder ist sie leer, liefert `Ok((Map::new(), false))`.

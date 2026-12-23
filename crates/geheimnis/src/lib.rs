@@ -16,6 +16,7 @@
 //! `schwaerzen_wert`) fuer die Geheimnisse seiner Server.
 pub mod crypto;
 pub mod env_codec;
+pub mod fs_atomic;
 pub mod net;
 
 use serde_json::Value;
