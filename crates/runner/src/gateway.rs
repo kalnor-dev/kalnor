@@ -216,8 +216,11 @@ pub struct GatewayEintrag {
     pub programm: PathBuf,
     /// Socket des Brokers (in einem lauf-eigenen Ordner, 0700).
     pub socket: PathBuf,
+    /// Namen der freigegebenen Lese-MCP-Server.
     pub mcp: Vec<String>,
+    /// Namen der freigegebenen Schreib-MCP-Server.
     pub mcp_write: Vec<String>,
+    /// Erlaubt risikobehaftete MCP-Werkzeuge nach Freigabe.
     pub allow_risk: bool,
     /// `all`, `none` oder eine Liste (kommagetrennt); `None` heisst keine Skills.
     pub skills: Option<String>,
@@ -314,9 +317,13 @@ impl GatewayEintrag {
 /// (geschwaerzt) sowie Freigabe-Anfrage und -Entscheidung.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SeitenEreignis {
+    /// Ein Werkzeugaufruf des Brokers wurde registriert.
     Aufruf(WerkzeugAufruf),
+    /// Das Ergebnis eines Werkzeugaufrufs liegt vor.
     Ergebnis(WerkzeugErgebnis),
+    /// Eine Freigabe fuer einen Werkzeugaufruf wurde angefragt.
     Angefragt(FreigabeAngefragt),
+    /// Ueber eine Freigabeanfrage wurde entschieden.
     Entschieden(FreigabeEntschieden),
 }
 
@@ -325,7 +332,9 @@ pub enum SeitenEreignis {
 /// fuehrt erst danach aus und lehnt bei einem Fehler ab.
 #[derive(Debug)]
 pub struct SeitenAnfrage {
+    /// Zu persistierendes Broker-Ereignis.
     pub ereignis: SeitenEreignis,
+    /// Rueckkanal fuer die Ledger-Quittung an den Broker.
     pub quittung: Sender<Result<(), String>>,
 }
 

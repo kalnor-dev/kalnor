@@ -424,7 +424,9 @@ impl LiveSchreiber {
 /// Ein Eingabebild, das dem Modell uebergeben wird.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BildDaten {
+    /// MIME-Typ des Bildes (z. B. `image/png`).
     pub mime: String,
+    /// Rohe Bildbytes.
     pub daten: Vec<u8>,
 }
 
@@ -550,6 +552,58 @@ where
         None => (None, spez.programm.clone(), spez.argumente.clone()),
     };
 
+    let konfiguration = baue_supervisor_konfiguration(spez, programm, argumente);
+    let mapper = Arc::new(Mutex::new(mapper));
+    let anhaeng_fehler = Arc::new(Mutex::new(None::<String>));
+    let live = Arc::new(Mutex::new(LiveSchreiber::oeffnen(
+        spez.live_wurzel.as_deref(),
+        &spez.run_id,
+    )));
+    let ziel = AbbilderZiel {
+        lauf: Arc::clone(lauf),
+        run_id: spez.run_id.clone(),
+        mapper: Arc::clone(&mapper),
+        anhaeng_fehler: Arc::clone(&anhaeng_fehler),
+        abbruch: abbruch.clone(),
+        actor_id: spez.actor_id.clone(),
+        max_zusammenbau: spez.max_zusammenbau,
+        stdout_puffer: Vec::new(),
+        verwirft_zeile: false,
+        live: Arc::clone(&live),
+    };
+
+    let erneuerung_verloren = Arc::new(Mutex::new(false));
+    let lauf_ergebnis = supervisor_mit_begleitthreads(
+        lauf,
+        spez,
+        lease.epoche,
+        konfiguration,
+        ziel,
+        abbruch,
+        &anhaeng_fehler,
+        &erneuerung_verloren,
+    );
+
+    let abschluss = match lauf_ergebnis {
+        Ok(abschluss) => abschluss,
+        Err(fehler) => {
+            return schliesse_fehler(lauf.as_ref(), spez, &lease, &supervisor_text(&fehler));
+        }
+    };
+
+    if let Some(detail) = pruefe_lauf_fehler(&abschluss, &anhaeng_fehler, &erneuerung_verloren) {
+        return schliesse_fehler(lauf.as_ref(), spez, &lease, &detail);
+    }
+
+    schliesse_erfolgreich(lauf.as_ref(), spez, &lease, abschluss, &mapper, &live)
+}
+
+#[cfg(target_os = "linux")]
+fn baue_supervisor_konfiguration(
+    spez: &KernSpez,
+    programm: PathBuf,
+    argumente: Vec<OsString>,
+) -> SupervisorKonfiguration {
     let mut konfiguration =
         SupervisorKonfiguration::neu(programm, spez.trampolin.clone(), spez.run_id.clone());
     konfiguration.argumente = argumente;
@@ -572,40 +626,36 @@ where
         konfiguration.testhaken_nach_wurzelende =
             std::env::var_os("KALNOR_TEST_SUPERVISOR_NACH_WURZELENDE").map(PathBuf::from);
     }
+    konfiguration
+}
 
-    let mapper = Arc::new(Mutex::new(mapper));
-    let anhaeng_fehler = Arc::new(Mutex::new(None::<String>));
-    let live = Arc::new(Mutex::new(LiveSchreiber::oeffnen(
-        spez.live_wurzel.as_deref(),
-        &spez.run_id,
-    )));
-    let ziel = AbbilderZiel {
-        lauf: Arc::clone(lauf),
-        run_id: spez.run_id.clone(),
-        mapper: Arc::clone(&mapper),
-        anhaeng_fehler: Arc::clone(&anhaeng_fehler),
-        abbruch: abbruch.clone(),
-        actor_id: spez.actor_id.clone(),
-        max_zusammenbau: spez.max_zusammenbau,
-        stdout_puffer: Vec::new(),
-        verwirft_zeile: false,
-        live: Arc::clone(&live),
-    };
-
+#[cfg(target_os = "linux")]
+#[allow(clippy::too_many_arguments)]
+fn supervisor_mit_begleitthreads<L, M>(
+    lauf: &Arc<L>,
+    spez: &KernSpez,
+    epoche: u64,
+    konfiguration: SupervisorKonfiguration,
+    ziel: AbbilderZiel<L, M>,
+    abbruch: &Abbruch,
+    anhaeng_fehler: &Arc<Mutex<Option<String>>>,
+    erneuerung_verloren: &Arc<Mutex<bool>>,
+) -> Result<Abschlussergebnis, crate::fehler::SupervisorFehler>
+where
+    L: LaufSpeicher + Sync + Send + 'static + ?Sized,
+    M: StromAbbilder + Send + 'static,
+{
     let supervisor = Supervisor::neu(konfiguration);
-
     let erneuerer_intervall = Duration::from_millis((spez.lease_ms / 3).max(1));
     let (stop_sender, stop_empfaenger) = std::sync::mpsc::sync_channel::<()>(1);
-    let erneuerung_verloren = Arc::new(Mutex::new(false));
     let run_id = spez.run_id.clone();
     let owner = spez.owner.clone();
-    let epoche = lease.epoche;
     let lease_ms = spez.lease_ms;
 
-    let lauf_ergebnis = std::thread::scope(|scope| {
+    std::thread::scope(|scope| {
         let lauf_thread = Arc::clone(lauf);
         let abbruch_thread = abbruch.clone();
-        let verloren_thread = Arc::clone(&erneuerung_verloren);
+        let verloren_thread = Arc::clone(erneuerung_verloren);
         let erneuerer = scope.spawn(move || {
             loop {
                 match stop_empfaenger.recv_timeout(erneuerer_intervall) {
@@ -630,7 +680,7 @@ where
         let seiten = spez.freigaben.clone().map(|empfaenger| {
             let lauf_seiten = Arc::clone(lauf);
             let fertig = Arc::clone(&seiten_fertig);
-            let fehler = Arc::clone(&anhaeng_fehler);
+            let fehler = Arc::clone(anhaeng_fehler);
             let spez_seiten = spez;
             scope.spawn(move || {
                 seitenstrom_einlesen(
@@ -655,43 +705,53 @@ where
         let _ = erneuerer.join();
 
         ergebnis
-    });
+    })
+}
 
-    let abschluss = match lauf_ergebnis {
-        Ok(abschluss) => abschluss,
-        Err(fehler) => {
-            return schliesse_fehler(lauf.as_ref(), spez, &lease, &supervisor_text(&fehler));
-        }
-    };
-
+#[cfg(target_os = "linux")]
+fn pruefe_lauf_fehler(
+    abschluss: &Abschlussergebnis,
+    anhaeng_fehler: &Arc<Mutex<Option<String>>>,
+    erneuerung_verloren: &Arc<Mutex<bool>>,
+) -> Option<String> {
     if let Some(detail) = anhaeng_fehler
         .lock()
         .map(|wert| wert.clone())
         .unwrap_or_else(|_| Some("anhaeng_fehler verriegelt".to_owned()))
     {
-        return schliesse_fehler(lauf.as_ref(), spez, &lease, &detail);
+        return Some(detail);
     }
-
     if abschluss.ziel_blockiert {
-        return schliesse_fehler(lauf.as_ref(), spez, &lease, "ziel_blockiert");
+        return Some("ziel_blockiert".to_owned());
     }
-
     if erneuerung_verloren
         .lock()
         .map(|wert| *wert)
         .unwrap_or(false)
     {
-        return schliesse_fehler(lauf.as_ref(), spez, &lease, "lease_verloren");
+        return Some("lease_verloren".to_owned());
     }
+    bereinigungs_fehler(abschluss)
+}
 
-    if let Some(detail) = bereinigungs_fehler(&abschluss) {
-        return schliesse_fehler(lauf.as_ref(), spez, &lease, &detail);
-    }
-
+#[cfg(target_os = "linux")]
+fn schliesse_erfolgreich<L, M, E>(
+    lauf: &L,
+    spez: &KernSpez,
+    lease: &kalnor_ledger::Lease,
+    abschluss: Abschlussergebnis,
+    mapper: &Arc<Mutex<M>>,
+    live: &Arc<Mutex<LiveSchreiber>>,
+) -> Result<KernErgebnis, E>
+where
+    L: LaufSpeicher + ?Sized,
+    M: StromAbbilder,
+    E: From<ZustandsFehler> + From<LebenszyklusFehler>,
+{
     let (mut beendet, offene) = {
         let mut mapper = match mapper.lock() {
             Ok(mapper) => mapper,
-            Err(_) => return schliesse_fehler(lauf.as_ref(), spez, &lease, "mapper verriegelt"),
+            Err(_) => return schliesse_fehler(lauf, spez, lease, "mapper verriegelt"),
         };
         let ergebnis = mapper.abschluss(&abschluss);
         let aktionen = mapper.live_aktionen();
@@ -705,11 +765,11 @@ where
     for payload in offene {
         if let Err(fehler) = lauf.anhaengen(&spez.run_id, &neues_ereignis(&spez.actor_id, payload))
         {
-            return schliesse_fehler(lauf.as_ref(), spez, &lease, &format!("abschluss: {fehler}"));
+            return schliesse_fehler(lauf, spez, lease, &format!("abschluss: {fehler}"));
         }
     }
 
-    let ablauf = Ablaeufe::neu(lauf.as_ref());
+    let ablauf = Ablaeufe::neu(lauf);
     let lauf_ergebnis = ablauf.abschliessen(
         &spez.run_id,
         &spez.owner,

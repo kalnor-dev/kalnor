@@ -18,23 +18,41 @@ use crate::typen::{Abbruch, Abschlussergebnis, CGROUP_WURZEL_STANDARD, MAX_ZEILE
 /// Spezifikation eines Claude-Laufs.
 #[derive(Debug, Clone)]
 pub struct ClaudeLaufSpez {
+    /// Eindeutige Kennung dieses Laufs.
     pub run_id: RunId,
+    /// Lease-Eigentuemer im Ledger.
     pub owner: String,
+    /// Lease-Dauer in Millisekunden.
     pub lease_ms: u64,
+    /// Akteurskennung fuer Ereignisse im Ledger.
     pub actor_id: String,
+    /// Aufgabentext fuer `claude`.
     pub prompt: String,
+    /// Profil mit Modell, Werkzeugen, Regeln und Optionen.
     pub profil: ClaudeProfil,
+    /// Pfad zur ausfuehrbaren `claude`-Datei.
     pub programm: PathBuf,
+    /// Pfad zum Supervisor-Trampolin.
     pub trampolin: PathBuf,
+    /// Wurzelverzeichnis der cgroup v2 fuer diesen Lauf.
     pub cgroup_wurzel: PathBuf,
+    /// Arbeitsverzeichnis des Kindprozesses.
     pub arbeitsverzeichnis: PathBuf,
+    /// Optionale Gesamtlaufzeitbegrenzung.
     pub timeout: Option<Duration>,
+    /// Optionale PID-Datei fuer Recovery und Signalsteuerung.
     pub pid_datei: Option<PathBuf>,
+    /// Optionales Verzeichnis fuer den Rohstrom-Mitschnitt.
     pub rohstrom_verzeichnis: Option<PathBuf>,
+    /// Frist fuer den cgroup-Beitritt des Kindprozesses.
     pub beitritt_frist: Duration,
+    /// Wartezeit nach `SIGTERM` vor `SIGKILL`.
     pub term_frist: Duration,
+    /// Wartezeit nach `SIGKILL` bis zum Abbruch.
     pub kill_frist: Duration,
+    /// Nachlauffrist zum Leeren von stdout/stderr nach Prozessende.
     pub ausgabe_nachlauf_frist: Duration,
+    /// Maximale Laenge eines einzelnen gelesenen Zeilenstuecks in Bytes.
     pub max_zeilenlaenge: usize,
     /// Obergrenze fuer die wieder zusammengesetzte Ausgabezeile je Kanal.
     pub max_zusammenbau: usize,
@@ -124,13 +142,23 @@ fn claude_stdin_ndjson(prompt: &str, bilder: &[BildDaten]) -> Vec<u8> {
 /// Ergebnis eines abgeschlossenen Claude-Laufs.
 #[derive(Debug, Clone)]
 pub struct ClaudeLaufErgebnis {
+    /// Prozess-Abschlussergebnis des Supervisors.
     pub abschluss: Abschlussergebnis,
+    /// Abgebildetes `run_finished`-Ereignis fuer das Ledger.
     pub beendet: LaufBeendet,
+    /// Persistiertes Abschlussergebnis aus dem Ledger.
     pub lauf_ergebnis: LaufErgebnis,
 }
 
 /// Fuehrt einen Claude-Lauf aus: Policy pruefen, Lauf anlegen, Supervisor
 /// starten, Ereignisse anhaengen und atomar abschliessen.
+///
+/// # Errors
+///
+/// Liefert `ClaudeFehler`, wenn die Argumente ungueltig sind, die Abo-Policy
+/// verletzt wird (`ClaudeFehler::AboPolicy`), die Huelle nicht zum Aufruf passt
+/// (`ClaudeFehler::HuelleUnpassend`) oder Supervisor, Mapper bzw. Ledger
+/// fehlschlagen.
 pub fn claude_lauf<L: LaufSpeicher + Sync + Send + 'static + ?Sized>(
     lauf: &Arc<L>,
     spez: &ClaudeLaufSpez,

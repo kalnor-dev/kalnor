@@ -34,6 +34,11 @@ pub struct SessionVerlauf {
 }
 
 /// Erzeugt eine neue Session-ID aus `/dev/urandom`.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler::Io`, wenn `/dev/urandom` nicht geoeffnet oder
+/// gelesen werden kann.
 pub fn session_id_neu() -> Result<String, ProviderFehler> {
     let mut datei =
         File::open("/dev/urandom").map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
@@ -78,6 +83,11 @@ fn sitzungs_datei(verzeichnis: &Path, session: &str) -> Result<PathBuf, Provider
 }
 
 /// Laedt eine Session-Datei; eine unbekannte Session ist ein klarer Fehler.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler::Bedienung` bei ungueltiger ID, unbekannter Session
+/// oder unlesbarem JSON sowie `ProviderFehler::Io` bei Lesefehlern.
 pub fn sitzung_laden(verzeichnis: &Path, session: &str) -> Result<SessionVerlauf, ProviderFehler> {
     let pfad = sitzungs_datei(verzeichnis, session)?;
     let text = match fs::read_to_string(&pfad) {
@@ -95,6 +105,11 @@ pub fn sitzung_laden(verzeichnis: &Path, session: &str) -> Result<SessionVerlauf
 }
 
 /// Speichert eine Session atomar: erst eine Temp-Datei, dann `rename`.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler::Bedienung` bei ungueltiger ID oder
+/// `ProviderFehler::Io` beim Anlegen, Schützen, Schreiben oder Umbenennen.
 pub fn sitzung_speichern(
     verzeichnis: &Path,
     session: &str,

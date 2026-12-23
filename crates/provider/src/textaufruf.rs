@@ -11,7 +11,9 @@ use serde_json::{Map, Value};
 /// Ein aus dem Text gewonnener Aufruf.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeretteterAufruf {
+    /// Name des aufgerufenen Werkzeugs.
     pub name: String,
+    /// Geparste Argumente als JSON-Wert.
     pub argumente: Value,
 }
 
@@ -22,11 +24,16 @@ pub enum Textaufrufe {
     Keine,
     /// Vollstaendig und schemagerecht gelesene Aufrufe; `text` ist die Antwort ohne Markup.
     Aufrufe {
+        /// Liste der vollstaendig gelesenen Werkzeugaufrufe.
         aufrufe: Vec<GeretteterAufruf>,
+        /// Verbleibender Antworttext ohne Werkzeug-Markup.
         text: String,
     },
     /// Erkennbares, aber nicht verwertbares Markup; `grund` ist ein kurzer Hinweis.
-    Unbrauchbar { grund: String },
+    Unbrauchbar {
+        /// Kurzer Grund fuer die Ablehnung.
+        grund: String,
+    },
 }
 
 const OEFFNER_TOOL: &str = "<tool_call>";

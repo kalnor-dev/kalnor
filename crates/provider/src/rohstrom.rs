@@ -57,6 +57,11 @@ pub struct ProviderRohstrom {
 
 impl ProviderRohstrom {
     /// Oeffnet oder ersetzt die Rohstromdatei des Laufs.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn Verzeichnis, Datei oder zstd-Encoder nicht
+    /// angelegt werden koennen.
     pub fn oeffnen(verzeichnis: &Path, run_id: &RunId) -> Result<ProviderRohstrom, ProviderFehler> {
         std::fs::create_dir_all(verzeichnis)?;
         let pfad = verzeichnis.join(format!("{run_id}.provider.zst"));
@@ -68,6 +73,11 @@ impl ProviderRohstrom {
     }
 
     /// Haengt eine JSON-Zeile an.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn JSON-Serialisierung oder Schreiben
+    /// fehlschlagen.
     pub fn zeile(&mut self, wert: &Value) -> Result<(), ProviderFehler> {
         // Persistenz-Filter: Der Rohstrom ist nur Protokoll, nie Modelleingabe.
         let maskiert = maskiere_bilder_wert(wert);
@@ -88,6 +98,10 @@ impl ProviderRohstrom {
 
     /// Schreibt den Kompressorpuffer auf die Platte (nach Diagnosezeilen eines Stroms, damit
     /// ein Absturz nicht den ganzen Strom kostet).
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn das Leeren des zstd-Encoders fehlschlaegt.
     pub fn leeren(&mut self) -> Result<(), ProviderFehler> {
         if let Some(encoder) = &mut self.encoder {
             encoder.flush()?;
@@ -96,6 +110,11 @@ impl ProviderRohstrom {
     }
 
     /// Schliesst den Kompressor genau einmal ab.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn der zstd-Encoder nicht sauber abgeschlossen
+    /// werden kann.
     pub fn abschliessen(&mut self) -> Result<(), ProviderFehler> {
         match self.encoder.take() {
             Some(encoder) => {

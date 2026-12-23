@@ -45,12 +45,18 @@ pub struct SseLeser {
 }
 
 impl SseLeser {
+    /// Erzeugt einen neuen, leeren SSE-Leser.
     #[must_use]
     pub fn neu() -> Self {
         Self::default()
     }
 
     /// Nimmt Bytes an; liefert die dadurch vollstaendig gewordenen Rahmen.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `StromFehler::Ungueltig`, wenn Zeilenlaenge, Rahmenlaenge oder
+    /// UTF-8-Kodierung verletzt sind.
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Rahmen>, StromFehler> {
         let mut rahmen = Vec::new();
         for &b in bytes {
@@ -68,6 +74,11 @@ impl SseLeser {
     }
 
     /// Ende der Verbindung: ein angefangener Rahmen ohne Leerzeile wird noch ausgegeben.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `StromFehler::Ungueltig`, wenn die abschliessende Zeile ungueltiges
+    /// UTF-8 enthaelt oder die Rahmenlaenge ueberschreitet.
     pub fn ende(&mut self) -> Result<Vec<Rahmen>, StromFehler> {
         let mut rahmen = Vec::new();
         if !self.zeile.is_empty() {
@@ -144,6 +155,7 @@ fn praefix_am_ende(text: &str, marke: &str) -> usize {
 }
 
 impl ThinkFilter {
+    /// Erzeugt einen neuen `<think>`-Filter.
     #[must_use]
     pub fn neu() -> Self {
         Self::default()
@@ -234,6 +246,7 @@ impl Aggregat {
         self.finish_reason.is_some()
     }
 
+    /// Hat der Strom bereits Nutzungsdaten (`usage`) geliefert?
     #[must_use]
     pub fn hat_usage(&self) -> bool {
         self.usage.is_some()
@@ -248,6 +261,12 @@ impl Aggregat {
     }
 
     /// Verarbeitet den JSON-Inhalt eines `data`-Rahmens; liefert den sichtbaren Textdelta.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `StromFehler::Ungueltig` bei ungueltigem JSON,
+    /// `StromFehler::Fehlerrahmen` bei eingebettetem Fehlerobjekt oder
+    /// `StromFehler::ZuGross` bei Ueberschreiten der Aggregatgrenze.
     pub fn rahmen(&mut self, json_text: &str) -> Result<Option<String>, StromFehler> {
         let chunk: Value =
             serde_json::from_str(json_text).map_err(|_| StromFehler::Ungueltig("json"))?;

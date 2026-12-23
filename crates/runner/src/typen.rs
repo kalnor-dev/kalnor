@@ -333,7 +333,10 @@ pub enum RecoveryAktion {
     /// Es gab nichts zu tun.
     NichtsZuTun,
     /// Es blieben Prozesse am Leben.
-    Ueberlebende { anzahl: usize },
+    Ueberlebende {
+        /// Zahl der noch lebenden Restprozesse.
+        anzahl: usize,
+    },
     /// Die Lauf-cgroup liess sich nicht entfernen; es bleibt ein Rest zurueck.
     Rest,
     /// Der Supervisor lebt noch.

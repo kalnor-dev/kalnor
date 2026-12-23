@@ -67,6 +67,13 @@ impl AgyProfil {
 }
 
 /// Baut die feste Argumentliste fuer `agy`. Reihenfolge ist Vertrag.
+///
+/// # Errors
+///
+/// Liefert `AgyFehler::LeererPrompt`, `AgyFehler::PromptBeginntMitBindestrich`,
+/// `AgyFehler::PfadUngueltig`, `AgyFehler::WertBeginntMitBindestrich` oder
+/// `AgyFehler::WertUngueltig`, wenn Prompt, Settings-Pfad oder optionale
+/// Flag-Werte die Validierung nicht bestehen.
 pub fn agy_args(profil: &AgyProfil, prompt: &str) -> Result<Vec<OsString>, AgyFehler> {
     if prompt.is_empty() {
         return Err(AgyFehler::LeererPrompt);
@@ -143,6 +150,11 @@ pub fn agy_args(profil: &AgyProfil, prompt: &str) -> Result<Vec<OsString>, AgyFe
 }
 
 /// Baut eine einzelne NDJSON-Eingabezeile fuer `agy --input-format stream-json`.
+///
+/// # Errors
+///
+/// Liefert `AgyFehler::LeererPrompt` bei leerem Prompt oder
+/// `AgyFehler::WertUngueltig`, wenn die JSON-Serialisierung fehlschlaegt.
 pub fn agy_stream_eingabe_zeile(prompt: &str) -> Result<Vec<u8>, AgyFehler> {
     if prompt.is_empty() {
         return Err(AgyFehler::LeererPrompt);

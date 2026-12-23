@@ -39,10 +39,33 @@ const FLUSH_BYTES: usize = 256;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "lowercase")]
 pub enum LiveEreignis {
-    Kopf { v: u32, run: String },
-    Start { seg: u64 },
-    Text { seg: u64, d: String },
-    Ende { seg: u64, grund: String },
+    /// Kopfeintrag zu Beginn einer Live-Datei.
+    Kopf {
+        /// Formatversion der Live-Datei.
+        v: u32,
+        /// Lauf-ID als Text.
+        run: String,
+    },
+    /// Beginn eines Antwortsegments.
+    Start {
+        /// Fortlaufende Segmentnummer.
+        seg: u64,
+    },
+    /// Textdelta innerhalb eines Segments.
+    Text {
+        /// Zugehoerige Segmentnummer.
+        seg: u64,
+        /// Sichtbares Textstueck nach Geheimnisfilterung.
+        d: String,
+    },
+    /// Abschluss eines Antwortsegments.
+    Ende {
+        /// Zugehoerige Segmentnummer.
+        seg: u64,
+        /// Abschlussgrund (`fertig`, `abbruch` oder `fehler`).
+        grund: String,
+    },
+    /// Datei hat die Groessengrenze erreicht; weitere Deltas fehlen.
     Gekappt,
 }
 
@@ -89,6 +112,11 @@ pub struct LiveDatei {
 
 impl LiveDatei {
     /// Legt Ordner und Datei neu an (`create_new`); ein Fehler heisst: kein Live.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `std::io::Error`, wenn das Live-Verzeichnis nicht angelegt oder
+    /// die Datei nicht exklusiv erstellt werden kann.
     pub fn oeffnen(wurzel: &Path, run_id: &RunId) -> std::io::Result<LiveDatei> {
         let ordner = verzeichnis(wurzel);
         std::fs::DirBuilder::new()
@@ -204,6 +232,7 @@ impl Drop for LiveDatei {
 pub struct Lesung {
     /// Neuer Byte-Offset (nach der letzten vollstaendigen Zeile).
     pub offset: u64,
+    /// Gelesene Ereignisse in Dateireihenfolge.
     pub ereignisse: Vec<LiveEreignis>,
     /// Die Datei existiert (noch).
     pub vorhanden: bool,

@@ -63,19 +63,28 @@ const ERLAUBTE_PLAN_STATI: &[&str] = &["pending", "in_progress", "done", "blocke
 /// Ein einzelner Schritt des internen Arbeitsplans.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanSchritt {
+    /// Kurze Beschreibung des Arbeitsschritts.
     pub titel: String,
+    /// Status (`pending`, `in_progress`, `done` oder `blocked`).
     pub status: String,
 }
 
 /// Aktueller Arbeitsplan eines Laufs (`update_plan`).
 #[derive(Debug, Clone, Default)]
 pub struct Arbeitsplan {
+    /// Geordnete Schritte des aktuellen Plans.
     pub schritte: Vec<PlanSchritt>,
+    /// Optionale kurze Arbeitsnotizen.
     pub notizen: Option<String>,
 }
 
 impl Arbeitsplan {
     /// Validiert und uebernimmt einen `update_plan`-Toolaufruf.
+    ///
+    /// # Errors
+    ///
+    /// Liefert eine Fehlermeldung, wenn `steps` fehlt, leer ist, die
+    /// Schrittgrenze ueberschreitet oder Eintraege ungueltig sind.
     pub fn aktualisieren(&mut self, argumente: &Value) -> Result<String, String> {
         let Some(rohe_schritte) = argumente.get("steps").and_then(Value::as_array) else {
             return Err("steps muss eine JSON-Liste sein".to_owned());
@@ -397,76 +406,14 @@ fn baue_handoff_text(
         }
     }
 
-    // Tool-Call-ID -> (tool_name, target_info) aus Assistenten-Nachrichten abbilden.
-    let mut aufrufe: HashMap<String, (String, String)> = HashMap::new();
-    for m in aeltere_nachrichten {
-        if m.get("role").and_then(Value::as_str) == Some("assistant")
-            && let Some(calls) = m.get("tool_calls").and_then(Value::as_array)
-        {
-            for call in calls {
-                let id = call
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let func = call.get("function");
-                let name = func
-                    .and_then(|f| f.get("name"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned();
-                let args_roh = func
-                    .and_then(|f| f.get("arguments"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("{}");
-                let args: Value = serde_json::from_str(args_roh).unwrap_or(Value::Null);
-                let ziel = if name == "execute_command" {
-                    args.get("command")
-                        .and_then(Value::as_str)
-                        .map(|c| kuerze_zeichen(c, 80))
-                        .unwrap_or_default()
-                } else {
-                    args.get("path")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_owned()
-                };
-                if !id.is_empty() && !name.is_empty() {
-                    aufrufe.insert(id, (name, ziel));
-                }
-            }
-        }
-    }
-
-    for m in aeltere_nachrichten {
-        if m.get("role").and_then(Value::as_str) != Some("tool") {
-            continue;
-        }
-        let call_id = m
-            .get("tool_call_id")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let ergebnis_roh = m.get("content").and_then(Value::as_str).unwrap_or("");
-        let ist_fehler = m.get("is_error").and_then(Value::as_bool) == Some(true)
-            || ergebnis_roh.starts_with("Fehler:");
-
-        if let Some((name, ziel)) = aufrufe.get(call_id) {
-            if !ist_fehler && (name == "write_file" || name == "replace_file") && !ziel.is_empty() {
-                geaenderte_dateien.insert(ziel.clone());
-            } else if !ist_fehler && name == "read_file" && !ziel.is_empty() {
-                gelesene_dateien.insert(ziel.clone());
-            }
-            if name == "execute_command" || ist_fehler {
-                let erste_zeile = ergebnis_roh.lines().next().unwrap_or("").trim();
-                let status = if ist_fehler { "FEHLER" } else { "OK" };
-                let eintrag = format!(
-                    "- {name}({ziel}) [{status}]: {}",
-                    kuerze_zeichen(erste_zeile, 100)
-                );
-                letzte_aktionen.push(eintrag);
-            }
-        }
-    }
+    let aufrufe = sammle_tool_aufrufe(aeltere_nachrichten);
+    werte_tool_ergebnisse_aus(
+        aeltere_nachrichten,
+        &aufrufe,
+        &mut geaenderte_dateien,
+        &mut gelesene_dateien,
+        &mut letzte_aktionen,
+    );
 
     let auftrag_kurz = kuerze_zeichen(urspruenglicher_auftrag.trim(), 1200);
     let mut teile = vec![format!("{HANDOFF_KOPF} nach Runde {runde}]")];
@@ -499,6 +446,90 @@ fn baue_handoff_text(
     }
     teile.push("Setze die Arbeit anhand des aktuellen Zustands zielgerichtet fort.".to_owned());
     teile.join("\n\n")
+}
+
+/// Tool-Call-ID -> `(tool_name, target_info)` aus Assistenten-Nachrichten abbilden.
+fn sammle_tool_aufrufe(aeltere_nachrichten: &[Value]) -> HashMap<String, (String, String)> {
+    let mut aufrufe: HashMap<String, (String, String)> = HashMap::new();
+    for m in aeltere_nachrichten {
+        if m.get("role").and_then(Value::as_str) != Some("assistant") {
+            continue;
+        }
+        let Some(calls) = m.get("tool_calls").and_then(Value::as_array) else {
+            continue;
+        };
+        for call in calls {
+            let id = call
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            let func = call.get("function");
+            let name = func
+                .and_then(|f| f.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let args_roh = func
+                .and_then(|f| f.get("arguments"))
+                .and_then(Value::as_str)
+                .unwrap_or("{}");
+            let args: Value = serde_json::from_str(args_roh).unwrap_or(Value::Null);
+            let ziel = if name == "execute_command" {
+                args.get("command")
+                    .and_then(Value::as_str)
+                    .map(|c| kuerze_zeichen(c, 80))
+                    .unwrap_or_default()
+            } else {
+                args.get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            if !id.is_empty() && !name.is_empty() {
+                aufrufe.insert(id, (name, ziel));
+            }
+        }
+    }
+    aufrufe
+}
+
+fn werte_tool_ergebnisse_aus(
+    aeltere_nachrichten: &[Value],
+    aufrufe: &HashMap<String, (String, String)>,
+    geaenderte_dateien: &mut BTreeSet<String>,
+    gelesene_dateien: &mut BTreeSet<String>,
+    letzte_aktionen: &mut Vec<String>,
+) {
+    for m in aeltere_nachrichten {
+        if m.get("role").and_then(Value::as_str) != Some("tool") {
+            continue;
+        }
+        let call_id = m
+            .get("tool_call_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let ergebnis_roh = m.get("content").and_then(Value::as_str).unwrap_or("");
+        let ist_fehler = m.get("is_error").and_then(Value::as_bool) == Some(true)
+            || ergebnis_roh.starts_with("Fehler:");
+
+        if let Some((name, ziel)) = aufrufe.get(call_id) {
+            if !ist_fehler && (name == "write_file" || name == "replace_file") && !ziel.is_empty() {
+                geaenderte_dateien.insert(ziel.clone());
+            } else if !ist_fehler && name == "read_file" && !ziel.is_empty() {
+                gelesene_dateien.insert(ziel.clone());
+            }
+            if name == "execute_command" || ist_fehler {
+                let erste_zeile = ergebnis_roh.lines().next().unwrap_or("").trim();
+                let status = if ist_fehler { "FEHLER" } else { "OK" };
+                let eintrag = format!(
+                    "- {name}({ziel}) [{status}]: {}",
+                    kuerze_zeichen(erste_zeile, 100)
+                );
+                letzte_aktionen.push(eintrag);
+            }
+        }
+    }
 }
 
 fn uebernehme_vorige_handoff_dateien(text: &str, ziel: &mut BTreeSet<String>) {

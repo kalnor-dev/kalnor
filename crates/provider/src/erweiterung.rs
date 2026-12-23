@@ -15,6 +15,11 @@ use crate::werkzeug_kind::WerkzeugErgebnis;
 pub trait LaufErweiterung: Send + Sync + Debug {
     /// Startet Dienste beim Laufstart. `cgroup` ist die Lauf-cgroup des
     /// Werkzeug-Kinds, falls vorhanden; Prozesse treten ihr bei.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn der Start der Erweiterungsdienste oder
+    /// deren cgroup-Beitritt fehlschlaegt.
     fn starten(&self, cgroup: Option<&Path>, abbruch: &Abbruch) -> Result<(), ProviderFehler>;
 
     /// Werkzeugdefinitionen im Chat-Completions-Format (`type: function`).
@@ -42,5 +47,10 @@ pub trait LaufErweiterung: Send + Sync + Debug {
 
     /// Beendet alle Dienste samt Nachkommen; idempotent. Ein Fehler (z. B.
     /// `cgroup.kill` fehlgeschlagen, nicht leer) macht den Lauf zu einem Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn gestartete Dienste nicht sauber beendet
+    /// werden koennen.
     fn beenden(&self) -> Result<(), ProviderFehler>;
 }

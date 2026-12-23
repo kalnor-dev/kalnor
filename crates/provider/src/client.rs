@@ -26,10 +26,15 @@ pub const TIMEOUT_STANDARD: Duration = Duration::from_secs(300);
 /// Eine empfangene HTTP-Antwort, unabhaengig vom Status.
 #[derive(Debug, Clone)]
 pub struct ApiAntwort {
+    /// HTTP-Statuscode der Antwort.
     pub status: u16,
+    /// Geparster JSON-Antwortkoerper (oder `Null` bei nicht-JSON).
     pub koerper: Value,
+    /// Optionaler Fehlercode aus der API-Antwort.
     pub fehler_code: Option<String>,
+    /// Redigierter Fehlertext aus der Antwort.
     pub fehler_text: String,
+    /// Wert des `Retry-After`-Headers in Sekunden.
     pub retry_after: Option<u64>,
 }
 
@@ -72,7 +77,9 @@ pub enum StromEnde {
 /// Ergebnis eines Stroms: das Aggregat in der Form des JSON-Bodys.
 #[derive(Debug)]
 pub struct StromAbschluss {
+    /// Aggregierte Antwort in der Form eines regulaeren JSON-Bodys.
     pub antwort: ApiAntwort,
+    /// Abschlussart des Stroms.
     pub ende: StromEnde,
     /// Zeit bis zum ersten Inhalt in Millisekunden.
     pub erste_ms: Option<u64>,
@@ -103,6 +110,11 @@ pub fn sichtbarer_text(profil: &AnbieterProfil, koerper: &Value) -> String {
 pub trait ChatTransport {
     /// Sendet einen JSON-POST; der Schluessel geht nur als Authorization-Header
     /// (`AuthArt::Bearer`) bzw. `x-api-key` (`AuthArt::XApiKey`) mit.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler` bei ungueltiger Konfiguration, Netzwerk- oder
+    /// Transportfehlern.
     fn post_json(
         &self,
         url: &str,
@@ -115,6 +127,11 @@ pub trait ChatTransport {
     /// `ereignis`. Die Standardimplementierung nutzt `post_json` und meldet den fertigen
     /// Inhalt als ein einziges `Text` (Attrappen und Server ohne SSE). Fehler vor dem
     /// ersten Inhalt sind `Err`; danach steht der Fehler in `StromAbschluss::ende`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler` bei Abbruch, Zeitueberschreitung, Leerlauf,
+    /// ungueltigen Stromrahmen oder Transportfehlern vor dem ersten Inhalt.
     #[allow(clippy::too_many_arguments)]
     fn post_stream(
         &self,
@@ -218,6 +235,11 @@ impl HttpClient {
 
     /// Sendet einen JSON-POST. Der Schluessel wird nie protokolliert; nur
     /// dieser Aufruf haelt ihn kurz.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler` bei ungueltiger Konfiguration, Netzwerk- oder
+    /// Transportfehlern.
     pub fn post(
         &self,
         url: &str,
@@ -515,16 +537,10 @@ fn werte_strom_aus(
     let mut verbindung_zu = false;
 
     'strom: loop {
-        if abbruch.ist_gesetzt() {
-            fehler = Some(ProviderFehler::Abgebrochen);
-            break;
-        }
-        if frist_ende.is_some_and(|ende| Instant::now() >= ende) {
-            fehler = Some(ProviderFehler::Zeitueberschritten);
-            break;
-        }
-        if kopf.is_some() && zuletzt.elapsed() >= leerlauf {
-            fehler = Some(ProviderFehler::Strom("leerlauf".to_owned()));
+        if let Some(grund) =
+            strom_abbruch_grund(abbruch, frist_ende, kopf.is_some(), zuletzt, leerlauf)
+        {
+            fehler = Some(grund);
             break;
         }
         let nachricht = match empfaenger.recv_timeout(Duration::from_millis(50)) {
@@ -556,51 +572,27 @@ fn werte_strom_aus(
                 break;
             }
             Roh::Bytes(bytes) => {
-                let sse = kopf.is_some_and(|(status, sse, _)| sse && (200..300).contains(&status));
-                if !sse {
-                    body.extend_from_slice(&bytes);
-                    if body.len() > BODY_MAX {
-                        fehler = Some(ProviderFehler::Strom("zu_gross".to_owned()));
-                        break;
+                match strom_bytes_verarbeiten(
+                    profil,
+                    kopf,
+                    &bytes,
+                    &mut body,
+                    &mut leser,
+                    &mut agg,
+                    &mut rahmen_zahl,
+                    &mut erste_ms,
+                    start,
+                    ereignis,
+                ) {
+                    Some(Ok(())) => {
+                        fertig = true;
+                        break 'strom;
                     }
-                    continue;
-                }
-                let rahmen = match leser.push(&bytes) {
-                    Ok(rahmen) => rahmen,
-                    Err(f) => {
-                        fehler = Some(strom_fehler(profil, f));
-                        break;
+                    Some(Err(f)) => {
+                        fehler = Some(f);
+                        break 'strom;
                     }
-                };
-                for r in rahmen {
-                    match r {
-                        Rahmen::Fertig => {
-                            fertig = true;
-                            break 'strom;
-                        }
-                        Rahmen::Daten(json_text) => {
-                            rahmen_zahl += 1;
-                            match agg.rahmen(&json_text) {
-                                Ok(Some(text)) => {
-                                    erste_ms.get_or_insert_with(|| millis(start));
-                                    ereignis(StromEreignis::Text(text));
-                                }
-                                Ok(None) => {
-                                    if agg.inhalt_gesehen() {
-                                        erste_ms.get_or_insert_with(|| millis(start));
-                                    }
-                                }
-                                Err(f) => {
-                                    fehler = Some(strom_fehler(profil, f));
-                                    break 'strom;
-                                }
-                            }
-                            if agg.ist_fertig() {
-                                fertig = true;
-                                break 'strom;
-                            }
-                        }
-                    }
+                    None => {}
                 }
             }
         }
@@ -614,42 +606,153 @@ fn werte_strom_aus(
         }));
     };
     if !sse || !(200..300).contains(&status) {
-        // JSON-Antwort (Server ohne SSE) oder Fehlerbody: wie `post_json`.
-        if let Some(f) = fehler {
-            return Err(f);
+        return strom_nicht_sse_abschliessen(profil, status, retry_after, &body, fehler, ereignis);
+    }
+    strom_sse_abschliessen(
+        profil,
+        status,
+        retry_after,
+        &mut leser,
+        &mut agg,
+        verbindung_zu,
+        fertig,
+        fehler,
+        rahmen_zahl,
+        erste_ms,
+        ereignis,
+    )
+}
+
+fn strom_abbruch_grund(
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+    hat_kopf: bool,
+    zuletzt: Instant,
+    leerlauf: Duration,
+) -> Option<ProviderFehler> {
+    if abbruch.ist_gesetzt() {
+        Some(ProviderFehler::Abgebrochen)
+    } else if frist_ende.is_some_and(|ende| Instant::now() >= ende) {
+        Some(ProviderFehler::Zeitueberschritten)
+    } else if hat_kopf && zuletzt.elapsed() >= leerlauf {
+        Some(ProviderFehler::Strom("leerlauf".to_owned()))
+    } else {
+        None
+    }
+}
+
+/// Verarbeitet einen Byte-Block im Strom. `Some(Ok(()))` bedeutet regulaeres Ende,
+/// `Some(Err(f))` einen Abbruchfehler, `None` normales Weiterlesen.
+#[allow(clippy::too_many_arguments)]
+fn strom_bytes_verarbeiten(
+    profil: &AnbieterProfil,
+    kopf: Option<(u16, bool, Option<u64>)>,
+    bytes: &[u8],
+    body: &mut Vec<u8>,
+    leser: &mut SseLeser,
+    agg: &mut StromAggregat,
+    rahmen_zahl: &mut u64,
+    erste_ms: &mut Option<u64>,
+    start: Instant,
+    ereignis: &mut dyn FnMut(StromEreignis),
+) -> Option<Result<(), ProviderFehler>> {
+    let sse = kopf.is_some_and(|(status, sse, _)| sse && (200..300).contains(&status));
+    if !sse {
+        body.extend_from_slice(bytes);
+        if body.len() > BODY_MAX {
+            return Some(Err(ProviderFehler::Strom("zu_gross".to_owned())));
         }
-        let body_text = String::from_utf8_lossy(&body);
-        let (mut koerper, fehler_code, fehler_text) = zerlege_koerper(&body_text);
-        if profil.protokoll == Protokoll::AnthropicMessages
-            && (200..300).contains(&status)
-            && !anthropic::antwort_umsetzen(&mut koerper)
-        {
-            return Err(ProviderFehler::Http {
-                status,
-                code: Some("invalid_response".to_owned()),
-                detail: "Antwort ohne content-Liste (keine Messages-API-Antwort)".to_owned(),
-                klasse: kalnor_protocol::FehlerKlasse::Other,
-                retry_after: None,
-            });
+        return None;
+    }
+    let rahmen = match leser.push(bytes) {
+        Ok(rahmen) => rahmen,
+        Err(f) => return Some(Err(strom_fehler(profil, f))),
+    };
+    for r in rahmen {
+        match r {
+            Rahmen::Fertig => return Some(Ok(())),
+            Rahmen::Daten(json_text) => {
+                *rahmen_zahl += 1;
+                match agg.rahmen(&json_text) {
+                    Ok(Some(text)) => {
+                        erste_ms.get_or_insert_with(|| millis(start));
+                        ereignis(StromEreignis::Text(text));
+                    }
+                    Ok(None) => {
+                        if agg.inhalt_gesehen() {
+                            erste_ms.get_or_insert_with(|| millis(start));
+                        }
+                    }
+                    Err(f) => return Some(Err(strom_fehler(profil, f))),
+                }
+                if agg.ist_fertig() {
+                    return Some(Ok(()));
+                }
+            }
         }
-        let antwort = ApiAntwort {
+    }
+    None
+}
+
+fn strom_nicht_sse_abschliessen(
+    profil: &AnbieterProfil,
+    status: u16,
+    retry_after: Option<u64>,
+    body: &[u8],
+    fehler: Option<ProviderFehler>,
+    ereignis: &mut dyn FnMut(StromEreignis),
+) -> Result<StromAbschluss, ProviderFehler> {
+    // JSON-Antwort (Server ohne SSE) oder Fehlerbody: wie `post_json`.
+    if let Some(f) = fehler {
+        return Err(f);
+    }
+    let body_text = String::from_utf8_lossy(body);
+    let (mut koerper, fehler_code, fehler_text) = zerlege_koerper(&body_text);
+    if profil.protokoll == Protokoll::AnthropicMessages
+        && (200..300).contains(&status)
+        && !anthropic::antwort_umsetzen(&mut koerper)
+    {
+        return Err(ProviderFehler::Http {
             status,
-            koerper,
-            fehler_code,
-            fehler_text,
-            retry_after,
-        };
-        let text = sichtbarer_text(profil, &antwort.koerper);
-        if (200..300).contains(&status) && !text.is_empty() {
-            ereignis(StromEreignis::Text(text));
-        }
-        return Ok(StromAbschluss {
-            antwort,
-            ende: StromEnde::Regulaer,
-            erste_ms: None,
-            rahmen: 0,
+            code: Some("invalid_response".to_owned()),
+            detail: "Antwort ohne content-Liste (keine Messages-API-Antwort)".to_owned(),
+            klasse: kalnor_protocol::FehlerKlasse::Other,
+            retry_after: None,
         });
     }
+    let antwort = ApiAntwort {
+        status,
+        koerper,
+        fehler_code,
+        fehler_text,
+        retry_after,
+    };
+    let text = sichtbarer_text(profil, &antwort.koerper);
+    if (200..300).contains(&status) && !text.is_empty() {
+        ereignis(StromEreignis::Text(text));
+    }
+    Ok(StromAbschluss {
+        antwort,
+        ende: StromEnde::Regulaer,
+        erste_ms: None,
+        rahmen: 0,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn strom_sse_abschliessen(
+    profil: &AnbieterProfil,
+    status: u16,
+    retry_after: Option<u64>,
+    leser: &mut SseLeser,
+    agg: &mut StromAggregat,
+    verbindung_zu: bool,
+    fertig: bool,
+    mut fehler: Option<ProviderFehler>,
+    mut rahmen_zahl: u64,
+    erste_ms: Option<u64>,
+    ereignis: &mut dyn FnMut(StromEreignis),
+) -> Result<StromAbschluss, ProviderFehler> {
     if verbindung_zu && fehler.is_none() {
         // Angefangener Rahmen ohne Leerzeile am Verbindungsende.
         match leser.ende() {

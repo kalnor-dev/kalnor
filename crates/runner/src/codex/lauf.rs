@@ -24,11 +24,17 @@ pub type CodexHuelle = Huelle;
 /// Spezifikation eines Codex-Laufs.
 #[derive(Debug, Clone)]
 pub struct CodexLaufSpez {
+    /// Eindeutige Kennung dieses Laufs.
     pub run_id: RunId,
+    /// Lease-Eigentuemer im Ledger.
     pub owner: String,
+    /// Lease-Dauer in Millisekunden.
     pub lease_ms: u64,
+    /// Akteurskennung fuer Ereignisse im Ledger.
     pub actor_id: String,
+    /// Aufgabentext fuer `codex`.
     pub prompt: String,
+    /// Profil mit Modell, Sandbox-Modus und Optionen.
     pub profil: CodexProfil,
     /// Das Codex-Programm; ohne Huelle wird es direkt gestartet.
     pub programm: PathBuf,
@@ -37,17 +43,27 @@ pub struct CodexLaufSpez {
     /// Bei einer Wiederaufnahme: Usage-Rohobjekt (kumulativ) des letzten
     /// bekannten Zuges der Sitzung. Fehlt es, sind die Deltas `unknown`.
     pub usage_basis: Option<Value>,
+    /// Pfad zum Supervisor-Trampolin.
     pub trampolin: PathBuf,
+    /// Wurzelverzeichnis der cgroup v2 fuer diesen Lauf.
     pub cgroup_wurzel: PathBuf,
     /// Absolutes Arbeitsverzeichnis; wird auch als `-C` uebergeben.
     pub arbeitsverzeichnis: PathBuf,
+    /// Optionale Gesamtlaufzeitbegrenzung.
     pub timeout: Option<Duration>,
+    /// Optionale PID-Datei fuer Recovery und Signalsteuerung.
     pub pid_datei: Option<PathBuf>,
+    /// Optionales Verzeichnis fuer den Rohstrom-Mitschnitt.
     pub rohstrom_verzeichnis: Option<PathBuf>,
+    /// Frist fuer den cgroup-Beitritt des Kindprozesses.
     pub beitritt_frist: Duration,
+    /// Wartezeit nach `SIGTERM` vor `SIGKILL`.
     pub term_frist: Duration,
+    /// Wartezeit nach `SIGKILL` bis zum Abbruch.
     pub kill_frist: Duration,
+    /// Nachlauffrist zum Leeren von stdout/stderr nach Prozessende.
     pub ausgabe_nachlauf_frist: Duration,
+    /// Maximale Laenge eines einzelnen gelesenen Zeilenstuecks in Bytes.
     pub max_zeilenlaenge: usize,
     /// Obergrenze fuer die wieder zusammengesetzte Ausgabezeile je Kanal.
     pub max_zusammenbau: usize,
@@ -103,13 +119,23 @@ impl CodexLaufSpez {
 /// Ergebnis eines abgeschlossenen Codex-Laufs.
 #[derive(Debug, Clone)]
 pub struct CodexLaufErgebnis {
+    /// Prozess-Abschlussergebnis des Supervisors.
     pub abschluss: Abschlussergebnis,
+    /// Abgebildetes `run_finished`-Ereignis fuer das Ledger.
     pub beendet: LaufBeendet,
+    /// Persistiertes Abschlussergebnis aus dem Ledger.
     pub lauf_ergebnis: LaufErgebnis,
 }
 
 /// Fuehrt einen Codex-Lauf aus: Policy pruefen, Lauf anlegen, Supervisor
 /// starten, Ereignisse anhaengen und atomar abschliessen.
+///
+/// # Errors
+///
+/// Liefert `CodexFehler`, wenn die Argumente ungueltig sind, die Abo-Policy
+/// verletzt wird (`CodexFehler::AboPolicy`), die Huelle nicht zum Aufruf passt
+/// (`CodexFehler::HuelleUnpassend`) oder Supervisor, Mapper bzw. Ledger
+/// fehlschlagen.
 pub fn codex_lauf<L: LaufSpeicher + Sync + Send + 'static + ?Sized>(
     lauf: &Arc<L>,
     spez: &CodexLaufSpez,

@@ -86,8 +86,11 @@ const POLL_INTERVALL: Duration = Duration::from_millis(50);
 /// MCP- und Skills-Auswahl eines Laufs fuer `run_started`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuswahlEintrag {
+    /// Namen der freigegebenen Lese-MCP-Server.
     pub mcp: Vec<String>,
+    /// Namen der freigegebenen Schreib-MCP-Server.
     pub mcp_write: Vec<String>,
+    /// Erlaubt risikobehaftete MCP-Werkzeuge nach Freigabe.
     pub allow_risk: bool,
     /// `"all"`, `"none"` oder eine Liste von Namen.
     pub skills: Value,
@@ -107,27 +110,42 @@ pub type Vorstart =
 /// Bildeingabe fuer einen Provider-Lauf (`data:<mime>;base64,...` im User-Content).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BildEingabe {
+    /// MIME-Typ des Bildes (z. B. `image/png`).
     pub mime: String,
+    /// Rohe Bildbytes.
     pub daten: Vec<u8>,
 }
 
 /// Spezifikation eines Provider-Laufs.
 #[derive(Clone)]
 pub struct ProviderLaufSpez {
+    /// Eindeutige Kennung dieses Laufs.
     pub run_id: RunId,
+    /// Lease-Eigentuemer im Ledger.
     pub owner: String,
+    /// Lease-Dauer in Millisekunden.
     pub lease_ms: u64,
+    /// Akteurskennung fuer Ereignisse im Ledger.
     pub actor_id: String,
+    /// Aufgabentext fuer das Modell.
     pub prompt: String,
+    /// Anbieterprofil mit URL, Modell und Protokollregeln.
     pub profil: AnbieterProfil,
+    /// API-Schluessel (leer bei lokalem Anbieter ohne Auth).
     pub schluessel: String,
     /// Das eigene kalnor-Binary; dient als Trampolin und Werkzeug-Ziel.
     pub programm: PathBuf,
+    /// Wurzelverzeichnis der cgroup v2 fuer das Werkzeug-Kind.
     pub cgroup_wurzel: PathBuf,
+    /// Arbeitsverzeichnis des Laufs und Werkzeug-Kinds.
     pub arbeitsverzeichnis: PathBuf,
+    /// Optionale Gesamtlaufzeitbegrenzung.
     pub timeout: Option<Duration>,
+    /// Maximale Anzahl Modellrunden pro Lauf.
     pub max_runden: usize,
+    /// Optionale PID-Datei fuer Recovery und Signalsteuerung.
     pub pid_datei: Option<PathBuf>,
+    /// Optionales Verzeichnis fuer den Rohstrom-Mitschnitt.
     pub rohstrom_verzeichnis: Option<PathBuf>,
     /// Zugriffsstufe des Werkzeug-Kinds.
     pub zugriff: Zugriff,
@@ -257,7 +275,9 @@ impl ProviderLaufSpez {
 /// Ergebnis eines abgeschlossenen Provider-Laufs.
 #[derive(Debug, Clone)]
 pub struct ProviderLaufErgebnis {
+    /// Abgebildetes `run_finished`-Ereignis fuer das Ledger.
     pub beendet: LaufBeendet,
+    /// Persistiertes Abschlussergebnis aus dem Ledger.
     pub lauf_ergebnis: LaufErgebnis,
 }
 
@@ -266,6 +286,11 @@ pub struct ProviderLaufErgebnis {
 pub trait WerkzeugAusfuehrer {
     /// Fuehrt ein Werkzeug aus und wartet hoechstens `frist`; ein gesetztes
     /// `abbruch` beendet das Warten mit `Abgebrochen`.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn Ausfuehrung, Frist, Abbruch oder das
+    /// Werkzeugprotokoll fehlschlagen.
     fn ausfuehren(
         &mut self,
         name: &str,
@@ -275,6 +300,11 @@ pub trait WerkzeugAusfuehrer {
     ) -> Result<crate::werkzeug_kind::WerkzeugErgebnis, ProviderFehler>;
 
     /// Beendet das Kind und raeumt auf; idempotent.
+    ///
+    /// # Errors
+    ///
+    /// Liefert `ProviderFehler`, wenn das Kind oder seine Lauf-cgroup nicht
+    /// sauber beendet werden koennen.
     fn beenden(&mut self, frist: Duration) -> Result<(), ProviderFehler>;
 
     /// Lauf-cgroup, der zusaetzliche Prozesse beitreten sollen; `None` ohne.
@@ -285,6 +315,12 @@ pub trait WerkzeugAusfuehrer {
 
 /// Fuehrt einen Provider-Lauf aus: Lauf starten, Werkzeugschleife, atomar
 /// abschliessen.
+///
+/// # Errors
+///
+/// Liefert `ProviderFehler`, wenn URL-Pruefung, Session-Erzeugung,
+/// Ledger-Start/Abschluss, Vorstart, Erweiterung, Werkzeug-Kind oder
+/// Modellantwort fehlschlagen.
 pub fn provider_lauf<L, T, F, W>(
     lauf: &Arc<L>,
     spez: &ProviderLaufSpez,
@@ -298,21 +334,7 @@ where
     F: FnOnce(&ProviderLaufSpez) -> Result<W, ProviderFehler>,
     W: WerkzeugAusfuehrer + Send + 'static,
 {
-    // Eine gesetzte Ueberschreibung `KALNOR_PROVIDER_BASE_URL` gilt nur mit Loopback (E7).
-    crate::profil::basis_url_ueberschreibung_pruefen()
-        .map_err(|e| ProviderFehler::Bedienung(e.to_string()))?;
-    // Sicherheitsgrenze: Klasse local geht nur an Loopback; vor jedem Lauf.
-    if spez.profil.klasse == kalnor_sandbox::Vertraulichkeitsklasse::LocalOnly {
-        crate::profil::loopback_url_pruefen(&spez.profil.base_url)
-            .map_err(|e| ProviderFehler::NichtLoopback(e.to_string()))?;
-    } else {
-        // S1 auch vor dem Start: kein Lauf gegen eine Adresse, an die kein Schluessel darf.
-        crate::profil::externe_url_pruefen(
-            &spez.profil.base_url,
-            spez.profil.auth.mit_schluessel(),
-        )
-        .map_err(|grund| ProviderFehler::Bedienung(format!("Anbieter-Adresse {grund}")))?;
-    }
+    pruefe_lauf_url(&spez.profil)?;
     let ablauf = Ablaeufe::neu(lauf.as_ref());
     let session_id = match &spez.sitzung {
         Some(sitzung) => sitzung.clone(),
@@ -320,66 +342,26 @@ where
     };
     let mut spez_mit_session = spez.clone();
     spez_mit_session.session_id_aktuell = Some(session_id.clone());
-    let spez = &spez_mit_session;
-    let gestartet = LaufGestartet {
-        backend: spez.profil.name.clone(),
-        session_id: Wert::Bekannt(session_id.clone()),
-        model: Wert::Bekannt(spez.profil.modell.clone()),
-        cwd: Wert::Bekannt(spez.arbeitsverzeichnis.to_string_lossy().into_owned()),
-        server: spez.profil.server.clone(),
-        server_kind: spez.profil.server_art.clone(),
-        mcp: spez.auswahl.as_ref().map(|a| a.mcp.clone()),
-        mcp_write: spez.auswahl.as_ref().map(|a| a.mcp_write.clone()),
-        allow_risk: spez.auswahl.as_ref().map(|a| a.allow_risk),
-        skills: spez.auswahl.as_ref().map(|a| a.skills.clone()),
-        reasoning: spez.profil.reasoning_effort.clone(),
-        workcopy_id: spez.workcopy_id.clone(),
-        effort: spez.profil.reasoning_effort.clone(),
-    };
+    let gestartet = baue_gestartet(&spez_mit_session, &session_id);
     let lease = ablauf.starten(
-        &spez.run_id,
-        &spez.owner,
-        spez.lease_ms,
-        &spez.actor_id,
+        &spez_mit_session.run_id,
+        &spez_mit_session.owner,
+        spez_mit_session.lease_ms,
+        &spez_mit_session.actor_id,
         &jetzt_ts(),
         gestartet,
     )?;
-    let mut spez_mit_session = spez_mit_session;
     spez_mit_session.lease_epoche = lease.epoche;
     let spez = &spez_mit_session;
 
-    let renewer_lauf = Arc::clone(lauf);
-    let (stop_sender, stop_empfaenger) = std::sync::mpsc::sync_channel::<()>(1);
-    let erneuerer_intervall = Duration::from_millis((spez.lease_ms / 3).max(1));
     let verloren = Arc::new(AtomicBool::new(false));
-    let renewer_abbruch = abbruch.clone();
-    let renewer_verloren = Arc::clone(&verloren);
-    let renewer_run_id = spez.run_id.clone();
-    let renewer_owner = spez.owner.clone();
-    let renewer_epoche = lease.epoche;
-    let renewer_lease_ms = spez.lease_ms;
-    let renewer = std::thread::spawn(move || {
-        loop {
-            match stop_empfaenger.recv_timeout(erneuerer_intervall) {
-                Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
-                Err(RecvTimeoutError::Timeout) => {}
-            }
-            let ablauf = Ablaeufe::neu(renewer_lauf.as_ref());
-            if ablauf
-                .lease_erneuern(
-                    &renewer_run_id,
-                    &renewer_owner,
-                    renewer_epoche,
-                    renewer_lease_ms,
-                )
-                .is_err()
-            {
-                renewer_verloren.store(true, Ordering::Relaxed);
-                renewer_abbruch.ausloesen();
-                break;
-            }
-        }
-    });
+    let (stop_sender, renewer) = starte_lease_erneuerer(
+        Arc::clone(lauf),
+        spez,
+        lease.epoche,
+        abbruch.clone(),
+        Arc::clone(&verloren),
+    );
 
     let start = Instant::now();
     let mut werkzeug = werkzeug_fabrik(spez);
@@ -391,7 +373,132 @@ where
         .map(|verzeichnis| ProviderRohstrom::oeffnen(verzeichnis, &spez.run_id))
         .transpose();
 
-    let ende = match (&mut werkzeug, &mut rohstrom) {
+    let ende = lauf_mit_werkzeug(
+        lauf.as_ref(),
+        spez,
+        &session_id,
+        &transport,
+        &mut werkzeug,
+        &mut rohstrom,
+        abbruch,
+        start,
+    );
+    if let Some(wurzel) = &spez.live_wurzel {
+        live::loeschen(wurzel, &spez.run_id);
+    }
+    let beenden = aufraeumen_werkzeug_und_erweiterung(spez, &mut werkzeug);
+
+    drop(stop_sender);
+    let _ = renewer.join();
+    if let Ok(Some(mut rohstrom)) = rohstrom {
+        let _ = rohstrom.abschliessen();
+    }
+
+    let beendet = if verloren.load(Ordering::Relaxed) {
+        laufbeendet_fehler(
+            &ProviderFehler::Ledger("lease_verloren".to_owned()),
+            &spez.profil,
+        )
+    } else {
+        ergebnis_zu_laufbeendet(ende, beenden, &spez.profil)
+    };
+    let lauf_ergebnis = ablauf.abschliessen(
+        &spez.run_id,
+        &spez.owner,
+        lease.epoche,
+        &spez.actor_id,
+        &jetzt_ts(),
+        beendet.clone(),
+    )?;
+    Ok(ProviderLaufErgebnis {
+        beendet,
+        lauf_ergebnis,
+    })
+}
+
+fn pruefe_lauf_url(profil: &AnbieterProfil) -> Result<(), ProviderFehler> {
+    // Eine gesetzte Ueberschreibung `KALNOR_PROVIDER_BASE_URL` gilt nur mit Loopback (E7).
+    crate::profil::basis_url_ueberschreibung_pruefen()
+        .map_err(|e| ProviderFehler::Bedienung(e.to_string()))?;
+    // Sicherheitsgrenze: Klasse local geht nur an Loopback; vor jedem Lauf.
+    if profil.klasse == kalnor_sandbox::Vertraulichkeitsklasse::LocalOnly {
+        crate::profil::loopback_url_pruefen(&profil.base_url)
+            .map_err(|e| ProviderFehler::NichtLoopback(e.to_string()))?;
+    } else {
+        // S1 auch vor dem Start: kein Lauf gegen eine Adresse, an die kein Schluessel darf.
+        crate::profil::externe_url_pruefen(&profil.base_url, profil.auth.mit_schluessel())
+            .map_err(|grund| ProviderFehler::Bedienung(format!("Anbieter-Adresse {grund}")))?;
+    }
+    Ok(())
+}
+
+fn baue_gestartet(spez: &ProviderLaufSpez, session_id: &str) -> LaufGestartet {
+    LaufGestartet {
+        backend: spez.profil.name.clone(),
+        session_id: Wert::Bekannt(session_id.to_owned()),
+        model: Wert::Bekannt(spez.profil.modell.clone()),
+        cwd: Wert::Bekannt(spez.arbeitsverzeichnis.to_string_lossy().into_owned()),
+        server: spez.profil.server.clone(),
+        server_kind: spez.profil.server_art.clone(),
+        mcp: spez.auswahl.as_ref().map(|a| a.mcp.clone()),
+        mcp_write: spez.auswahl.as_ref().map(|a| a.mcp_write.clone()),
+        allow_risk: spez.auswahl.as_ref().map(|a| a.allow_risk),
+        skills: spez.auswahl.as_ref().map(|a| a.skills.clone()),
+        reasoning: spez.profil.reasoning_effort.clone(),
+        workcopy_id: spez.workcopy_id.clone(),
+        effort: spez.profil.reasoning_effort.clone(),
+    }
+}
+
+fn starte_lease_erneuerer<L: LaufSpeicher + Sync + Send + 'static + ?Sized>(
+    lauf: Arc<L>,
+    spez: &ProviderLaufSpez,
+    epoche: u64,
+    abbruch: Abbruch,
+    verloren: Arc<AtomicBool>,
+) -> (std::sync::mpsc::SyncSender<()>, std::thread::JoinHandle<()>) {
+    let (stop_sender, stop_empfaenger) = std::sync::mpsc::sync_channel::<()>(1);
+    let erneuerer_intervall = Duration::from_millis((spez.lease_ms / 3).max(1));
+    let run_id = spez.run_id.clone();
+    let owner = spez.owner.clone();
+    let lease_ms = spez.lease_ms;
+    let handle = std::thread::spawn(move || {
+        loop {
+            match stop_empfaenger.recv_timeout(erneuerer_intervall) {
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            let ablauf = Ablaeufe::neu(lauf.as_ref());
+            if ablauf
+                .lease_erneuern(&run_id, &owner, epoche, lease_ms)
+                .is_err()
+            {
+                verloren.store(true, Ordering::Relaxed);
+                abbruch.ausloesen();
+                break;
+            }
+        }
+    });
+    (stop_sender, handle)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn lauf_mit_werkzeug<L, T, W>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    transport: &Arc<T>,
+    werkzeug: &mut Result<W, ProviderFehler>,
+    rohstrom: &mut Result<Option<ProviderRohstrom>, ProviderFehler>,
+    abbruch: &Abbruch,
+    start: Instant,
+) -> Result<SchleifenEnde, ProviderFehler>
+where
+    L: LaufSpeicher + ?Sized,
+    T: ChatTransport + Send + Sync + 'static,
+    W: WerkzeugAusfuehrer,
+{
+    match (werkzeug, rohstrom) {
         (Ok(werkzeug), Ok(rohstrom)) => {
             // Vorstart (Autostart des lokalen Servers) als Teil des Laufs: die PID-Datei
             // steht, `kalnor kill` erreicht den Lauf; Lease und Zeitlimit laufen mit.
@@ -412,73 +519,48 @@ where
             };
             match erweiterung_start {
                 Ok(()) => provider_schleife(
-                    lauf.as_ref(),
-                    spez,
-                    &session_id,
-                    &transport,
-                    werkzeug,
-                    abbruch,
-                    rohstrom,
-                    start,
+                    lauf, spez, session_id, transport, werkzeug, abbruch, rohstrom, start,
                 ),
                 Err(fehler) => Err(fehler),
             }
         }
         (Err(fehler), _) => Err(fehler.clone()),
         (_, Err(fehler)) => Err(ProviderFehler::Rohstrom(fehler.to_string())),
-    };
-    // Die Live-Datei ist fluechtig: der Text steht im Ledger.
-    if let Some(wurzel) = &spez.live_wurzel {
-        live::loeschen(wurzel, &spez.run_id);
     }
+}
+
+fn aufraeumen_werkzeug_und_erweiterung<W: WerkzeugAusfuehrer>(
+    spez: &ProviderLaufSpez,
+    werkzeug: &mut Result<W, ProviderFehler>,
+) -> Result<(), ProviderFehler> {
     // MCP-Server vor dem Werkzeug-Kind beenden: sie liegen in derselben
     // Lauf-cgroup, die das Kind am Ende entfernt.
     let erweiterung_beenden = match &spez.erweiterung {
         Some(erweiterung) => erweiterung.beenden(),
         None => Ok(()),
     };
-
-    let beenden = match &mut werkzeug {
+    match werkzeug {
         Ok(werkzeug) => werkzeug.beenden(BEENDEN_FRIST),
         Err(_) => Ok(()),
     }
-    .and(erweiterung_beenden);
+    .and(erweiterung_beenden)
+}
 
-    drop(stop_sender);
-    let _ = renewer.join();
-    if let Ok(Some(mut rohstrom)) = rohstrom {
-        let _ = rohstrom.abschliessen();
-    }
-
-    if verloren.load(Ordering::Relaxed) {
-        let beendet = laufbeendet_fehler(
-            &ProviderFehler::Ledger("lease_verloren".to_owned()),
-            &spez.profil,
-        );
-        let lauf_ergebnis = ablauf.abschliessen(
-            &spez.run_id,
-            &spez.owner,
-            lease.epoche,
-            &spez.actor_id,
-            &jetzt_ts(),
-            beendet.clone(),
-        )?;
-        return Ok(ProviderLaufErgebnis {
-            beendet,
-            lauf_ergebnis,
-        });
-    }
-
-    let beendet = match ende {
+fn ergebnis_zu_laufbeendet(
+    ende: Result<SchleifenEnde, ProviderFehler>,
+    beenden: Result<(), ProviderFehler>,
+    profil: &AnbieterProfil,
+) -> LaufBeendet {
+    match ende {
         Ok(ende) => match beenden {
-            Ok(()) => laufbeendet_erfolg(ende, &spez.profil),
-            Err(fehler) => laufbeendet_fehler(&fehler, &spez.profil),
+            Ok(()) => laufbeendet_erfolg(ende, profil),
+            Err(fehler) => laufbeendet_fehler(&fehler, profil),
         },
         Err(fehler) => match beenden {
-            Ok(()) => laufbeendet_fehler(&fehler, &spez.profil),
+            Ok(()) => laufbeendet_fehler(&fehler, profil),
             // Auch nach einem Fehler: scheitert das Aufraeumen, muss es sichtbar sein.
             Err(aufraeumen) => {
-                let mut ende = laufbeendet_fehler(&fehler, &spez.profil);
+                let mut ende = laufbeendet_fehler(&fehler, profil);
                 let bisher = match &ende.detail {
                     Wert::Bekannt(text) => text.clone(),
                     _ => fehler.to_string(),
@@ -488,19 +570,7 @@ where
                 ende
             }
         },
-    };
-    let lauf_ergebnis = ablauf.abschliessen(
-        &spez.run_id,
-        &spez.owner,
-        lease.epoche,
-        &spez.actor_id,
-        &jetzt_ts(),
-        beendet.clone(),
-    )?;
-    Ok(ProviderLaufErgebnis {
-        beendet,
-        lauf_ergebnis,
-    })
+    }
 }
 
 enum SchleifenEnde {
@@ -686,6 +756,167 @@ where
     // Stufe `none`: keine Werkzeuge im Request, auch keine der Erweiterung.
     // Tool-Definitionen bleiben ab Turn 1 eingefroren (stabiler Prompt-Cache-Prefix).
     let tools = baue_tools(spez);
+    let mut spill_speicher = baue_spill_speicher(spez);
+    let mut anzeige = baue_anzeige_strom(spez);
+    let mut ohne_usage_option = false;
+    let mut rettungen = 0_usize;
+    let mut ungueltige_json_runden = 0_usize;
+    let mut arbeitsplan = Arbeitsplan::default();
+    let mut festfahr_waechter = FestfahrWaechter::default();
+    let mut anzahl_kompaktierungen = 0_usize;
+    let mut runde = 0_usize;
+    let frist_ende = berechne_frist_ende(start, spez.timeout)?;
+    let erweiterungs_abbruch = frist_ende.map(|ende| abbruch.mit_frist(ende));
+    while runde < spez.max_runden {
+        restzeit(abbruch, frist_ende)?;
+
+        // Kontext-Hygiene vor der Anfrage: zuerst Tier-1-Hysterese-Pruning,
+        // danach bei >=85% (und >=6 Runden) strukturierte Tier-2-Kompaktierung.
+        kontext_hygiene(
+            spez,
+            session_id,
+            nachrichten,
+            &arbeitsplan,
+            runde,
+            &mut anzahl_kompaktierungen,
+        );
+
+        let koerper = baue_anfrage_mit_log(spez, nachrichten, &tools, ohne_usage_option, rohstrom)?;
+        let dauer_start = Instant::now();
+        let (anfrage_ergebnis, strom_fehler) = anfrage_senden(
+            lauf,
+            spez,
+            &url,
+            &koerper,
+            transport,
+            abbruch,
+            frist_ende,
+            anzeige.as_mut(),
+            rohstrom,
+            &mut ohne_usage_option,
+            dauer_start,
+        );
+        let antwort = match anfrage_ergebnis {
+            Ok(antwort) => antwort,
+            Err(fehler) => {
+                if versuche_notfall_kompaktierung(
+                    spez,
+                    session_id,
+                    nachrichten,
+                    &arbeitsplan,
+                    runde,
+                    &fehler,
+                    &mut anzahl_kompaktierungen,
+                ) {
+                    continue;
+                }
+                return Err(fehler);
+            }
+        };
+        let (mut message, abgeschnitten) =
+            pruefe_antwort_kopf(lauf, spez, &antwort, strom_fehler, dauer_start, nachrichten)?;
+
+        let (tool_calls, markup_grund) =
+            text_aufrufe_retten(spez, &tools, runde, &mut message, &mut rettungen);
+        if tool_calls.is_empty() {
+            return schliesse_textrunde(
+                lauf,
+                spez,
+                session_id,
+                nachrichten,
+                &message,
+                abgeschnitten,
+                markup_grund,
+                runde,
+                rettungen,
+            );
+        }
+
+        fuehre_werkzeug_runde_aus(
+            lauf,
+            spez,
+            session_id,
+            &tools,
+            &tool_calls,
+            &mut message,
+            abgeschnitten,
+            werkzeug,
+            &mut arbeitsplan,
+            &mut spill_speicher,
+            nachrichten,
+            &mut festfahr_waechter,
+            runde,
+            &mut ungueltige_json_runden,
+            start,
+            abbruch,
+            frist_ende,
+            erweiterungs_abbruch.as_ref(),
+        )?;
+        runde += 1;
+    }
+
+    Err(ProviderFehler::MaxRunden)
+}
+
+fn berechne_frist_ende(
+    start: Instant,
+    timeout: Option<Duration>,
+) -> Result<Option<Instant>, ProviderFehler> {
+    timeout
+        .map(|timeout| {
+            start.checked_add(timeout).ok_or_else(|| {
+                ProviderFehler::Bedienung("Zeitlimit außerhalb des gültigen Bereichs".to_owned())
+            })
+        })
+        .transpose()
+}
+
+fn baue_anfrage_mit_log(
+    spez: &ProviderLaufSpez,
+    nachrichten: &[Value],
+    tools: &Value,
+    ohne_usage_option: bool,
+    rohstrom: &mut Option<ProviderRohstrom>,
+) -> Result<Value, ProviderFehler> {
+    let koerper = anfrage_koerper(
+        &spez.profil,
+        nachrichten,
+        tools,
+        spez.strom.then_some(!ohne_usage_option),
+    );
+    if let Some(rohstrom) = rohstrom {
+        rohstrom.zeile(&json!({"direction":"request","content": koerper}))?;
+    }
+    Ok(koerper)
+}
+
+fn versuche_notfall_kompaktierung(
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    nachrichten: &mut Vec<Value>,
+    arbeitsplan: &Arbeitsplan,
+    runde: usize,
+    fehler: &ProviderFehler,
+    anzahl_kompaktierungen: &mut usize,
+) -> bool {
+    if matches!(
+        fehler,
+        ProviderFehler::Http {
+            klasse: FehlerKlasse::ContextLength,
+            ..
+        }
+    ) && *anzahl_kompaktierungen < MAX_KOMPAKTIERUNGEN_PRO_LAUF
+        && kompaktiere_verlauf(nachrichten, &spez.prompt, arbeitsplan, runde, true)
+    {
+        *anzahl_kompaktierungen += 1;
+        let _ = speichere_sitzung(spez, session_id, nachrichten);
+        true
+    } else {
+        false
+    }
+}
+
+fn baue_spill_speicher(spez: &ProviderLaufSpez) -> SpillSpeicher {
     let spill_ordner = spez
         .daten_wurzel
         .as_ref()
@@ -694,10 +925,11 @@ where
             |wurzel| wurzel.join("spill"),
         )
         .join(spez.run_id.as_str());
-    let mut spill_speicher = SpillSpeicher::neu(spill_ordner);
+    SpillSpeicher::neu(spill_ordner)
+}
 
-    // Strom: Anzeige-Pfad (Live-Datei, Filter, Rohstrom-Diagnose) nur fuer Stromlaeufe.
-    let mut anzeige = spez.strom.then(|| {
+fn baue_anzeige_strom(spez: &ProviderLaufSpez) -> Option<AnzeigeStrom> {
+    spez.strom.then(|| {
         let live = spez
             .live_wurzel
             .as_deref()
@@ -706,81 +938,204 @@ where
             live,
             spez.profil.text_toolcall_rettung && spez.zugriff != Zugriff::Kein,
         )
-    });
-    let mut ohne_usage_option = false;
-    let mut rettungen = 0_usize;
-    let mut ungueltige_json_runden = 0_usize;
-    let mut arbeitsplan = Arbeitsplan::default();
-    let mut festfahr_waechter = FestfahrWaechter::default();
-    let mut anzahl_kompaktierungen = 0_usize;
-    let mut runde = 0_usize;
-    let frist_ende = spez
-        .timeout
-        .map(|timeout| {
-            start.checked_add(timeout).ok_or_else(|| {
-                ProviderFehler::Bedienung("Zeitlimit außerhalb des gültigen Bereichs".to_owned())
-            })
-        })
-        .transpose()?;
-    let erweiterungs_abbruch = frist_ende.map(|ende| abbruch.mit_frist(ende));
-    while runde < spez.max_runden {
-        restzeit(abbruch, frist_ende)?;
+    })
+}
 
-        // Kontext-Hygiene vor der Anfrage: zuerst Tier-1-Hysterese-Pruning
-        // (High-Watermark 75% -> Batch-Prune auf Low-Watermark 50% des effektiven Budgets),
-        // danach bei >=85% (und >=6 Runden) strukturierte Tier-2-Kompaktierung.
-        let _ = kuerze_alte_werkzeugausgaben(nachrichten, spez.kontext_fenster_tokens);
-        if braucht_proaktive_kompaktierung(
-            nachrichten,
-            spez.kontext_fenster_tokens,
-            anzahl_kompaktierungen,
-        ) && kompaktiere_verlauf(nachrichten, &spez.prompt, &arbeitsplan, runde, false)
-        {
-            anzahl_kompaktierungen += 1;
-            let _ = speichere_sitzung(spez, session_id, nachrichten);
-        }
+fn kontext_hygiene(
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    nachrichten: &mut Vec<Value>,
+    arbeitsplan: &Arbeitsplan,
+    runde: usize,
+    anzahl_kompaktierungen: &mut usize,
+) {
+    let _ = kuerze_alte_werkzeugausgaben(nachrichten, spez.kontext_fenster_tokens);
+    if braucht_proaktive_kompaktierung(
+        nachrichten,
+        spez.kontext_fenster_tokens,
+        *anzahl_kompaktierungen,
+    ) && kompaktiere_verlauf(nachrichten, &spez.prompt, arbeitsplan, runde, false)
+    {
+        *anzahl_kompaktierungen += 1;
+        let _ = speichere_sitzung(spez, session_id, nachrichten);
+    }
+}
 
-        let koerper = anfrage_koerper(
-            &spez.profil,
+#[allow(clippy::too_many_arguments)]
+fn fuehre_werkzeug_runde_aus<L, W>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    tools: &Value,
+    tool_calls: &[Value],
+    message: &mut Value,
+    abgeschnitten: bool,
+    werkzeug: &mut W,
+    arbeitsplan: &mut Arbeitsplan,
+    spill_speicher: &mut SpillSpeicher,
+    nachrichten: &mut Vec<Value>,
+    festfahr_waechter: &mut FestfahrWaechter,
+    runde: usize,
+    ungueltige_json_runden: &mut usize,
+    start: Instant,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+    erweiterungs_abbruch: Option<&Abbruch>,
+) -> Result<(), ProviderFehler>
+where
+    L: LaufSpeicher + ?Sized,
+    W: WerkzeugAusfuehrer + ?Sized,
+{
+    let begleittext = inhalt_fuer_assistent_text(&spez.profil, message);
+    if !begleittext.trim().is_empty() {
+        haenge_an(
+            lauf,
+            &spez.run_id,
+            &spez.actor_id,
+            Payload::AssistantText(AssistentText {
+                text: begleittext,
+                partial: None,
+            }),
+        )?;
+    }
+    let (pruefungen, hat_ungueltiges_json, hat_gueltigen_aufruf) =
+        pruefe_und_bereinige_tool_calls(tool_calls, message);
+    nachrichten.push(assistent_nachricht(&spez.profil, message));
+    let mut runden_ergebnisse: Vec<(String, Value, Option<String>)> = Vec::new();
+    for (aufruf, pruefung) in tool_calls.iter().zip(&pruefungen) {
+        let ergebnis = werkzeug_aufruf_ausfuehren(
+            lauf,
+            spez,
+            tools,
+            aufruf,
+            pruefung,
+            abgeschnitten,
+            werkzeug,
+            arbeitsplan,
+            spill_speicher,
             nachrichten,
-            &tools,
-            spez.strom.then_some(!ohne_usage_option),
-        );
-        if let Some(rohstrom) = rohstrom {
-            rohstrom.zeile(&json!({"direction":"request","content": koerper}))?;
+            start,
+            abbruch,
+            frist_ende,
+            erweiterungs_abbruch,
+        )?;
+        runden_ergebnisse.push(ergebnis);
+    }
+    runde_nachbereiten(
+        spez,
+        session_id,
+        nachrichten,
+        &runden_ergebnisse,
+        festfahr_waechter,
+        runde,
+        abgeschnitten,
+        hat_ungueltiges_json,
+        hat_gueltigen_aufruf,
+        ungueltige_json_runden,
+        abbruch,
+        frist_ende,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn runde_nachbereiten(
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    nachrichten: &mut Vec<Value>,
+    runden_ergebnisse: &[(String, Value, Option<String>)],
+    festfahr_waechter: &mut FestfahrWaechter,
+    runde: usize,
+    abgeschnitten: bool,
+    hat_ungueltiges_json: bool,
+    hat_gueltigen_aufruf: bool,
+    ungueltige_json_runden: &mut usize,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+) -> Result<(), ProviderFehler> {
+    // Bereits ausgefuehrte Aufrufe behalten ihr echtes Ergebnis, auch
+    // wenn der Abbruch genau mit dem Abschluss zusammenfaellt.
+    restzeit(abbruch, frist_ende)?;
+    let refs: Vec<(&str, &Value, Option<&str>)> = runden_ergebnisse
+        .iter()
+        .map(|(n, a, f)| (n.as_str(), a, f.as_deref()))
+        .collect();
+    if let Some(hinweis) = festfahr_waechter.runde_auswerten(&refs) {
+        nachrichten.push(json!({"role": "user", "content": hinweis}));
+    } else if spez.max_runden >= 4 && runde + 2 == spez.max_runden {
+        nachrichten.push(json!({
+            "role": "user",
+            "content": "[HARNESS-HINWEIS: Nur noch 1 Werkzeug-Runde verbleibend. Schließe die laufende Arbeit ab oder gib eine knappe Zusammenfassung des erreichten Stands und offener Punkte.]",
+        }));
+    }
+
+    // Verlauf nach jeder Modellrunde sichern, damit ein Absturz oder
+    // Abbruch in der naechsten Runde nichts davon verliert.
+    speichere_sitzung(spez, session_id, nachrichten)?;
+    if !abgeschnitten && hat_ungueltiges_json && !hat_gueltigen_aufruf {
+        *ungueltige_json_runden += 1;
+        if *ungueltige_json_runden >= 3 {
+            return Err(ProviderFehler::Werkzeug(
+                "ungueltiges_argument_json".to_owned(),
+            ));
         }
-        let dauer_start = Instant::now();
-        let mut strom_fehler: Option<ProviderFehler> = None;
-        let anfrage_ergebnis = if let Some(anzeige) = anzeige.as_mut() {
-            anzeige.start();
-            match rufe_strom(
-                transport.as_ref(),
-                spez,
-                &url,
-                &koerper,
-                abbruch,
-                frist_ende,
-                anzeige,
-                rohstrom,
-                &mut ohne_usage_option,
-            ) {
-                Ok(abschluss) => {
-                    // `ende` steht vor `usage` und `assistant_text` im Ledger (und der Datei).
-                    let (grund, ende_text) = match &abschluss.ende {
-                        StromEnde::Regulaer => ("fertig", "regulaer".to_owned()),
-                        StromEnde::OhneDone => ("fertig", "ohne_done".to_owned()),
-                        StromEnde::Fehler(fehler) => (strom_grund(fehler), fehler.detail()),
-                    };
-                    anzeige.ende(grund);
-                    if let Some(rohstrom) = rohstrom {
-                        if let Some((text, ereignisse)) = anzeige.chunk_nehmen(true) {
-                            rohstrom.zeile(
-                                &json!({"direction":"chunk","text": text,"events": ereignisse}),
-                            )?;
-                        }
-                        let zeile = if abschluss.rahmen == 0
-                            && matches!(abschluss.ende, StromEnde::Regulaer)
-                        {
+    } else {
+        *ungueltige_json_runden = 0;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn anfrage_senden<L, T>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    url: &str,
+    koerper: &Value,
+    transport: &Arc<T>,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+    anzeige: Option<&mut AnzeigeStrom>,
+    rohstrom: &mut Option<ProviderRohstrom>,
+    ohne_usage_option: &mut bool,
+    dauer_start: Instant,
+) -> (
+    Result<crate::client::ApiAntwort, ProviderFehler>,
+    Option<ProviderFehler>,
+)
+where
+    L: LaufSpeicher + ?Sized,
+    T: ChatTransport + Send + Sync + 'static,
+{
+    if let Some(anzeige) = anzeige {
+        anzeige.start();
+        let mut strom_fehler = None;
+        let ergebnis = match rufe_strom(
+            transport.as_ref(),
+            spez,
+            url,
+            koerper,
+            abbruch,
+            frist_ende,
+            anzeige,
+            rohstrom,
+            ohne_usage_option,
+        ) {
+            Ok(abschluss) => {
+                // `ende` steht vor `usage` und `assistant_text` im Ledger (und der Datei).
+                let (grund, ende_text) = match &abschluss.ende {
+                    StromEnde::Regulaer => ("fertig", "regulaer".to_owned()),
+                    StromEnde::OhneDone => ("fertig", "ohne_done".to_owned()),
+                    StromEnde::Fehler(fehler) => (strom_grund(fehler), fehler.detail()),
+                };
+                anzeige.ende(grund);
+                if let Some(rohstrom) = rohstrom {
+                    if let Some((text, ereignisse)) = anzeige.chunk_nehmen(true)
+                        && let Err(e) = rohstrom
+                            .zeile(&json!({"direction":"chunk","text": text,"events": ereignisse}))
+                    {
+                        return (Err(e), None);
+                    }
+                    let zeile =
+                        if abschluss.rahmen == 0 && matches!(abschluss.ende, StromEnde::Regulaer) {
                             json!({"direction":"response","content": abschluss.antwort.koerper})
                         } else {
                             json!({
@@ -791,539 +1146,593 @@ where
                                 "erste_ms": abschluss.erste_ms,
                             })
                         };
-                        rohstrom.zeile(&zeile)?;
-                        rohstrom.leeren()?;
+                    if let Err(e) = rohstrom.zeile(&zeile).and_then(|()| rohstrom.leeren()) {
+                        return (Err(e), None);
                     }
-                    if let StromEnde::Fehler(fehler) = abschluss.ende {
-                        strom_fehler = Some(fehler);
-                    }
-                    Ok(abschluss.antwort)
                 }
-                Err(fehler) => {
-                    anzeige.ende(strom_grund(&fehler));
-                    Err(fehler)
+                if let StromEnde::Fehler(fehler) = abschluss.ende {
+                    strom_fehler = Some(fehler);
                 }
+                Ok(abschluss.antwort)
             }
-        } else {
-            // Antwortfrist oder abgerissene Antwort einer Anfrage ohne Strom (Anthropic): die
-            // Generierung kann gelaufen und berechnet sein. Das Ledger bekommt dafuer ein
-            // `usage` mit unbekannten Zaehlern (der Anbieter nennt nichts); der Fehler selbst
-            // wird nach den Regeln der Klasse wiederholt, soweit die Restzeit es erlaubt.
-            let mut fehlversuch = |fehler: &ProviderFehler| {
-                if spez.profil.protokoll == Protokoll::AnthropicMessages
-                    && match fehler {
-                        ProviderFehler::Netzwerk(text) => {
-                            !text.starts_with(crate::client::VERBINDUNG)
-                        }
-                        ProviderFehler::Zeitueberschritten => true,
-                        _ => false,
-                    }
-                {
-                    let ms = u64::try_from(dauer_start.elapsed().as_millis()).unwrap_or(u64::MAX);
-                    let _ = haenge_an(
-                        lauf,
-                        &spez.run_id,
-                        &spez.actor_id,
-                        Payload::Usage(unbekannte_nutzung(
-                            &spez.profil,
-                            ms,
-                            json!({"antwort":"fehlt_moeglicherweise_berechnet"}),
-                        )),
-                    );
-                }
-            };
-            match rufe_mit_wiederholung(
-                transport,
-                spez,
-                &url,
-                &koerper,
-                abbruch,
-                frist_ende,
-                &mut fehlversuch,
-            ) {
-                Ok(antwort) => {
-                    if let Some(rohstrom) = rohstrom {
-                        rohstrom
-                            .zeile(&json!({"direction":"response","content": antwort.koerper}))?;
-                    }
-                    Ok(antwort)
-                }
-                Err(fehler) => Err(fehler),
-            }
-        };
-        let antwort = match anfrage_ergebnis {
-            Ok(antwort) => antwort,
             Err(fehler) => {
-                if matches!(
-                    &fehler,
-                    ProviderFehler::Http {
-                        klasse: FehlerKlasse::ContextLength,
-                        ..
-                    }
-                ) && anzahl_kompaktierungen < MAX_KOMPAKTIERUNGEN_PRO_LAUF
-                    && kompaktiere_verlauf(nachrichten, &spez.prompt, &arbeitsplan, runde, true)
-                {
-                    anzahl_kompaktierungen += 1;
-                    let _ = speichere_sitzung(spez, session_id, nachrichten);
-                    continue;
-                }
-                return Err(fehler);
+                anzeige.ende(strom_grund(&fehler));
+                Err(fehler)
             }
         };
-        let duration_ms = u64::try_from(dauer_start.elapsed().as_millis()).unwrap_or(u64::MAX);
-
-        // Fehler oder Abbruch nach dem ersten Inhalt: `usage` mit unbekannten Zaehlern und
-        // bekannter Dauer, der sichtbare Teiltext als `assistant_text` mit `partial: true`
-        // (contract 0.25.0; das Ledger schwaerzt Geheimnisse beim Anhaengen) und in die
-        // Sitzungsdatei; angefangene Werkzeugaufrufe werden verworfen.
-        if let Some(fehler) = strom_fehler {
-            let (message, _usage, modell, id) = zerlege_antwort(&antwort);
-            let zaehler = tokenzaehler(&spez.profil, &json!({}));
-            let nutzung = Nutzung {
-                input_tokens: zaehler.input_uncached,
-                output_tokens: zaehler.output,
-                cache_read_tokens: zaehler.cache_read,
-                cache_write_tokens: zaehler.cache_write,
-                reasoning_tokens: zaehler.reasoning,
-                cost_micro_usd: Wert::Unbekannt,
-                models: vec![modell],
-                provider: spez.profil.name.clone(),
-                provider_request_id: id,
-                raw: json!({"strom":"abgebrochen"}),
-                duration_ms: Some(Wert::Bekannt(duration_ms)),
-            };
-            haenge_an(lauf, &spez.run_id, &spez.actor_id, Payload::Usage(nutzung))?;
-            let teil = message
-                .as_ref()
-                .and_then(|m| m.get("content"))
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if !teil.trim().is_empty() {
-                let sichtbar = inhalt_fuer_assistent_text(
-                    &spez.profil,
-                    &json!({"role":"assistant","content": teil}),
-                );
-                if !sichtbar.trim().is_empty() {
-                    haenge_an(
-                        lauf,
-                        &spez.run_id,
-                        &spez.actor_id,
-                        Payload::AssistantText(AssistentText {
-                            text: sichtbar,
-                            partial: Some(true),
-                        }),
-                    )?;
-                }
-                nachrichten.push(assistent_nachricht(
-                    &spez.profil,
-                    &json!({"role":"assistant","content": teil}),
-                ));
-            }
-            return Err(fehler);
-        }
-
-        let (message, usage, modell, id) = zerlege_antwort(&antwort);
-        let zaehler = tokenzaehler(&spez.profil, &usage);
-        let nutzung = Nutzung {
-            input_tokens: zaehler.input_uncached,
-            output_tokens: zaehler.output,
-            cache_read_tokens: zaehler.cache_read,
-            cache_write_tokens: zaehler.cache_write,
-            reasoning_tokens: zaehler.reasoning,
-            cost_micro_usd: Wert::Unbekannt,
-            models: verbuchtes_modell(&spez.profil, modell),
-            provider: spez.profil.name.clone(),
-            provider_request_id: id,
-            raw: usage,
-            duration_ms: Some(Wert::Bekannt(duration_ms)),
-        };
-        // Kosten zuerst verbuchen: auch eine Antwort ohne Nachricht hat Tokens verbraucht.
-        haenge_an(lauf, &spez.run_id, &spez.actor_id, Payload::Usage(nutzung))?;
-        if ist_inhaltsfilter(&antwort) {
-            return Err(inhaltsfilter_fehler(&antwort));
-        }
-        let finish = antwort
-            .koerper
-            .pointer("/choices/0/finish_reason")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        // Der Anbieter meldet, dass die Antwort das Kontextfenster gefuellt hat.
-        if finish == "context_length_exceeded" {
-            return Err(ProviderFehler::Http {
-                status: antwort.status,
-                code: Some("model_context_window_exceeded".to_owned()),
-                detail: "model_context_window_exceeded".to_owned(),
-                klasse: FehlerKlasse::ContextLength,
-                retry_after: None,
-            });
-        }
-        // `length`: die Ausgabegrenze hat die Antwort abgeschnitten (beide Protokolle).
-        let abgeschnitten = finish == "length";
-        let Some(mut message) = message else {
-            return Err(ProviderFehler::Http {
-                status: antwort.status,
-                code: antwort.fehler_code.clone(),
-                detail: "Antwort ohne choices[0].message".to_owned(),
-                klasse: FehlerKlasse::Other,
-                retry_after: None,
-            });
-        };
-
-        let mut tool_calls = message
-            .get("tool_calls")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let mut markup_grund = None;
-        // Rettung nur ohne strukturierte tool_calls und nur, wenn Werkzeuge angeboten wurden.
-        if tool_calls.is_empty()
-            && spez.profil.text_toolcall_rettung
-            && spez.zugriff != Zugriff::Kein
-        {
-            let text = inhalt_ohne_think(&message);
-            match textaufruf::auswerten(&text, &tools) {
-                Textaufrufe::Keine => {}
-                Textaufrufe::Unbrauchbar { grund } => markup_grund = Some(grund),
-                Textaufrufe::Aufrufe { aufrufe, text } => {
-                    tool_calls = aufrufe
-                        .iter()
-                        .enumerate()
-                        .map(|(index, aufruf)| {
-                            json!({
-                                "id": format!("rettung_{runde}_{index}"),
-                                "type": "function",
-                                "function": {
-                                    "name": aufruf.name,
-                                    "arguments": aufruf.argumente.to_string(),
-                                }
-                            })
-                        })
-                        .collect();
-                    rettungen += tool_calls.len();
-                    message["content"] = json!(text);
-                    message["tool_calls"] = Value::Array(tool_calls.clone());
-                }
-            }
-        }
-        if tool_calls.is_empty() {
-            let text = inhalt_fuer_assistent_text(&spez.profil, &message);
-            haenge_an(
-                lauf,
-                &spez.run_id,
-                &spez.actor_id,
-                Payload::AssistantText(AssistentText {
-                    text,
-                    partial: None,
-                }),
-            )?;
-            nachrichten.push(assistent_nachricht(&spez.profil, &message));
-            speichere_sitzung(spez, session_id, nachrichten)?;
-            // Abgeschnittene Schlussantwort: kein erfolgreicher Lauf.
-            if abgeschnitten {
-                return Err(ProviderFehler::AusgabeAbgeschnitten);
-            }
-            if let Some(grund) = markup_grund {
-                return Ok(SchleifenEnde::MarkupUnbrauchbar {
-                    runden: runde + 1,
-                    rettungen,
-                    grund,
-                });
-            }
-            return Ok(SchleifenEnde::Fertig {
-                runden: runde + 1,
-                rettungen,
-            });
-        }
-
-        // Begleittext einer Werkzeugrunde ("Ich lese jetzt ...") gehoert ins
-        // Ledger, und zwar vor die zugehoerigen tool_call-Ereignisse.
-        let begleittext = inhalt_fuer_assistent_text(&spez.profil, &message);
-        if !begleittext.trim().is_empty() {
-            haenge_an(
-                lauf,
-                &spez.run_id,
-                &spez.actor_id,
-                Payload::AssistantText(AssistentText {
-                    text: begleittext,
-                    partial: None,
-                }),
-            )?;
-        }
-        let pruefungen: Vec<Result<Value, String>> =
-            tool_calls.iter().map(pruefe_werkzeug_argumente).collect();
-        let mut hat_ungueltiges_json = false;
-        let mut hat_gueltigen_aufruf = false;
-        for (index, pruefung) in pruefungen.iter().enumerate() {
-            match pruefung {
-                Ok(_) => hat_gueltigen_aufruf = true,
-                Err(_) => {
-                    hat_ungueltiges_json = true;
-                    // Ungueltiges oder abgeschnittenes Argument-JSON in der Assistenten-Nachricht
-                    // immer durch `"{}"` ersetzen, damit Folge-Requests syntaktisch gueltig bleiben.
-                    if let Some(liste) = message.get_mut("tool_calls").and_then(Value::as_array_mut)
-                        && let Some(aufruf) = liste.get_mut(index)
-                        && let Some(f) = aufruf.get_mut("function")
-                    {
-                        f["arguments"] = json!("{}");
-                    }
-                }
-            }
-        }
-        // Auch im Anthropic-Messages-Pfad darf `tool_use.input` im Verlauf nie ein Nicht-Objekt
-        // bleiben, da `anfrage_umsetzen` bevorzugt `anthropic_content` sendet.
-        if let Some(bloecke) = message
-            .get_mut("anthropic_content")
-            .and_then(Value::as_array_mut)
-        {
-            for block in bloecke {
-                if block.get("type").and_then(Value::as_str) == Some("tool_use")
-                    && !block.get("input").is_some_and(Value::is_object)
-                {
-                    block["input"] = json!({});
-                }
-            }
-        }
-        nachrichten.push(assistent_nachricht(&spez.profil, &message));
-        let mut runden_ergebnisse: Vec<(String, Value, Option<String>)> = Vec::new();
-        for (aufruf, pruefung) in tool_calls.iter().zip(&pruefungen) {
-            restzeit(abbruch, frist_ende)?;
-            let call_id = aufruf
-                .get("id")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let name = aufruf
-                .pointer("/function/name")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let argumente = match pruefung {
-                Ok(argumente) => argumente.clone(),
-                Err(_) => json!({}),
-            };
-            haenge_an(
-                lauf,
-                &spez.run_id,
-                &spez.actor_id,
-                Payload::ToolCall(WerkzeugAufruf {
-                    call_id: call_id.clone(),
-                    name: name.clone(),
-                    input: argumente.clone(),
-                }),
-            )?;
-
-            if !abgeschnitten && let Err(json_fehler) = pruefung {
-                let meldung = ungueltiges_json_meldung(&tools, &name, json_fehler);
-                haenge_an(
-                    lauf,
-                    &spez.run_id,
-                    &spez.actor_id,
-                    Payload::ToolResult(EreignisWerkzeugErgebnis {
-                        call_id: call_id.clone(),
-                        output: meldung.clone(),
-                        is_error: Wert::Bekannt(true),
-                        exit_code: Wert::Unbekannt,
-                        images: Vec::new(),
-                    }),
-                )?;
-                nachrichten.push(werkzeug_nachricht(
-                    &spez.profil,
-                    &call_id,
-                    &name,
-                    &meldung,
-                    true,
-                ));
-                runden_ergebnisse.push((name, argumente, Some(meldung)));
-                continue;
-            }
-
-            // Auch nach dem Ledger-Schreiben vor lokalen Werkzeugen pruefen.
-            restzeit(abbruch, frist_ende)?;
-            let erweiterung = spez.erweiterung.as_ref().filter(|e| e.gehoert(&name));
-            let spill_ergebnis = if !abgeschnitten
-                && spez.zugriff != Zugriff::Kein
-                && name == "read_file"
-                && let Some(pfad) = argumente.get("path").and_then(Value::as_str)
-            {
-                spill_speicher.lese_datei(
-                    pfad,
-                    argumente.get("offset").and_then(Value::as_u64),
-                    argumente.get("limit").and_then(Value::as_u64),
-                    argumente.get("line_numbers").and_then(Value::as_bool),
-                )
-            } else {
-                None
-            };
-            let ergebnis = if abgeschnitten {
-                // Der Aufruf kam abgeschnitten an und wird nicht ausgefuehrt; das Modell
-                // bekommt ein Fehlerergebnis und die Runde geht weiter (append-only).
-                crate::werkzeug_kind::WerkzeugErgebnis {
-                    inhalt: String::new(),
-                    fehler: Some(ABGESCHNITTEN_ERGEBNIS.to_owned()),
-                    exit_code: None,
-                }
-            } else if spez.zugriff == Zugriff::Kein {
-                // Das Modell darf hier keine Werkzeuge aufrufen; ein erfundener Aufruf
-                // wird abgewiesen, ohne etwas zu starten.
-                crate::werkzeug_kind::WerkzeugErgebnis {
-                    inhalt: String::new(),
-                    fehler: Some("Keine Werkzeuge in dieser Zugriffsstufe (none).".to_owned()),
-                    exit_code: None,
-                }
-            } else if let Some(gelesen) = spill_ergebnis {
-                match gelesen {
-                    Ok(inhalt) => crate::werkzeug_kind::WerkzeugErgebnis {
-                        inhalt,
-                        fehler: None,
-                        exit_code: None,
-                    },
-                    Err(fehler) => crate::werkzeug_kind::WerkzeugErgebnis {
-                        inhalt: String::new(),
-                        fehler: Some(fehler),
-                        exit_code: Some(1),
-                    },
-                }
-            } else if name == WERKZEUG_UPDATE_PLAN {
-                match arbeitsplan.aktualisieren(&argumente) {
-                    Ok(ausgabe) => crate::werkzeug_kind::WerkzeugErgebnis {
-                        inhalt: ausgabe,
-                        fehler: None,
-                        exit_code: None,
-                    },
-                    Err(fehler) => crate::werkzeug_kind::WerkzeugErgebnis {
-                        inhalt: String::new(),
-                        fehler: Some(fehler),
-                        exit_code: Some(1),
-                    },
-                }
-            } else if let Some(erweiterung) = erweiterung {
-                let entscheidung = match erweiterung.freigabe_mit_argumenten(&name, &argumente) {
-                    Some((server, tool)) => {
-                        freigabe_einholen(
-                            lauf, spez, start, abbruch, &call_id, &server, &tool, &argumente,
-                        )?
-                        .0
-                    }
-                    None => FreigabeEntscheidung::Allow,
-                };
-                restzeit(abbruch, frist_ende)?;
-                match entscheidung {
-                    FreigabeEntscheidung::Allow => erweiterung.ausfuehren(
-                        &name,
-                        &argumente,
-                        erweiterungs_abbruch.as_ref().unwrap_or(abbruch),
-                    ),
-                    FreigabeEntscheidung::Deny => crate::werkzeug_kind::WerkzeugErgebnis {
-                        inhalt: String::new(),
-                        fehler: Some(
-                            "Freigabe abgelehnt: der Aufruf wurde nicht ausgeführt.".to_owned(),
-                        ),
-                        exit_code: None,
-                    },
-                }
-            } else {
-                let frist = werkzeug_frist(&name, &argumente).min(restzeit(abbruch, frist_ende)?);
-                werkzeug
-                    .ausfuehren(&name, &argumente, frist, abbruch)
-                    .map_err(|fehler| {
-                        // Die kuerzere Laufgrenze hat Vorrang vor einer fehlenden Kind-Antwort.
-                        restzeit(abbruch, frist_ende).err().unwrap_or(fehler)
-                    })?
-            };
-            let soll_spillen = ist_spill_werkzeug(&name, erweiterung.is_some());
-            let mut ergebnis = ergebnis;
-            if soll_spillen {
-                match &ergebnis.fehler {
-                    Some(fehler) => {
-                        if let Some(kompakt) =
-                            spill_speicher.verarbeite_ausgabe(&name, fehler, ergebnis.exit_code)
-                        {
-                            ergebnis.fehler = Some(kompakt);
-                        }
-                    }
-                    None => {
-                        if let Some(kompakt) =
-                            spill_speicher.verarbeite_ausgabe(&name, &ergebnis.inhalt, Some(0))
-                        {
-                            ergebnis.inhalt = kompakt;
-                        }
-                    }
-                }
-            }
-            let (is_error, exit_code, output) = match &ergebnis.fehler {
-                Some(fehler) => (
-                    Wert::Bekannt(true),
-                    Wert::Bekannt(ergebnis.exit_code.unwrap_or(1)),
-                    fehler.clone(),
-                ),
-                None => (
-                    Wert::Bekannt(false),
-                    Wert::Bekannt(0_i64),
-                    ergebnis.inhalt.clone(),
-                ),
-            };
-            // Das Modell bekommt denselben Text wie das Ledger. Bei einem
-            // Fehler ist das die Fehlermeldung (mit Kennzeichnung), sonst
-            // koennte es den Fehlschlag nicht erkennen und korrigieren.
-            let fuer_modell = match &ergebnis.fehler {
-                Some(fehler) => format!("Fehler: {fehler}"),
-                None => ergebnis.inhalt.clone(),
-            };
-            haenge_an(
-                lauf,
-                &spez.run_id,
-                &spez.actor_id,
-                Payload::ToolResult(EreignisWerkzeugErgebnis {
-                    call_id: call_id.clone(),
-                    output,
-                    is_error,
-                    exit_code,
-                    images: Vec::new(),
-                }),
-            )?;
-            nachrichten.push(werkzeug_nachricht(
-                &spez.profil,
-                &call_id,
-                &name,
-                &fuer_modell,
-                ergebnis.fehler.is_some(),
-            ));
-            runden_ergebnisse.push((name, argumente, ergebnis.fehler));
-        }
-
-        // Bereits ausgefuehrte Aufrufe behalten ihr echtes Ergebnis, auch
-        // wenn der Abbruch genau mit dem Abschluss zusammenfaellt.
-        restzeit(abbruch, frist_ende)?;
-        let refs: Vec<(&str, &Value, Option<&str>)> = runden_ergebnisse
-            .iter()
-            .map(|(n, a, f)| (n.as_str(), a, f.as_deref()))
-            .collect();
-        if let Some(hinweis) = festfahr_waechter.runde_auswerten(&refs) {
-            nachrichten.push(json!({"role": "user", "content": hinweis}));
-        } else if spez.max_runden >= 4 && runde + 2 == spez.max_runden {
-            nachrichten.push(json!({
-                "role": "user",
-                "content": "[HARNESS-HINWEIS: Nur noch 1 Werkzeug-Runde verbleibend. Schließe die laufende Arbeit ab oder gib eine knappe Zusammenfassung des erreichten Stands und offener Punkte.]",
-            }));
-        }
-
-        // Verlauf nach jeder Modellrunde sichern, damit ein Absturz oder
-        // Abbruch in der naechsten Runde nichts davon verliert.
-        speichere_sitzung(spez, session_id, nachrichten)?;
-        if !abgeschnitten && hat_ungueltiges_json && !hat_gueltigen_aufruf {
-            ungueltige_json_runden += 1;
-            if ungueltige_json_runden >= 3 {
-                return Err(ProviderFehler::Werkzeug(
-                    "ungueltiges_argument_json".to_owned(),
-                ));
-            }
-        } else {
-            ungueltige_json_runden = 0;
-        }
-        runde += 1;
+        return (ergebnis, strom_fehler);
     }
 
-    Err(ProviderFehler::MaxRunden)
+    // Antwortfrist oder abgerissene Antwort einer Anfrage ohne Strom (Anthropic): die
+    // Generierung kann gelaufen und berechnet sein. Das Ledger bekommt dafuer ein
+    // `usage` mit unbekannten Zaehlern (der Anbieter nennt nichts); der Fehler selbst
+    // wird nach den Regeln der Klasse wiederholt, soweit die Restzeit es erlaubt.
+    let mut fehlversuch = |fehler: &ProviderFehler| {
+        if spez.profil.protokoll == Protokoll::AnthropicMessages
+            && match fehler {
+                ProviderFehler::Netzwerk(text) => !text.starts_with(crate::client::VERBINDUNG),
+                ProviderFehler::Zeitueberschritten => true,
+                _ => false,
+            }
+        {
+            let ms = u64::try_from(dauer_start.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let _ = haenge_an(
+                lauf,
+                &spez.run_id,
+                &spez.actor_id,
+                Payload::Usage(unbekannte_nutzung(
+                    &spez.profil,
+                    ms,
+                    json!({"antwort":"fehlt_moeglicherweise_berechnet"}),
+                )),
+            );
+        }
+    };
+    let ergebnis = match rufe_mit_wiederholung(
+        transport,
+        spez,
+        url,
+        koerper,
+        abbruch,
+        frist_ende,
+        &mut fehlversuch,
+    ) {
+        Ok(antwort) => {
+            if let Some(rohstrom) = rohstrom
+                && let Err(e) =
+                    rohstrom.zeile(&json!({"direction":"response","content": antwort.koerper}))
+            {
+                Err(e)
+            } else {
+                Ok(antwort)
+            }
+        }
+        Err(fehler) => Err(fehler),
+    };
+    (ergebnis, None)
+}
+
+/// Fehler oder Abbruch nach dem ersten Inhalt: `usage` mit unbekannten Zaehlern und
+/// bekannter Dauer, der sichtbare Teiltext als `assistant_text` mit `partial: true`.
+fn strom_fehler_verbuchen<L: LaufSpeicher + ?Sized>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    antwort: &crate::client::ApiAntwort,
+    duration_ms: u64,
+    nachrichten: &mut Vec<Value>,
+) -> Result<(), ProviderFehler> {
+    let (message, _usage, modell, id) = zerlege_antwort(antwort);
+    let zaehler = tokenzaehler(&spez.profil, &json!({}));
+    let nutzung = Nutzung {
+        input_tokens: zaehler.input_uncached,
+        output_tokens: zaehler.output,
+        cache_read_tokens: zaehler.cache_read,
+        cache_write_tokens: zaehler.cache_write,
+        reasoning_tokens: zaehler.reasoning,
+        cost_micro_usd: Wert::Unbekannt,
+        models: vec![modell],
+        provider: spez.profil.name.clone(),
+        provider_request_id: id,
+        raw: json!({"strom":"abgebrochen"}),
+        duration_ms: Some(Wert::Bekannt(duration_ms)),
+    };
+    haenge_an(lauf, &spez.run_id, &spez.actor_id, Payload::Usage(nutzung))?;
+    let teil = message
+        .as_ref()
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if !teil.trim().is_empty() {
+        let sichtbar =
+            inhalt_fuer_assistent_text(&spez.profil, &json!({"role":"assistant","content": teil}));
+        if !sichtbar.trim().is_empty() {
+            haenge_an(
+                lauf,
+                &spez.run_id,
+                &spez.actor_id,
+                Payload::AssistantText(AssistentText {
+                    text: sichtbar,
+                    partial: Some(true),
+                }),
+            )?;
+        }
+        nachrichten.push(assistent_nachricht(
+            &spez.profil,
+            &json!({"role":"assistant","content": teil}),
+        ));
+    }
+    Ok(())
+}
+
+fn verbuche_usage<L: LaufSpeicher + ?Sized>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    usage: &Value,
+    modell: String,
+    id: Wert<String>,
+    duration_ms: u64,
+) -> Result<(), ProviderFehler> {
+    let zaehler = tokenzaehler(&spez.profil, usage);
+    let nutzung = Nutzung {
+        input_tokens: zaehler.input_uncached,
+        output_tokens: zaehler.output,
+        cache_read_tokens: zaehler.cache_read,
+        cache_write_tokens: zaehler.cache_write,
+        reasoning_tokens: zaehler.reasoning,
+        cost_micro_usd: Wert::Unbekannt,
+        models: verbuchtes_modell(&spez.profil, modell),
+        provider: spez.profil.name.clone(),
+        provider_request_id: id,
+        raw: usage.clone(),
+        duration_ms: Some(Wert::Bekannt(duration_ms)),
+    };
+    // Kosten zuerst verbuchen: auch eine Antwort ohne Nachricht hat Tokens verbraucht.
+    haenge_an(lauf, &spez.run_id, &spez.actor_id, Payload::Usage(nutzung))
+}
+
+fn text_aufrufe_retten(
+    spez: &ProviderLaufSpez,
+    tools: &Value,
+    runde: usize,
+    message: &mut Value,
+    rettungen: &mut usize,
+) -> (Vec<Value>, Option<String>) {
+    let mut tool_calls = message
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut markup_grund = None;
+    // Rettung nur ohne strukturierte tool_calls und nur, wenn Werkzeuge angeboten wurden.
+    if tool_calls.is_empty() && spez.profil.text_toolcall_rettung && spez.zugriff != Zugriff::Kein {
+        let text = inhalt_ohne_think(message);
+        match textaufruf::auswerten(&text, tools) {
+            Textaufrufe::Keine => {}
+            Textaufrufe::Unbrauchbar { grund } => markup_grund = Some(grund),
+            Textaufrufe::Aufrufe { aufrufe, text } => {
+                tool_calls = aufrufe
+                    .iter()
+                    .enumerate()
+                    .map(|(index, aufruf)| {
+                        json!({
+                            "id": format!("rettung_{runde}_{index}"),
+                            "type": "function",
+                            "function": {
+                                "name": aufruf.name,
+                                "arguments": aufruf.argumente.to_string(),
+                            }
+                        })
+                    })
+                    .collect();
+                *rettungen += tool_calls.len();
+                message["content"] = json!(text);
+                message["tool_calls"] = Value::Array(tool_calls.clone());
+            }
+        }
+    }
+    (tool_calls, markup_grund)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn schliesse_textrunde<L: LaufSpeicher + ?Sized>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    nachrichten: &mut Vec<Value>,
+    message: &Value,
+    abgeschnitten: bool,
+    markup_grund: Option<String>,
+    runde: usize,
+    rettungen: usize,
+) -> Result<SchleifenEnde, ProviderFehler> {
+    let text = inhalt_fuer_assistent_text(&spez.profil, message);
+    haenge_an(
+        lauf,
+        &spez.run_id,
+        &spez.actor_id,
+        Payload::AssistantText(AssistentText {
+            text,
+            partial: None,
+        }),
+    )?;
+    nachrichten.push(assistent_nachricht(&spez.profil, message));
+    speichere_sitzung(spez, session_id, nachrichten)?;
+    // Abgeschnittene Schlussantwort: kein erfolgreicher Lauf.
+    if abgeschnitten {
+        return Err(ProviderFehler::AusgabeAbgeschnitten);
+    }
+    if let Some(grund) = markup_grund {
+        return Ok(SchleifenEnde::MarkupUnbrauchbar {
+            runden: runde + 1,
+            rettungen,
+            grund,
+        });
+    }
+    Ok(SchleifenEnde::Fertig {
+        runden: runde + 1,
+        rettungen,
+    })
+}
+
+fn pruefe_und_bereinige_tool_calls(
+    tool_calls: &[Value],
+    message: &mut Value,
+) -> (Vec<Result<Value, String>>, bool, bool) {
+    let pruefungen: Vec<Result<Value, String>> =
+        tool_calls.iter().map(pruefe_werkzeug_argumente).collect();
+    let mut hat_ungueltiges_json = false;
+    let mut hat_gueltigen_aufruf = false;
+    for (index, pruefung) in pruefungen.iter().enumerate() {
+        match pruefung {
+            Ok(_) => hat_gueltigen_aufruf = true,
+            Err(_) => {
+                hat_ungueltiges_json = true;
+                // Ungueltiges oder abgeschnittenes Argument-JSON in der Assistenten-Nachricht
+                // immer durch `"{}"` ersetzen, damit Folge-Requests syntaktisch gueltig bleiben.
+                if let Some(liste) = message.get_mut("tool_calls").and_then(Value::as_array_mut)
+                    && let Some(aufruf) = liste.get_mut(index)
+                    && let Some(f) = aufruf.get_mut("function")
+                {
+                    f["arguments"] = json!("{}");
+                }
+            }
+        }
+    }
+    // Auch im Anthropic-Messages-Pfad darf `tool_use.input` im Verlauf nie ein Nicht-Objekt
+    // bleiben, da `anfrage_umsetzen` bevorzugt `anthropic_content` sendet.
+    if let Some(bloecke) = message
+        .get_mut("anthropic_content")
+        .and_then(Value::as_array_mut)
+    {
+        for block in bloecke {
+            if block.get("type").and_then(Value::as_str) == Some("tool_use")
+                && !block.get("input").is_some_and(Value::is_object)
+            {
+                block["input"] = json!({});
+            }
+        }
+    }
+    (pruefungen, hat_ungueltiges_json, hat_gueltigen_aufruf)
+}
+
+fn pruefe_antwort_kopf<L: LaufSpeicher + ?Sized>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    antwort: &crate::client::ApiAntwort,
+    strom_fehler: Option<ProviderFehler>,
+    dauer_start: Instant,
+    nachrichten: &mut Vec<Value>,
+) -> Result<(Value, bool), ProviderFehler> {
+    let duration_ms = u64::try_from(dauer_start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    if let Some(fehler) = strom_fehler {
+        strom_fehler_verbuchen(lauf, spez, antwort, duration_ms, nachrichten)?;
+        return Err(fehler);
+    }
+    let (message, usage, modell, id) = zerlege_antwort(antwort);
+    verbuche_usage(lauf, spez, &usage, modell, id, duration_ms)?;
+    if ist_inhaltsfilter(antwort) {
+        return Err(inhaltsfilter_fehler(antwort));
+    }
+    let finish = antwort
+        .koerper
+        .pointer("/choices/0/finish_reason")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if finish == "context_length_exceeded" {
+        return Err(ProviderFehler::Http {
+            status: antwort.status,
+            code: Some("model_context_window_exceeded".to_owned()),
+            detail: "model_context_window_exceeded".to_owned(),
+            klasse: FehlerKlasse::ContextLength,
+            retry_after: None,
+        });
+    }
+    let abgeschnitten = finish == "length";
+    let Some(message) = message else {
+        return Err(ProviderFehler::Http {
+            status: antwort.status,
+            code: antwort.fehler_code.clone(),
+            detail: "Antwort ohne choices[0].message".to_owned(),
+            klasse: FehlerKlasse::Other,
+            retry_after: None,
+        });
+    };
+    Ok((message, abgeschnitten))
+}
+
+fn melde_ungueltiges_json<L: LaufSpeicher + ?Sized>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    tools: &Value,
+    call_id: &str,
+    name: &str,
+    json_fehler: &str,
+    nachrichten: &mut Vec<Value>,
+) -> Result<String, ProviderFehler> {
+    let meldung = ungueltiges_json_meldung(tools, name, json_fehler);
+    haenge_an(
+        lauf,
+        &spez.run_id,
+        &spez.actor_id,
+        Payload::ToolResult(EreignisWerkzeugErgebnis {
+            call_id: call_id.to_owned(),
+            output: meldung.clone(),
+            is_error: Wert::Bekannt(true),
+            exit_code: Wert::Unbekannt,
+            images: Vec::new(),
+        }),
+    )?;
+    nachrichten.push(werkzeug_nachricht(
+        &spez.profil,
+        call_id,
+        name,
+        &meldung,
+        true,
+    ));
+    Ok(meldung)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn werkzeug_aufruf_ausfuehren<L, W>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    tools: &Value,
+    aufruf: &Value,
+    pruefung: &Result<Value, String>,
+    abgeschnitten: bool,
+    werkzeug: &mut W,
+    arbeitsplan: &mut Arbeitsplan,
+    spill_speicher: &mut SpillSpeicher,
+    nachrichten: &mut Vec<Value>,
+    start: Instant,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+    erweiterungs_abbruch: Option<&Abbruch>,
+) -> Result<(String, Value, Option<String>), ProviderFehler>
+where
+    L: LaufSpeicher + ?Sized,
+    W: WerkzeugAusfuehrer + ?Sized,
+{
+    restzeit(abbruch, frist_ende)?;
+    let call_id = aufruf
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let name = aufruf
+        .pointer("/function/name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let argumente = match pruefung {
+        Ok(argumente) => argumente.clone(),
+        Err(_) => json!({}),
+    };
+    haenge_an(
+        lauf,
+        &spez.run_id,
+        &spez.actor_id,
+        Payload::ToolCall(WerkzeugAufruf {
+            call_id: call_id.clone(),
+            name: name.clone(),
+            input: argumente.clone(),
+        }),
+    )?;
+
+    if !abgeschnitten && let Err(json_fehler) = pruefung {
+        let meldung =
+            melde_ungueltiges_json(lauf, spez, tools, &call_id, &name, json_fehler, nachrichten)?;
+        return Ok((name, argumente, Some(meldung)));
+    }
+
+    // Auch nach dem Ledger-Schreiben vor lokalen Werkzeugen pruefen.
+    restzeit(abbruch, frist_ende)?;
+    let erweiterung = spez.erweiterung.as_ref().filter(|e| e.gehoert(&name));
+    let mut ergebnis = werkzeug_ergebnis_ermitteln(
+        lauf,
+        spez,
+        &call_id,
+        &name,
+        &argumente,
+        abgeschnitten,
+        werkzeug,
+        arbeitsplan,
+        spill_speicher,
+        erweiterung,
+        start,
+        abbruch,
+        frist_ende,
+        erweiterungs_abbruch,
+    )?;
+    spill_auf_ergebnis_anwenden(spill_speicher, &name, erweiterung.is_some(), &mut ergebnis);
+    let (is_error, exit_code, output) = match &ergebnis.fehler {
+        Some(fehler) => (
+            Wert::Bekannt(true),
+            Wert::Bekannt(ergebnis.exit_code.unwrap_or(1)),
+            fehler.clone(),
+        ),
+        None => (
+            Wert::Bekannt(false),
+            Wert::Bekannt(0_i64),
+            ergebnis.inhalt.clone(),
+        ),
+    };
+    let fuer_modell = match &ergebnis.fehler {
+        Some(fehler) => format!("Fehler: {fehler}"),
+        None => ergebnis.inhalt.clone(),
+    };
+    haenge_an(
+        lauf,
+        &spez.run_id,
+        &spez.actor_id,
+        Payload::ToolResult(EreignisWerkzeugErgebnis {
+            call_id: call_id.clone(),
+            output,
+            is_error,
+            exit_code,
+            images: Vec::new(),
+        }),
+    )?;
+    nachrichten.push(werkzeug_nachricht(
+        &spez.profil,
+        &call_id,
+        &name,
+        &fuer_modell,
+        ergebnis.fehler.is_some(),
+    ));
+    Ok((name, argumente, ergebnis.fehler))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn werkzeug_ergebnis_ermitteln<L, W>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    call_id: &str,
+    name: &str,
+    argumente: &Value,
+    abgeschnitten: bool,
+    werkzeug: &mut W,
+    arbeitsplan: &mut Arbeitsplan,
+    spill_speicher: &mut SpillSpeicher,
+    erweiterung: Option<&Arc<dyn crate::erweiterung::LaufErweiterung>>,
+    start: Instant,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+    erweiterungs_abbruch: Option<&Abbruch>,
+) -> Result<crate::werkzeug_kind::WerkzeugErgebnis, ProviderFehler>
+where
+    L: LaufSpeicher + ?Sized,
+    W: WerkzeugAusfuehrer + ?Sized,
+{
+    let spill_ergebnis = if !abgeschnitten
+        && spez.zugriff != Zugriff::Kein
+        && name == "read_file"
+        && let Some(pfad) = argumente.get("path").and_then(Value::as_str)
+    {
+        spill_speicher.lese_datei(
+            pfad,
+            argumente.get("offset").and_then(Value::as_u64),
+            argumente.get("limit").and_then(Value::as_u64),
+            argumente.get("line_numbers").and_then(Value::as_bool),
+        )
+    } else {
+        None
+    };
+    if abgeschnitten {
+        return Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+            inhalt: String::new(),
+            fehler: Some(ABGESCHNITTEN_ERGEBNIS.to_owned()),
+            exit_code: None,
+        });
+    }
+    if spez.zugriff == Zugriff::Kein {
+        return Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+            inhalt: String::new(),
+            fehler: Some("Keine Werkzeuge in dieser Zugriffsstufe (none).".to_owned()),
+            exit_code: None,
+        });
+    }
+    if let Some(gelesen) = spill_ergebnis {
+        return Ok(match gelesen {
+            Ok(inhalt) => crate::werkzeug_kind::WerkzeugErgebnis {
+                inhalt,
+                fehler: None,
+                exit_code: None,
+            },
+            Err(fehler) => crate::werkzeug_kind::WerkzeugErgebnis {
+                inhalt: String::new(),
+                fehler: Some(fehler),
+                exit_code: Some(1),
+            },
+        });
+    }
+    if name == WERKZEUG_UPDATE_PLAN {
+        return Ok(match arbeitsplan.aktualisieren(argumente) {
+            Ok(ausgabe) => crate::werkzeug_kind::WerkzeugErgebnis {
+                inhalt: ausgabe,
+                fehler: None,
+                exit_code: None,
+            },
+            Err(fehler) => crate::werkzeug_kind::WerkzeugErgebnis {
+                inhalt: String::new(),
+                fehler: Some(fehler),
+                exit_code: Some(1),
+            },
+        });
+    }
+    if let Some(erweiterung) = erweiterung {
+        let entscheidung = match erweiterung.freigabe_mit_argumenten(name, argumente) {
+            Some((server, tool)) => {
+                freigabe_einholen(
+                    lauf, spez, start, abbruch, call_id, &server, &tool, argumente,
+                )?
+                .0
+            }
+            None => FreigabeEntscheidung::Allow,
+        };
+        restzeit(abbruch, frist_ende)?;
+        return Ok(match entscheidung {
+            FreigabeEntscheidung::Allow => {
+                erweiterung.ausfuehren(name, argumente, erweiterungs_abbruch.unwrap_or(abbruch))
+            }
+            FreigabeEntscheidung::Deny => crate::werkzeug_kind::WerkzeugErgebnis {
+                inhalt: String::new(),
+                fehler: Some("Freigabe abgelehnt: der Aufruf wurde nicht ausgeführt.".to_owned()),
+                exit_code: None,
+            },
+        });
+    }
+    let frist = werkzeug_frist(name, argumente).min(restzeit(abbruch, frist_ende)?);
+    werkzeug
+        .ausfuehren(name, argumente, frist, abbruch)
+        .map_err(|fehler| restzeit(abbruch, frist_ende).err().unwrap_or(fehler))
+}
+
+fn spill_auf_ergebnis_anwenden(
+    spill_speicher: &mut SpillSpeicher,
+    name: &str,
+    ist_erweiterung: bool,
+    ergebnis: &mut crate::werkzeug_kind::WerkzeugErgebnis,
+) {
+    if !ist_spill_werkzeug(name, ist_erweiterung) {
+        return;
+    }
+    match &ergebnis.fehler {
+        Some(fehler) => {
+            if let Some(kompakt) =
+                spill_speicher.verarbeite_ausgabe(name, fehler, ergebnis.exit_code)
+            {
+                ergebnis.fehler = Some(kompakt);
+            }
+        }
+        None => {
+            if let Some(kompakt) =
+                spill_speicher.verarbeite_ausgabe(name, &ergebnis.inhalt, Some(0))
+            {
+                ergebnis.inhalt = kompakt;
+            }
+        }
+    }
 }
 
 /// Haengt ein Ereignis an und wechselt in derselben Transaktion den Zustand.
