@@ -21189,3 +21189,33 @@ fn http_error_responses_include_stable_english_codes() {
 
     server.stoppen();
 }
+
+#[test]
+fn login_throttles_after_repeated_failures() {
+    let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
+    let mut server = server_starten(&daten, &home, &[]);
+    let url = server.pfad_url("/login?token=invalid");
+    let host = format!("kalnor.localhost:{}", server.port);
+
+    for _ in 0..10 {
+        let resp = agent()
+            .get(url.as_str())
+            .header("Host", &host)
+            .call()
+            .expect("GET /login invalid");
+        assert_eq!(resp.status().as_u16(), 401);
+    }
+
+    let throttled = agent()
+        .get(url.as_str())
+        .header("Host", &host)
+        .call()
+        .expect("GET /login throttled");
+    assert_eq!(throttled.status().as_u16(), 429);
+    assert!(throttled.headers().get("retry-after").is_some());
+    let body: Value =
+        serde_json::from_str(&throttled.into_body().read_to_string().unwrap()).unwrap();
+    assert_eq!(body["code"], "too_many_requests");
+
+    server.stoppen();
+}

@@ -171,6 +171,8 @@ mod tests {
         AppState {
             token_pfad: daten.join("web/token"),
             anmeldungs_sperre: Arc::new(Mutex::new(())),
+            login_throttle: Arc::new(Mutex::new(crate::web::auth::LoginThrottle::default())),
+            audit_sperre: Arc::new(Mutex::new(())),
             sitzungen: Sitzungen::neu(daten.join("web/sessions.json"), 9000),
             kinder: LaufendeKinder::neu(),
             abweisungs_drossel: AbweisungsDrossel::default(),
