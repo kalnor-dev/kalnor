@@ -207,6 +207,26 @@ mod tests {
             html.contains("<html lang=\"en\""),
             "index.html muss standardmaessig lang=\"en\" setzen"
         );
+        // Strip HTML comments before asserting no German umlauts remain in visible HTML.
+        let mut html_no_comments = String::with_capacity(html.len());
+        let mut scan = html;
+        while let Some(start) = scan.find("<!--") {
+            html_no_comments.push_str(&scan[..start]);
+            let after = &scan[start + 4..];
+            if let Some(end) = after.find("-->") {
+                scan = &after[end + 3..];
+            } else {
+                scan = "";
+                break;
+            }
+        }
+        html_no_comments.push_str(scan);
+        assert!(
+            !html_no_comments
+                .chars()
+                .any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'Ä' | 'Ö' | 'Ü' | 'ß')),
+            "index.html enthaelt noch deutsche Umlaute ausserhalb von Kommentaren"
+        );
         for attr in [
             "data-i18n=\"",
             "data-i18n-placeholder=\"",

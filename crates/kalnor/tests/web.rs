@@ -7870,7 +7870,9 @@ fn startansicht_hat_composer_mit_chips_und_gemeinsamer_tastenregel() {
 
     // Dialog „Neuer Lauf“ bleibt (Ketten, Zeitlimit, Werkzeuge), Denktiefe statt Effort
     assert!(html.contains("<dialog id=\"dlg-neu\""));
-    assert!(html.contains("for=\"neu-reasoning\">Denktiefe<"));
+    assert!(
+        html.contains("for=\"neu-reasoning\" data-i18n=\"ui.reasoning_depth\">Reasoning depth<")
+    );
     // Einstellung fuer die alte Belegung
     assert!(html.contains("id=\"ein-senden-strg\""));
     assert!(html.contains("Send with Ctrl+Enter (legacy layout)"));
@@ -10794,7 +10796,7 @@ fn router_vorschau_ist_nur_lesend_setzt_texte_nur_als_text_und_kennt_alle_filter
     );
     let html = include_str!("../src/web/index.html");
     assert!(html.contains("Router-Vorschau") && html.contains("Vorschau laden"));
-    assert!(html.contains("Die Vorschau startet nichts und ändert den Lauf nicht"));
+    assert!(html.contains("The preview starts nothing and does not change the run"));
 }
 
 /// R23 P5: Der Dialog „Neuer Lauf“ kennt die Wahl „Rollen: Router / Fest“ samt Obergrenze,
@@ -16391,7 +16393,7 @@ fn wissen_stufe_c_und_b_reste_ui_und_csp() {
     ] {
         assert!(html.contains(id), "index.html ohne {id}");
     }
-    assert!(html.contains("Bestätigen geht nur einzeln, neben dem ganzen Text."));
+    assert!(html.contains("Confirm items individually, next to the full text."));
 
     // Undo-Sekundenzaehler entfernt, Hinweiszeile laeuft still per setTimeout
     assert!(!html.contains("hinweis-rest"));
@@ -17333,7 +17335,7 @@ fn gespraechsfluss_ui_struktur_und_csp() {
     ] {
         assert!(html.contains(id), "index.html ohne {id}");
     }
-    assert!(html.contains("Neuer Abschnitt mit Gesprächskontext"));
+    assert!(html.contains("New section with conversation context"));
     assert!(!html.contains(" style="));
 
     let aktualisiere_freigabe = js
