@@ -59,11 +59,11 @@ assert.match(lage.meldung, /^1 Notiz \(Firma\) darf nicht an Kimi \(externe API\
 lage = notizSperrLage([priv, { id: "private/d.md", visibility: "privat" }, pub], "external", "DeepSeek");
 assert.strictEqual(lage.blockiert.length, 2);
 assert.deepStrictEqual(lage.erlaubt, [pub]);
-assert.match(lage.meldung, /^2 Notizen \(privat\) dürfen nicht an DeepSeek \(externe API\)/);
+assert.match(lage.meldung, /^2 Notizen \(privat\) cannot be sent to DeepSeek \(externe API\)/);
 
 lage = notizSperrLage([priv, firma], "external", "DeepSeek");
 assert.strictEqual(lage.blockiert.length, 2);
-assert.match(lage.meldung, /^2 Notizen \(privat und Firma\) dürfen nicht an DeepSeek \(externe API\)/);
+assert.match(lage.meldung, /^2 Notizen \(privat und Firma\) cannot be sent to DeepSeek \(externe API\)/);
 
 // ---------- wissenAuswahlBereich ----------
 const ids = ["a", "b", "c", "d"];

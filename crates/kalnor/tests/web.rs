@@ -6840,11 +6840,12 @@ fn fenstergeruest_breite_reset_und_tastatur() {
         return;
     }
     let verzeichnis = tempfile::tempdir().expect("Tempdir");
+    const TR_STUB: &str = "function tr(_k, f, p) { if (typeof f === 'string' && p) { let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{' + k + '}').join(String(v)); return t; } return f; }\n";
     let datei = verzeichnis.path().join("lauf.js");
     fs::write(
         &datei,
         format!(
-            "/* ---------- P1c: Fenstergerüst ----------{logik}\n{}",
+            "{TR_STUB}/* ---------- P1c: Fenstergerüst ----------{logik}\n{}",
             include_str!("js/layout_geruest.js")
         ),
     )
@@ -7270,7 +7271,7 @@ fn browser_chip_logik_waehlt_mcp_bestaetigt_und_sperrt_mit_grund() {
     fs::write(
         &datei,
         format!(
-            "/* ---------- Browser-Chip: Logik ----------{logik}\n{}",
+            "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n/* ---------- Browser-Chip: Logik ----------{logik}\n{}",
             include_str!("js/browser_chip.js")
         ),
     )
@@ -7321,7 +7322,7 @@ fn desktop_chip_logik_waehlt_mcp_bestaetigt_und_sperrt_mit_grund() {
     fs::write(
         &datei,
         format!(
-            "/* ---------- Browser-Chip: Logik ----------{browser}\n/* ---------- Desktop-Chip: Logik ----------{desktop}\n{}",
+            "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n/* ---------- Browser-Chip: Logik ----------{browser}\n/* ---------- Desktop-Chip: Logik ----------{desktop}\n{}",
             include_str!("js/desktop_chip.js")
         ),
     )
@@ -7355,7 +7356,7 @@ fn desktop_chip_hat_chip_bestaetigung_und_keine_zweite_mcp_logik() {
         assert!(html.contains(id), "index.html ohne {id}");
     }
     assert!(html.contains("Ja, nur dieses Mal"));
-    assert!(js.contains("Der Lauf darf \" + name + \" \" + n + (n === 1 ? \" Minute\" : \" Minuten\") + \" bedienen, ohne weitere Freigabe je Schritt. Hat die App keine Barrierefreiheit, fragt KDE zusätzlich. Nur für diesen Auftrag?"));
+    assert!(js.contains("Der Lauf darf \" + name + \" \" + n + (n === 1 ? \" Minute\" : \" Minuten\") + tr(\"app.s_2d2bb11c17\"") || js.contains("const DESKTOP_FRAGE") || js.contains("Allow for this task only?"));
     assert!(js.contains("api(\"/api/settings/desktop\")"));
     assert!(!js.contains("window.confirm(") && !js.contains("confirm(\""));
     // Keine zweite Auswahl: der Chip setzt die Haken des Dialogs und ruft aktualisiereMcp
@@ -7601,7 +7602,7 @@ fn browser_chip_hat_chip_bestaetigung_reiter_und_keine_zweite_mcp_logik() {
             "Browser-Dialog {verboten}"
         );
     }
-    assert!(js.contains("const BROWSER_FRAGE = \"Der Lauf kann deine angemeldeten Konten im Browser benutzen und Daten senden. Nur für diesen Auftrag?\";"));
+    assert!(js.contains("const BROWSER_FRAGE = tr(") && js.contains("This run can use your logged-in browser accounts and send data. Allow for this task only?"));
     // Panel: nur Liste, nie Bild oder data:-URL
     let panel = html
         .split("<div id=\"panel-browser\"")
@@ -10667,9 +10668,9 @@ fn ketten_oberflaeche_und_paritaet_mit_funktionen_md() {
         "/api/chains/defaults",
         "/api/chains/route",
         "/checks/",
-        "Bereit zur Übernahme",
-        "Bereit (ungeprüft)",
-        "Mängel offen",
+        "Ready to apply",
+        "Ready (unverified)",
+        "Issues open",
         "API-Gegenwert",
         "chain_reserved",
     ] {
@@ -10785,7 +10786,8 @@ fn router_vorschau_ist_nur_lesend_setzt_texte_nur_als_text_und_kennt_alle_filter
         "previous_not_in_ladder",
     ] {
         assert!(
-            code.contains(&format!("{code_name}: \"")),
+            code.contains(&format!("{code_name}: \""))
+                || code.contains(&format!("{code_name}: tr(\"")),
             "Text fuer {code_name} fehlt in der Router-Vorschau"
         );
     }
@@ -10858,9 +10860,9 @@ fn dialog_kennt_router_wahl_und_schrittleiste_zeigt_eskaliert_nur_als_text() {
         "eskaliert",
         "Eskaliert von",
         "Grund: ",
-        "Auslöser: ",
-        "Qualitätsgate nicht bestanden",
-        "Prüfung rot",
+        "Trigger: ",
+        "Quality gate failed",
+        "Check failed",
     ] {
         assert!(eskalation.contains(stueck), "Eskalation ohne {stueck}");
     }
@@ -10931,7 +10933,7 @@ fn router_vorschau_verschwindet_bei_jedem_ordner_und_klassenwechsel() {
     let datei = verzeichnis.path().join("lauf.js");
     fs::write(
         &datei,
-        format!("{kopf}\nconst RV = {{{rv}\nfunction routerVorschauVeraltet() {{{logik}\n(async () => {{{lauf}"),
+        format!("function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n{kopf}\nconst RV = {{{rv}\nfunction routerVorschauVeraltet() {{{logik}\n(async () => {{{lauf}"),
     )
     .expect("Skript");
     let aus = Command::new("node").arg(&datei).output().expect("node");
@@ -10971,7 +10973,7 @@ fn schrittleiste_zeigt_eskalierte_schritte_mit_grund_und_ausloeser() {
     fs::write(
         &datei,
         format!(
-            "{kopf}\n/* ---------- R23 P5: Eskalation in der Schrittleiste{stufen}\nfunction renderKetteLeiste{leiste}\n(async () => {{{lauf}"
+            "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n{kopf}\n/* ---------- R23 P5: Eskalation in der Schrittleiste{stufen}\nfunction renderKetteLeiste{leiste}\n(async () => {{{lauf}"
         ),
     )
     .expect("Skript");
@@ -11062,6 +11064,7 @@ const gerendert = [];
 function renderKette() {{ gerendert.push(K.status); }}
 const timer = [];
 const window = {{ setTimeout: (f, ms) => timer.push({{ f, ms }}) }};
+function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}
 async function ketteHoleStatus(gen) {{{code}
 (async () => {{
   antworten.push({{ state: "succeeded", folder_reserved: false, folder_release_pending: true }});
@@ -13773,11 +13776,11 @@ fn wissen_client_nutzt_nur_sichere_bausteine() {
     assert!(abschnitt.contains("mdBauen(") && abschnitt.contains("textContent"));
     // Stufe B: die Schreibknoepfe stehen im Client, Bestaetigen nie fuer mehrere.
     for knopf in [
-        "Bestätigen",
+        "Confirm",
         "Bearbeiten",
         "Verwerfen",
-        "Festhalten und bestätigen",
-        "Meine Änderung verwerfen",
+        "Record and confirm",
+        "Discard my change",
         "A gilt",
         "Neu formulieren",
     ] {
@@ -16100,7 +16103,7 @@ fn gui_usability_paket_a_regressionen() {
 
     // 4. Gesperrter Zugriffs-Chip gedaempft und mit Erklaerung
     assert!(css.contains(".cchip-zugriff:disabled"));
-    assert!(js.contains("ohne Projekt nicht änderbar"));
+    assert!(js.contains("locked without a project"));
 
     // 5. Modell-Popover mit hoeherem max-height und scrollIntoView
     assert!(css.contains("max-height: min(70dvh, 540px);"));
@@ -16316,7 +16319,7 @@ fn composer_bilder_ui_paste_und_csp() {
     assert!(js.contains("daten.task_images"));
     assert!(js.contains("auftrag-bild-link"));
     assert!(js.contains("auftrag-bild"));
-    assert!(js.contains("Das gewählte Modell unterstützt keine Bilder."));
+    assert!(js.contains("The selected model does not support images."));
     assert!(!js.contains("innerHTML"));
     assert!(!js.contains("blob:"));
 
@@ -16358,7 +16361,7 @@ fn wissen_mitgeben_logik_und_auswahlbereich() {
     fs::write(
         &datei,
         format!(
-            "/* ---------- Wissen mitgeben: Logik ----------{logik}\n{}",
+            "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n/* ---------- Wissen mitgeben: Logik ----------{logik}\n{}",
             include_str!("js/wissen_mitgeben.js")
         ),
     )
@@ -16418,9 +16421,9 @@ fn wissen_stufe_c_und_b_reste_ui_und_csp() {
     for muster in [
         "Mitgeben",
         "Nicht mitgeben",
-        "Prüfen lassen",
-        "Prüfe am aktuellen Stand, ob A oder B stimmt.",
-        "Prüfe diese Notiz am aktuellen Stand.",
+        "Review",
+        "Check against the current state whether A or B is right.",
+        "Check this note against the current state.",
         "/api/knowledge/discard-batch",
         "/api/knowledge/later",
         "mitgegeben: ",
@@ -19955,7 +19958,7 @@ fn layout_terminal_filter_und_docks_vollstaendig() {
         })
         .expect("Logik des Fenstergeruests");
     let script = format!(
-        "/* {logik}\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n/* {logik}\n\
          const assert = require('assert');\n\
          const std = layoutStandard(1600);\n\
          assert.strictEqual(std.docks.terminal.zone, 'arbeit');\n\
@@ -20060,7 +20063,7 @@ fn ui_modernisierung_pakete_vollstaendig() {
     let z_fn = &js[js.find("const ZUGRIFF_TEXTE").expect("ZUGRIFF_TEXTE")
         ..js.find("function leereFehler()").expect("leereFehler")];
     let script = format!(
-        "{z_fn}\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n{z_fn}\n\
          const assert = require('assert');\n\
          const b = {{ access: {{ labels: {{ full: 'Ausführen (Codex führt über Befehle aus)' }} }} }};\n\
          assert.strictEqual(zugriffKompakt('full', b), 'Ausführen');\n"

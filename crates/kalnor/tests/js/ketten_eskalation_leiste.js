@@ -102,10 +102,10 @@ function status(repair) {
   assert.equal(repair.marke.text, "eskaliert");
   assert.equal(
     repair.marke.titel,
-    "Eskaliert von deepseek:deepseek-flash auf kimi:kimi-k3.1-pro. Grund: Qualitätsgate nicht bestanden. Auslöser: Prüfung rot.",
+    "Eskaliert von deepseek:deepseek-flash auf kimi:kimi-k3.1-pro. Grund: Quality gate failed. Trigger: Check failed.",
   );
   assert.equal(
-    ketteEskalationText(Object.assign({}, eskaliert, { trigger: "review_findings" })).endsWith("Auslöser: Befunde des Reviews."),
+    ketteEskalationText(Object.assign({}, eskaliert, { trigger: "review_findings" })).endsWith("Trigger: Befunde des Reviews."),
     true,
   );
 
