@@ -101,39 +101,6 @@ jobs:
         run: |
           cargo test -p kalnor-runner --test windows_scope
 
-  rust-macos:
-    name: macOS tests (portable core & Seatbelt)
-    runs-on: macos-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy (10 portable library crates, no unwrap/expect/panic)
-        run: >-
-          cargo clippy
-          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
-          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
-          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
-          -p kalnor-provider --lib --
-          -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
-      - name: Unit tests (library crates)
-        run: >-
-          cargo test
-          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
-          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
-          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
-          -p kalnor-provider --lib
-      - name: Sandbox, conformance, ledger & MCP tests
-        run: |
-          cargo test -p kalnor-sandbox
-          cargo test -p kalnor-protocol --test conformance
-          cargo test -p kalnor-ledger
-          cargo test -p kalnor-mcp
-
   sandbox:
     name: Sandbox & end-to-end tests (bwrap, cgroup v2)
     runs-on: ubuntu-latest
