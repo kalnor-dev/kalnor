@@ -253,46 +253,14 @@ pub(crate) fn kette_aufraeumen(daten: &Daten, kette: &RunId) -> Meldung {
         hinweise.push(f);
     }
     // 3. Die Kette selbst: offen -> unknown (run_finished orphaned).
-    let mut kettenzustand = String::from("unbekannt");
-    if let Some(z) = &zustand
-        && !ist_terminal_zustand(&z.zustand)
-        && z.zustand != "unknown"
-    {
-        let toter_owner = match &owner {
-            Some(o) => Some(konfig::lease_owner_fuer(o.pid, o.startzeit)),
-            None => z.lease.as_ref().map(|l| l.owner.clone()),
-        };
-        match (konfig::lease_owner(), toter_owner) {
-            (Ok(me), toter) => {
-                match Ablaeufe::neu(daten.ledger.as_ref()).recover(
-                    kette,
-                    &me,
-                    LEASE_MS,
-                    "cli",
-                    &konfig::jetzt_ts(),
-                    toter.as_deref(),
-                ) {
-                    Ok(RecoveryErgebnis::Wiederhergestellt) => {
-                        kettenzustand = "unknown (orphaned)".to_owned()
-                    }
-                    Ok(RecoveryErgebnis::QueuedAbgebrochen) => {
-                        kettenzustand = "cancelled".to_owned()
-                    }
-                    Ok(RecoveryErgebnis::Unveraendert) => kettenzustand = "unveraendert".to_owned(),
-                    Err(f) => {
-                        aufgeraeumt = false;
-                        hinweise.push(format!("Kette nicht auf orphaned gesetzt: {f}"));
-                    }
-                }
-            }
-            (Err(f), _) => {
-                aufgeraeumt = false;
-                hinweise.push(format!("Lease-Owner: {f}"));
-            }
-        }
-    } else if let Some(z) = &zustand {
-        kettenzustand = z.zustand.clone();
-    }
+    let kettenzustand = kette_im_ledger_schliessen(
+        daten,
+        kette,
+        zustand.as_ref(),
+        owner.as_ref(),
+        &mut aufgeraeumt,
+        &mut hinweise,
+    );
     // 4. Bestaetigen und die Reservierung freigeben. Die Reservierung wird ueber
     // `chains/locks/*.json` gefunden (sie kennt die Ketten-ID), nicht ueber das Ledger:
     // eine Kette, die vor `run_started` starb, hat nur diese Datei.
@@ -302,25 +270,14 @@ pub(crate) fn kette_aufraeumen(daten: &Daten, kette: &RunId) -> Meldung {
         _ => true,
     };
     let nachweis = AufraeumNachweis::bestaetigt(aufgeraeumt, aufgeraeumt, sperre);
-    let mut frei = String::new();
-    match &nachweis {
-        Some(nachweis) => {
-            for datei in &reservierungen {
-                match freigeben_datei(&daten.wurzel, datei, run, nachweis) {
-                    Ok(()) => frei = "; Reservierung freigegeben".to_owned(),
-                    Err(ReservierungFehler::Nicht(_)) => {}
-                    Err(f) => {
-                        aufgeraeumt = false;
-                        hinweise.push(format!("Reservierung nicht freigegeben: {f}"));
-                    }
-                }
-            }
-        }
-        None if !reservierungen.is_empty() => {
-            hinweise.push("Die Reservierung bleibt: Aufräumen nicht bestätigt".to_owned());
-        }
-        None => {}
-    }
+    let frei = reservierungen_freigeben(
+        daten,
+        run,
+        &reservierungen,
+        nachweis.as_ref(),
+        &mut aufgeraeumt,
+        &mut hinweise,
+    );
     if aufgeraeumt && nachweis.is_some() {
         // Reste der Pruefung (Build-Verzeichnisse) und der Freigaben entfernen.
         let _ = super::pruefung::build_reste_entfernen(run);
@@ -343,6 +300,78 @@ pub(crate) fn kette_aufraeumen(daten: &Daten, kette: &RunId) -> Meldung {
         text.push_str(&format!("; {}", hinweise.join("; ")));
     }
     meldung(kette, ok, text)
+}
+
+fn kette_im_ledger_schliessen(
+    daten: &Daten,
+    kette: &RunId,
+    zustand: Option<&kalnor_ledger::LaufZustand>,
+    owner: Option<&Owner>,
+    aufgeraeumt: &mut bool,
+    hinweise: &mut Vec<String>,
+) -> String {
+    let Some(z) = zustand else {
+        return String::from("unbekannt");
+    };
+    if ist_terminal_zustand(&z.zustand) || z.zustand == "unknown" {
+        return z.zustand.clone();
+    }
+    let toter_owner = match owner {
+        Some(o) => Some(konfig::lease_owner_fuer(o.pid, o.startzeit)),
+        None => z.lease.as_ref().map(|l| l.owner.clone()),
+    };
+    let Ok(me) = konfig::lease_owner() else {
+        *aufgeraeumt = false;
+        hinweise.push("Lease-Owner nicht ermittelbar".to_owned());
+        return String::from("unbekannt");
+    };
+    match Ablaeufe::neu(daten.ledger.as_ref()).recover(
+        kette,
+        &me,
+        LEASE_MS,
+        "cli",
+        &konfig::jetzt_ts(),
+        toter_owner.as_deref(),
+    ) {
+        Ok(RecoveryErgebnis::Wiederhergestellt) => "unknown (orphaned)".to_owned(),
+        Ok(RecoveryErgebnis::QueuedAbgebrochen) => "cancelled".to_owned(),
+        Ok(RecoveryErgebnis::Unveraendert) => "unveraendert".to_owned(),
+        Err(f) => {
+            *aufgeraeumt = false;
+            hinweise.push(format!("Kette nicht auf orphaned gesetzt: {f}"));
+            String::from("unbekannt")
+        }
+    }
+}
+
+fn reservierungen_freigeben(
+    daten: &Daten,
+    run: &str,
+    reservierungen: &[std::path::PathBuf],
+    nachweis: Option<&AufraeumNachweis>,
+    aufgeraeumt: &mut bool,
+    hinweise: &mut Vec<String>,
+) -> String {
+    let mut frei = String::new();
+    match nachweis {
+        Some(nachweis) => {
+            for datei in reservierungen {
+                match freigeben_datei(&daten.wurzel, datei, run, nachweis) {
+                    Ok(()) => frei = "; Reservierung freigegeben".to_owned(),
+                    Err(ReservierungFehler::Nicht(_)) => {}
+                    Err(f) => {
+                        *aufgeraeumt = false;
+                        hinweise.push(format!("Reservierung nicht freigegeben: {f}"));
+                    }
+                }
+            }
+        }
+        None if !reservierungen.is_empty() => {
+            hinweise.push("Die Reservierung bleibt: Aufräumen nicht bestätigt".to_owned());
+        }
+        None => {}
+    }
+    frei
 }
 
 fn workcopy_id(daten: &Daten, kette: &RunId) -> Option<String> {

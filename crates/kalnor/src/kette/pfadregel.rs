@@ -14,6 +14,10 @@ pub const VERBOTEN_PRAEFIX: &str = ".kalnor";
 /// beliebiger Pfadbestandteil und `.kalnor` als Praefix (ohne Beachtung der
 /// Gross-/Kleinschreibung). Ein einzelner abschliessender `/` ist erlaubt und
 /// faellt weg.
+///
+/// # Errors
+///
+/// Gibt einen Fehlertext zurueck, wenn `pfad` gegen eine dieser Regeln verstoesst.
 pub fn plan_pfad_pruefen(pfad: &str) -> Result<String, String> {
     let fehler = |grund: &str| Err(format!("Pfad \"{}\": {grund}", anzeige(pfad)));
     if pfad.is_empty() {
@@ -120,6 +124,10 @@ impl std::error::Error for Pfadverstoss {}
 
 /// Prueft die gegenueber dem Stand vor dem Schritt betroffenen Pfade (inklusive
 /// Nachfahren geloeschter oder ersetzter Ordner) gegen die erlaubten Praefixe.
+///
+/// # Errors
+///
+/// Gibt einen [`Pfadverstoss`] zurueck, wenn mindestens ein betroffener Pfad nicht erlaubt ist.
 pub fn unterschied_pruefen(erlaubt: &[String], betroffen: &[String]) -> Result<(), Pfadverstoss> {
     let mut verstoesse: Vec<String> = betroffen
         .iter()

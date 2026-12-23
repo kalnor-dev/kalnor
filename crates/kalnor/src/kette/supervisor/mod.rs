@@ -130,6 +130,10 @@ pub enum Route {
 
 impl Route {
     /// Parst `auto` oder `fixed`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn `text` weder `auto` noch `fixed` ist.
     pub fn parsen(text: &str) -> Result<Route, String> {
         match text {
             "fixed" => Ok(Route::Fixed),
@@ -153,6 +157,10 @@ pub enum KettenProfil {
 
 impl KettenProfil {
     /// Parst `full` oder `fast`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn `text` weder `full` noch `fast` ist.
     pub fn parsen(text: &str) -> Result<KettenProfil, String> {
         match text {
             "full" => Ok(KettenProfil::Full),
@@ -202,11 +210,19 @@ pub(crate) fn pre_review_gate(
 
 /// Parst `--budget-usd` (Dezimalzahl mit hoechstens 6 Nachkommastellen) in Mikro-USD,
 /// ohne Gleitkomma.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn `text` keine gueltige nichtnegative USD-Dezimalzahl ist.
 pub fn budget_parsen(text: &str) -> Result<u64, String> {
     betrag_parsen(text, "--budget-usd")
 }
 
 /// Parst `--budget-equiv-usd` wie [`budget_parsen`] (Budget auf den API-Gegenwert).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn `text` keine gueltige nichtnegative USD-Dezimalzahl ist.
 pub fn budget_equiv_parsen(text: &str) -> Result<u64, String> {
     betrag_parsen(text, "--budget-equiv-usd")
 }
@@ -339,11 +355,14 @@ fn schritt_name(schritt: KettenSchritt) -> &'static str {
 }
 
 /// Fuehrt eine Kette aus (siehe Moduldoku).
-pub(crate) fn ausfuehren(
-    daten: &Daten,
-    optionen: Optionen,
-    abbruch: &Abbruch,
-) -> Result<Ergebnis, Fehler> {
+struct ValidierterStart {
+    cwd: PathBuf,
+    fast_write_paths: Vec<String>,
+    rollen: Option<Rollen>,
+    pins: [Option<Rolle>; 3],
+}
+
+fn ausfuehren_validieren(optionen: &Optionen) -> Result<ValidierterStart, Fehler> {
     if optionen.prompt.trim().is_empty() {
         return Err(bedienung("Auftrag fehlt (nach -- oder mit --prompt-stdin)"));
     }
@@ -378,8 +397,6 @@ pub(crate) fn ausfuehren(
     } else {
         Vec::new()
     };
-    // Modus fixed: Belegung wie in R21. Modus auto: nur die festen Rollen pruefen; die
-    // Besetzung waehlt der Router nach dem Basis-Baum (Startpruefung unten).
     let mut rollen = match optionen.route {
         Route::Fixed => Some(
             Belegung::mit_override()
@@ -397,8 +414,6 @@ pub(crate) fn ausfuehren(
         optionen.rollen.implement.clone(),
         optionen.rollen.review.clone(),
     ];
-    // Ein Effort-Override gilt fuer die aufgeloeste bzw. feste Rolle; im Modus auto
-    // prueft der Router ihn fuer die gerouteten Rollen (Filter 6).
     let ziele: [Option<&mut Rolle>; 3] = match rollen.as_mut() {
         Some(r) => [
             Some(&mut r.plan),
@@ -421,24 +436,25 @@ pub(crate) fn ausfuehren(
             rolle.effort = Some(stufe.clone());
         }
     }
-    let preise = konfig::preise_geladen()?;
-    // Modus auto: Politik, Messwerte und Kontingent-Snapshot einmal vor dem Start.
-    let router_vorlauf = match optionen.route {
-        Route::Fixed => None,
-        Route::Auto => Some(router_vorlauf(daten, &optionen, pins, &preise)?),
-    };
-    let programm = std::env::current_exe()?;
-    let run_id = RunId::neu()?;
+    Ok(ValidierterStart {
+        cwd,
+        fast_write_paths,
+        rollen,
+        pins,
+    })
+}
 
-    // Reservierung zuerst: danach darf nichts mehr scheitern, ohne sie freizugeben.
+fn kette_reservieren(
+    daten: &Daten,
+    cwd: &Path,
+    run_id: &RunId,
+) -> Result<(Owner, Result<(), String>), Fehler> {
     let owner = Owner::aktuell(LEASE_EPOCHE).map_err(bedienung)?;
     owner
         .schreiben(&daten.wurzel, run_id.as_str())
         .map_err(bedienung)?;
-    // Ordner der Schritt-cgroups festhalten: `recover` (anderer Prozess) braucht ihn fuer
-    // den Nachweis, dass keine Lauf-cgroup eines Schritts zurueckblieb.
     let cgroup_basis = kalnor_runner::LaufCgroup::erwarteter_pfad(
-        &run_id,
+        run_id,
         Path::new(kalnor_runner::typen::CGROUP_WURZEL_STANDARD),
     )
     .map_err(|f| bedienung(format!("eigene cgroup nicht ermittelbar: {f}")))
@@ -455,126 +471,163 @@ pub(crate) fn ausfuehren(
     }
     let reservierung = Reservierung::fuer_diesen_prozess(run_id.as_str(), LEASE_EPOCHE)
         .map_err(|f| bedienung(f.to_string()))?;
-    match reservieren(&daten.wurzel, &cwd, &reservierung) {
-        Ok(()) => {}
+    match reservieren(&daten.wurzel, cwd, &reservierung) {
+        Ok(()) => Ok((owner, Ok(()))),
         Err(fehler @ (ReservierungFehler::Reserviert { .. } | ReservierungFehler::InBenutzung)) => {
             let _ = std::fs::remove_dir_all(
                 ketten_verzeichnis(&daten.wurzel, run_id.as_str()).map_err(bedienung)?,
             );
-            return Ok(Ergebnis::Abgelehnt(fehler.to_string()));
+            Ok((owner, Err(fehler.to_string())))
         }
-        Err(fehler) => {
-            return Err(bedienung(fehler.to_string()));
-        }
+        Err(fehler) => Err(bedienung(fehler.to_string())),
     }
+}
+
+struct KettenStartZustand {
+    pruefdefinition: Pruefdefinition,
+    basis_hash: String,
+    router: Option<KettenKontext>,
+    rollen: Rollen,
+    workcopy_id: String,
+}
+
+fn kette_start_zustand(
+    cwd: &Path,
+    optionen: &Optionen,
+    router_vorlauf: Option<KettenKontext>,
+    mut rollen: Option<Rollen>,
+    preise: &PreisTabelle,
+) -> Result<KettenStartZustand, Fehler> {
+    let pruefdefinition = super::pruefung::laden(cwd, &optionen.check_json).map_err(bedienung)?;
+    if optionen.profil == KettenProfil::Fast && pruefdefinition.pruefungen.is_empty() {
+        return Err(bedienung(
+            "--profile fast braucht mindestens einen Prüfbefehl (--check-json oder .kalnor/checks.json)",
+        ));
+    }
+    let baum = stand::basis_baum_start(cwd).map_err(|f| {
+        bedienung(format!(
+            "{f} (Arbeitsordner zu groß? Grenze 2 GiB oder 200.000 Dateien)"
+        ))
+    })?;
+    let basis_hash = baum.sha256.clone();
+    let router = match router_vorlauf {
+        None => None,
+        Some(mut kk) => {
+            kk.merkmale.repo_files = Some(baum.dateien);
+            kk.merkmale.repo_bytes = Some(baum.bytes);
+            let start = startpruefung(&kk, preise).map_err(bedienung)?;
+            rollen = Some(start);
+            Some(kk)
+        }
+    };
+    let rollen = rollen.ok_or_else(|| bedienung("interner Fehler: keine Rollen"))?;
+    let workcopy_id = workcopy_id_neu().map_err(Fehler::Arbeitskopie)?;
+    Ok(KettenStartZustand {
+        pruefdefinition,
+        basis_hash,
+        router,
+        rollen,
+        workcopy_id,
+    })
+}
+
+fn kette_im_ledger_starten(
+    daten: &Daten,
+    run_id: &RunId,
+    actor: &str,
+    cwd: &Path,
+    workcopy_id: &str,
+    optionen: &Optionen,
+) -> Result<kalnor_ledger::Lease, Fehler> {
+    daten.ledger.anhaengen(
+        run_id,
+        &NeuesEreignis {
+            schema_version: 0,
+            ts: konfig::jetzt_ts(),
+            actor_id: actor.to_owned(),
+            payload: Payload::TaskSubmitted(AuftragEingereicht {
+                prompt: optionen.prompt.clone(),
+                parent_run_id: None,
+                access: Some(match optionen.zugriff.as_str() {
+                    "exec" => ZugriffArt::Ausfuehren,
+                    _ => ZugriffArt::Schreiben,
+                }),
+            }),
+        },
+    )?;
+    Ok(Ablaeufe::neu(daten.ledger.as_ref()).starten(
+        run_id,
+        actor,
+        LEASE_MS,
+        actor,
+        &konfig::jetzt_ts(),
+        LaufGestartet {
+            backend: "chain".to_owned(),
+            session_id: Wert::Unbekannt,
+            model: Wert::Unbekannt,
+            cwd: Wert::Bekannt(cwd.to_string_lossy().into_owned()),
+            server: None,
+            server_kind: None,
+            reasoning: None,
+            mcp: None,
+            mcp_write: None,
+            allow_risk: None,
+            skills: None,
+            workcopy_id: Some(workcopy_id.to_owned()),
+            effort: None,
+        },
+    )?)
+}
+
+pub(crate) fn ausfuehren(
+    daten: &Daten,
+    optionen: Optionen,
+    abbruch: &Abbruch,
+) -> Result<Ergebnis, Fehler> {
+    let validiert = ausfuehren_validieren(&optionen)?;
+    let cwd = validiert.cwd;
+    let fast_write_paths = validiert.fast_write_paths;
+    let rollen = validiert.rollen;
+    let preise = konfig::preise_geladen()?;
+    // Modus auto: Politik, Messwerte und Kontingent-Snapshot einmal vor dem Start.
+    let router_vorlauf = match optionen.route {
+        Route::Fixed => None,
+        Route::Auto => Some(router_vorlauf(daten, &optionen, validiert.pins, &preise)?),
+    };
+    let programm = std::env::current_exe()?;
+    let run_id = RunId::neu()?;
+
+    let (owner, reservierung) = kette_reservieren(daten, &cwd, &run_id)?;
+    if let Err(text) = reservierung {
+        return Ok(Ergebnis::Abgelehnt(text));
+    }
+    let _ = owner;
     let nachweis_leer = AufraeumNachweis::bestaetigt(true, true, true)
         .ok_or_else(|| bedienung("interner Fehler: Nachweis"))?;
-    // Start gescheitert, bevor ein Schritt lief: Reservierung und Ketten-Ordner wieder weg.
     let frei_geben = |daten: &Daten| {
         let _ = freigeben(&daten.wurzel, &cwd, run_id.as_str(), &nachweis_leer);
         if let Ok(ordner) = ketten_verzeichnis(&daten.wurzel, run_id.as_str()) {
             let _ = std::fs::remove_dir_all(ordner);
         }
     };
-
-    // Pruefdefinition und Basis-Hash vor jedem Modelllauf.
-    let pruefdefinition = match super::pruefung::laden(&cwd, &optionen.check_json) {
-        Ok(d) => d,
-        Err(text) => {
+    let start_zustand = match kette_start_zustand(&cwd, &optionen, router_vorlauf, rollen, &preise)
+    {
+        Ok(zustand) => zustand,
+        Err(fehler) => {
             frei_geben(daten);
-            return Err(bedienung(text));
+            return Err(fehler);
         }
     };
-    if optionen.profil == KettenProfil::Fast && pruefdefinition.pruefungen.is_empty() {
-        frei_geben(daten);
-        return Err(bedienung(
-            "--profile fast braucht mindestens einen Prüfbefehl (--check-json oder .kalnor/checks.json)",
-        ));
-    }
-    let baum = match stand::basis_baum_start(&cwd) {
-        Ok(b) => b,
-        Err(f) => {
-            frei_geben(daten);
-            return Err(bedienung(format!(
-                "{f} (Arbeitsordner zu groß? Grenze 2 GiB oder 200.000 Dateien)"
-            )));
-        }
-    };
-    let basis_hash = baum.sha256.clone();
-    // Modus auto: Ordnermerkmale aus demselben Lauf, dann die Startpruefung des Routers.
-    let router = match router_vorlauf {
-        None => None,
-        Some(mut kk) => {
-            kk.merkmale.repo_files = Some(baum.dateien);
-            kk.merkmale.repo_bytes = Some(baum.bytes);
-            match startpruefung(&kk, &preise) {
-                Ok(start) => {
-                    rollen = Some(start);
-                    Some(kk)
-                }
-                Err(text) => {
-                    frei_geben(daten);
-                    return Err(bedienung(text));
-                }
-            }
-        }
-    };
-    let Some(rollen) = rollen else {
-        frei_geben(daten);
-        return Err(bedienung("interner Fehler: keine Rollen"));
-    };
-    let workcopy_id = match workcopy_id_neu() {
-        Ok(id) => id,
-        Err(f) => {
-            frei_geben(daten);
-            return Err(Fehler::Arbeitskopie(f));
-        }
-    };
-
     pause("start.before_ledger");
-    // Ledger-Lauf: task_submitted, dann run_started (Backend `chain`).
     let actor = konfig::lease_owner()?;
-    let start = (|| -> Result<kalnor_ledger::Lease, Fehler> {
-        daten.ledger.anhaengen(
-            &run_id,
-            &NeuesEreignis {
-                schema_version: 0,
-                ts: konfig::jetzt_ts(),
-                actor_id: actor.clone(),
-                payload: Payload::TaskSubmitted(AuftragEingereicht {
-                    prompt: optionen.prompt.clone(),
-                    parent_run_id: None,
-                    access: Some(match optionen.zugriff.as_str() {
-                        "exec" => ZugriffArt::Ausfuehren,
-                        _ => ZugriffArt::Schreiben,
-                    }),
-                }),
-            },
-        )?;
-        Ok(Ablaeufe::neu(daten.ledger.as_ref()).starten(
-            &run_id,
-            &actor,
-            LEASE_MS,
-            &actor,
-            &konfig::jetzt_ts(),
-            LaufGestartet {
-                backend: "chain".to_owned(),
-                session_id: Wert::Unbekannt,
-                model: Wert::Unbekannt,
-                cwd: Wert::Bekannt(cwd.to_string_lossy().into_owned()),
-                server: None,
-                server_kind: None,
-                reasoning: None,
-                mcp: None,
-                mcp_write: None,
-                allow_risk: None,
-                skills: None,
-                workcopy_id: Some(workcopy_id.clone()),
-                effort: None,
-            },
-        )?)
-    })();
-    let lease = match start {
+    let lease = match kette_im_ledger_starten(
+        daten,
+        &run_id,
+        &actor,
+        &cwd,
+        &start_zustand.workcopy_id,
+        &optionen,
+    ) {
         Ok(lease) => lease,
         Err(fehler) => {
             frei_geben(daten);
@@ -583,11 +636,9 @@ pub(crate) fn ausfuehren(
     };
     eprintln!("run: {run_id}");
     if lease.epoche != LEASE_EPOCHE {
-        // Nicht moeglich bei einem frischen Lauf; dann stimmt Owner und Freigabe nicht.
         frei_geben(daten);
         return Err(bedienung("interner Fehler: unerwartete Lease-Epoche"));
     }
-
     let waechter_stop = Arc::new(AtomicBool::new(false));
     let waechter = waechter_starten(
         daten.ledger.clone(),
@@ -598,26 +649,59 @@ pub(crate) fn ausfuehren(
         abbruch.clone(),
         waechter_stop.clone(),
     );
-
     let marke = zufall_hex(8)?;
-    let mut kette = Kette {
+    let mut kette = kette_erstellen(
         daten,
-        run_id: run_id.clone(),
+        run_id,
         actor,
-        epoche: lease.epoche,
+        lease.epoche,
         cwd,
-        workcopy_id,
-        klasse: optionen.klasse.clone(),
-        zugriff: optionen.zugriff.clone(),
-        rollen,
-        router,
+        fast_write_paths,
+        start_zustand,
+        optionen,
+        abbruch,
+        preise,
+        programm,
+        marke,
+    );
+    let ende = kette.lauf();
+    let ausgang = kette.abschliessen(ende, &waechter_stop, waechter);
+    Ok(Ergebnis::Gelaufen(ausgang))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn kette_erstellen<'a>(
+    daten: &'a Daten,
+    run_id: RunId,
+    actor: String,
+    epoche: u64,
+    cwd: PathBuf,
+    fast_write_paths: Vec<String>,
+    start_zustand: KettenStartZustand,
+    optionen: Optionen,
+    abbruch: &Abbruch,
+    preise: PreisTabelle,
+    programm: PathBuf,
+    marke: String,
+) -> Kette<'a> {
+    Kette {
+        daten,
+        run_id,
+        actor,
+        epoche,
+        cwd,
+        workcopy_id: start_zustand.workcopy_id,
+        klasse: optionen.klasse,
+        zugriff: optionen.zugriff,
+        rollen: start_zustand.rollen,
+        router: start_zustand.router,
         profil: optionen.profil,
         fast_write_paths,
         pause_after_plan: optionen.pause_after_plan,
         schritt_rolle: None,
         eskalation_hinweis: None,
-        pruefdefinition,
-        basis_hash,
+        pruefdefinition: start_zustand.pruefdefinition,
+        basis_hash: start_zustand.basis_hash,
         budget: optionen.budget_micro_usd,
         budget_equiv: optionen.budget_equiv_micro_usd,
         max_repairs: optionen.max_repairs,
@@ -639,10 +723,7 @@ pub(crate) fn ausfuehren(
         ausweichungen: 0,
         schritt_nr: 0,
         letzter_ausfall: None,
-    };
-    let ende = kette.lauf();
-    let ausgang = kette.abschliessen(ende, &waechter_stop, waechter);
-    Ok(Ergebnis::Gelaufen(ausgang))
+    }
 }
 
 fn fast_schreibpfade_aufloesen(cwd: &Path, vorgaben: &[String]) -> Result<Vec<String>, String> {

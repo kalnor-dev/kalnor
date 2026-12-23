@@ -16,12 +16,20 @@ use serde::{Deserialize, Serialize};
 pub const KETTEN_ORDNER: &str = "chains";
 
 /// Ordner einer Kette; `chain_run_id` muss eine gueltige Lauf-ID sein.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn `chain_run_id` keine gueltige Lauf-ID ist.
 pub fn ketten_verzeichnis(daten: &Path, chain_run_id: &str) -> Result<PathBuf, String> {
     RunId::parse(chain_run_id).map_err(|_| format!("ungültige Ketten-ID: {chain_run_id}"))?;
     Ok(daten.join(KETTEN_ORDNER).join(chain_run_id))
 }
 
 /// Legt einen Ordner mit Rechten 0700 an (samt Eltern).
+///
+/// # Errors
+///
+/// Gibt einen I/O-Fehler zurueck, wenn der Ordner nicht angelegt werden kann.
 pub fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -30,12 +38,20 @@ pub fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
 }
 
 /// `n` Zufallsbytes aus dem OS-CSPRNG als Hex-Text.
+///
+/// # Errors
+///
+/// Gibt einen I/O-Fehler zurueck, wenn der CSPRNG nicht lesbar ist.
 pub fn zufall_hex(n: usize) -> std::io::Result<String> {
     kalnor_security::crypto::random_hex(n)
 }
 
 /// Schreibt eine Datei atomar mit Rechten 0600 (Tempdatei `create_new`, fsync,
 /// `rename`, Verzeichnis-fsync, Symlink-Ablehnung).
+///
+/// # Errors
+///
+/// Gibt einen I/O-Fehler zurueck, wenn Schreiben, Synchronisieren oder Umbenennen fehlschlaegt.
 pub fn atomar_schreiben(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
     kalnor_security::fs_atomic::atomic_write(pfad, inhalt)
 }
@@ -64,6 +80,10 @@ pub enum OwnerLeben {
 
 impl Owner {
     /// Der aktuelle Prozess als Owner.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die Prozessstatistik nicht lesbar ist.
     pub fn aktuell(lease_epoch: u64) -> Result<Owner, String> {
         let pid = std::process::id();
         let stat = ProzessStat::lesen(pid).map_err(|fehler| fehler.to_string())?;
@@ -85,6 +105,10 @@ impl Owner {
     }
 
     /// Schreibt die Owner-Datei der Kette atomar.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die Ketten-ID ungueltig ist oder der Ordner bzw. die Datei nicht geschrieben werden kann.
     pub fn schreiben(&self, daten: &Path, chain_run_id: &str) -> Result<(), String> {
         let ordner = ketten_verzeichnis(daten, chain_run_id)?;
         ordner_anlegen(&ordner).map_err(|fehler| fehler.to_string())?;
@@ -97,6 +121,10 @@ impl Owner {
     }
 
     /// Liest die Owner-Datei; `Ok(None)`, wenn sie fehlt.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die Ketten-ID ungueltig ist, die Datei nicht lesbar ist oder ein ungueltiges Format hat.
     pub fn lesen(daten: &Path, chain_run_id: &str) -> Result<Option<Owner>, String> {
         let pfad = ketten_verzeichnis(daten, chain_run_id)?.join("owner");
         let text = match fs::read_to_string(&pfad) {
@@ -136,6 +164,10 @@ impl Owner {
 /// Schreibt den Ordner, unter dem die Lauf-cgroups der Schritte dieser Kette entstehen
 /// (`<cgroup des Supervisors>/kalnor`), atomar nach `chains/<id>/cgroup-base`. `recover`
 /// laeuft in einem anderen Prozess und kennt diese cgroup sonst nicht.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Ketten-ID ungueltig ist oder die Datei nicht geschrieben werden kann.
 pub fn cgroup_basis_schreiben(
     daten: &Path,
     chain_run_id: &str,
@@ -180,6 +212,10 @@ fn cgroup_basis_gueltig(pfad: &Path) -> bool {
 /// Setzt die Abbruchmarke der Kette atomar (`chains/<id>/cancel_requested`).
 /// Zuerst setzen, dann Schrittlauf bzw. Pruefung beenden: so startet kein
 /// neuer Schritt mehr.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Ketten-ID ungueltig ist oder die Marke nicht geschrieben werden kann.
 pub fn abbruch_anfordern(daten: &Path, chain_run_id: &str) -> Result<(), String> {
     let ordner = ketten_verzeichnis(daten, chain_run_id)?;
     ordner_anlegen(&ordner).map_err(|fehler| fehler.to_string())?;
@@ -200,12 +236,20 @@ pub const PLAN_NOTE_MAX: usize = 10_000;
 const PLAN_FREIGABE_MAX_BYTES: u64 = 64 * 1024;
 
 /// Pfad der persistierten Plan-Datei (`chains/<id>/plan.json`).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn `chain_run_id` ungueltig ist.
 pub fn plan_datei_pfad(daten: &Path, chain_run_id: &str) -> Result<PathBuf, String> {
     Ok(ketten_verzeichnis(daten, chain_run_id)?.join("plan.json"))
 }
 
 /// Schreibt das validierte Plan-Dokument geheimnisgefiltert und atomar (0600)
 /// nach `chains/<id>/plan.json`, damit CLI und Web einen stabilen Plan-Pfad haben.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Ketten-ID ungueltig ist, JSON-Serialisierung fehlschlaegt oder die Datei nicht geschrieben werden kann.
 pub fn plan_datei_schreiben(
     daten: &Path,
     chain_run_id: &str,
@@ -257,6 +301,10 @@ impl std::error::Error for PlanFreigabeFehler {}
 /// Lehnt NUL-Bytes und Hinweise ueber [`PLAN_NOTE_MAX`] Zeichen ab; leere
 /// Hinweise werden zu `None`. Geheimnisse werden ueber `kalnor_security::filtern`
 /// geschwaerzt.
+///
+/// # Errors
+///
+/// Gibt [`PlanFreigabeFehler::Ungueltig`] zurueck, wenn der Hinweis ein NUL-Zeichen enthaelt oder [`PLAN_NOTE_MAX`] ueberschreitet.
 pub fn plan_hinweis_pruefen(note: Option<&str>) -> Result<Option<String>, PlanFreigabeFehler> {
     let Some(roh) = note else {
         return Ok(None);
@@ -281,6 +329,10 @@ pub fn plan_hinweis_pruefen(note: Option<&str>) -> Result<Option<String>, PlanFr
 /// Schreibt die Plan-Freigabe atomar und einmalig (`renameat2(RENAME_NOREPLACE)`, 0600)
 /// nach `chains/<id>/plan_proceed.json`. Der erste Aufrufer gewinnt; ein zweiter erhaelt
 /// [`PlanFreigabeFehler::BereitsFreigegeben`].
+///
+/// # Errors
+///
+/// Gibt einen [`PlanFreigabeFehler`] zurueck bei ungueltiger Ketten-ID/Hinweis, bereits vorhandener Freigabe oder Dateisystemfehler.
 pub fn plan_freigeben(
     daten: &Path,
     chain_run_id: &str,
@@ -335,6 +387,10 @@ pub fn plan_freigeben(
 
 /// Liest die Plan-Freigabe (`chains/<id>/plan_proceed.json`), ohne Symlinks zu folgen.
 /// `Ok(None)`, wenn sie noch nicht vorliegt.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck bei ungueltiger Ketten-ID, Symlink/Sonderdatei, ueberschrittener Groesse, I/O- oder JSON-Fehler.
 pub fn plan_freigabe_lesen(
     daten: &Path,
     chain_run_id: &str,

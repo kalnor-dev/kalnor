@@ -33,6 +33,10 @@ pub struct Rolle {
 impl Rolle {
     /// Parst `BACKEND[:MODELL][@EFFORT]` (am ersten Doppelpunkt geteilt, Modelle wie
     /// `qwen3:8b` bleiben ganz; der Effort steht nach dem letzten `@`).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn Backend, Modell oder Effort ungueltig ist.
     pub fn parsen(text: &str) -> Result<Rolle, String> {
         let (text, effort) = match text.rsplit_once('@') {
             Some((vorn, e)) => (vorn, Some(e)),
@@ -126,6 +130,10 @@ pub struct Belegung {
 
 impl Belegung {
     /// Parst und validiert eine Belegungsdatei.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die JSON-Struktur, Version, Klasse, Rolle oder ein Eintrag ungueltig ist.
     pub fn laden(text: &str) -> Result<Belegung, String> {
         let wert: Value =
             serde_json::from_str(text).map_err(|f| format!("chains.v1.json: kein JSON: {f}"))?;
@@ -232,12 +240,20 @@ impl Belegung {
     }
 
     /// Eingebettete Standardbelegung.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die eingebettete Belegungsdatei nicht validiert werden kann.
     pub fn standard() -> Result<Belegung, String> {
         Belegung::laden(konfig::ketten_eingebettet())
     }
 
     /// Belegung mit Override aus dem Konfigurationsverzeichnis, sonst Standard.
     /// Ein vorhandener, aber ungueltiger Override ist ein Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn der Override nicht lesbar oder die Belegungsdatei ungueltig ist.
     pub fn mit_override() -> Result<Belegung, String> {
         match konfig::ketten_override()
             .map_err(|f| format!("chains.v1.json (Konfigurationsordner) nicht lesbar: {f}"))?
@@ -253,6 +269,10 @@ impl Belegung {
     /// Backend, das die Klasse nicht erlaubt; Klasse `local` ohne Modell fuer
     /// Umsetzer und Reviewer; Reviewer nicht unabhaengig vom Umsetzer; `codex`
     /// als Umsetzer mit Zugriff `exec`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn eine der genannten Startregeln verletzt ist.
     pub fn aufloesen(
         &self,
         klasse: &str,
@@ -318,6 +338,10 @@ impl Belegung {
 /// Rollen"): je gepinnter Rolle nur Klasse und `codex` mit `exec`. Die Paarung von
 /// Umsetzer und Reviewer prueft der Router (Filter 7, 8, 9, 12), nicht
 /// `chain_unabhaengig`, weil nicht gepinnte Rollen erst der Router besetzt.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Klasse unbekannt ist oder ein Backend in dieser Klasse nicht erlaubt ist.
 pub fn pins_pruefen(
     klasse: &str,
     ueberschreibung: &Ueberschreibung,

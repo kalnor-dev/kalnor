@@ -244,6 +244,10 @@ fn kosten_kette(schritte: &[Value]) -> Value {
 }
 
 /// Bericht einer Kette als JSON (Datenmodell des Entwurfs: Kette mit Schritten).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Ereignisse der Kette oder ihrer Schritte nicht geladen werden koennen.
 pub fn kette_json(
     ledger: &SqliteLedger,
     run: &RunId,
@@ -253,6 +257,10 @@ pub fn kette_json(
 }
 
 /// Wie [`kette_json`], mit geteiltem Ereignis-Cache: jeder Lauf wird einmal geladen.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn Status oder Schritte nicht geladen werden koennen.
 pub fn kette_json_mit(
     cache: &LaufCache,
     run: &RunId,
@@ -552,6 +560,10 @@ pub fn since_parsen(text: &str) -> Option<time::OffsetDateTime> {
 /// `run_started`-Ereignisse der Ketten) und nach Startzeit absteigend geordnet; erst
 /// dann wird je Kette geladen. Tolerant: eine Kette, deren Bericht scheitert, wird
 /// uebersprungen, ein Lesefehler eines Schrittlaufs ergibt leere Ereignisse.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Kettenstarts nicht aus dem Ledger gelesen werden koennen.
 pub fn ketten_laden(
     ledger: &SqliteLedger,
     preise: &PreisTabelle,
@@ -565,6 +577,10 @@ pub fn ketten_laden(
 /// Auswahl wie [`ketten_laden`] ohne `since`, aber jeder Fehler beim Bericht einer Kette
 /// und jeder Lesefehler eines verknuepften Schrittlaufs ist ein Fehler. Es gibt keinen
 /// Messwert aus unvollstaendigen Daten.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn Kettenstarts, ein Kettenbericht oder ein Schrittlauf nicht gelesen werden koennen.
 pub fn ketten_laden_streng(
     ledger: &SqliteLedger,
     preise: &PreisTabelle,

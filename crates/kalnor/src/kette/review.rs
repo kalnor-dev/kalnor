@@ -60,6 +60,10 @@ impl ModellReview {
 
 /// Liest und prueft die Review-Ausgabe eines Modells gegen den Plan: letztes
 /// JSON-Objekt, Vertrag (nur Modell-Teil), exakte Abdeckung. Deutsche Meldung.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn kein JSON-Objekt gefunden wird oder [`modell_review_pruefen`] fehlschlaegt.
 pub fn modell_review_lesen(modelltext: &str, plan: &Plan) -> Result<ModellReview, String> {
     let json = letztes_json_objekt(modelltext)
         .ok_or_else(|| "Die Antwort enthält kein JSON-Objekt.".to_owned())?;
@@ -67,6 +71,10 @@ pub fn modell_review_lesen(modelltext: &str, plan: &Plan) -> Result<ModellReview
 }
 
 /// Wie [`modell_review_lesen`] fuer ein bereits gelesenes Objekt.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn der Vertrag `chain_review` verletzt ist oder die Kriterien den Plan nicht exakt abdecken.
 pub fn modell_review_pruefen(json: Value, plan: &Plan) -> Result<ModellReview, String> {
     pruefe_chain_review_modell(&json)
         .map_err(|fehler| format!("Das Review verletzt den Vertrag chain_review: {fehler}"))?;
@@ -316,6 +324,10 @@ fn akteur_json(a: &Akteur) -> Value {
 /// Baut das vollstaendige `chain_review`-Dokument (Host- und Modell-Teil) und
 /// prueft es gegen den Vertrag. Die Unabhaengigkeit von Umsetzer und Reviewer
 /// kommt aus den Freigaben (`builder`, `reviewer`), nie aus dem Modell-JSON.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn Umsetzer und Reviewer nicht unabhaengig sind oder das Dokument gegen den Vertrag verstoesst.
 pub fn review_dokument(
     host: &HostTeil,
     modell: &ModellReview,

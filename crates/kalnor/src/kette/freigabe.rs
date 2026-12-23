@@ -160,6 +160,10 @@ fn rolle_zugriff_pruefen(rolle: &str, zugriff: &str) -> Result<(), FreigabeFehle
 
 impl FreigabeInhalt {
     /// Prueft alle Werte (Formate, Aufzaehlungen, Rolle zu Zugriff, codex nie mit exec).
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`FreigabeFehler::Ungueltig`] zurueck, wenn ein Feld oder die Kombination aus Rolle und Zugriff ungueltig ist.
     pub fn pruefen(&self) -> Result<(), FreigabeFehler> {
         let ungueltig = |text: String| Err(FreigabeFehler::Ungueltig(text));
         if RunId::parse(&self.chain_run_id).is_err() {
@@ -206,6 +210,10 @@ impl FreigabeInhalt {
 
     /// `grant_sha256`: kanonischer Hash des Inhalts ohne Nonce. Nur dieser Hash
     /// steht im Ledger.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`FreigabeFehler::Io`] zurueck, wenn Serialisierung oder Hash-Bildung fehlschlaegt.
     pub fn sha256(&self) -> Result<String, FreigabeFehler> {
         let wert =
             serde_json::to_value(self).map_err(|fehler| FreigabeFehler::Io(fehler.to_string()))?;
@@ -240,6 +248,10 @@ pub struct AusgestellteFreigabe {
 ///
 /// Eine bereits ausgestellte oder eingeloeste Freigabe fuer denselben Schritt
 /// ist ein Fehler.
+///
+/// # Errors
+///
+/// Gibt einen [`FreigabeFehler`] zurueck bei ungueltigem Inhalt, bereits vorhandener Freigabe oder Dateisystem-/Pipe-Fehler.
 pub fn freigabe_ausstellen(
     daten: &Path,
     inhalt: FreigabeInhalt,
@@ -328,6 +340,10 @@ impl EingeloesteFreigabe {
     }
 
     /// Lauf-ID des Schrittlaufs.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`FreigabeFehler::Ungueltig`] zurueck, wenn `step_run_id` keine gueltige Lauf-ID ist.
     pub fn run_id(&self) -> Result<RunId, FreigabeFehler> {
         RunId::parse(&self.inhalt.step_run_id)
             .map_err(|fehler| FreigabeFehler::Ungueltig(fehler.to_string()))
@@ -374,6 +390,10 @@ fn zeile_lesen(quelle: &mut dyn BufRead) -> Result<(String, String, String), Fre
 /// alle Felder gegen `start` pruefen, Abbruch, Owner (PID plus Startzeit) und
 /// Lease-Epoche. Nach dem Einloesen existiert die `.grant`-Datei nicht mehr; die
 /// Nonce ist verbraucht (der Strom wurde gelesen).
+///
+/// # Errors
+///
+/// Gibt einen [`FreigabeFehler`] zurueck bei fehlender, bereits eingeloesteter, manipulierter, abweichender oder abgelaufener Freigabe sowie bei I/O-Fehlern.
 pub fn freigabe_einloesen(
     daten: &Path,
     quelle: &mut dyn BufRead,

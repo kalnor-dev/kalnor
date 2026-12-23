@@ -21,108 +21,123 @@ use super::status::cwd_unveraendert;
 use super::{daten_nur_lesen, parse_run_id};
 
 /// Fuehrt `kalnor report` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltigen Parametern, Preistabellen-, Ledger- oder Ausgabefehlern.
 pub fn report(args: ReportArgs) -> Result<i32, Fehler> {
     let preise = konfig::preise_geladen()?;
     if args.by_model || args.by.is_some() || args.period.is_some() || args.origin.is_some() {
-        let zeitraum = crate::bericht::zeitraum(args.period.as_deref())?;
-        let herkunft = crate::bericht::herkunft(args.origin.as_deref())?;
-        let wurzel = konfig::daten_verzeichnis()?;
-        let ledger = match SqliteLedger::oeffnen_nur_lesen(wurzel.join("ledger.sqlite")) {
-            Ok(ledger) => Some(ledger),
-            Err(kalnor_ledger::LedgerFehler::Fehlt { .. }) => None,
-            Err(fehler) => return Err(fehler.into()),
-        };
-        let extern_konfig = crate::bericht::ExternKonfig::fuer(&wurzel);
-        // Eine Kette zaehlt samt ihren Schrittlaeufen (parent_run_id).
-        let menge = match (&ledger, args.run.as_deref()) {
-            (Some(ledger), Some(run)) => Some(crate::kette::anzeige::mitglieder(ledger, run)),
-            _ => None,
-        };
-        let bericht = crate::bericht::laden_fuer(
-            ledger.as_ref(),
-            &preise,
-            zeitraum,
-            menge.as_ref(),
-            time::OffsetDateTime::now_utc(),
-            herkunft,
-            Some(&extern_konfig),
-        )
-        .map_err(Fehler::Bedienung)?;
-        if args.json {
-            println!("{}", serde_json::to_string(&bericht_json(&bericht)?)?);
-        } else {
-            if !bericht.by_model.is_empty() {
-                match args.by.as_deref() {
-                    Some("system") => {
-                        print!(
-                            "{}",
-                            crate::bericht::text_tabelle_system(&bericht.by_backend)
-                        );
-                    }
-                    Some("month") => {
-                        print!("{}", crate::bericht::text_tabelle_monat(&bericht.by_month));
-                    }
-                    _ => print!("{}", crate::bericht::text_tabelle(&bericht.by_model)),
-                }
-                println!(
-                    "Neu = Eingabe ungecacht + Cache geschrieben + Ausgabe; Cache gelesen steht separat."
-                );
-            }
-            if bericht.by_model.is_empty() {
-                println!("Kein Verbrauch im gewählten Zeitraum.");
-            }
-            if bericht
-                .by_model
-                .iter()
-                .any(|zeile| zeile.origin == "external")
-            {
-                println!(
-                    "Hinweis: Externe Zeilen (Claude Code, Codex außerhalb von Kalnor) zeigen Kosten nur als API-Gegenwert. Abo-Nutzung kostet pro Token nichts."
-                );
-            }
-            for abdeckung in &bericht.coverage {
-                println!("{}", crate::bericht::abdeckung_text(abdeckung));
-            }
-            if let Some(overlap) = &bericht.archive_overlap {
-                println!(
-                    "Archiv und Live-Erfassung überschneiden sich an {} Agent/UTC-Tagen. Archivanteile bleiben dort zur Vermeidung von Doppelzählung unberücksichtigt. Der Verbrauch kann unvollständig sein.{}",
-                    crate::bericht::zahl_de(overlap.affected_agent_days as u64),
-                    if overlap.local_host_known {
-                        ""
-                    } else {
-                        " Lokaler Hostname unbekannt."
-                    }
-                );
-            }
-            if let Some(import) = &bericht.external_import {
-                if let Some(fehler) = &import.error {
-                    println!(
-                        "Import externer Sitzungen: Fehler: {}",
-                        crate::terminal::terminal_sicher_zeile(fehler)
-                    );
-                } else if !import.complete {
-                    println!(
-                        "Import externer Sitzungen unvollständig ({} von {} Dateien, Frist erreicht); der nächste Aufruf liest nach.",
-                        import.total_files.saturating_sub(import.pending_files),
-                        import.total_files
+        return report_modell_ansicht(&args, &preise);
+    }
+    report_lauf_ansicht(&args, &preise)
+}
+
+fn report_modell_ansicht(
+    args: &ReportArgs,
+    preise: &kalnor_ledger::preise::PreisTabelle,
+) -> Result<i32, Fehler> {
+    let zeitraum = crate::bericht::zeitraum(args.period.as_deref())?;
+    let herkunft = crate::bericht::herkunft(args.origin.as_deref())?;
+    let wurzel = konfig::daten_verzeichnis()?;
+    let ledger = match SqliteLedger::oeffnen_nur_lesen(wurzel.join("ledger.sqlite")) {
+        Ok(ledger) => Some(ledger),
+        Err(kalnor_ledger::LedgerFehler::Fehlt { .. }) => None,
+        Err(fehler) => return Err(fehler.into()),
+    };
+    let extern_konfig = crate::bericht::ExternKonfig::fuer(&wurzel);
+    let menge = match (&ledger, args.run.as_deref()) {
+        (Some(ledger), Some(run)) => Some(crate::kette::anzeige::mitglieder(ledger, run)),
+        _ => None,
+    };
+    let bericht = crate::bericht::laden_fuer(
+        ledger.as_ref(),
+        preise,
+        zeitraum,
+        menge.as_ref(),
+        time::OffsetDateTime::now_utc(),
+        herkunft,
+        Some(&extern_konfig),
+    )
+    .map_err(Fehler::Bedienung)?;
+    if args.json {
+        println!("{}", serde_json::to_string(&bericht_json(&bericht)?)?);
+    } else {
+        if !bericht.by_model.is_empty() {
+            match args.by.as_deref() {
+                Some("system") => {
+                    print!(
+                        "{}",
+                        crate::bericht::text_tabelle_system(&bericht.by_backend)
                     );
                 }
+                Some("month") => {
+                    print!("{}", crate::bericht::text_tabelle_monat(&bericht.by_month));
+                }
+                _ => print!("{}", crate::bericht::text_tabelle(&bericht.by_model)),
+            }
+            println!(
+                "Neu = Eingabe ungecacht + Cache geschrieben + Ausgabe; Cache gelesen steht separat."
+            );
+        }
+        if bericht.by_model.is_empty() {
+            println!("Kein Verbrauch im gewählten Zeitraum.");
+        }
+        if bericht
+            .by_model
+            .iter()
+            .any(|zeile| zeile.origin == "external")
+        {
+            println!(
+                "Hinweis: Externe Zeilen (Claude Code, Codex außerhalb von Kalnor) zeigen Kosten nur als API-Gegenwert. Abo-Nutzung kostet pro Token nichts."
+            );
+        }
+        for abdeckung in &bericht.coverage {
+            println!("{}", crate::bericht::abdeckung_text(abdeckung));
+        }
+        if let Some(overlap) = &bericht.archive_overlap {
+            println!(
+                "Archiv und Live-Erfassung überschneiden sich an {} Agent/UTC-Tagen. Archivanteile bleiben dort zur Vermeidung von Doppelzählung unberücksichtigt. Der Verbrauch kann unvollständig sein.{}",
+                crate::bericht::zahl_de(overlap.affected_agent_days as u64),
+                if overlap.local_host_known {
+                    ""
+                } else {
+                    " Lokaler Hostname unbekannt."
+                }
+            );
+        }
+        if let Some(import) = &bericht.external_import {
+            if let Some(fehler) = &import.error {
+                println!(
+                    "Import externer Sitzungen: Fehler: {}",
+                    crate::terminal::terminal_sicher_zeile(fehler)
+                );
+            } else if !import.complete {
+                println!(
+                    "Import externer Sitzungen unvollständig ({} von {} Dateien, Frist erreicht); der nächste Aufruf liest nach.",
+                    import.total_files.saturating_sub(import.pending_files),
+                    import.total_files
+                );
             }
         }
-        return Ok(0);
     }
+    Ok(0)
+}
+
+fn report_lauf_ansicht(
+    args: &ReportArgs,
+    preise: &kalnor_ledger::preise::PreisTabelle,
+) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let von = args.von.as_deref().map(konfig::parse_ts).transpose()?;
     let bis = args.bis.as_deref().map(konfig::parse_ts).transpose()?;
 
     let mut projektionen = Vec::new();
     let mut gemeldet_je_lauf = Vec::new();
-    // Eine Kette zaehlt samt ihren Schrittlaeufen (parent_run_id).
     let menge = args
         .run
         .as_deref()
         .map(|run| crate::kette::anzeige::mitglieder(daten.ledger.as_ref(), run));
-    // Eine Kette erkennt man am Backend `chain`, nicht an der Zahl ihrer Kindlaeufe.
     let ist_kette_bericht = args.run.as_deref().is_some_and(|run| {
         RunId::parse(run)
             .ok()
@@ -147,7 +162,7 @@ pub fn report(args: ReportArgs) -> Result<i32, Fehler> {
             &ereignisse,
             Quelle::Live,
             billing_modus(&ereignisse),
-            &preise,
+            preise,
             &BillingEingaben::default(),
         ));
     }
@@ -366,6 +381,10 @@ pub(super) fn menschenlesbar(groesse: u64) -> String {
 }
 
 /// Fuehrt `kalnor files` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger Lauf-ID, Datenordner-, Ergebnis- oder Ausgabefehlern.
 pub fn dateien(args: FilesArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let run_id = parse_run_id(&args.run)?;
@@ -417,6 +436,10 @@ pub fn dateien(args: FilesArgs) -> Result<i32, Fehler> {
 }
 
 /// Fuehrt `kalnor export` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei fehlendem Zielmodus, ungueltiger Lauf-ID, Datenordner-, Export- oder Dateisystemfehlern.
 pub fn exportieren(args: ExportArgs) -> Result<i32, Fehler> {
     if args.zip.is_none()
         && args.answer.is_none()
@@ -483,6 +506,10 @@ pub fn exportieren(args: ExportArgs) -> Result<i32, Fehler> {
 }
 
 /// Fuehrt `kalnor open` aus.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger Lauf-ID, Datenordner-, Ergebnis- oder Oeffnen-Fehlern.
 pub fn ordner_oeffnen(args: OpenArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let run_id = parse_run_id(&args.run)?;

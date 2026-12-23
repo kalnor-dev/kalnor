@@ -13,7 +13,7 @@ use kalnor_protocol::ereignis::{
 };
 use kalnor_protocol::kanonisch::hash_wert;
 use kalnor_protocol::{Payload, Wert};
-use kalnor_workcopy::ArbeitskopieFehler;
+use kalnor_workcopy::{Arbeitskopie, ArbeitskopieFehler};
 use serde_json::json;
 
 use crate::git_worktree::erkenne_git_repo;
@@ -65,27 +65,9 @@ impl Kette<'_> {
             Err(f) => return Err(fehler_ende(self, f, None)),
         };
         // 1. Ignorierte Eintraege entfernen (exklusive Sperre, danach sofort frei).
-        let entfernt = {
-            // Kurz warten: ein lesender Zugriff von aussen (etwa eine Vorschau der
-            // Arbeitsflaeche) haelt die Sperre nur Augenblicke.
-            let ende = Instant::now() + Duration::from_secs(5);
-            let sperre = loop {
-                match ak.sperren() {
-                    Ok(s) => break s,
-                    Err(ArbeitskopieFehler::Gesperrt) if Instant::now() < ende => {
-                        std::thread::sleep(Duration::from_millis(50));
-                    }
-                    Err(f) => {
-                        return Err(fehler_ende(
-                            self,
-                            KettenEnde::Fehler(format!("Arbeitskopie gesperrt: {f}")),
-                            None,
-                        ));
-                    }
-                }
-            };
-            stand::ignorierte_entfernen(&ak, &sperre)
-                .map_err(|f| fehler_ende(self, KettenEnde::Fehler(f.to_string()), None))?
+        let entfernt = match self.ignorierte_vor_pruefung(&ak) {
+            Ok(e) => e,
+            Err(f) => return Err(fehler_ende(self, f, None)),
         };
         let ignoriert = (!entfernt.is_empty()).then(|| {
             entfernt
@@ -121,106 +103,35 @@ impl Kette<'_> {
                 ));
             }
         };
-        let pid_ordner = self.pruef_pid_ordner();
-        let ergebnis_ordner = ketten_verzeichnis(&self.daten.wurzel, self.run_id.as_str())
-            .map_err(KettenEnde::Fehler)?
-            .join("checks");
-        let mut ergebnisse: Vec<(String, crate::kette::pruefung::PruefErgebnis)> = Vec::new();
-        let mut host: Vec<HostBefund> = Vec::new();
-        for (nr, pruefung) in self.pruefdefinition.pruefungen.clone().iter().enumerate() {
-            if self.abbruch.ist_gesetzt() {
+        let (ergebnisse, host) = match self.pruefbefehle_ausfuehren(&ak, runde, &candidate) {
+            Ok(erg) => erg,
+            Err((ausgang, f)) => {
                 let _ = self.schritt_beendet(
                     KettenSchritt::Check,
                     runde,
                     None,
-                    KettenAusgang::Cancelled,
+                    ausgang,
                     Some(candidate.clone()),
                     ignoriert,
                 );
-                return Err(KettenEnde::Abgebrochen);
+                return Err(f);
             }
-            if self.rest().is_zero() {
-                let _ = self.schritt_beendet(
-                    KettenSchritt::Check,
-                    runde,
-                    None,
-                    KettenAusgang::Timeout,
-                    Some(candidate.clone()),
-                    ignoriert,
-                );
-                return Err(KettenEnde::Timeout(
-                    "chain_time",
-                    "Die Kettenzeit ist beim Prüfen abgelaufen".to_owned(),
-                ));
-            }
-            let grenzen = PruefGrenzen {
-                zeit: PruefGrenzen::default().zeit.min(self.rest()),
-                ..PruefGrenzen::default()
-            };
-            let umgebung = PruefUmgebung {
-                programm: &self.programm,
-                cgroup_wurzel: PruefUmgebung::standard_cgroup(),
-                kette_id: self.run_id.as_str(),
-                arbeitskopie: &ak,
-                daten: &self.daten.wurzel,
-                grenzen,
-                abbruch: Some(&self.abbruch),
-                pid_verzeichnis: Some(&pid_ordner),
-            };
-            let _ = ordner_anlegen(&ergebnis_ordner);
-            let datei = ergebnis_ordner.join(format!("runde{runde}-{}.out", nr + 1));
-            self.fortschritt(&format!("check: {}", pruefung.label));
-            match pruefung_ausfuehren(&umgebung, pruefung, Some(&datei)) {
-                Ok(e) => {
-                    self.ereignis(Payload::CheckResult(PruefErgebnisEreignis {
-                        label: pruefung.label.clone(),
-                        argv_sha256: pruefung.argv_sha256(),
-                        exit_code: e.exit_code,
-                        signal: e.signal.clone(),
-                        timed_out: e.timed_out,
-                        output_sha256: e.output_sha256.clone(),
-                        truncated: e.truncated,
-                        duration_ms: e.duration_ms,
-                        candidate_sha256: candidate.clone(),
-                    }))?;
-                    if !e.gruen() {
-                        host.push(HostBefund::PruefungRot {
-                            label: pruefung.label.clone(),
-                        });
-                    }
-                    ergebnisse.push((pruefung.label.clone(), e));
-                }
-                Err(PruefFehler::Abgebrochen) => {
-                    self.aufraeumen_der_pruefung_pruefen(&pid_ordner);
-                    let _ = self.schritt_beendet(
-                        KettenSchritt::Check,
-                        runde,
-                        None,
-                        KettenAusgang::Cancelled,
-                        Some(candidate.clone()),
-                        ignoriert,
-                    );
-                    return Err(KettenEnde::Abgebrochen);
-                }
-                Err(PruefFehler::Infrastruktur(text)) => {
-                    self.aufraeumen_der_pruefung_pruefen(&pid_ordner);
-                    let _ = self.schritt_beendet(
-                        KettenSchritt::Check,
-                        runde,
-                        None,
-                        KettenAusgang::Error,
-                        Some(candidate.clone()),
-                        ignoriert,
-                    );
-                    return Err(KettenEnde::Fehler(format!(
-                        "Prüf-Infrastrukturfehler bei {}: {text}",
-                        pruefung.label
-                    )));
-                }
-            }
-        }
-        // Kette der Pruefung: der Kandidat ist derselbe geblieben.
-        if let Err(f) = stand::kandidat_pruefen(&ak, &self.basis_hash, &candidate) {
+        };
+        self.pruef_abschluss(&ak, runde, &mom, candidate, ergebnisse, host, ignoriert)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn pruef_abschluss(
+        &mut self,
+        ak: &Arbeitskopie,
+        runde: u64,
+        mom: &stand::Momentaufnahme,
+        candidate: String,
+        ergebnisse: Vec<(String, crate::kette::pruefung::PruefErgebnis)>,
+        host: Vec<HostBefund>,
+        ignoriert: Option<Vec<String>>,
+    ) -> Result<Pruefstand, KettenEnde> {
+        if let Err(f) = stand::kandidat_pruefen(ak, &self.basis_hash, &candidate) {
             let _ = self.schritt_beendet(
                 KettenSchritt::Check,
                 runde,
@@ -231,10 +142,7 @@ impl Kette<'_> {
             );
             return Err(KettenEnde::Fehler(format!("candidate_mismatch: {f}")));
         }
-        // Der Diff entsteht hier: die Sperre ist gehalten und der Kandidat gerade als
-        // derselbe bestaetigt, er gehoert also zu genau dem Stand, den die Pruefung sah.
-        // Fehler bei einem Pfad stehen als Vermerk im Block und brechen nichts ab.
-        let diff = diffblock::sammeln(&ak, &mom.stand.entries);
+        let diff = diffblock::sammeln(ak, &mom.stand.entries);
         let outcome = if host.is_empty() {
             KettenAusgang::Ok
         } else {
@@ -255,6 +163,111 @@ impl Kette<'_> {
             ergebnisse,
             host,
         })
+    }
+
+    fn ignorierte_vor_pruefung(&self, ak: &Arbeitskopie) -> Result<Vec<String>, KettenEnde> {
+        let ende = Instant::now() + Duration::from_secs(5);
+        let sperre = loop {
+            match ak.sperren() {
+                Ok(s) => break s,
+                Err(ArbeitskopieFehler::Gesperrt) if Instant::now() < ende => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(f) => {
+                    return Err(KettenEnde::Fehler(format!("Arbeitskopie gesperrt: {f}")));
+                }
+            }
+        };
+        stand::ignorierte_entfernen(ak, &sperre).map_err(|f| KettenEnde::Fehler(f.to_string()))
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn pruefbefehle_ausfuehren(
+        &mut self,
+        ak: &Arbeitskopie,
+        runde: u64,
+        candidate: &str,
+    ) -> Result<
+        (
+            Vec<(String, crate::kette::pruefung::PruefErgebnis)>,
+            Vec<HostBefund>,
+        ),
+        (KettenAusgang, KettenEnde),
+    > {
+        let pid_ordner = self.pruef_pid_ordner();
+        let ergebnis_ordner = ketten_verzeichnis(&self.daten.wurzel, self.run_id.as_str())
+            .map_err(|f| (KettenAusgang::Error, KettenEnde::Fehler(f)))?
+            .join("checks");
+        let mut ergebnisse: Vec<(String, crate::kette::pruefung::PruefErgebnis)> = Vec::new();
+        let mut host: Vec<HostBefund> = Vec::new();
+        for (nr, pruefung) in self.pruefdefinition.pruefungen.clone().iter().enumerate() {
+            if self.abbruch.ist_gesetzt() {
+                return Err((KettenAusgang::Cancelled, KettenEnde::Abgebrochen));
+            }
+            if self.rest().is_zero() {
+                return Err((
+                    KettenAusgang::Timeout,
+                    KettenEnde::Timeout(
+                        "chain_time",
+                        "Die Kettenzeit ist beim Prüfen abgelaufen".to_owned(),
+                    ),
+                ));
+            }
+            let grenzen = PruefGrenzen {
+                zeit: PruefGrenzen::default().zeit.min(self.rest()),
+                ..PruefGrenzen::default()
+            };
+            let umgebung = PruefUmgebung {
+                programm: &self.programm,
+                cgroup_wurzel: PruefUmgebung::standard_cgroup(),
+                kette_id: self.run_id.as_str(),
+                arbeitskopie: ak,
+                daten: &self.daten.wurzel,
+                grenzen,
+                abbruch: Some(&self.abbruch),
+                pid_verzeichnis: Some(&pid_ordner),
+            };
+            let _ = ordner_anlegen(&ergebnis_ordner);
+            let datei = ergebnis_ordner.join(format!("runde{runde}-{}.out", nr + 1));
+            self.fortschritt(&format!("check: {}", pruefung.label));
+            match pruefung_ausfuehren(&umgebung, pruefung, Some(&datei)) {
+                Ok(e) => {
+                    self.ereignis(Payload::CheckResult(PruefErgebnisEreignis {
+                        label: pruefung.label.clone(),
+                        argv_sha256: pruefung.argv_sha256(),
+                        exit_code: e.exit_code,
+                        signal: e.signal.clone(),
+                        timed_out: e.timed_out,
+                        output_sha256: e.output_sha256.clone(),
+                        truncated: e.truncated,
+                        duration_ms: e.duration_ms,
+                        candidate_sha256: candidate.to_owned(),
+                    }))
+                    .map_err(|f| (KettenAusgang::Error, f))?;
+                    if !e.gruen() {
+                        host.push(HostBefund::PruefungRot {
+                            label: pruefung.label.clone(),
+                        });
+                    }
+                    ergebnisse.push((pruefung.label.clone(), e));
+                }
+                Err(PruefFehler::Abgebrochen) => {
+                    self.aufraeumen_der_pruefung_pruefen(&pid_ordner);
+                    return Err((KettenAusgang::Cancelled, KettenEnde::Abgebrochen));
+                }
+                Err(PruefFehler::Infrastruktur(text)) => {
+                    self.aufraeumen_der_pruefung_pruefen(&pid_ordner);
+                    return Err((
+                        KettenAusgang::Error,
+                        KettenEnde::Fehler(format!(
+                            "Prüf-Infrastrukturfehler bei {}: {text}",
+                            pruefung.label
+                        )),
+                    ));
+                }
+            }
+        }
+        Ok((ergebnisse, host))
     }
 
     pub(super) fn pruef_pid_ordner(&self) -> PathBuf {
@@ -625,63 +638,13 @@ impl Kette<'_> {
         self.wellen_zustand_speichern(&wellen_zustand);
 
         let (mut builder_run, mut builder_rolle, mut builder_wahl) = if plan.tickets.len() == 1 {
-            let ticket_id = plan.tickets[0].id.clone();
-            wellen_zustand.setze_welle(1, TicketWellenStatus::Running);
-            wellen_zustand.setze_ticket(
-                1,
-                &ticket_id,
-                TicketWellenStatus::Running,
-                None,
-                None,
-                None,
-            );
-            self.wellen_zustand_speichern(&wellen_zustand);
-            let prompt = prompts::umsetzer_mit_hinweis(
-                &self.marke,
-                &self.auftrag,
+            self.einzel_ticket_umsetzen(
                 &plan,
+                &mut wellen_zustand,
                 ui_profil.as_deref(),
                 standards.as_deref(),
                 plan_hinweis.as_deref(),
-            );
-            let wahl = self.wahl_fuer(&self.rollen.implement, || {
-                anfrage(
-                    RouterSchritt::Implement,
-                    1,
-                    None,
-                    Anlass::Initial,
-                    None,
-                    None,
-                )
-            });
-            match self.umsetzen(KettenSchritt::Implement, 1, &plan, prompt, &wahl) {
-                Ok(erg) => {
-                    wellen_zustand.setze_ticket(
-                        1,
-                        &ticket_id,
-                        TicketWellenStatus::Done,
-                        Some(erg.0.step_run_id.as_str().to_owned()),
-                        None,
-                        None,
-                    );
-                    wellen_zustand.setze_welle(1, TicketWellenStatus::Done);
-                    self.wellen_zustand_speichern(&wellen_zustand);
-                    erg
-                }
-                Err(fehler) => {
-                    wellen_zustand.setze_ticket(
-                        1,
-                        &ticket_id,
-                        TicketWellenStatus::Failed,
-                        None,
-                        None,
-                        Some(format!("{fehler:?}")),
-                    );
-                    wellen_zustand.setze_welle(1, TicketWellenStatus::Failed);
-                    self.wellen_zustand_speichern(&wellen_zustand);
-                    return Err(fehler);
-                }
-            }
+            )?
         } else {
             self.wellen_umsetzen(
                 &plan,
@@ -693,6 +656,81 @@ impl Kette<'_> {
                 plan_hinweis.as_deref(),
             )?
         };
+        self.pruef_und_review_schleife(
+            &plan,
+            &mut builder_run,
+            &mut builder_rolle,
+            &mut builder_wahl,
+        )
+    }
+
+    fn einzel_ticket_umsetzen(
+        &mut self,
+        plan: &Plan,
+        wellen_zustand: &mut WellenZustand,
+        ui_profil: Option<&str>,
+        standards: Option<&str>,
+        plan_hinweis: Option<&str>,
+    ) -> Result<(schritt::Schritt, Rolle, Option<Wahl>), KettenEnde> {
+        let ticket_id = plan.tickets[0].id.clone();
+        wellen_zustand.setze_welle(1, TicketWellenStatus::Running);
+        wellen_zustand.setze_ticket(1, &ticket_id, TicketWellenStatus::Running, None, None, None);
+        self.wellen_zustand_speichern(wellen_zustand);
+        let prompt = prompts::umsetzer_mit_hinweis(
+            &self.marke,
+            &self.auftrag,
+            plan,
+            ui_profil,
+            standards,
+            plan_hinweis,
+        );
+        let wahl = self.wahl_fuer(&self.rollen.implement, || {
+            anfrage(
+                RouterSchritt::Implement,
+                1,
+                None,
+                Anlass::Initial,
+                None,
+                None,
+            )
+        });
+        match self.umsetzen(KettenSchritt::Implement, 1, plan, prompt, &wahl) {
+            Ok(erg) => {
+                wellen_zustand.setze_ticket(
+                    1,
+                    &ticket_id,
+                    TicketWellenStatus::Done,
+                    Some(erg.0.step_run_id.as_str().to_owned()),
+                    None,
+                    None,
+                );
+                wellen_zustand.setze_welle(1, TicketWellenStatus::Done);
+                self.wellen_zustand_speichern(wellen_zustand);
+                Ok(erg)
+            }
+            Err(fehler) => {
+                wellen_zustand.setze_ticket(
+                    1,
+                    &ticket_id,
+                    TicketWellenStatus::Failed,
+                    None,
+                    None,
+                    Some(format!("{fehler:?}")),
+                );
+                wellen_zustand.setze_welle(1, TicketWellenStatus::Failed);
+                self.wellen_zustand_speichern(wellen_zustand);
+                Err(fehler)
+            }
+        }
+    }
+
+    fn pruef_und_review_schleife(
+        &mut self,
+        plan: &Plan,
+        builder_run: &mut schritt::Schritt,
+        builder_rolle: &mut Rolle,
+        builder_wahl: &mut Option<Wahl>,
+    ) -> Result<(), KettenEnde> {
         let mut reparaturen: u64 = 0;
         let mut check_fixes: u64 = 0;
         let mut check_runde: u64 = 0;
@@ -708,79 +746,30 @@ impl Kette<'_> {
                 self.max_check_fixes,
             ) {
                 PreReviewGate::CheckFix { versuch } => {
-                    self.fortschritt(&format!(
-                        "Pre-Review-Gate: Prüfbefehle rot -> CheckFix {versuch}/{} beim Implementer (kein Reviewer-LLM)",
-                        self.max_check_fixes
-                    ));
-                    let prompt = prompts::check_fix(
-                        &self.marke,
-                        &self.auftrag,
-                        &plan,
-                        &pruefstand.ergebnisse,
-                        &pruefstand.host,
+                    self.check_fix_ausfuehren(
+                        plan,
+                        &pruefstand,
                         versuch,
-                        self.max_check_fixes,
-                    );
-                    let wahl = self.check_fix_wahl(builder_wahl.as_ref());
-                    let repair_attempt = check_fixes + reparaturen + 1;
-                    (builder_run, builder_rolle, builder_wahl) =
-                        self.umsetzen(KettenSchritt::Repair, repair_attempt, &plan, prompt, &wahl)?;
+                        check_fixes + reparaturen + 1,
+                        builder_run,
+                        builder_rolle,
+                        builder_wahl,
+                    )?;
                     check_fixes += 1;
                     continue;
                 }
                 PreReviewGate::Erschoepft => {
-                    let rote_labels: Vec<&str> = pruefstand
-                        .host
-                        .iter()
-                        .filter_map(|b| match b {
-                            HostBefund::PruefungRot { label } => Some(label.as_str()),
-                            _ => None,
-                        })
-                        .collect();
-                    let note = if self.max_check_fixes == 0 {
-                        format!(
-                            "Pre-Review-Gate: Prüfbefehle rot ({}) und CheckFix abgeschaltet (max_check_fixes=0); kein Reviewer-LLM aufgerufen",
-                            rote_labels.join(", ")
-                        )
-                    } else {
-                        format!(
-                            "Pre-Review-Gate: Prüfbefehle bleiben nach {check_fixes} CheckFix-Versuch(en) rot ({}); kein Reviewer-LLM aufgerufen",
-                            rote_labels.join(", ")
-                        )
-                    };
-                    self.fortschritt(&note);
-                    pause("ready.before");
-                    self.basis_pruefen()?;
-                    self.kandidat_pruefen(&pruefstand.candidate)?;
-                    pause("ready.checked");
-                    self.vor_ende()?;
-                    self.ereignis(Payload::ChainReady(KetteBereit {
-                        verdict: KettenUrteil::ChangesRemaining,
-                        candidate_sha256: pruefstand.candidate.clone(),
-                        changed_paths: pruefstand
-                            .pfade
-                            .iter()
-                            .take(MAX_PFADE_EREIGNIS)
-                            .cloned()
-                            .collect(),
-                        repairs: check_fixes + reparaturen,
-                        note: Some(note),
-                    }))?;
-                    self.geaenderte = pruefstand.pfade.len();
-                    self.urteil = Some(KettenUrteil::ChangesRemaining);
-                    pause("ready.after");
-                    return Ok(());
+                    return self.check_fix_erschoepft(&pruefstand, check_fixes, reparaturen);
                 }
                 PreReviewGate::WeiterZumReview => {}
             }
             review_runde += 1;
             let (modell, reviewer) = if self.profil == KettenProfil::Fast {
-                self.fast_review(&plan, &pruefstand)?
+                self.fast_review(plan, &pruefstand)?
             } else {
-                self.review(&plan, &pruefstand, review_runde, builder_wahl.as_ref())?
+                self.review(plan, &pruefstand, review_runde, builder_wahl.as_ref())?
             };
             pause("review.done");
-            // Nach dem Review: Basis und Kandidat unveraendert.
             self.basis_pruefen()?;
             self.kandidat_pruefen(&pruefstand.candidate)?;
             let entscheidung = urteil(&Entscheidung {
@@ -790,37 +779,17 @@ impl Kette<'_> {
                 reparaturen,
                 max_reparaturen: self.max_repairs,
             });
-            let host_teil =
-                HostTeil {
-                    chain_run_id: self.run_id.as_str().to_owned(),
-                    round: review_runde,
-                    plan_sha256: plan.plan_sha256.clone(),
-                    candidate_sha256: pruefstand.candidate.clone(),
-                    prev_review_sha256: match &vorheriges {
-                        Some(dok) => Some(hash_wert(dok).map_err(|f| {
-                            KettenEnde::Fehler(format!("Review nicht hashbar: {f}"))
-                        })?),
-                        None => None,
-                    },
-                    pruefungen: pruefstand
-                        .ergebnisse
-                        .iter()
-                        .zip(&self.pruefdefinition.pruefungen)
-                        .map(|((label, e), p)| PruefRef {
-                            label: label.clone(),
-                            argv_sha256: p.argv_sha256(),
-                            output_sha256: e.output_sha256.clone(),
-                            gruen: e.gruen(),
-                        })
-                        .collect(),
-                    builder: akteur(&builder_rolle, builder_run.step_run_id.as_str()),
-                    reviewer,
-                };
-            let dokument = review_dokument(&host_teil, &modell, &pruefstand.host, entscheidung)
-                .map_err(KettenEnde::Fehler)?;
-            self.ereignis(Payload::ReviewRecorded(ReviewAufgezeichnet {
-                review: dokument.clone(),
-            }))?;
+            let dokument = self.review_aufzeichnen(
+                plan,
+                &pruefstand,
+                review_runde,
+                vorheriges.as_ref(),
+                builder_run,
+                builder_rolle,
+                reviewer,
+                &modell,
+                entscheidung,
+            )?;
             vorheriges = Some(dokument);
             self.fortschritt(&format!(
                 "Review Runde {review_runde}: {}",
@@ -834,15 +803,15 @@ impl Kette<'_> {
                         let prompt = prompts::reparatur(
                             &self.marke,
                             &self.auftrag,
-                            &plan,
+                            plan,
                             &modell,
                             &pruefstand.ergebnisse,
                             &pruefstand.host,
                         );
-                        (builder_run, builder_rolle, builder_wahl) = self.umsetzen(
+                        (*builder_run, *builder_rolle, *builder_wahl) = self.umsetzen(
                             KettenSchritt::Repair,
                             check_fixes + reparaturen,
-                            &plan,
+                            plan,
                             prompt,
                             &wahl,
                         )?;
@@ -854,56 +823,189 @@ impl Kette<'_> {
                     }
                 }
             }
-            let (verdict, note) = match entscheidung {
-                Urteil::Pass => (KettenUrteil::Pass, None),
-                Urteil::PassUnchecked => (KettenUrteil::PassUnchecked, None),
-                Urteil::Repair => (
-                    KettenUrteil::ChangesRemaining,
-                    eskalation_blockiert.map(|g| format!("escalation_blocked({g})")),
-                ),
-                Urteil::ChangesRemaining => (
-                    KettenUrteil::ChangesRemaining,
-                    Some(if !modell.plan_covers_request {
-                        "Plan deckt den Auftrag nicht ab".to_owned()
-                    } else if self.max_repairs == 0 {
-                        "Mängel bleiben; die Reparatur ist abgeschaltet (--max-repairs 0)"
-                            .to_owned()
-                    } else {
-                        "Mängel bleiben nach der Reparatur".to_owned()
-                    }),
-                ),
-            };
-            // Modus auto: eine blockierte Eskalation vor einer Reparatur auf
-            // gleicher Stufe (O1) steht als Hinweis vorn in der Notiz.
-            let note = match (self.eskalation_hinweis, note) {
-                (Some(g), Some(n)) => Some(format!("escalation_blocked({g}); {n}")),
-                (Some(g), None) => Some(format!("escalation_blocked({g})")),
-                (None, n) => n,
-            };
-            // Bei Ready: Basis und Kandidat noch einmal.
-            pause("ready.before");
-            self.basis_pruefen()?;
-            self.kandidat_pruefen(&pruefstand.candidate)?;
-            pause("ready.checked");
-            // Unmittelbar vor dem Anhaengen: Abbruch und Frist, nach den Hashes.
-            self.vor_ende()?;
-            self.ereignis(Payload::ChainReady(KetteBereit {
-                verdict,
-                candidate_sha256: pruefstand.candidate.clone(),
-                changed_paths: pruefstand
-                    .pfade
-                    .iter()
-                    .take(MAX_PFADE_EREIGNIS)
-                    .cloned()
-                    .collect(),
-                repairs: check_fixes + reparaturen,
-                note,
-            }))?;
-            self.geaenderte = pruefstand.pfade.len();
-            self.urteil = Some(verdict);
-            pause("ready.after");
-            return Ok(());
+            return self.kette_bereit_melden(
+                &pruefstand,
+                entscheidung,
+                &modell,
+                eskalation_blockiert,
+                check_fixes + reparaturen,
+            );
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn check_fix_ausfuehren(
+        &mut self,
+        plan: &Plan,
+        pruefstand: &Pruefstand,
+        versuch: u64,
+        repair_attempt: u64,
+        builder_run: &mut schritt::Schritt,
+        builder_rolle: &mut Rolle,
+        builder_wahl: &mut Option<Wahl>,
+    ) -> Result<(), KettenEnde> {
+        self.fortschritt(&format!(
+            "Pre-Review-Gate: Prüfbefehle rot -> CheckFix {versuch}/{} beim Implementer (kein Reviewer-LLM)",
+            self.max_check_fixes
+        ));
+        let prompt = prompts::check_fix(
+            &self.marke,
+            &self.auftrag,
+            plan,
+            &pruefstand.ergebnisse,
+            &pruefstand.host,
+            versuch,
+            self.max_check_fixes,
+        );
+        let wahl = self.check_fix_wahl(builder_wahl.as_ref());
+        (*builder_run, *builder_rolle, *builder_wahl) =
+            self.umsetzen(KettenSchritt::Repair, repair_attempt, plan, prompt, &wahl)?;
+        Ok(())
+    }
+
+    fn check_fix_erschoepft(
+        &mut self,
+        pruefstand: &Pruefstand,
+        check_fixes: u64,
+        reparaturen: u64,
+    ) -> Result<(), KettenEnde> {
+        let rote_labels: Vec<&str> = pruefstand
+            .host
+            .iter()
+            .filter_map(|b| match b {
+                HostBefund::PruefungRot { label } => Some(label.as_str()),
+                _ => None,
+            })
+            .collect();
+        let note = if self.max_check_fixes == 0 {
+            format!(
+                "Pre-Review-Gate: Prüfbefehle rot ({}) und CheckFix abgeschaltet (max_check_fixes=0); kein Reviewer-LLM aufgerufen",
+                rote_labels.join(", ")
+            )
+        } else {
+            format!(
+                "Pre-Review-Gate: Prüfbefehle bleiben nach {check_fixes} CheckFix-Versuch(en) rot ({}); kein Reviewer-LLM aufgerufen",
+                rote_labels.join(", ")
+            )
+        };
+        self.fortschritt(&note);
+        self.kette_ready_schreiben(
+            pruefstand,
+            KettenUrteil::ChangesRemaining,
+            check_fixes + reparaturen,
+            Some(note),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn review_aufzeichnen(
+        &mut self,
+        plan: &Plan,
+        pruefstand: &Pruefstand,
+        review_runde: u64,
+        vorheriges: Option<&serde_json::Value>,
+        builder_run: &schritt::Schritt,
+        builder_rolle: &Rolle,
+        reviewer: Akteur,
+        modell: &ModellReview,
+        entscheidung: Urteil,
+    ) -> Result<serde_json::Value, KettenEnde> {
+        let host_teil = HostTeil {
+            chain_run_id: self.run_id.as_str().to_owned(),
+            round: review_runde,
+            plan_sha256: plan.plan_sha256.clone(),
+            candidate_sha256: pruefstand.candidate.clone(),
+            prev_review_sha256: match vorheriges {
+                Some(dok) => Some(
+                    hash_wert(dok)
+                        .map_err(|f| KettenEnde::Fehler(format!("Review nicht hashbar: {f}")))?,
+                ),
+                None => None,
+            },
+            pruefungen: pruefstand
+                .ergebnisse
+                .iter()
+                .zip(&self.pruefdefinition.pruefungen)
+                .map(|((label, e), p)| PruefRef {
+                    label: label.clone(),
+                    argv_sha256: p.argv_sha256(),
+                    output_sha256: e.output_sha256.clone(),
+                    gruen: e.gruen(),
+                })
+                .collect(),
+            builder: akteur(builder_rolle, builder_run.step_run_id.as_str()),
+            reviewer,
+        };
+        let dokument = review_dokument(&host_teil, modell, &pruefstand.host, entscheidung)
+            .map_err(KettenEnde::Fehler)?;
+        self.ereignis(Payload::ReviewRecorded(ReviewAufgezeichnet {
+            review: dokument.clone(),
+        }))?;
+        Ok(dokument)
+    }
+
+    fn kette_bereit_melden(
+        &mut self,
+        pruefstand: &Pruefstand,
+        entscheidung: Urteil,
+        modell: &ModellReview,
+        eskalation_blockiert: Option<&'static str>,
+        repairs: u64,
+    ) -> Result<(), KettenEnde> {
+        let (verdict, note) = match entscheidung {
+            Urteil::Pass => (KettenUrteil::Pass, None),
+            Urteil::PassUnchecked => (KettenUrteil::PassUnchecked, None),
+            Urteil::Repair => (
+                KettenUrteil::ChangesRemaining,
+                eskalation_blockiert.map(|g| format!("escalation_blocked({g})")),
+            ),
+            Urteil::ChangesRemaining => (
+                KettenUrteil::ChangesRemaining,
+                Some(if !modell.plan_covers_request {
+                    "Plan deckt den Auftrag nicht ab".to_owned()
+                } else if self.max_repairs == 0 {
+                    "Mängel bleiben; die Reparatur ist abgeschaltet (--max-repairs 0)".to_owned()
+                } else {
+                    "Mängel bleiben nach der Reparatur".to_owned()
+                }),
+            ),
+        };
+        let note = match (self.eskalation_hinweis, note) {
+            (Some(g), Some(n)) => Some(format!("escalation_blocked({g}); {n}")),
+            (Some(g), None) => Some(format!("escalation_blocked({g})")),
+            (None, n) => n,
+        };
+        self.kette_ready_schreiben(pruefstand, verdict, repairs, note)
+    }
+
+    fn kette_ready_schreiben(
+        &mut self,
+        pruefstand: &Pruefstand,
+        verdict: KettenUrteil,
+        repairs: u64,
+        note: Option<String>,
+    ) -> Result<(), KettenEnde> {
+        pause("ready.before");
+        self.basis_pruefen()?;
+        self.kandidat_pruefen(&pruefstand.candidate)?;
+        pause("ready.checked");
+        self.vor_ende()?;
+        self.ereignis(Payload::ChainReady(KetteBereit {
+            verdict,
+            candidate_sha256: pruefstand.candidate.clone(),
+            changed_paths: pruefstand
+                .pfade
+                .iter()
+                .take(MAX_PFADE_EREIGNIS)
+                .cloned()
+                .collect(),
+            repairs,
+            note,
+        }))?;
+        self.geaenderte = pruefstand.pfade.len();
+        self.urteil = Some(verdict);
+        pause("ready.after");
+        Ok(())
     }
 
     /// Jedes Ende: Aufraeumen bestaetigen, `run_finished`, Reservierung freigeben.
@@ -931,44 +1033,7 @@ impl Kette<'_> {
             Ok(()) => self.vor_ende(),
             fehler => fehler,
         };
-        let (status, exit_code, detail) = match (&ende, nachweis.is_some()) {
-            (Ok(()), true) => (
-                LaufEndStatus::Completed,
-                Some(0),
-                format!(
-                    "chain_ready: {}",
-                    self.urteil.map_or("?", |u| match u {
-                        KettenUrteil::Pass => "pass",
-                        KettenUrteil::PassUnchecked => "pass_unchecked",
-                        KettenUrteil::ChangesRemaining => "changes_remaining",
-                    })
-                ),
-            ),
-            (Ok(()), false) => (
-                LaufEndStatus::Error,
-                None,
-                "chain_ready erreicht, aber das Aufräumen ist nicht bestätigt (die Reservierung bleibt; `kalnor recover`)".to_owned(),
-            ),
-            (Err(KettenEnde::Fehler(text)), _) => {
-                (LaufEndStatus::Error, None, text.clone())
-            }
-            (Err(KettenEnde::Timeout(grund, text)), _) => (
-                LaufEndStatus::Timeout,
-                Some(1),
-                format!("{grund}: {text}"),
-            ),
-            (Err(KettenEnde::Abgebrochen), _) => (
-                LaufEndStatus::Killed,
-                Some(1),
-                "Abbruch durch den Bediener".to_owned(),
-            ),
-        };
-        // Modus auto: endet die Kette nach einer blockierten Eskalation (O1) ohne
-        // `chain_ready`, haelt das Detail von `run_finished` den Grund fest.
-        let detail = match (&ende, self.eskalation_hinweis) {
-            (Err(_), Some(grund)) => format!("{detail}; escalation_blocked({grund})"),
-            _ => detail,
-        };
+        let (status, exit_code, detail) = self.abschluss_status(&ende, nachweis.is_some());
         let abschluss = Ablaeufe::neu(self.ledger()).abschliessen(
             &self.run_id,
             &self.actor,
@@ -1029,5 +1094,47 @@ impl Kette<'_> {
             detail,
             frei,
         }
+    }
+
+    fn abschluss_status(
+        &self,
+        ende: &Result<(), KettenEnde>,
+        nachweis_ok: bool,
+    ) -> (LaufEndStatus, Option<i64>, String) {
+        let (status, exit_code, detail) = match (ende, nachweis_ok) {
+            (Ok(()), true) => (
+                LaufEndStatus::Completed,
+                Some(0),
+                format!(
+                    "chain_ready: {}",
+                    self.urteil.map_or("?", |u| match u {
+                        KettenUrteil::Pass => "pass",
+                        KettenUrteil::PassUnchecked => "pass_unchecked",
+                        KettenUrteil::ChangesRemaining => "changes_remaining",
+                    })
+                ),
+            ),
+            (Ok(()), false) => (
+                LaufEndStatus::Error,
+                None,
+                "chain_ready erreicht, aber das Aufräumen ist nicht bestätigt (die Reservierung bleibt; `kalnor recover`)".to_owned(),
+            ),
+            (Err(KettenEnde::Fehler(text)), _) => (LaufEndStatus::Error, None, text.clone()),
+            (Err(KettenEnde::Timeout(grund, text)), _) => (
+                LaufEndStatus::Timeout,
+                Some(1),
+                format!("{grund}: {text}"),
+            ),
+            (Err(KettenEnde::Abgebrochen), _) => (
+                LaufEndStatus::Killed,
+                Some(1),
+                "Abbruch durch den Bediener".to_owned(),
+            ),
+        };
+        let detail = match (ende, self.eskalation_hinweis) {
+            (Err(_), Some(grund)) => format!("{detail}; escalation_blocked({grund})"),
+            _ => detail,
+        };
+        (status, exit_code, detail)
     }
 }

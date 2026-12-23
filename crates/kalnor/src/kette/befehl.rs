@@ -121,7 +121,27 @@ fn ketten_klasse_fuer_cwd(
 }
 
 /// `kalnor chain run`.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltigen CLI-/Umgebungsparametern, Datenordner- oder Supervisor-Fehlern.
 pub fn run(args: ChainRunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
+    let optionen = run_optionen(args)?;
+    let daten = daten_oeffnen()?;
+    match supervisor::ausfuehren(&daten, optionen, abbruch)? {
+        Ergebnis::Abgelehnt(text) => {
+            // Ablehnungsgruende nennen auch Projekt- und Pruefdefinitionstext: einzeilig.
+            eprintln!(
+                "chain run: {}",
+                crate::terminal::terminal_sicher_zeile(&text)
+            );
+            Ok(5)
+        }
+        Ergebnis::Gelaufen(ausgang) => Ok(run_ausgang_ausgeben(&ausgang)),
+    }
+}
+
+fn run_optionen(args: ChainRunArgs) -> Result<Optionen, Fehler> {
     let prompt = if args.prompt_stdin {
         prompt_von_stdin()?
     } else {
@@ -165,7 +185,7 @@ pub fn run(args: ChainRunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
         })?,
         _ => MAX_CHECK_FIXES_STANDARD,
     };
-    let optionen = Optionen {
+    Ok(Optionen {
         cwd: args.cwd,
         klasse,
         rollen: Ueberschreibung {
@@ -192,54 +212,46 @@ pub fn run(args: ChainRunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
         max_steps: args.max_steps.unwrap_or(MAX_STEPS_STANDARD),
         timeout: args.timeout.unwrap_or(TIMEOUT_STANDARD),
         prompt,
-    };
-    let daten = daten_oeffnen()?;
-    match supervisor::ausfuehren(&daten, optionen, abbruch)? {
-        Ergebnis::Abgelehnt(text) => {
-            // Ablehnungsgruende nennen auch Projekt- und Pruefdefinitionstext: einzeilig.
-            eprintln!(
-                "chain run: {}",
-                crate::terminal::terminal_sicher_zeile(&text)
-            );
-            Ok(5)
-        }
-        Ergebnis::Gelaufen(ausgang) => {
-            let status = serde_json::to_value(ausgang.status)
-                .ok()
-                .and_then(|w| w.as_str().map(str::to_owned))
-                .unwrap_or_default();
-            println!("run: {}", ausgang.run_id);
-            println!("status: {status}");
-            if let Some(urteil) = &ausgang.urteil {
-                println!(
-                    "verdict: {}",
-                    crate::terminal::terminal_sicher_zeile(urteil)
-                );
-                println!("changed: {}", ausgang.geaenderte);
-                println!(
-                    "next: kalnor changes {id} | kalnor apply {id} | kalnor discard {id}",
-                    id = ausgang.run_id
-                );
-            }
-            if ausgang.status != LaufEndStatus::Completed {
-                println!(
-                    "detail: {}",
-                    crate::terminal::terminal_sicher_zeile(&ausgang.detail)
-                );
-            }
-            if !ausgang.frei {
-                eprintln!(
-                    "chain run: der Arbeitsordner bleibt reserviert; `kalnor recover` räumt auf"
-                );
-            }
-            let gut = ausgang.status == LaufEndStatus::Completed
-                && matches!(ausgang.urteil.as_deref(), Some("pass" | "pass_unchecked"));
-            Ok(i32::from(!gut))
-        }
+    })
+}
+
+fn run_ausgang_ausgeben(ausgang: &supervisor::Ausgang) -> i32 {
+    let status = serde_json::to_value(ausgang.status)
+        .ok()
+        .and_then(|w| w.as_str().map(str::to_owned))
+        .unwrap_or_default();
+    println!("run: {}", ausgang.run_id);
+    println!("status: {status}");
+    if let Some(urteil) = &ausgang.urteil {
+        println!(
+            "verdict: {}",
+            crate::terminal::terminal_sicher_zeile(urteil)
+        );
+        println!("changed: {}", ausgang.geaenderte);
+        println!(
+            "next: kalnor changes {id} | kalnor apply {id} | kalnor discard {id}",
+            id = ausgang.run_id
+        );
     }
+    if ausgang.status != LaufEndStatus::Completed {
+        println!(
+            "detail: {}",
+            crate::terminal::terminal_sicher_zeile(&ausgang.detail)
+        );
+    }
+    if !ausgang.frei {
+        eprintln!("chain run: der Arbeitsordner bleibt reserviert; `kalnor recover` räumt auf");
+    }
+    let gut = ausgang.status == LaufEndStatus::Completed
+        && matches!(ausgang.urteil.as_deref(), Some("pass" | "pass_unchecked"));
+    i32::from(!gut)
 }
 
 /// `kalnor chain status`.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei unlesbarem Datenordner, unbekannter oder ungueltiger Ketten-ID oder Serialisierungsfehler.
 pub fn status(args: ChainStatusArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let preise = konfig::preise_geladen()?;
@@ -293,6 +305,10 @@ pub fn status(args: ChainStatusArgs) -> Result<i32, Fehler> {
 
 /// `kalnor chain report`: Exitcode 0; unbekannte oder keine Kette (RUN) sowie
 /// ungueltige Argumente enden mit 2.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltigen Argumenten, unbekannter Kette oder unlesbarem Datenordner/Ledger.
 pub fn report(args: ChainReportArgs) -> Result<i32, Fehler> {
     let daten = daten_nur_lesen()?;
     let preise = konfig::preise_geladen()?;
@@ -340,6 +356,10 @@ pub fn report(args: ChainReportArgs) -> Result<i32, Fehler> {
 /// Entscheidungen. Exit 2 bei fehlendem `--explain`, ungueltigem `--cwd`, ungueltigem
 /// Override und bei jedem Fehler des Ordnerlaufs, Exit 1 bei Preistabelle und
 /// Lesefehlern am Ledger.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei fehlendem `--explain`, ungueltigen Argumenten, Politik-/Override-Fehlern oder Ledger-/Preistabellenfehlern.
 pub fn route(args: ChainRouteArgs) -> Result<i32, Fehler> {
     if !args.explain {
         return Err(Fehler::Bedienung(
@@ -431,6 +451,10 @@ pub fn route(args: ChainRouteArgs) -> Result<i32, Fehler> {
 }
 
 /// `kalnor chain cancel`.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger/unbekannter Ketten-ID, Datenordner- oder Ledger-Fehlern.
 pub fn cancel(args: ChainCancelArgs) -> Result<i32, Fehler> {
     let daten = daten_oeffnen()?;
     let run = parse_run(&args.run)?;
@@ -619,6 +643,10 @@ pub(crate) fn proceed_kern(
 }
 
 /// `kalnor chain proceed`.
+///
+/// # Errors
+///
+/// Gibt einen [`Fehler`] zurueck bei ungueltiger Ketten-ID, Datenordnerfehler, Ablehnung durch [`proceed_kern`] oder Serialisierungsfehler.
 pub fn proceed(args: ChainProceedArgs) -> Result<i32, Fehler> {
     let run = parse_run(&args.run)?;
     let daten = daten_oeffnen()?;

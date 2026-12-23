@@ -323,26 +323,44 @@ pub(super) fn regeln_pruefen(
         Err(format!("router.v1.json: Regel {regel}, {ort}: {text}"))
     };
 
-    // C1: tiers lueckenlos 1..k, Wert und Name je einmal.
+    let werte = pruefe_c1_tiers(tiers, fehler)?;
+    pruefe_c2_stufen_bekannt(leitern, &werte, fehler)?;
+    pruefe_c3_leitern(leitern, fehler)?;
+    pruefe_c4_einheitliche_stufe(leitern, fehler)?;
+    pruefe_c5_effort(leitern, fehler)?;
+    pruefe_c6_rollen_roundtrip(leitern, fehler)?;
+    pruefe_c7_auto(leitern, never_auto, fehler)
+}
+
+fn pruefe_c1_tiers(
+    tiers: &[Stufe],
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<BTreeSet<u8>, String> {
     let werte: BTreeSet<u8> = tiers.iter().map(|s| s.tier).collect();
     if werte.len() != tiers.len() {
-        return fehler("C1", "tiers", "eine Stufe kommt doppelt vor".to_owned());
+        fehler("C1", "tiers", "eine Stufe kommt doppelt vor".to_owned())?;
     }
     if let Some(luecke) =
         (1..=tiers.len()).find(|n| u8::try_from(*n).is_ok_and(|n| !werte.contains(&n)))
     {
-        return fehler(
+        fehler(
             "C1",
             "tiers",
             format!("die Stufen müssen lückenlos bei 1 beginnen, Stufe {luecke} fehlt"),
-        );
+        )?;
     }
     let namen: BTreeSet<&str> = tiers.iter().map(|s| s.name.as_str()).collect();
     if namen.len() != tiers.len() {
-        return fehler("C1", "tiers", "ein Stufenname kommt doppelt vor".to_owned());
+        fehler("C1", "tiers", "ein Stufenname kommt doppelt vor".to_owned())?;
     }
+    Ok(werte)
+}
 
-    // C2: jeder Eintrag hat eine Stufe aus tiers.
+fn pruefe_c2_stufen_bekannt(
+    leitern: &[[Leiter; 2]; 3],
+    werte: &BTreeSet<u8>,
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<(), String> {
     for (ort, leiter) in alle_leitern(leitern) {
         for (nr, e) in leiter.eintraege.iter().enumerate() {
             if !werte.contains(&e.tier) {
@@ -354,9 +372,13 @@ pub(super) fn regeln_pruefen(
             }
         }
     }
+    Ok(())
+}
 
-    // C3: je Leiter (backend, model) und rank eindeutig, Stufen lueckenlos,
-    // start_tier eine davon.
+fn pruefe_c3_leitern(
+    leitern: &[[Leiter; 2]; 3],
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<(), String> {
     for (ort, leiter) in alle_leitern(leitern) {
         let mut modelle = BTreeSet::new();
         let mut raenge = BTreeSet::new();
@@ -404,8 +426,13 @@ pub(super) fn regeln_pruefen(
             );
         }
     }
+    Ok(())
+}
 
-    // C4: gleiches (backend, model) hat in allen Leitern dieselbe Stufe.
+fn pruefe_c4_einheitliche_stufe(
+    leitern: &[[Leiter; 2]; 3],
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<(), String> {
     let mut bekannt: BTreeMap<(&str, &str), (u8, String)> = BTreeMap::new();
     for (ort, leiter) in alle_leitern(leitern) {
         for (nr, e) in leiter.eintraege.iter().enumerate() {
@@ -429,8 +456,13 @@ pub(super) fn regeln_pruefen(
             }
         }
     }
+    Ok(())
+}
 
-    // C5: Effort passt zum Backend (effort::pruefen), mit eigener Meldung.
+fn pruefe_c5_effort(
+    leitern: &[[Leiter; 2]; 3],
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<(), String> {
     for (ort, leiter) in alle_leitern(leitern) {
         for (nr, e) in leiter.eintraege.iter().enumerate() {
             if let Some(stufe) = &e.effort
@@ -448,11 +480,13 @@ pub(super) fn regeln_pruefen(
             }
         }
     }
+    Ok(())
+}
 
-    // C6: Rolle::parsen("backend:model[@effort]") gelingt und liefert genau
-    // Backend, Modell und Effort des Eintrags zurueck (Roundtrip). Sonst deutete
-    // die Rolle ein anderes Modell, als C3, C4 und C7 geprueft haben (etwa
-    // `model: "x@high"` ohne Effort, das als Modell `x` mit Effort `high` bindet).
+fn pruefe_c6_rollen_roundtrip(
+    leitern: &[[Leiter; 2]; 3],
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<(), String> {
     for (ort, leiter) in alle_leitern(leitern) {
         for (nr, e) in leiter.eintraege.iter().enumerate() {
             let gleich = Rolle::parsen(&e.id()).is_ok_and(|r| {
@@ -472,8 +506,14 @@ pub(super) fn regeln_pruefen(
             }
         }
     }
+    Ok(())
+}
 
-    // C7: was never_auto trifft und jedes lokale Modell hat auto: false.
+fn pruefe_c7_auto(
+    leitern: &[[Leiter; 2]; 3],
+    never_auto: &[String],
+    fehler: impl Fn(&str, &str, String) -> Result<(), String>,
+) -> Result<(), String> {
     for (ort, leiter) in alle_leitern(leitern) {
         for (nr, e) in leiter.eintraege.iter().enumerate() {
             if !e.auto {

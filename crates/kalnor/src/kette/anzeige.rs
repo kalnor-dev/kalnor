@@ -52,6 +52,10 @@ impl<'a> LaufCache<'a> {
     }
 
     /// Ereignisse eines Laufs; geladen wird nur beim ersten Zugriff.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn die Ereignisse des Laufs nicht aus dem Ledger gelesen werden koennen.
     pub fn lauf(&self, run: &RunId) -> Result<std::rc::Rc<Vec<Ereignis>>, String> {
         if let Some(e) = self.map.borrow().get(run.as_str()) {
             return Ok(e.clone());
@@ -70,6 +74,10 @@ impl<'a> LaufCache<'a> {
     /// Ereignisse eines Schrittlaufs einer Kette. Tolerant ersetzt ein Lesefehler
     /// sie durch eine leere Liste (die Anzeige bleibt nutzbar), streng ist er ein
     /// Fehler.
+    ///
+    /// # Errors
+    ///
+    /// Gibt im strengen Modus einen Fehler zurueck, wenn der Schrittlauf nicht aus dem Ledger gelesen werden kann.
     pub fn schrittlauf(&self, run: &RunId) -> Result<std::rc::Rc<Vec<Ereignis>>, String> {
         match self.lauf(run) {
             Err(_) if !self.streng => Ok(std::rc::Rc::default()),
@@ -262,6 +270,10 @@ pub fn zeile_json(ledger: &SqliteLedger, run: &RunId, preise: &PreisTabelle) -> 
 }
 
 /// Vollstaendiger Status einer Kette als JSON.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn der Lauf nicht geladen werden kann oder keine Kette ist.
 pub fn status_json(
     ledger: &SqliteLedger,
     run: &RunId,
@@ -271,6 +283,10 @@ pub fn status_json(
 }
 
 /// Wie [`status_json`], mit geteiltem Ereignis-Cache.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Ereignisse nicht geladen werden koennen oder der Lauf keine Kette ist.
 pub fn status_json_mit(
     cache: &LaufCache,
     run: &RunId,
@@ -314,21 +330,94 @@ pub fn status_json_mit(
         "verdict": Value::Null,
         "disposition": Value::Null,
     });
-    let mut schritte: Vec<Value> = Vec::new();
-    let mut pruefungen: Vec<Value> = Vec::new();
-    let mut reviews: Vec<Value> = Vec::new();
-    let mut pruef_runde: u64 = 0;
-    let mut review_ungueltig = 0_u32;
-    let mut plan: Option<Value> = None;
-    // Ausfallpfad: Anlass der letzten Entscheidung (Ausweichen oder Wiederholen nach Ausfall)
-    // und das Warten, das noch aussteht.
-    let mut nach_ausfall: Option<Value> = None;
-    let mut wartet: Option<Value> = None;
+    let mut zustand_sammler = StatusSammler::neu(&mut ausgabe);
     for e in ereignisse.iter() {
+        zustand_sammler.verarbeite(e, &mut ausgabe);
+    }
+    let StatusSammler {
+        mut schritte,
+        mut pruefungen,
+        mut reviews,
+        review_ungueltig,
+        plan,
+        wartet,
+        ..
+    } = zustand_sammler;
+    // Wartend ist nur eine lebende Kette; nach Ende oder Absturz (`recover`) steht dort nichts.
+    if ausgabe["state"] == "running" && ausgabe["status"].is_null() {
+        ausgabe["waiting"] = wartet.unwrap_or(Value::Null);
+    }
+    if ausgabe["verdict"].is_null() && review_ungueltig >= 2 {
+        ausgabe["verdict"] = json!("unreviewed");
+    }
+    let (gesamt, abo_schritte, lokal_schritte, abo_gemeldet) =
+        schritte_anreichern(cache, &mut schritte, preise, ausgabe["state"].as_str())?;
+    kostenart_wechsel_ergaenzen(&mut schritte);
+    if let Some(plan) = &plan {
+        review_kriterien_ergaenzen(&mut reviews, plan);
+    }
+    pruefungen_nummerieren(&mut pruefungen);
+    if !ausgabe["ready"].is_null() {
+        let workcopy = ausgabe["workcopy_id"].as_str().map(str::to_owned);
+        let mut laeufe: Vec<RunId> = vec![run.clone()];
+        laeufe.extend(
+            schritte
+                .iter()
+                .filter_map(|s| s["step_run_id"].as_str().and_then(|r| RunId::parse(r).ok())),
+        );
+        ausgabe["disposition"] = json!(disposition(cache, &laeufe, workcopy.as_deref()));
+    }
+    if ausgabe["router"].is_object() {
+        let blockiert = [&ausgabe["ready"]["note"], &ausgabe["detail"]]
+            .into_iter()
+            .find_map(|t| t.as_str().and_then(eskalation_blockiert_grund));
+        eskalation_ergaenzen(&mut schritte, &pruefungen, blockiert.as_deref());
+        ausgabe["escalation_blocked"] = json!(blockiert);
+    }
+    ausgabe["steps"] = Value::Array(schritte);
+    ausgabe["checks"] = Value::Array(pruefungen);
+    ausgabe["reviews"] = Value::Array(reviews);
+    ausgabe["cost"] = json!({
+        "known_micro_usd": gesamt.bekannt,
+        "unknown": gesamt.unbekannt,
+        "subscription_steps": abo_schritte,
+        "local_steps": lokal_schritte,
+        "reported_micro_usd": (abo_gemeldet > 0).then_some(abo_gemeldet),
+    });
+    ausgabe["acceptance"] = abnahme_ableiten(&ausgabe);
+    Ok(ausgabe)
+}
+
+struct StatusSammler {
+    schritte: Vec<Value>,
+    pruefungen: Vec<Value>,
+    reviews: Vec<Value>,
+    pruef_runde: u64,
+    review_ungueltig: u32,
+    plan: Option<Value>,
+    nach_ausfall: Option<Value>,
+    wartet: Option<Value>,
+}
+
+impl StatusSammler {
+    fn neu(_ausgabe: &mut Value) -> Self {
+        Self {
+            schritte: Vec::new(),
+            pruefungen: Vec::new(),
+            reviews: Vec::new(),
+            pruef_runde: 0,
+            review_ungueltig: 0,
+            plan: None,
+            nach_ausfall: None,
+            wartet: None,
+        }
+    }
+
+    fn verarbeite(&mut self, e: &Ereignis, ausgabe: &mut Value) {
         match &e.payload {
             Payload::TaskSubmitted(t) => ausgabe["task"] = json!(t.prompt),
             Payload::RoutingDecision(r) => {
-                nach_ausfall = match (&r.reason, &r.after_failure) {
+                self.nach_ausfall = match (&r.reason, &r.after_failure) {
                     (Some(grund @ (RoutingAnlass::Sidestep | RoutingAnlass::Repeat)), Some(f)) => {
                         Some(json!({
                             "reason": grund.name(),
@@ -340,7 +429,7 @@ pub fn status_json_mit(
                 };
             }
             Payload::ChainWait(w) => {
-                wartet = Some(json!({
+                self.wartet = Some(json!({
                     "step": schritt_text(w.step),
                     "attempt": w.attempt,
                     "backend": w.backend,
@@ -349,7 +438,8 @@ pub fn status_json_mit(
                 }));
             }
             Payload::ChainStepReset(r) => {
-                let letzter = schritte
+                let letzter = self
+                    .schritte
                     .iter_mut()
                     .rev()
                     .find(|x| x["step"] == schritt_text(r.step) && x["attempt"] == r.attempt);
@@ -366,64 +456,16 @@ pub fn status_json_mit(
             Payload::ChainStarted(k) => {
                 ausgabe["class"] = json!(k.class);
                 ausgabe["roles"] = serde_json::to_value(&k.roles).unwrap_or(Value::Null);
-                // Modus auto: `roles` ist die Startbesetzung, die Rollen je Schritt stehen
-                // in `role_spec` bzw. im Schrittlauf.
                 ausgabe["router"] = serde_json::to_value(&k.router).unwrap_or(Value::Null);
                 ausgabe["budget_micro_usd"] = json!(k.budget_micro_usd);
                 ausgabe["max_repairs"] = json!(k.max_repairs);
                 ausgabe["check_set_sha256"] = json!(k.check_set_sha256);
                 ausgabe["base_tree_sha256"] = json!(k.base_tree_sha256);
             }
-            Payload::ChainStepStarted(s) => {
-                if s.step == KettenSchritt::Check {
-                    pruef_runde = s.attempt;
-                }
-                let mut eintrag = json!({
-                    "step": schritt_text(s.step),
-                    "attempt": s.attempt,
-                    "step_run_id": s.step_run_id,
-                    "grant_sha256": s.grant_sha256,
-                    "started": e.ts,
-                    "finished": Value::Null,
-                    "outcome": Value::Null,
-                    "candidate_sha256": Value::Null,
-                });
-                wartet = None;
-                if let Some(f) = nach_ausfall.take() {
-                    eintrag["after_failure"] = f;
-                }
-                // Modus auto: die Rolle aus der Freigabe, auch wenn der Schrittlauf (noch)
-                // kein `run_started` hat; `run_started` unten bestaetigt sie.
-                if let Some(r) = &s.role_spec {
-                    eintrag["backend"] = json!(r.backend);
-                    eintrag["model"] = json!(r.model);
-                    eintrag["effort"] = json!(r.effort);
-                }
-                schritte.push(eintrag);
-            }
-            Payload::ChainStepFinished(s) => {
-                let offen = schritte.iter_mut().rev().find(|x| {
-                    x["step"] == schritt_text(s.step)
-                        && x["attempt"] == s.attempt
-                        && x["outcome"].is_null()
-                });
-                if let Some(eintrag) = offen {
-                    eintrag["outcome"] = json!(ausgang_text(s.outcome));
-                    eintrag["finished"] = json!(e.ts);
-                    eintrag["candidate_sha256"] = json!(s.candidate_sha256);
-                    if let Some(klasse) = s.failure_class {
-                        eintrag["failure_class"] = json!(klasse.name());
-                    }
-                    if let Some(entfernt) = &s.ignored_removed {
-                        eintrag["ignored_removed"] = json!(entfernt);
-                    }
-                }
-                if s.step == KettenSchritt::Review && s.outcome == KettenAusgang::InvalidOutput {
-                    review_ungueltig += 1;
-                }
-            }
+            Payload::ChainStepStarted(s) => self.schritt_gestartet(e, s),
+            Payload::ChainStepFinished(s) => self.schritt_beendet(e, s),
             Payload::ChainPlanAccepted(p) => {
-                plan = Some(p.plan.clone());
+                self.plan = Some(p.plan.clone());
                 let text = plan_lesbar(&p.plan);
                 ausgabe["plan"] = json!({
                     "plan_sha256": p.plan_sha256,
@@ -434,8 +476,8 @@ pub fn status_json_mit(
             }
             Payload::ChainPlanRejected(p) => ausgabe["plan_rejected"] = json!(p.reason),
             Payload::CheckResult(c) => {
-                pruefungen.push(json!({
-                    "round": pruef_runde,
+                self.pruefungen.push(json!({
+                    "round": self.pruef_runde,
                     "label": c.label,
                     "green": c.exit_code == Some(0) && !c.timed_out && c.signal.is_none(),
                     "exit_code": c.exit_code,
@@ -447,7 +489,7 @@ pub fn status_json_mit(
                     "candidate_sha256": c.candidate_sha256,
                 }));
             }
-            Payload::ReviewRecorded(r) => reviews.push(r.review.clone()),
+            Payload::ReviewRecorded(r) => self.reviews.push(r.review.clone()),
             Payload::ChainReady(r) => {
                 ausgabe["ready"] = json!({
                     "verdict": urteil_text(r.verdict),
@@ -468,19 +510,74 @@ pub fn status_json_mit(
             _ => {}
         }
     }
-    // Wartend ist nur eine lebende Kette; nach Ende oder Absturz (`recover`) steht dort nichts.
-    if ausgabe["state"] == "running" && ausgabe["status"].is_null() {
-        ausgabe["waiting"] = wartet.unwrap_or(Value::Null);
+
+    fn schritt_gestartet(
+        &mut self,
+        e: &Ereignis,
+        s: &kalnor_protocol::ereignis::KetteSchrittGestartet,
+    ) {
+        if s.step == KettenSchritt::Check {
+            self.pruef_runde = s.attempt;
+        }
+        let mut eintrag = json!({
+            "step": schritt_text(s.step),
+            "attempt": s.attempt,
+            "step_run_id": s.step_run_id,
+            "grant_sha256": s.grant_sha256,
+            "started": e.ts,
+            "finished": Value::Null,
+            "outcome": Value::Null,
+            "candidate_sha256": Value::Null,
+        });
+        self.wartet = None;
+        if let Some(f) = self.nach_ausfall.take() {
+            eintrag["after_failure"] = f;
+        }
+        if let Some(r) = &s.role_spec {
+            eintrag["backend"] = json!(r.backend);
+            eintrag["model"] = json!(r.model);
+            eintrag["effort"] = json!(r.effort);
+        }
+        self.schritte.push(eintrag);
     }
-    if ausgabe["verdict"].is_null() && review_ungueltig >= 2 {
-        ausgabe["verdict"] = json!("unreviewed");
+
+    fn schritt_beendet(
+        &mut self,
+        e: &Ereignis,
+        s: &kalnor_protocol::ereignis::KetteSchrittBeendet,
+    ) {
+        let offen = self.schritte.iter_mut().rev().find(|x| {
+            x["step"] == schritt_text(s.step) && x["attempt"] == s.attempt && x["outcome"].is_null()
+        });
+        if let Some(eintrag) = offen {
+            eintrag["outcome"] = json!(ausgang_text(s.outcome));
+            eintrag["finished"] = json!(e.ts);
+            eintrag["candidate_sha256"] = json!(s.candidate_sha256);
+            if let Some(klasse) = s.failure_class {
+                eintrag["failure_class"] = json!(klasse.name());
+            }
+            if let Some(entfernt) = &s.ignored_removed {
+                eintrag["ignored_removed"] = json!(entfernt);
+            }
+        }
+        if s.step == KettenSchritt::Review && s.outcome == KettenAusgang::InvalidOutput {
+            self.review_ungueltig += 1;
+        }
     }
-    // Schrittlaeufe: Zustand, Rolle, Kosten.
+}
+
+fn schritte_anreichern(
+    cache: &LaufCache,
+    schritte: &mut [Value],
+    preise: &PreisTabelle,
+    ketten_zustand: Option<&str>,
+) -> Result<(Kosten, u64, u64, u64), String> {
+    let ledger = cache.ledger();
     let mut gesamt = Kosten::default();
     let mut abo_schritte = 0_u64;
     let mut lokal_schritte = 0_u64;
     let mut abo_gemeldet = 0_u64;
-    for eintrag in &mut schritte {
+    for eintrag in schritte {
         let Some(id) = eintrag["step_run_id"]
             .as_str()
             .and_then(|s| RunId::parse(s).ok())
@@ -518,76 +615,101 @@ pub fn status_json_mit(
             };
             eintrag["effort"] = json!(g.effort);
         }
-        if eintrag["outcome"].is_null() && ausgabe["state"] == "unknown" {
+        if eintrag["outcome"].is_null() && ketten_zustand == Some("unknown") {
             eintrag["outcome"] = json!("orphaned");
         }
     }
-    kostenart_wechsel_ergaenzen(&mut schritte);
-    // Kriterientext in die Reviews, damit die Anzeige je Kriterium lesbar ist.
-    if let Some(plan) = &plan {
-        for review in &mut reviews {
-            let Some(liste) = review["criteria"].as_array_mut() else {
-                continue;
-            };
-            for k in liste {
-                let text = plan["tickets"]
-                    .as_array()
-                    .and_then(|t| t.iter().find(|x| x["id"] == k["ticket_id"]))
-                    .and_then(|t| {
-                        let list = t
-                            .get("criteria")
-                            .or_else(|| t.get("kriterien"))
-                            .unwrap_or(&Value::Null);
-                        list.get(k["index"].as_u64().unwrap_or(u64::MAX) as usize)
-                    })
-                    .cloned();
-                if let Some(text) = text {
-                    k["criterion"] = text;
-                }
+    Ok((gesamt, abo_schritte, lokal_schritte, abo_gemeldet))
+}
+
+fn review_kriterien_ergaenzen(reviews: &mut [Value], plan: &Value) {
+    for review in reviews {
+        let Some(liste) = review["criteria"].as_array_mut() else {
+            continue;
+        };
+        for k in liste {
+            let text = plan["tickets"]
+                .as_array()
+                .and_then(|t| t.iter().find(|x| x["id"] == k["ticket_id"]))
+                .and_then(|t| {
+                    let list = t
+                        .get("criteria")
+                        .or_else(|| t.get("kriterien"))
+                        .unwrap_or(&Value::Null);
+                    list.get(k["index"].as_u64().unwrap_or(u64::MAX) as usize)
+                })
+                .cloned();
+            if let Some(text) = text {
+                k["criterion"] = text;
             }
         }
     }
-    // Laufindex je Pruefrunde (1-basiert): Name der Ergebnisdatei `runde<N>-<Index>.out`.
+}
+
+fn pruefungen_nummerieren(pruefungen: &mut [Value]) {
     let mut je_runde: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
-    for pruefung in &mut pruefungen {
+    for pruefung in pruefungen {
         let runde = pruefung["round"].as_u64().unwrap_or(0);
         let nr = je_runde.entry(runde).or_insert(0);
         *nr += 1;
         pruefung["index"] = json!(*nr);
     }
-    if !ausgabe["ready"].is_null() {
-        let workcopy = ausgabe["workcopy_id"].as_str().map(str::to_owned);
-        let mut laeufe: Vec<RunId> = vec![run.clone()];
-        laeufe.extend(
-            schritte
-                .iter()
-                .filter_map(|s| s["step_run_id"].as_str().and_then(|r| RunId::parse(r).ok())),
-        );
-        ausgabe["disposition"] = json!(disposition(cache, &laeufe, workcopy.as_deref()));
-    }
-    if ausgabe["router"].is_object() {
-        let blockiert = [&ausgabe["ready"]["note"], &ausgabe["detail"]]
-            .into_iter()
-            .find_map(|t| t.as_str().and_then(eskalation_blockiert_grund));
-        eskalation_ergaenzen(&mut schritte, &pruefungen, blockiert.as_deref());
-        ausgabe["escalation_blocked"] = json!(blockiert);
-    }
-    ausgabe["steps"] = Value::Array(schritte);
-    ausgabe["checks"] = Value::Array(pruefungen);
-    ausgabe["reviews"] = Value::Array(reviews);
-    ausgabe["cost"] = json!({
-        "known_micro_usd": gesamt.bekannt,
-        "unknown": gesamt.unbekannt,
-        "subscription_steps": abo_schritte,
-        "local_steps": lokal_schritte,
-        "reported_micro_usd": (abo_gemeldet > 0).then_some(abo_gemeldet),
-    });
-    ausgabe["acceptance"] = abnahme_ableiten(&ausgabe);
-    Ok(ausgabe)
 }
 
 /// Leitet eine strukturierte Abnahme- und Beleguebersicht (`revision`,
 /// `checks`, `review`, `missing_evidence`) rein aus dem Kettenstatus ab.
+#[allow(clippy::type_complexity)]
+fn review_abnahme(
+    letztes_review: Option<&Value>,
+    review_candidate: Option<&str>,
+    candidate: Option<&str>,
+    verdict: Option<&str>,
+) -> (
+    &'static str,
+    Option<String>,
+    Option<String>,
+    Option<u64>,
+    bool,
+    u64,
+    u64,
+    u64,
+) {
+    let Some(r) = letztes_review else {
+        let mode = if verdict == Some("unreviewed") {
+            "invalid"
+        } else {
+            "missing"
+        };
+        return (mode, None, None, None, false, 0, 0, 0);
+    };
+    let backend = r["reviewer"]["backend"].as_str().unwrap_or("");
+    let profile_id = r["reviewer"]["profile_id"].as_str().map(str::to_owned);
+    let mode = if backend == "host" && profile_id.as_deref() == Some("fast-check") {
+        "fast_host_only"
+    } else {
+        "independent"
+    };
+    let stale = matches!((review_candidate, candidate), (Some(a), Some(b)) if a != b);
+    let kriterien = r["criteria"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let c_total = kriterien.len() as u64;
+    let c_ok = kriterien
+        .iter()
+        .filter(|k| k["verdict"].as_str() == Some("satisfied"))
+        .count() as u64;
+    let f_count = r["findings"].as_array().map_or(0, Vec::len)
+        + r["host_findings"].as_array().map_or(0, Vec::len);
+    (
+        mode,
+        profile_id,
+        r["verdict"].as_str().map(str::to_owned),
+        r["round"].as_u64(),
+        stale,
+        c_total,
+        c_ok,
+        f_count as u64,
+    )
+}
+
 pub(crate) fn abnahme_ableiten(ausgabe: &Value) -> Value {
     let base_tree = ausgabe["base_tree_sha256"].as_str().map(str::to_owned);
     let pruefungen = ausgabe["checks"]
@@ -645,47 +767,12 @@ pub(crate) fn abnahme_ableiten(ausgabe: &Value) -> Value {
         criteria_total,
         criteria_satisfied,
         findings_count,
-    ) = match letztes_review {
-        Some(r) => {
-            let backend = r["reviewer"]["backend"].as_str().unwrap_or("");
-            let profile_id = r["reviewer"]["profile_id"].as_str().map(str::to_owned);
-            let mode = if backend == "host" && profile_id.as_deref() == Some("fast-check") {
-                "fast_host_only"
-            } else {
-                "independent"
-            };
-            let stale = matches!(
-                (review_candidate.as_deref(), candidate.as_deref()),
-                (Some(a), Some(b)) if a != b
-            );
-            let kriterien = r["criteria"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-            let c_total = kriterien.len() as u64;
-            let c_ok = kriterien
-                .iter()
-                .filter(|k| k["verdict"].as_str() == Some("satisfied"))
-                .count() as u64;
-            let f_count = r["findings"].as_array().map_or(0, Vec::len)
-                + r["host_findings"].as_array().map_or(0, Vec::len);
-            (
-                mode,
-                profile_id,
-                r["verdict"].as_str().map(str::to_owned),
-                r["round"].as_u64(),
-                stale,
-                c_total,
-                c_ok,
-                f_count as u64,
-            )
-        }
-        None => {
-            let mode = if ausgabe["verdict"].as_str() == Some("unreviewed") {
-                "invalid"
-            } else {
-                "missing"
-            };
-            (mode, None, None, None, false, 0, 0, 0)
-        }
-    };
+    ) = review_abnahme(
+        letztes_review,
+        review_candidate.as_deref(),
+        candidate.as_deref(),
+        ausgabe["verdict"].as_str(),
+    );
 
     let mut missing_evidence: Vec<&'static str> = Vec::new();
     if checks_total == 0 {
@@ -712,20 +799,12 @@ pub(crate) fn abnahme_ableiten(ausgabe: &Value) -> Value {
             "candidate_sha256": candidate,
         },
         "checks": {
-            "total": checks_total,
-            "green": checks_green,
-            "red": checks_red,
-            "round": letzte_runde,
-            "candidate_sha256": checks_candidate,
-            "stale": checks_stale,
+            "total": checks_total, "green": checks_green, "red": checks_red,
+            "round": letzte_runde, "candidate_sha256": checks_candidate, "stale": checks_stale,
         },
         "review": {
-            "mode": review_mode,
-            "reviewer": reviewer,
-            "verdict": review_verdict,
-            "round": review_round,
-            "candidate_sha256": review_candidate,
-            "stale": review_stale,
+            "mode": review_mode, "reviewer": reviewer, "verdict": review_verdict,
+            "round": review_round, "candidate_sha256": review_candidate, "stale": review_stale,
             "criteria_total": criteria_total,
             "criteria_satisfied": criteria_satisfied,
             "findings_count": findings_count,
@@ -1008,104 +1087,8 @@ fn text_sicher(wert: &Value) -> Value {
 }
 
 /// Deutsche Textform des Status.
-#[must_use]
-pub fn status_text(s: &Value) -> String {
-    // Auftrag, Labels, Pfade, Modellnamen und Plantexte sind Fremdtext (Modell, Projekt,
-    // Pruefdefinition): jedes Textfeld einzeilig filtern, bevor Zeilen gebaut werden. Ein
-    // Zeilenumbruch im Feld taeuscht dann keine eigene Zeile vor.
-    let s = &text_sicher(s);
+fn status_schritte_text(s: &Value, z: &mut Vec<String>) {
     let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
-    let mut z: Vec<String> = Vec::new();
-    let status = s["status"]
-        .as_str()
-        .map_or(String::new(), |t| format!(" ({t})"));
-    z.push(format!(
-        "Kette {}: {}{status}",
-        text(&s["run_id"]),
-        text(&s["state"])
-    ));
-    z.push(format!("Auftrag: {}", kurz(&text(&s["task"]), 160)));
-    z.push(format!(
-        "Ordner: {}  Klasse: {}  Arbeitskopie: {}",
-        text(&s["cwd"]),
-        text(&s["class"]),
-        text(&s["workcopy_id"])
-    ));
-    let urteil = match s["verdict"].as_str() {
-        Some("pass") if s["disposition"] == "applied" => "übernommen (pass)",
-        Some("pass") if s["disposition"] == "discarded" => "verworfen (pass)",
-        Some("pass_unchecked") if s["disposition"] == "applied" => {
-            "übernommen (pass_unchecked: ohne Prüfbefehle)"
-        }
-        Some("pass_unchecked") if s["disposition"] == "discarded" => {
-            "verworfen (pass_unchecked: ohne Prüfbefehle)"
-        }
-        Some("pass") => "bereit zur Übernahme (pass)",
-        Some("pass_unchecked") => "bereit zur Übernahme (pass_unchecked: ohne Prüfbefehle)",
-        Some("changes_remaining") => "Mängel bleiben (changes_remaining)",
-        Some("unreviewed") => "nicht reviewt (unreviewed)",
-        _ => "-",
-    };
-    z.push(format!("Urteil: {urteil}"));
-    if let Some(r) = s["roles"].as_object() {
-        let rolle = |n: &str| {
-            let w = &r[n];
-            let mut t = text(&w["backend"]);
-            if let Some(m) = w["model"].as_str() {
-                t.push(':');
-                t.push_str(m);
-            }
-            if let Some(e) = w["effort"].as_str() {
-                t.push('@');
-                t.push_str(e);
-            }
-            t
-        };
-        // Modus auto: `roles` ist nur die Startbesetzung; die Rolle je Schritt steht unten.
-        let titel = if s["router"].is_object() {
-            "Router (auto), Startbesetzung"
-        } else {
-            "Rollen"
-        };
-        z.push(format!(
-            "{titel}: plan {}, implement {}, review {}",
-            rolle("plan"),
-            rolle("implement"),
-            rolle("review")
-        ));
-    }
-    if let Some(d) = s["detail"].as_str()
-        && s["status"].as_str() != Some("completed")
-    {
-        z.push(format!("Grund: {d}"));
-    }
-    if let Some(note) = s["ready"]["note"].as_str() {
-        z.push(format!("Hinweis: {note}"));
-    }
-    z.push(format!("Kosten: {}", kosten_text(&s["cost"])));
-    if s["supervisor_gone"] == true {
-        z.push(
-            "Hinweis: Der Supervisor läuft nicht mehr; `kalnor recover` räumt die Kette auf"
-                .to_owned(),
-        );
-    }
-    if s["waiting"].is_object() {
-        let w = &s["waiting"];
-        z.push(format!(
-            "Wartet bis {} ({} {}: {}, danach derselbe Eintrag noch einmal)",
-            text(&w["until"]),
-            text(&w["step"]),
-            text(&w["backend"]),
-            text(&w["class"])
-        ));
-    }
-    if s["state"] == "waiting_plan_approval" && s["supervisor_gone"] != true {
-        z.push(format!(
-            "Plan wartet auf Freigabe: kalnor chain proceed {id} [--note \"...\"] (oder kalnor chain cancel {id})",
-            id = text(&s["run_id"])
-        ));
-    }
-    z.push("Schritte:".to_owned());
     for (i, e) in s["steps"].as_array().into_iter().flatten().enumerate() {
         let rolle = match e["backend"].as_str() {
             Some(b) => format!(
@@ -1140,8 +1123,6 @@ pub fn status_text(s: &Value) -> String {
             ),
             _ => String::new(),
         };
-        // Ausfallpfad: Klasse des gescheiterten Laufs, Ausweichen oder Wiederholen danach,
-        // verworfene Arbeitskopie.
         let mut ausfall = String::new();
         if let Some(k) = e["failure_class"].as_str() {
             ausfall.push_str(&format!(" (Ausfall: {k})"));
@@ -1176,6 +1157,10 @@ pub fn status_text(s: &Value) -> String {
             e["outcome"].as_str().unwrap_or("läuft/offen"),
         ));
     }
+}
+
+fn status_plan_text(s: &Value, z: &mut Vec<String>) {
+    let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     if let Some(plan) = s["plan"]["document"].as_object() {
         let tickets = plan["tickets"].as_array().cloned().unwrap_or_default();
         z.push(format!(
@@ -1227,6 +1212,10 @@ pub fn status_text(s: &Value) -> String {
     } else if let Some(grund) = s["plan_rejected"].as_str() {
         z.push(format!("Plan abgelehnt: {}", kurz(grund, 300)));
     }
+}
+
+fn status_wellen_text(s: &Value, z: &mut Vec<String>) {
+    let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     if let Some(wellen) = s["waves"].as_object() {
         z.push(format!(
             "Wellen ({}, {}/{} Wellen, {}/{} Tickets):",
@@ -1273,6 +1262,10 @@ pub fn status_text(s: &Value) -> String {
             ));
         }
     }
+}
+
+fn status_pruefungen_text(s: &Value, z: &mut Vec<String>) {
+    let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     if s["checks"].as_array().is_some_and(|c| !c.is_empty()) {
         z.push("Prüfungen:".to_owned());
         for c in s["checks"].as_array().into_iter().flatten() {
@@ -1293,6 +1286,10 @@ pub fn status_text(s: &Value) -> String {
             ));
         }
     }
+}
+
+fn status_reviews_text(s: &Value, z: &mut Vec<String>) {
+    let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     for r in s["reviews"].as_array().into_iter().flatten() {
         z.push(format!(
             "Review Runde {}: {} (Plan deckt Auftrag ab: {}), Umsetzer {}, Reviewer {}",
@@ -1332,6 +1329,118 @@ pub fn status_text(s: &Value) -> String {
             ));
         }
     }
+}
+
+/// Deutsche Textform des Status einer Kette.
+#[must_use]
+pub fn status_text(s: &Value) -> String {
+    let s = &text_sicher(s);
+    let mut z: Vec<String> = Vec::new();
+    status_kopf_text(s, &mut z);
+    z.push("Schritte:".to_owned());
+    status_schritte_text(s, &mut z);
+    status_plan_text(s, &mut z);
+    status_wellen_text(s, &mut z);
+    status_pruefungen_text(s, &mut z);
+    status_reviews_text(s, &mut z);
+    status_abschluss_text(s, &mut z);
+    z.join("\n") + "\n"
+}
+
+fn status_kopf_text(s: &Value, z: &mut Vec<String>) {
+    let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
+    let status = s["status"]
+        .as_str()
+        .map_or(String::new(), |t| format!(" ({t})"));
+    z.push(format!(
+        "Kette {}: {}{status}",
+        text(&s["run_id"]),
+        text(&s["state"])
+    ));
+    z.push(format!("Auftrag: {}", kurz(&text(&s["task"]), 160)));
+    z.push(format!(
+        "Ordner: {}  Klasse: {}  Arbeitskopie: {}",
+        text(&s["cwd"]),
+        text(&s["class"]),
+        text(&s["workcopy_id"])
+    ));
+    let urteil = match s["verdict"].as_str() {
+        Some("pass") if s["disposition"] == "applied" => "übernommen (pass)",
+        Some("pass") if s["disposition"] == "discarded" => "verworfen (pass)",
+        Some("pass_unchecked") if s["disposition"] == "applied" => {
+            "übernommen (pass_unchecked: ohne Prüfbefehle)"
+        }
+        Some("pass_unchecked") if s["disposition"] == "discarded" => {
+            "verworfen (pass_unchecked: ohne Prüfbefehle)"
+        }
+        Some("pass") => "bereit zur Übernahme (pass)",
+        Some("pass_unchecked") => "bereit zur Übernahme (pass_unchecked: ohne Prüfbefehle)",
+        Some("changes_remaining") => "Mängel bleiben (changes_remaining)",
+        Some("unreviewed") => "nicht reviewt (unreviewed)",
+        _ => "-",
+    };
+    z.push(format!("Urteil: {urteil}"));
+    if let Some(r) = s["roles"].as_object() {
+        let rolle = |n: &str| {
+            let w = &r[n];
+            let mut t = text(&w["backend"]);
+            if let Some(m) = w["model"].as_str() {
+                t.push(':');
+                t.push_str(m);
+            }
+            if let Some(e) = w["effort"].as_str() {
+                t.push('@');
+                t.push_str(e);
+            }
+            t
+        };
+        let titel = if s["router"].is_object() {
+            "Router (auto), Startbesetzung"
+        } else {
+            "Rollen"
+        };
+        z.push(format!(
+            "{titel}: plan {}, implement {}, review {}",
+            rolle("plan"),
+            rolle("implement"),
+            rolle("review")
+        ));
+    }
+    if let Some(d) = s["detail"].as_str()
+        && s["status"].as_str() != Some("completed")
+    {
+        z.push(format!("Grund: {d}"));
+    }
+    if let Some(note) = s["ready"]["note"].as_str() {
+        z.push(format!("Hinweis: {note}"));
+    }
+    z.push(format!("Kosten: {}", kosten_text(&s["cost"])));
+    if s["supervisor_gone"] == true {
+        z.push(
+            "Hinweis: Der Supervisor läuft nicht mehr; `kalnor recover` räumt die Kette auf"
+                .to_owned(),
+        );
+    }
+    if s["waiting"].is_object() {
+        let w = &s["waiting"];
+        z.push(format!(
+            "Wartet bis {} ({} {}: {}, danach derselbe Eintrag noch einmal)",
+            text(&w["until"]),
+            text(&w["step"]),
+            text(&w["backend"]),
+            text(&w["class"])
+        ));
+    }
+    if s["state"] == "waiting_plan_approval" && s["supervisor_gone"] != true {
+        z.push(format!(
+            "Plan wartet auf Freigabe: kalnor chain proceed {id} [--note \"...\"] (oder kalnor chain cancel {id})",
+            id = text(&s["run_id"])
+        ));
+    }
+}
+
+fn status_abschluss_text(s: &Value, z: &mut Vec<String>) {
+    let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     if let Some(pfade) = s["ready"]["changed_paths"].as_array() {
         z.push(format!("Geänderte Pfade: {}", pfade.len()));
         for p in pfade.iter().take(20) {
@@ -1356,7 +1465,6 @@ pub fn status_text(s: &Value) -> String {
             ));
         }
     }
-    z.join("\n") + "\n"
 }
 
 #[cfg(test)]

@@ -28,6 +28,10 @@ use crate::{effort, konfig};
 /// (`KALNOR_CONFIG`) ersetzt die eingebettete Datei vollstaendig, sonst gilt die
 /// eingebettete. Ein vorhandener, aber unlesbarer oder ungueltiger Override ist ein
 /// Fehler, kein Rueckfall auf den Standard.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn der Override nicht lesbar ist oder die Politik-Datei ungueltig ist.
 pub fn politik_laden() -> Result<Politik, String> {
     politik_aus_override(konfig::router_override())
 }
@@ -48,6 +52,10 @@ fn politik_aus_override(
 /// Fehler bei der Pruefung (fehlende Rechte, Eintrag ist keine Datei) ist ein Fehler.
 /// Die Pruefung liegt hier, weil `oeffnen_nur_lesen` jedes Nicht-Datei als "fehlt"
 /// meldet. CLI und Web teilen diesen Weg.
+///
+/// # Errors
+///
+/// Gibt einen [`LedgerFehler`] zurueck, wenn die Datei kein regulaeres File ist oder nicht geoeffnet werden kann.
 pub fn ledger_lesen(daten: &Path) -> Result<Option<SqliteLedger>, LedgerFehler> {
     let pfad = daten.join("ledger.sqlite");
     match std::fs::metadata(&pfad) {
@@ -71,6 +79,10 @@ pub fn ledger_lesen(daten: &Path) -> Result<Option<SqliteLedger>, LedgerFehler> 
 /// `basis_zaehlen`: dieselben Ignorierregeln und Grenzen wie der Basis-Baum-Hash der
 /// Kette, aber ohne Dateiinhalte zu lesen. Ohne `cwd` sind beide unbekannt. Jeder
 /// Fehler des Laufs (Grenzen, Ein- und Ausgabe, Git) ist ein Fehler.
+///
+/// # Errors
+///
+/// Gibt einen [`ArbeitskopieFehler`] zurueck, wenn der Zaehllauf fehlschlaegt oder Grenzen ueberschreitet.
 pub fn ordner_merkmale(cwd: Option<&Path>) -> Result<Merkmale, ArbeitskopieFehler> {
     let Some(cwd) = cwd else {
         return Ok(Merkmale::default());
@@ -87,6 +99,10 @@ pub fn ordner_merkmale(cwd: Option<&Path>) -> Result<Merkmale, ArbeitskopieFehle
 /// zuerst) ueber den strengen Ladepfad, gruppiert nach `<rolle>/<modell_schluessel>`.
 /// Ohne Ledger gibt es keine Messwerte. Jeder Lesefehler ist ein Fehler, nie ein
 /// Messwert aus unvollstaendigen Daten.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn das strenge Laden der Ketten aus dem Ledger fehlschlaegt.
 pub fn messwerte(
     ledger: Option<&SqliteLedger>,
     preise: &PreisTabelle,
@@ -160,6 +176,10 @@ pub fn kontingent_status(
 /// gespeicherten Werten ([`crate::kontingente::status_aus_beobachtung`]), weil das
 /// Ereignis ihn nicht traegt. Ein Backend ohne Beobachtung bleibt `unknown`. Ohne Ledger
 /// ist die Quelle `NichtAbgefragt`, mit Ledger `Ledger` (auch ohne Beobachtung).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn die Kontingent-Beobachtungen nicht aus dem Ledger gelesen werden koennen.
 pub fn kontingent_aus_ledger(
     ledger: Option<&SqliteLedger>,
 ) -> Result<(BTreeMap<String, String>, KontingentQuelle), String> {
@@ -304,6 +324,10 @@ pub fn nur_mit_auto(
 }
 
 /// Parst `--max-tier NAME|N`: ein Stufenname der Politik oder die Nummer einer ihrer Stufen.
+///
+/// # Errors
+///
+/// Gibt einen [`VorgabeFehler`] zurueck, wenn `text` keine bekannte Stufe oder Stufennummer der Politik ist.
 pub fn max_tier_parsen(politik: &Politik, text: &str) -> Result<u8, VorgabeFehler> {
     let fehler = |grund: String| VorgabeFehler {
         flag: Some("--max-tier"),
@@ -341,6 +365,10 @@ const MAX_FREIGABEN: usize = 64;
 /// mehr als einem Backend, ein Wert mit `@` und ein leerer Wert. Das Ergebnis sind exakte
 /// `(backend, model)`-Paare ohne Doppelte, in der Reihenfolge der Eingabe. Ein Wert, dessen
 /// Teil vor dem ersten `:` kein Backend ist (etwa `qwen3:8b`), gilt als ganzes Modell.
+///
+/// # Errors
+///
+/// Gibt einen [`VorgabeFehler`] zurueck bei zu vielen, leeren, mehrdeutigen, mit `@` versehenen oder unbekannten Modellen.
 pub fn freigaben_parsen(
     politik: &Politik,
     werte: &[String],
@@ -404,6 +432,10 @@ pub fn freigaben_parsen(
 /// Prueft die Vorgaben eines Aufrufs wie der Kettenstart im Modus auto (feste Rollen nur
 /// nach Klasse und codex mit exec, Effort je Backend, `--max-tier`, `--allow-escalation`)
 /// und bildet den [`Probelauf`]. Gemeinsam fuer `chain route --explain` in CLI und Web.
+///
+/// # Errors
+///
+/// Gibt einen [`VorgabeFehler`] zurueck, wenn Zugriff, Rollen, Effort, `--max-tier` oder `--allow-escalation` ungueltig sind.
 pub fn probelauf_pruefen(
     politik: &Politik,
     klasse: &str,
@@ -462,6 +494,10 @@ pub fn probelauf_pruefen(
 /// Kontext der Erklaerung (`chain.route`): Zugriff, feste Rollen, Effort-Override, Grenzen
 /// und Budgets aus `probe` (Standard: `write`, nichts gesetzt), Ausgaben 0. Klasse und
 /// Datenklasse kommen aus `klasse`; ein unbekannter Name ist ein Fehler.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurueck, wenn `klasse` unbekannt ist.
 pub fn erklaer_kontext<'a>(
     preise: &'a PreisTabelle,
     klasse: &str,
@@ -528,6 +564,10 @@ pub struct KettenKontext {
 
 impl KettenKontext {
     /// Kontext einer Entscheidung mit den bisherigen Ausgaben der Kette.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurueck, wenn `self.klasse` unbekannt ist.
     pub fn kontext<'a>(
         &self,
         preise: &'a PreisTabelle,
@@ -586,6 +626,10 @@ impl std::fmt::Display for ErklaerFehler {
 /// Die Kontingente kommen aus den juengsten `quota_observed`-Ereignissen des Ledgers
 /// ([`kontingent_aus_ledger`], Quelle `ledger`; ohne Ledger `not_queried`). `probe` traegt
 /// die Vorgaben eines Aufrufs (Probelauf des Routings).
+///
+/// # Errors
+///
+/// Gibt einen [`ErklaerFehler`] zurueck bei ungueltiger Klasse, fehlgeschlagenem Ordnerlauf oder Ledger-Lesefehler.
 pub fn erklaerung(
     politik: &Politik,
     preise: &PreisTabelle,
