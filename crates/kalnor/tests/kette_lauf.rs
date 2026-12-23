@@ -2543,7 +2543,7 @@ fn bericht_einer_kette_ohne_kindlauf_hat_das_zeitraum_format() {
 fn pausenhaken_ist_nur_in_debug_builds_aktiv() {
     // Der Haken prueft `cfg!(debug_assertions)`; die Integrationstests laufen gegen das
     // Debug-Binary. Fuer das Release-Binary siehe den Release-Nachweis im Bericht.
-    let quelle = include_str!("../src/kette/supervisor.rs");
+    let quelle = include_str!("../src/kette/supervisor/mod.rs");
     assert!(
         quelle.contains("if !cfg!(debug_assertions) {\n        return;\n    }"),
         "pause() muss im Release-Build sofort zurueckkehren"
