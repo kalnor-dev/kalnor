@@ -612,27 +612,47 @@ function checkBearerAuth(req) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+/**
+ * Reads a JSON request body from the local control server with a strict 64 KiB byte limit.
+ * Aborts the stream immediately when the limit is exceeded to avoid unbounded buffering.
+ */
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = "";
+    const chunks = [];
+    let bytes = 0;
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on("data", (chunk) => {
-      raw += chunk.toString("utf8");
-      if (raw.length > 64 * 1024) {
-        reject(new Error("Body too large"));
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes += buf.byteLength;
+      if (bytes > 64 * 1024) {
+        fail(new Error("Body too large"));
+        req.destroy();
+        return;
       }
+      chunks.push(buf);
     });
     req.on("end", () => {
+      if (settled) return;
+      const raw = Buffer.concat(chunks).toString("utf8");
       if (!raw.trim()) {
+        settled = true;
         resolve({});
         return;
       }
       try {
+        settled = true;
         resolve(JSON.parse(raw));
       } catch {
-        reject(new Error("Invalid JSON"));
+        fail(new Error("Invalid JSON"));
       }
     });
-    req.on("error", reject);
+    req.on("error", fail);
   });
 }
 
@@ -966,7 +986,10 @@ function registerIpc() {
     loginMode = loginHintKey = "";
     layoutViews();
   });
-  ipcMain.handle("shell:get-state", () => getShellState());
+  ipcMain.handle("shell:get-state", event => {
+    if (!isTrustedChrome(event)) return null;
+    return getShellState();
+  });
   ipcMain.handle("workspace:browser", (event, action, point) => {
     const frame = event.senderFrame;
     if (!kalnorView || event.sender !== kalnorView.webContents ||
@@ -979,49 +1002,58 @@ function registerIpc() {
     }
     return browserOpen;
   });
-  ipcMain.handle("shell:set-split-ratio", (_ev, ratio) => {
+  ipcMain.handle("shell:set-split-ratio", (event, ratio) => {
+    if (!isTrustedChrome(event)) return;
     if (typeof ratio === "number" && Number.isFinite(ratio)) {
       splitRatio = Math.min(0.8, Math.max(0.25, ratio));
       layoutViews();
     }
   });
-  ipcMain.handle("shell:new-tab", (_ev, url) => {
+  ipcMain.handle("shell:new-tab", (event, url) => {
+    if (!isTrustedChrome(event)) return;
     browserOpen = true;
     createBrowserTab(typeof url === "string" && url ? url : "about:blank", true);
   });
-  ipcMain.handle("shell:close-tab", (_ev, id) => {
+  ipcMain.handle("shell:close-tab", (event, id) => {
+    if (!isTrustedChrome(event)) return;
     closeBrowserTab(Number(id));
   });
-  ipcMain.handle("shell:select-tab", (_ev, id) => {
+  ipcMain.handle("shell:select-tab", (event, id) => {
+    if (!isTrustedChrome(event)) return;
     if (browserTabs.some((t) => t.id === Number(id))) {
       activeTabId = Number(id);
       layoutViews();
       syncAgentOverlayOnActiveTab();
     }
   });
-  ipcMain.handle("shell:navigate", (_ev, url) => {
+  ipcMain.handle("shell:navigate", (event, url) => {
+    if (!isTrustedChrome(event)) return;
     const tab = browserTabs.find((t) => t.id === activeTabId);
     if (tab && isAllowedExternalHttpUrl(url)) {
       tab.view.webContents.loadURL(url);
     }
   });
-  ipcMain.handle("shell:back", () => {
+  ipcMain.handle("shell:back", (event) => {
+    if (!isTrustedChrome(event)) return;
     const tab = browserTabs.find((t) => t.id === activeTabId);
     if (tab && tab.view.webContents.navigationHistory.canGoBack()) {
       tab.view.webContents.navigationHistory.goBack();
     }
   });
-  ipcMain.handle("shell:forward", () => {
+  ipcMain.handle("shell:forward", (event) => {
+    if (!isTrustedChrome(event)) return;
     const tab = browserTabs.find((t) => t.id === activeTabId);
     if (tab && tab.view.webContents.navigationHistory.canGoForward()) {
       tab.view.webContents.navigationHistory.goForward();
     }
   });
-  ipcMain.handle("shell:reload", () => {
+  ipcMain.handle("shell:reload", (event) => {
+    if (!isTrustedChrome(event)) return;
     const tab = browserTabs.find((t) => t.id === activeTabId);
     if (tab) tab.view.webContents.reload();
   });
-  ipcMain.handle("shell:toggle-mute", (_ev, id) => {
+  ipcMain.handle("shell:toggle-mute", (event, id) => {
+    if (!isTrustedChrome(event)) return;
     const tab = browserTabs.find((t) => t.id === Number(id));
     if (tab) {
       tab.isMuted = !tab.isMuted;
@@ -1029,7 +1061,8 @@ function registerIpc() {
       broadcastState();
     }
   });
-  ipcMain.handle("shell:stop-agent", async () => {
+  ipcMain.handle("shell:stop-agent", async (event) => {
+    if (!isTrustedChrome(event)) return;
     const runId = agentRunId;
     agentActive = false;
     agentLabel = "";
@@ -1041,8 +1074,12 @@ function registerIpc() {
       execFile(kalnorBin, ["kill", runId], { timeout: 5000 }, () => {});
     }
   });
-  ipcMain.handle("shell:reconnect-kalnor", () => connectKalnor());
-  ipcMain.handle("shell:open-downloads", () => {
+  ipcMain.handle("shell:reconnect-kalnor", (event) => {
+    if (!isTrustedChrome(event)) return;
+    return connectKalnor();
+  });
+  ipcMain.handle("shell:open-downloads", (event) => {
+    if (!isTrustedChrome(event)) return;
     const dlDir = getDownloadsDir();
     fs.mkdirSync(dlDir, { recursive: true, mode: 0o700 });
     shell.openPath(dlDir);
@@ -1181,6 +1218,11 @@ async function createAppWindow() {
 for (const name of ["remote-debugging-port", "remote-debugging-pipe", "remote-debugging-address"]) {
   app.commandLine.removeSwitch(name);
 }
+app.on("web-contents-created", (_event, contents) => {
+  contents.on("will-attach-webview", (event) => {
+    event.preventDefault();
+  });
+});
 const trayOnly = process.argv.includes("--tray");
 if (!app.requestSingleInstanceLock({ trayOnly })) {
   app.quit();
