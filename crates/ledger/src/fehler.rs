@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use kalnor_protokoll::kette::KettenFehler;
+use kalnor_protocol::kette::KettenFehler;
 
 /// Fehler des Ereignis-Speichers.
 #[derive(Debug, Clone, PartialEq, Eq)]

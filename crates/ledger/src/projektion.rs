@@ -7,9 +7,9 @@
 
 use std::collections::BTreeMap;
 
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::kanonisch::{hash_wert, sha256_hex};
-use kalnor_protokoll::{Ereignis, Payload, Wert};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::kanonisch::{hash_wert, sha256_hex};
+use kalnor_protocol::{Ereignis, Payload, Wert};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -426,8 +426,8 @@ pub fn projiziere(
 
 #[cfg(test)]
 mod tests {
-    use kalnor_protokoll::ereignis::{LaufGestartet, Nutzung};
-    use kalnor_protokoll::{NeuesEreignis, Payload, Wert};
+    use kalnor_protocol::ereignis::{LaufGestartet, Nutzung};
+    use kalnor_protocol::{NeuesEreignis, Payload, Wert};
 
     use super::{
         BillingEingaben, BillingModus, Quelle, dedupe_schluessel, modell_served, projiziere,
@@ -497,7 +497,7 @@ mod tests {
         provider_request_id: Wert<String>,
         input: Wert<u64>,
         output: Wert<u64>,
-    ) -> Vec<kalnor_protokoll::Ereignis> {
+    ) -> Vec<kalnor_protocol::Ereignis> {
         let mut liste = vec![gestartet(provider, Some("sess-1"))];
         liste.push(nutzung(
             provider,
@@ -510,7 +510,7 @@ mod tests {
         liste
             .into_iter()
             .enumerate()
-            .map(|(seq, neu)| kalnor_protokoll::Ereignis {
+            .map(|(seq, neu)| kalnor_protocol::Ereignis {
                 schema_version: neu.schema_version,
                 run_id: run_id.to_owned(),
                 seq: seq as u64,
@@ -875,9 +875,9 @@ mod tests {
         assert_eq!(projektion.requests.len(), 1);
         assert_eq!(projektion.billings.len(), 1);
         let request_wert = serde_json::to_value(&projektion.requests[0]).unwrap();
-        kalnor_protokoll::vertrag::pruefe_vertrag("request", &request_wert).unwrap();
+        kalnor_protocol::vertrag::pruefe_vertrag("request", &request_wert).unwrap();
         let billing_wert = serde_json::to_value(&projektion.billings[0]).unwrap();
-        kalnor_protokoll::vertrag::pruefe_vertrag("billing", &billing_wert).unwrap();
+        kalnor_protocol::vertrag::pruefe_vertrag("billing", &billing_wert).unwrap();
         assert_eq!(
             projektion.requests[0].raw_usage_json,
             serde_json::json!({"input_tokens": 10, "output_tokens": 20, "ratio": 0.5})

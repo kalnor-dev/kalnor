@@ -24,7 +24,7 @@ use kalnor_ledger::bericht::{Berichtszeitraum, ModellBericht, bericht_je_backend
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::projektion::{BillingEingaben, Quelle, projiziere};
 use kalnor_ledger::{EventStore as _, StateStore as _};
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::{Payload, RunId};
 use kalnor_provider::{sitzung_laden, sitzungs_verzeichnis};
 use serde_json::Value;
 use signal_hook::consts::SIGINT;
@@ -998,14 +998,14 @@ impl Sitzung {
             for ereignis in auftrag {
                 match ereignis.payload {
                     Payload::TaskSubmitted(auftrag) => {
-                        let prompt = kalnor_geheimnis::filtern(
+                        let prompt = kalnor_security::filtern(
                             crate::web::verlaufsauftrag(&auftrag.prompt).eingabe,
                         );
                         self.anzeige.zeile(&format!("Du: {prompt}"));
                     }
                     Payload::AssistantText(text) => {
                         self.anzeige
-                            .antwort(&kalnor_geheimnis::filtern(&text.text), erste_antwort);
+                            .antwort(&kalnor_security::filtern(&text.text), erste_antwort);
                         erste_antwort = false;
                     }
                     _ => {}

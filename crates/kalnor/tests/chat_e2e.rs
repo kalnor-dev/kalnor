@@ -15,7 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use serde_json::{Value, json};
 
 const FRIST: Duration = Duration::from_secs(90);
@@ -268,7 +268,7 @@ fn runs_oeffnet_gespeicherten_verlauf_und_setzt_ihn_fort() {
     assert_eq!(alle.len(), 2);
     let (folge_id, folge) = alle.iter().find(|(lauf, _)| lauf != id).expect("Folgelauf");
     assert_eq!(eltern(folge).as_deref(), Some(id.as_str()));
-    assert!(folge.iter().any(|e| matches!(&e.payload, Payload::TaskSubmitted(a) if a.access == Some(kalnor_protokoll::ereignis::ZugriffArt::Kein))));
+    assert!(folge.iter().any(|e| matches!(&e.payload, Payload::TaskSubmitted(a) if a.access == Some(kalnor_protocol::ereignis::ZugriffArt::Kein))));
     assert!(
         anfragen(&anfragen_pfad)[1]
             .to_string()

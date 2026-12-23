@@ -9,8 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::{Payload, RunId};
 use kalnor_runner::{
     Abbruch, AgyLaufSpez, AgyProfil, AgyStufe, agy_lauf, agy_settings_json,
     agy_stream_eingabe_zeile,

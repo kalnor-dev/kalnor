@@ -11,7 +11,7 @@ use axum::Json;
 use axum::extract::{Path as AxumPfad, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use serde_json::json;
 
 use super::{AppState, json_fehler};

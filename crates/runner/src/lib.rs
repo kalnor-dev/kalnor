@@ -70,7 +70,7 @@ pub use gateway::{
 };
 pub use gemeinsam::BildDaten;
 pub use huelle::Huelle;
-pub use kalnor_protokoll::{RunId, RunIdFehler};
+pub use kalnor_protocol::{RunId, RunIdFehler};
 #[cfg(target_os = "linux")]
 pub use pid_datei::{PidDatei, supervisor_lebt};
 #[cfg(target_os = "linux")]

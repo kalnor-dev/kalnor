@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use kalnor_ledger::preise::PreisTabelle;
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     FehlerKlasse, GefilterterKandidat, Grundlage, NachAusfall, RoutingAnlass, RoutingEntscheidung,
     Schritt,
 };

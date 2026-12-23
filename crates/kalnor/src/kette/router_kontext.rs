@@ -7,10 +7,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use kalnor_arbeitskopie::{ArbeitskopieFehler, basis_zaehlen};
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::{LedgerFehler, SqliteLedger};
-use kalnor_protokoll::Payload;
+use kalnor_protocol::Payload;
+use kalnor_workcopy::{ArbeitskopieFehler, basis_zaehlen};
 use serde_json::Value;
 
 use super::anzeige::usd;
@@ -1250,7 +1250,7 @@ mod tests {
     fn beobachtung(
         ledger: &SqliteLedger,
         backend: &str,
-        art: kalnor_protokoll::ereignis::QuotaArt,
+        art: kalnor_protocol::ereignis::QuotaArt,
         values: Value,
         observed_at: u64,
     ) {
@@ -1267,17 +1267,17 @@ mod tests {
     fn beobachtung_ts(
         ledger: &SqliteLedger,
         backend: &str,
-        art: kalnor_protokoll::ereignis::QuotaArt,
+        art: kalnor_protocol::ereignis::QuotaArt,
         values: Value,
         observed_at: u64,
         ts: &str,
     ) {
         use kalnor_ledger::EventStore;
-        let ereignis = kalnor_protokoll::NeuesEreignis {
+        let ereignis = kalnor_protocol::NeuesEreignis {
             schema_version: 0,
             ts: ts.to_owned(),
             actor_id: "kalnor-quota".to_owned(),
-            payload: Payload::QuotaObserved(kalnor_protokoll::ereignis::QuotaBeobachtet {
+            payload: Payload::QuotaObserved(kalnor_protocol::ereignis::QuotaBeobachtet {
                 backend: backend.to_owned(),
                 kind: art,
                 values,
@@ -1286,7 +1286,7 @@ mod tests {
             }),
         };
         ledger
-            .anhaengen(&kalnor_protokoll::RunId::neu().unwrap(), &ereignis)
+            .anhaengen(&kalnor_protocol::RunId::neu().unwrap(), &ereignis)
             .unwrap();
     }
 
@@ -1299,7 +1299,7 @@ mod tests {
 
     #[test]
     fn kontingente_aus_dem_ledger_ohne_ledger_und_ohne_beobachtung() {
-        use kalnor_protokoll::ereignis::QuotaArt;
+        use kalnor_protocol::ereignis::QuotaArt;
         let (status, quelle) = kontingent_aus_ledger(None).unwrap();
         assert_eq!(quelle, KontingentQuelle::NichtAbgefragt);
         assert!(status.values().all(|w| w == "unknown"), "{status:?}");
@@ -1332,7 +1332,7 @@ mod tests {
 
     #[test]
     fn kontingente_aus_dem_ledger_nehmen_die_juengste_beobachtung_je_backend() {
-        use kalnor_protokoll::ereignis::QuotaArt;
+        use kalnor_protocol::ereignis::QuotaArt;
         let temp = tempfile::tempdir().unwrap();
         let ledger = SqliteLedger::oeffnen(temp.path().join("ledger.sqlite")).unwrap();
         let voll = json!({"currency": "USD", "available_balance": 5_000_000});
@@ -1349,7 +1349,7 @@ mod tests {
 
     #[test]
     fn kontingente_aus_dem_ledger_vergleichen_bei_gleichstand_den_zeitpunkt() {
-        use kalnor_protokoll::ereignis::QuotaArt;
+        use kalnor_protocol::ereignis::QuotaArt;
         let temp = tempfile::tempdir().unwrap();
         let ledger = SqliteLedger::oeffnen(temp.path().join("ledger.sqlite")).unwrap();
         let voll = json!({"currency": "USD", "available_balance": 5_000_000});
@@ -1385,7 +1385,7 @@ mod tests {
 
     #[test]
     fn kontingente_aus_dem_ledger_werten_fenster_wie_die_abfrage() {
-        use kalnor_protokoll::ereignis::QuotaArt;
+        use kalnor_protocol::ereignis::QuotaArt;
         let jetzt = jetzt();
         let temp = tempfile::tempdir().unwrap();
         let ledger = SqliteLedger::oeffnen(temp.path().join("ledger.sqlite")).unwrap();

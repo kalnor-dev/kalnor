@@ -22,8 +22,8 @@ use std::io::{BufRead, PipeWriter, Write};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
-use kalnor_protokoll::RunId;
-use kalnor_protokoll::kanonisch::hash_wert;
+use kalnor_protocol::RunId;
+use kalnor_protocol::kanonisch::hash_wert;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
@@ -168,7 +168,7 @@ impl FreigabeInhalt {
         if RunId::parse(&self.step_run_id).is_err() {
             return ungueltig(format!("step_run_id {}", self.step_run_id));
         }
-        if !kalnor_arbeitskopie::workcopy_id_gueltig(&self.workcopy_id) {
+        if !kalnor_workcopy::workcopy_id_gueltig(&self.workcopy_id) {
             return ungueltig(format!("workcopy_id {}", self.workcopy_id));
         }
         if !Path::new(&self.basis).is_absolute() || self.basis.contains('\0') {
@@ -401,7 +401,7 @@ pub fn freigabe_einloesen(
     let text = fs::read_to_string(&claimed)?;
     let datei: Datei = serde_json::from_str(&text)
         .map_err(|fehler| FreigabeFehler::Ungueltig(fehler.to_string()))?;
-    if !kalnor_geheimnis::crypto::constant_time_eq(datei.nonce.as_bytes(), nonce.as_bytes()) {
+    if !kalnor_security::crypto::constant_time_eq(datei.nonce.as_bytes(), nonce.as_bytes()) {
         return Err(FreigabeFehler::NonceFalsch);
     }
     let inhalt = datei.inhalt;

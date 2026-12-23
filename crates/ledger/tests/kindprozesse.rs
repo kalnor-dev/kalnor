@@ -9,8 +9,8 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::AssistentText;
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId};
+use kalnor_protocol::ereignis::AssistentText;
+use kalnor_protocol::{NeuesEreignis, Payload, RunId};
 
 const KIND: &str = "KALNOR_LEDGER_KIND";
 const DB: &str = "KALNOR_LEDGER_DB";

@@ -3,11 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kalnor_protokoll::Payload;
-use kalnor_protokoll::ereignis::{LaufEndStatus, Nutzung};
-use kalnor_protokoll::kanonisch::GENESIS_HASH;
-use kalnor_protokoll::vertrag::pruefe_vertrag;
-use kalnor_protokoll::wert::Wert;
+use kalnor_protocol::Payload;
+use kalnor_protocol::ereignis::{LaufEndStatus, Nutzung};
+use kalnor_protocol::kanonisch::GENESIS_HASH;
+use kalnor_protocol::vertrag::pruefe_vertrag;
+use kalnor_protocol::wert::Wert;
 use kalnor_runner::{Abschlussergebnis, Beendigung, CodexBasis, CodexMapper, Grund};
 use serde_json::{Value, json};
 
@@ -460,10 +460,10 @@ fn dedupe_schluessel(basis: &CodexBasis, input: u64, output: u64) -> (String, We
     let mut mapper = mapper(basis);
     let mut payloads = mapper.zeile(r#"{"type":"thread.started","thread_id":"t1"}"#);
     payloads.extend(mapper.zeile(&turn_zeile(input, output)));
-    let ereignisse: Vec<kalnor_protokoll::Ereignis> = payloads
+    let ereignisse: Vec<kalnor_protocol::Ereignis> = payloads
         .into_iter()
         .enumerate()
-        .map(|(seq, payload)| kalnor_protokoll::Ereignis {
+        .map(|(seq, payload)| kalnor_protocol::Ereignis {
             schema_version: 0,
             run_id: PRUEF_RUN_ID.to_owned(),
             seq: seq as u64,
@@ -560,7 +560,7 @@ fn nutzungslimit_wird_rate_limit_rejected_und_lauf_rate_limited() {
     assert_eq!(limits.len(), 1);
     assert_eq!(
         limits[0].status,
-        kalnor_protokoll::ereignis::RatenlimitStatus::Rejected
+        kalnor_protocol::ereignis::RatenlimitStatus::Rejected
     );
     assert_eq!(limits[0].resets_at, Wert::Unbekannt);
     let (ende, _) = mapper.abschluss(&beendigung(1));
@@ -618,7 +618,7 @@ fn run_started_nennt_die_gateway_auswahl() {
 
 #[test]
 fn nutzungslimit_ergibt_failure_quota_window_mit_reset_aus_fensterbeobachtung() {
-    use kalnor_protokoll::ereignis::FehlerKlasse;
+    use kalnor_protocol::ereignis::FehlerKlasse;
     let mut m = mapper(&CodexBasis::Null);
     m.zeile(r#"{"type":"account.rate_limits.updated","timestamp":"2026-11-12T10:00:00Z","rate_limits":{"primary":{"used_percent":100,"window_minutes":300,"resets_at":1794480000},"secondary":{"used_percent":20,"resets_at":1795000000}}}"#);
     m.zeile(r#"{"type":"error","message":"You've hit your usage limit."}"#);
@@ -632,7 +632,7 @@ fn nutzungslimit_ergibt_failure_quota_window_mit_reset_aus_fensterbeobachtung() 
 
 #[test]
 fn nutzungslimit_ohne_fensterbeobachtung_hat_unbekannten_reset() {
-    use kalnor_protokoll::ereignis::FehlerKlasse;
+    use kalnor_protocol::ereignis::FehlerKlasse;
     let mut m = mapper(&CodexBasis::Null);
     for zeile in zeilen("codex-usage-limit.jsonl") {
         m.zeile(&zeile);
@@ -645,7 +645,7 @@ fn nutzungslimit_ohne_fensterbeobachtung_hat_unbekannten_reset() {
 
 #[test]
 fn turn_failed_ohne_limit_ist_other_und_erfolg_hat_keine_failure() {
-    use kalnor_protokoll::ereignis::FehlerKlasse;
+    use kalnor_protocol::ereignis::FehlerKlasse;
     let mut m = mapper(&CodexBasis::Null);
     m.zeile(r#"{"type":"turn.failed","error":{"message":"boom"}}"#);
     let (ende, _) = m.abschluss(&beendigung(1));

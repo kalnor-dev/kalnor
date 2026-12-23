@@ -17,8 +17,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::SqliteLedger;
-use kalnor_protokoll::ereignis::{LaufEndStatus, Payload};
-use kalnor_protokoll::{Ereignis, FehlerKlasse, RunId, Wert};
+use kalnor_protocol::ereignis::{LaufEndStatus, Payload};
+use kalnor_protocol::{Ereignis, FehlerKlasse, RunId, Wert};
 use serde_json::{Value, json};
 
 const FRIST: Duration = Duration::from_secs(60);
@@ -204,7 +204,7 @@ fn anfragen_lesen(pfad: &Path) -> Vec<Value> {
         .collect()
 }
 
-fn run_finished(ereignisse: &[Ereignis]) -> &kalnor_protokoll::ereignis::LaufBeendet {
+fn run_finished(ereignisse: &[Ereignis]) -> &kalnor_protocol::ereignis::LaufBeendet {
     ereignisse
         .iter()
         .find_map(|e| match &e.payload {
@@ -214,7 +214,7 @@ fn run_finished(ereignisse: &[Ereignis]) -> &kalnor_protokoll::ereignis::LaufBee
         .expect("run_finished")
 }
 
-fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protokoll::ereignis::Nutzung> {
+fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protocol::ereignis::Nutzung> {
     ereignisse
         .iter()
         .filter_map(|e| match &e.payload {

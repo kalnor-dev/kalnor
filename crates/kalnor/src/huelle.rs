@@ -7,10 +7,10 @@
 
 use std::path::{Path, PathBuf};
 
-use kalnor_arbeitskopie::{Arbeitskopie, ArbeitskopieFehler, SperrWache, session_id_gueltig};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use kalnor_runner::{ClaudeProfil, GatewayEintrag, Huelle, claude_args};
 use kalnor_sandbox::LeseSandbox;
+use kalnor_workcopy::{Arbeitskopie, ArbeitskopieFehler, SperrWache, session_id_gueltig};
 
 use crate::codex::{BWRAP, huelle_bauen, huelle_quellen_pruefen, verbotene_pfade};
 use crate::fehler::Fehler;

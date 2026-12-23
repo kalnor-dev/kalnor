@@ -397,7 +397,7 @@ struct Zustand {
     cgroup: Option<PathBuf>,
 }
 
-use kalnor_protokoll::BrowserAnker;
+use kalnor_protocol::BrowserAnker;
 
 /// Die zusaetzlichen Werkzeuge eines Laufs (MCP-Server, Skills und Wissen).
 pub struct Werkzeugsatz {

@@ -1091,7 +1091,7 @@ fn revisionsdokumente_im_verlauf_bestehen_den_vertrag_auch_beim_entfernen() {
         .collect();
     assert_eq!(zeilen.len(), 4);
     for z in &zeilen {
-        kalnor_protokoll::vertrag::pruefe_vertrag("revision", &z["revision"])
+        kalnor_protocol::vertrag::pruefe_vertrag("revision", &z["revision"])
             .unwrap_or_else(|f| panic!("{f:?}: {z}"));
     }
     assert!(zeilen[2]["revision"]["new_sha256"].is_null());

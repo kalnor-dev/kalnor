@@ -185,7 +185,7 @@ pub(super) fn ordner_anlegen(pfad: &Path) -> Result<(), String> {
 }
 
 fn sha(bytes: &[u8]) -> String {
-    kalnor_protokoll::kanonisch::sha256_hex(bytes)
+    kalnor_protocol::kanonisch::sha256_hex(bytes)
 }
 
 /// Ersetzt `|` und Zeilenumbrueche, damit eine Protokollzeile eine Zeile bleibt.
@@ -275,7 +275,7 @@ fn normalisieren(roh: &str, eol: &str) -> String {
 }
 
 fn geheimnis_in(text: &str) -> bool {
-    kalnor_geheimnis::filtern(text) != text
+    kalnor_security::filtern(text) != text
 }
 
 fn text_pruefen(text: &str) -> Result<(), Fehler> {
@@ -503,7 +503,7 @@ fn vorpruefung(git: &Git, pfade: &[String]) -> Result<(), Fehler> {
 /// einer vorhandenen Datei (sonst 0644).
 fn atomar(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
     let modus = std::fs::metadata(pfad).map_or(0o644, |m| m.permissions().mode() & 0o777);
-    kalnor_geheimnis::fs_atomic::atomic_write_mode(pfad, inhalt, modus)
+    kalnor_security::fs_atomic::atomic_write_mode(pfad, inhalt, modus)
 }
 
 struct Datei {

@@ -433,7 +433,7 @@ pub(crate) fn atomar_schreiben_modus(
     acl_pruefen(wurzel.ordner_handle(), &vertraut, true)
         .map_err(|err| io::Error::other(format!("Zielordner: {err}")))?;
 
-    let id = kalnor_protokoll::RunId::neu().map_err(io::Error::other)?;
+    let id = kalnor_protocol::RunId::neu().map_err(io::Error::other)?;
     let tmp = wurzel.pfad().join(format!(".kalnor-{}.tmp", id.as_str()));
     let tmp_text = tmp
         .to_str()

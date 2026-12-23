@@ -801,7 +801,7 @@ fn bereinige_einzeiler(roh: &str, max_zeichen: usize, feld: &str) -> Result<Stri
             "{feld} enthält unzulässige NUL-Bytes"
         )));
     }
-    let gefiltert = kalnor_geheimnis::filtern(roh);
+    let gefiltert = kalnor_security::filtern(roh);
     let sauber: String = gefiltert
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -821,7 +821,7 @@ fn bereinige_body(roh: &str) -> Result<String, TaskFehler> {
             "Body enthält unzulässige NUL-Bytes".to_owned(),
         ));
     }
-    let gefiltert = kalnor_geheimnis::filtern(roh);
+    let gefiltert = kalnor_security::filtern(roh);
     let sauber = gefiltert.trim_end().to_owned();
     if sauber.len() > MAX_BODY_BYTES {
         return Err(TaskFehler::Sicherheit(format!(
@@ -928,7 +928,7 @@ fn schreibe_task_atomar(tasks_dir: &Path, task: &Task) -> Result<(), TaskFehler>
         )));
     }
     let ziel = task_dateipfad(tasks_dir, &task.id)?;
-    kalnor_geheimnis::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
         .map_err(|f| TaskFehler::Io(f.to_string()))
 }
 

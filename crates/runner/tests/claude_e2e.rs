@@ -12,9 +12,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{LaufEndStatus, LaufGestartet};
-use kalnor_protokoll::wert::Wert;
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::ereignis::{LaufEndStatus, LaufGestartet};
+use kalnor_protocol::wert::Wert;
+use kalnor_protocol::{Payload, RunId};
 use kalnor_runner::{Abbruch, ClaudeLaufSpez, ClaudeProfil, claude_lauf};
 
 fn fakeclaude() -> PathBuf {
@@ -77,7 +77,7 @@ fn neuer_speicher() -> (tempfile::TempDir, Arc<SqliteLedger>) {
     (verzeichnis, speicher)
 }
 
-fn run_finished_status(ereignisse: &[kalnor_protokoll::Ereignis]) -> LaufEndStatus {
+fn run_finished_status(ereignisse: &[kalnor_protocol::Ereignis]) -> LaufEndStatus {
     for ereignis in ereignisse {
         if let Payload::RunFinished(beendet) = &ereignis.payload {
             return beendet.status;
@@ -402,9 +402,7 @@ fn lease_verlust_bricht_lauf_ab() {
 
 #[test]
 fn broker_freigaben_werden_ins_ledger_uebernommen() {
-    use kalnor_protokoll::ereignis::{
-        FreigabeAngefragt, FreigabeEntscheidung, FreigabeEntschieden,
-    };
+    use kalnor_protocol::ereignis::{FreigabeAngefragt, FreigabeEntscheidung, FreigabeEntschieden};
     use kalnor_runner::SeitenEreignis;
     use std::sync::Mutex;
     use std::sync::mpsc;

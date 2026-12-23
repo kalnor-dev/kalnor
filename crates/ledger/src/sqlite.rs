@@ -6,11 +6,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 
-use kalnor_protokoll::kanonisch::{GENESIS_HASH, hash_wert, kanonisch};
-use kalnor_protokoll::kette::pruefe_kette;
-use kalnor_protokoll::lebenszyklus::{Lebenszyklus, uebergang_erlaubt};
-use kalnor_protokoll::vertrag::pruefe_vertrag;
-use kalnor_protokoll::{Ereignis, NeuesEreignis, RunId};
+use kalnor_protocol::kanonisch::{GENESIS_HASH, hash_wert, kanonisch};
+use kalnor_protocol::kette::pruefe_kette;
+use kalnor_protocol::lebenszyklus::{Lebenszyklus, uebergang_erlaubt};
+use kalnor_protocol::vertrag::pruefe_vertrag;
+use kalnor_protocol::{Ereignis, NeuesEreignis, RunId};
 
 use crate::fehler::{EventStoreFehler, LaufFehler, LedgerFehler, ZustandsFehler};
 use crate::suche::{
@@ -249,7 +249,7 @@ impl SqliteLedger {
             .map(|text| {
                 let mut wert: serde_json::Value = serde_json::from_str(text)?;
                 if let Some(payload) = wert.get("payload") {
-                    wert["payload"] = kalnor_geheimnis::filtern_wert(payload);
+                    wert["payload"] = kalnor_security::filtern_wert(payload);
                 }
                 serde_json::from_value(wert).map_err(EventStoreFehler::from)
             })
@@ -351,7 +351,7 @@ impl SqliteLedger {
         let mut aus = Vec::new();
         for text in &rohe {
             let e: Ereignis = serde_json::from_str(text).map_err(EventStoreFehler::from)?;
-            if matches!(&e.payload, kalnor_protokoll::Payload::RunStarted(g) if g.backend == "chain")
+            if matches!(&e.payload, kalnor_protocol::Payload::RunStarted(g) if g.backend == "chain")
             {
                 aus.push(e);
             }
@@ -375,7 +375,7 @@ impl SqliteLedger {
         let mut aus = Vec::new();
         for text in &rohe {
             let e: Ereignis = serde_json::from_str(text).map_err(EventStoreFehler::from)?;
-            if matches!(&e.payload, kalnor_protokoll::Payload::QuotaObserved(_)) {
+            if matches!(&e.payload, kalnor_protocol::Payload::QuotaObserved(_)) {
                 aus.push(e);
             }
         }
@@ -401,8 +401,8 @@ impl SqliteLedger {
             let e: Ereignis = serde_json::from_str(text).map_err(EventStoreFehler::from)?;
             if matches!(
                 &e.payload,
-                kalnor_protokoll::Payload::TaskSubmitted(_)
-                    | kalnor_protokoll::Payload::RunStarted(_)
+                kalnor_protocol::Payload::TaskSubmitted(_)
+                    | kalnor_protocol::Payload::RunStarted(_)
             ) {
                 aus.push(e);
             }
@@ -582,8 +582,8 @@ impl SqliteLedger {
                 &snip_error,
                 &snip_run_id,
             );
-            let snippet = kalnor_geheimnis::filtern(&einzeilig(roh_snippet));
-            let task_preview = kalnor_geheimnis::filtern(&auftrag_vorschau(&task));
+            let snippet = kalnor_security::filtern(&einzeilig(roh_snippet));
+            let task_preview = kalnor_security::filtern(&auftrag_vorschau(&task));
             treffer.push(SuchTreffer {
                 run_id,
                 backend: if backend.is_empty() {
@@ -729,7 +729,7 @@ fn waehle_snippet<'a>(
 fn ereignis_gefiltert_parsen(kanonisch: &str) -> Option<Ereignis> {
     let mut wert: serde_json::Value = serde_json::from_str(kanonisch).ok()?;
     if let Some(payload) = wert.get("payload") {
-        wert["payload"] = kalnor_geheimnis::filtern_wert(payload);
+        wert["payload"] = kalnor_security::filtern_wert(payload);
     }
     serde_json::from_value(wert).ok()
 }
@@ -1001,8 +1001,8 @@ fn suche_ohne_fts(
             woerter.iter().any(|w| klein.contains(w.as_str()))
         })
         .unwrap_or(("task", doc.task.as_str()));
-        let snippet = kalnor_geheimnis::filtern(&auftrag_vorschau(quelle));
-        let task_preview = kalnor_geheimnis::filtern(&auftrag_vorschau(&doc.task));
+        let snippet = kalnor_security::filtern(&auftrag_vorschau(quelle));
+        let task_preview = kalnor_security::filtern(&auftrag_vorschau(&doc.task));
         let state = zustaende
             .get(&doc.run_id)
             .cloned()
@@ -1221,7 +1221,7 @@ fn haenge_an_auf_verbindung(
     // Geheimnisfilter vor jedem persistenten Schreiben (nur der Freitext der
     // Payload; Umschlag und Hashkette entstehen danach aus dem Gefilterten).
     if let Some(payload) = wert.get("payload") {
-        let gefiltert = kalnor_geheimnis::filtern_wert(payload);
+        let gefiltert = kalnor_security::filtern_wert(payload);
         if &gefiltert != payload {
             roh_payload = Some(payload.clone());
         }
@@ -1917,10 +1917,10 @@ impl LaufSpeicher for SqliteLedger {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kalnor_protokoll::ereignis::{AssistentText, LaufGestartet};
-    use kalnor_protokoll::kette::KettenFehler;
-    use kalnor_protokoll::wert::Wert;
-    use kalnor_protokoll::{NeuesEreignis, Payload, RunId};
+    use kalnor_protocol::ereignis::{AssistentText, LaufGestartet};
+    use kalnor_protocol::kette::KettenFehler;
+    use kalnor_protocol::wert::Wert;
+    use kalnor_protocol::{NeuesEreignis, Payload, RunId};
 
     const RUN: &str = "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const RUN_B: &str = "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -2978,7 +2978,7 @@ mod tests {
             schema_version: 0,
             ts: ts.to_owned(),
             actor_id: "user".to_owned(),
-            payload: Payload::TaskSubmitted(kalnor_protokoll::ereignis::AuftragEingereicht {
+            payload: Payload::TaskSubmitted(kalnor_protocol::ereignis::AuftragEingereicht {
                 prompt: prompt.to_owned(),
                 parent_run_id: None,
                 access: None,
@@ -3053,7 +3053,7 @@ mod tests {
                     schema_version: 0,
                     ts: "2026-11-10T08:00:02.000Z".to_owned(),
                     actor_id: "assistant".to_owned(),
-                    payload: Payload::ToolCall(kalnor_protokoll::ereignis::WerkzeugAufruf {
+                    payload: Payload::ToolCall(kalnor_protocol::ereignis::WerkzeugAufruf {
                         call_id: "c1".to_owned(),
                         name: "read_file".to_owned(),
                         input: serde_json::json!({
@@ -3071,7 +3071,7 @@ mod tests {
                     schema_version: 0,
                     ts: "2026-11-10T08:00:03.000Z".to_owned(),
                     actor_id: "tool".to_owned(),
-                    payload: Payload::ToolResult(kalnor_protokoll::ereignis::WerkzeugErgebnis {
+                    payload: Payload::ToolResult(kalnor_protocol::ereignis::WerkzeugErgebnis {
                         call_id: "c1".to_owned(),
                         output: "PermissionDeniedError beim Lesen der Zertifikate".to_owned(),
                         is_error: Wert::Bekannt(true),
@@ -3549,7 +3549,7 @@ mod tests {
                     ts: "2026-10-01T10:01:00.000Z".to_owned(),
                     actor_id: "cli".to_owned(),
                     payload: Payload::TaskSubmitted(
-                        kalnor_protokoll::ereignis::AuftragEingereicht {
+                        kalnor_protocol::ereignis::AuftragEingereicht {
                             prompt: "folge".to_owned(),
                             parent_run_id: Some(rid1.as_str().to_owned()),
                             access: None,

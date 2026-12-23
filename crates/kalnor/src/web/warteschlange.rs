@@ -21,7 +21,7 @@ pub(super) async fn warteschlange_eintrag_lesen(
             "The task was already started or removed.",
         );
     };
-    let prompt = kalnor_geheimnis::filtern(&eintrag.formular.prompt);
+    let prompt = kalnor_security::filtern(&eintrag.formular.prompt);
     Json(json!({
         "id": entry_id,
         "prompt": prompt,
@@ -75,7 +75,7 @@ pub(super) async fn warteschlange_eintrag_bearbeiten(
     if !auftrag_inhalt_gueltig(&formular.prompt, &eintrag.formular.attachments) {
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt");
     }
-    eintrag.ansicht.prompt_preview = kalnor_geheimnis::filtern(&kuerzen_zeichen(
+    eintrag.ansicht.prompt_preview = kalnor_security::filtern(&kuerzen_zeichen(
         &formular
             .prompt
             .split_whitespace()

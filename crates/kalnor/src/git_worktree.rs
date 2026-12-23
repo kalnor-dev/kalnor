@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use kalnor_arbeitskopie::session_id_gueltig;
+use kalnor_workcopy::session_id_gueltig;
 use rustix::fs::{FlockOperation, flock};
 use serde::{Deserialize, Serialize};
 
@@ -456,7 +456,7 @@ fn meta_schreiben(pfad: &Path, meta: &WorktreeMeta) -> Result<(), GitWorktreeFeh
 }
 
 fn atomar_schreiben(pfad: &Path, daten: &[u8]) -> Result<(), GitWorktreeFehler> {
-    kalnor_geheimnis::fs_atomic::atomic_write(pfad, daten)?;
+    kalnor_security::fs_atomic::atomic_write(pfad, daten)?;
     Ok(())
 }
 
@@ -1145,7 +1145,7 @@ mod tests {
             crate::zugriff::Stufe::Ausfuehren,
             None,
             &repo,
-            &kalnor_protokoll::RunId::neu().unwrap(),
+            &kalnor_protocol::RunId::neu().unwrap(),
             None,
             true,
             None,

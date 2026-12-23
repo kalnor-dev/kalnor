@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 
 use kalnor::geheimnis_proxy::{GeheimnisEintrag, GeheimnisProxy};
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::{Payload, RunId, Wert};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::{Payload, RunId, Wert};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 

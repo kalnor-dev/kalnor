@@ -10,8 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{Ratenlimit, RatenlimitStatus};
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert};
+use kalnor_protocol::ereignis::{Ratenlimit, RatenlimitStatus};
+use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert};
 use serde_json::{Value, json};
 
 const KEY: &str = "r18-fake-key-do-not-persist";

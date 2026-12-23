@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::Path;
 
 use base64::Engine as _;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use zstd::stream::write::Encoder;
@@ -71,7 +71,7 @@ impl ProviderRohstrom {
     pub fn zeile(&mut self, wert: &Value) -> Result<(), ProviderFehler> {
         // Persistenz-Filter: Der Rohstrom ist nur Protokoll, nie Modelleingabe.
         let maskiert = maskiere_bilder_wert(wert);
-        let text = serde_json::to_string(&kalnor_geheimnis::filtern_wert(&maskiert))?;
+        let text = serde_json::to_string(&kalnor_security::filtern_wert(&maskiert))?;
         self.schreibe_zeile(&text)
     }
 

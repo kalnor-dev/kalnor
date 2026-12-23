@@ -6,16 +6,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kalnor_arbeitskopie::{Aenderungen, Arbeitskopie, ArbeitskopieFehler};
-use kalnor_lebenszyklus::{Ablaeufe, Aufloesung, RecoveryErgebnis};
 use kalnor_ledger::bericht::{
     FeldSumme, KostenSummen, LaufBericht, TokenSummen, ZeitraumBericht, bericht_je_lauf,
     bericht_zeitraum,
 };
 use kalnor_ledger::projektion::{BillingEingaben, Quelle, projiziere};
 use kalnor_ledger::{EventStore, MAX_SUCH_LIMIT, SqliteLedger, StateStore, SuchAnfrage};
-use kalnor_protokoll::ereignis::{AuftragEingereicht, Ereignis};
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
+use kalnor_lifecycle::{Ablaeufe, Aufloesung, RecoveryErgebnis};
+use kalnor_protocol::ereignis::{AuftragEingereicht, Ereignis};
+use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
 use kalnor_provider::{
     AnbieterProfil, AuthArt, HttpClient, ProviderLaufSpez, STANDARD_KONTEXT_FENSTER_TOKENS,
     TIMEOUT_STANDARD, WerkzeugKind, Zugriff, provider_lauf, session_id_gueltig, sitzung_laden,
@@ -30,6 +29,7 @@ use kalnor_runner::{
 use kalnor_sandbox::{
     Auftragsdeklaration, Entscheidung, Vertraulichkeitsklasse, backend_zulaessig,
 };
+use kalnor_workcopy::{Aenderungen, Arbeitskopie, ArbeitskopieFehler};
 use rustix::process::Signal;
 use serde::Serialize;
 use serde_json::json;
@@ -297,7 +297,7 @@ pub(crate) fn prompt_von_stdin() -> Result<String, Fehler> {
 struct RunVersuchErgebnis {
     exit_code: i32,
     run_id: RunId,
-    ausfall_klasse: Option<kalnor_protokoll::ereignis::FehlerKlasse>,
+    ausfall_klasse: Option<kalnor_protocol::ereignis::FehlerKlasse>,
 }
 
 /// Fuehrt `kalnor run` aus und liefert den Exitcode.
@@ -517,7 +517,7 @@ fn run_auto(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
 fn run_einzelversuch(
     mut args: RunArgs,
     prompt_override: Option<String>,
-    routing_event: Option<kalnor_protokoll::ereignis::RoutingEntscheidung>,
+    routing_event: Option<kalnor_protocol::ereignis::RoutingEntscheidung>,
     abbruch: &Abbruch,
 ) -> Result<RunVersuchErgebnis, Fehler> {
     let backend = Backend::fuer_aufruf(args.backend.as_deref())?;
@@ -768,7 +768,7 @@ fn run_einzelversuch(
         && vorhandener_wt_id.is_none()
         && let Some((vorg, ledger)) = &vorgaenger
         && !args.resume.as_deref().is_some_and(|s| {
-            kalnor_arbeitskopie::session_id_gueltig(s)
+            kalnor_workcopy::session_id_gueltig(s)
                 && Arbeitskopie::oeffnen(&daten_pfad, s, &cwd_kanonisch).is_ok()
         }) {
         arbeitskopie_fuer_run_in_ledger(&daten_pfad, ledger, vorg, Some(&cwd_kanonisch))
@@ -2302,7 +2302,7 @@ pub fn search(args: SearchArgs) -> Result<i32, Fehler> {
             "count": treffer.len(),
             "results": treffer,
         });
-        let gefiltert = kalnor_geheimnis::filtern_wert(&aus);
+        let gefiltert = kalnor_security::filtern_wert(&aus);
         let _ = crate::terminal::stdout_zeile(serde_json::to_string(&gefiltert)?)?;
     } else if treffer.is_empty() {
         let _ = crate::terminal::stdout_zeile("Keine Treffer.")?;
@@ -3484,7 +3484,7 @@ pub fn arbeitskopie_fuer_run_in_ledger(
         });
         if let Some(g) = gestartet
             && let Some(session) = g.arbeitskopie_schluessel()
-            && kalnor_arbeitskopie::session_id_gueltig(session)
+            && kalnor_workcopy::session_id_gueltig(session)
             && let Wert::Bekannt(cwd) = &g.cwd
         {
             let basis = PathBuf::from(cwd);
@@ -3513,7 +3513,7 @@ pub fn arbeitskopie_fuer_run_in_ledger(
 
 /// Loest einen Lauf auf den Arbeitskopie-Schluessel und den juengsten Lauf dieser
 /// Unterhaltung auf. Der Schluessel folgt `LaufGestartet::arbeitskopie_schluessel`
-/// ([`kalnor_protokoll::ereignis::LaufGestartet::arbeitskopie_schluessel`]):
+/// ([`kalnor_protocol::ereignis::LaufGestartet::arbeitskopie_schluessel`]):
 /// zuerst `workcopy_id`, sonst `session_id`.
 fn unterhaltung_ziel(
     daten_wurzel: &Path,
@@ -3676,11 +3676,11 @@ pub fn aenderungen(args: AenderungenArgs) -> Result<i32, Fehler> {
 
 /// Lesbare Art-Bezeichnung fuer die Textausgabe (mit Umlauten, im Gegensatz
 /// zu den ASCII-Werten der JSON-Ausgabe).
-fn art_anzeige(art: kalnor_arbeitskopie::Art) -> &'static str {
+fn art_anzeige(art: kalnor_workcopy::Art) -> &'static str {
     match art {
-        kalnor_arbeitskopie::Art::Neu => "neu",
-        kalnor_arbeitskopie::Art::Geaendert => "geändert",
-        kalnor_arbeitskopie::Art::Geloescht => "gelöscht",
+        kalnor_workcopy::Art::Neu => "neu",
+        kalnor_workcopy::Art::Geaendert => "geändert",
+        kalnor_workcopy::Art::Geloescht => "gelöscht",
     }
 }
 
@@ -3742,7 +3742,7 @@ fn aenderungen_text(aenderungen: &Aenderungen, basis_anzeige: &str) -> String {
 fn baue_auswahl(
     dateien: &[String],
     hunks: &[String],
-) -> Result<Option<kalnor_arbeitskopie::UebernahmeAuswahl>, Fehler> {
+) -> Result<Option<kalnor_workcopy::UebernahmeAuswahl>, Fehler> {
     if dateien.is_empty() && hunks.is_empty() {
         return Ok(None);
     }
@@ -3766,7 +3766,7 @@ fn baue_auswahl(
         })?;
         hunk_karte.entry(pfad.to_owned()).or_default().push(index);
     }
-    Ok(Some(kalnor_arbeitskopie::UebernahmeAuswahl {
+    Ok(Some(kalnor_workcopy::UebernahmeAuswahl {
         dateien: dateien.to_vec(),
         hunks: hunk_karte,
     }))
@@ -3832,7 +3832,7 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
                     schema_version: 0,
                     ts: konfig::jetzt_ts(),
                     actor_id: "cli".to_owned(),
-                    payload: Payload::ChangesApplied(kalnor_protokoll::AenderungenAngewandt {
+                    payload: Payload::ChangesApplied(kalnor_protocol::AenderungenAngewandt {
                         session_id: ziel.session_id.clone(),
                         files_new: bericht.neu as u64,
                         files_changed: bericht.geaendert as u64,
@@ -3844,7 +3844,7 @@ pub fn uebernehmen(args: UebernehmenArgs) -> Result<i32, Fehler> {
                                 .eintraege
                                 .iter()
                                 .take(crate::ergebnisse::MAX_EREIGNIS_DATEIEN)
-                                .map(|datei| kalnor_protokoll::DateiEintrag {
+                                .map(|datei| kalnor_protocol::DateiEintrag {
                                     path: datei.pfad.clone(),
                                     kind: art_name(datei.art).to_owned(),
                                     size: datei.groesse,
@@ -3954,7 +3954,7 @@ pub fn verwerfen(args: VerwerfenArgs) -> Result<i32, Fehler> {
     if args.rueckgaengig {
         let ergebnis =
             ak.verwerfen_rueckgaengig()
-                .map(|anzahl| kalnor_arbeitskopie::RueckgaengigBericht {
+                .map(|anzahl| kalnor_workcopy::RueckgaengigBericht {
                     files: anzahl,
                     ..Default::default()
                 });
@@ -3966,9 +3966,9 @@ pub fn verwerfen(args: VerwerfenArgs) -> Result<i32, Fehler> {
         aenderungen
             .eintraege
             .iter()
-            .filter(|eintrag| !eintrag.ignoriert && eintrag.typ == kalnor_arbeitskopie::Typ::Datei)
+            .filter(|eintrag| !eintrag.ignoriert && eintrag.typ == kalnor_workcopy::Typ::Datei)
             .take(crate::ergebnisse::MAX_EREIGNIS_DATEIEN)
-            .map(|eintrag| kalnor_protokoll::DateiEintrag {
+            .map(|eintrag| kalnor_protocol::DateiEintrag {
                 path: eintrag.pfad.clone(),
                 kind: art_name(eintrag.art).to_owned(),
                 size: eintrag.groesse,
@@ -3983,7 +3983,7 @@ pub fn verwerfen(args: VerwerfenArgs) -> Result<i32, Fehler> {
                     schema_version: 0,
                     ts: konfig::jetzt_ts(),
                     actor_id: "cli".to_owned(),
-                    payload: Payload::ChangesDiscarded(kalnor_protokoll::AenderungenVerworfen {
+                    payload: Payload::ChangesDiscarded(kalnor_protocol::AenderungenVerworfen {
                         session_id: ziel.session_id.clone(),
                         files: anzahl as u64,
                         entries: verworfen_liste,
@@ -4204,7 +4204,7 @@ pub fn worktree(args: WorktreeArgs) -> Result<i32, Fehler> {
 /// seit der Uebernahme veraendert (nichts geaendert), 5 gesperrt, 7 nicht moeglich.
 fn rueckgaengig_ausgabe(
     json: bool,
-    ergebnis: Result<kalnor_arbeitskopie::RueckgaengigBericht, ArbeitskopieFehler>,
+    ergebnis: Result<kalnor_workcopy::RueckgaengigBericht, ArbeitskopieFehler>,
 ) -> Result<i32, Fehler> {
     match ergebnis {
         Ok(bericht) => {
@@ -4253,20 +4253,20 @@ fn rueckgaengig_ausgabe(
     }
 }
 
-fn art_name(art: kalnor_arbeitskopie::Art) -> &'static str {
+fn art_name(art: kalnor_workcopy::Art) -> &'static str {
     match art {
-        kalnor_arbeitskopie::Art::Neu => "new",
-        kalnor_arbeitskopie::Art::Geaendert => "changed",
-        kalnor_arbeitskopie::Art::Geloescht => "deleted",
+        kalnor_workcopy::Art::Neu => "new",
+        kalnor_workcopy::Art::Geaendert => "changed",
+        kalnor_workcopy::Art::Geloescht => "deleted",
     }
 }
 
-fn typ_name(typ: kalnor_arbeitskopie::Typ) -> &'static str {
+fn typ_name(typ: kalnor_workcopy::Typ) -> &'static str {
     match typ {
-        kalnor_arbeitskopie::Typ::Datei => "file",
-        kalnor_arbeitskopie::Typ::Symlink => "symlink",
-        kalnor_arbeitskopie::Typ::Sonderdatei => "special",
-        kalnor_arbeitskopie::Typ::Ordner => "directory",
+        kalnor_workcopy::Typ::Datei => "file",
+        kalnor_workcopy::Typ::Symlink => "symlink",
+        kalnor_workcopy::Typ::Sonderdatei => "special",
+        kalnor_workcopy::Typ::Ordner => "directory",
     }
 }
 
@@ -4376,7 +4376,7 @@ pub(crate) fn offene_aenderungen_anzahl(daten: &Daten, run_id: &RunId) -> usize 
 }
 
 /// Durfte der Lauf Dateien aendern? Bei fehlender Angabe (Altbestand) ja.
-pub(crate) fn hat_schreibrecht(ereignisse: &[kalnor_protokoll::Ereignis]) -> bool {
+pub(crate) fn hat_schreibrecht(ereignisse: &[kalnor_protocol::Ereignis]) -> bool {
     ereignisse
         .iter()
         .find_map(|e| match &e.payload {
@@ -4386,7 +4386,7 @@ pub(crate) fn hat_schreibrecht(ereignisse: &[kalnor_protokoll::Ereignis]) -> boo
         .is_none_or(|zugriff| {
             !matches!(
                 zugriff,
-                Some(kalnor_protokoll::ZugriffArt::Kein | kalnor_protokoll::ZugriffArt::Lesen)
+                Some(kalnor_protocol::ZugriffArt::Kein | kalnor_protocol::ZugriffArt::Lesen)
             )
         })
 }
@@ -4504,7 +4504,7 @@ fn provider_schluessel_fuer(profil: &AnbieterProfil) -> Result<String, Fehler> {
     let wert = crate::konfig::anbieter_schluessel(&profil.schluessel_variable);
     let schluessel = provider_schluessel_aus(profil, wert.as_deref())?;
     // Der Schluessel des aktiven Laufs wird auch ab 6 Zeichen geschwaerzt (Ledger, Rohstrom).
-    kalnor_geheimnis::aktiven_schluessel_merken(&profil.schluessel_variable, &schluessel);
+    kalnor_security::aktiven_schluessel_merken(&profil.schluessel_variable, &schluessel);
     // S7: Ein Kopfzeilenwert aus der Datei darf den Schluessel nie enthalten (er ginge sonst
     // auch dorthin, wo nur die Datei hinsieht, und in Fehlermeldungen des Anbieters).
     if profil
@@ -4663,7 +4663,7 @@ fn supervisor_pid_anzeige(pid_dir: &Path, run_id: &RunId) -> String {
 
 /// Prueft, ob der Zustand terminal ist.
 pub(crate) fn ist_terminal_zustand(zustand: &str) -> bool {
-    kalnor_protokoll::lebenszyklus::Lebenszyklus::eingebettet()
+    kalnor_protocol::lebenszyklus::Lebenszyklus::eingebettet()
         .is_ok_and(|tabelle| tabelle.terminal.iter().any(|ziel| ziel.as_str() == zustand))
 }
 
@@ -4754,9 +4754,7 @@ fn serde_name<T: Serialize>(wert: &T) -> String {
 }
 
 /// Fehlerursache des letzten `run_finished` (contract 0.20.0), falls vorhanden.
-pub(crate) fn letzte_fehlerursache(
-    ereignisse: &[Ereignis],
-) -> Option<kalnor_protokoll::LaufFehler> {
+pub(crate) fn letzte_fehlerursache(ereignisse: &[Ereignis]) -> Option<kalnor_protocol::LaufFehler> {
     ereignisse
         .iter()
         .rev()
@@ -5044,9 +5042,9 @@ fn drucke_summen(
 pub fn approve(args: ApproveArgs) -> Result<i32, Fehler> {
     let run_id = parse_run_id(&args.run)?;
     let entscheidung = if args.allow {
-        kalnor_protokoll::FreigabeEntscheidung::Allow
+        kalnor_protocol::FreigabeEntscheidung::Allow
     } else {
-        kalnor_protokoll::FreigabeEntscheidung::Deny
+        kalnor_protocol::FreigabeEntscheidung::Deny
     };
     let daten = konfig::daten_verzeichnis()?;
     kalnor_provider::freigabe::entscheiden(&daten, &run_id, &args.approval, entscheidung, "cli")
@@ -5315,16 +5313,16 @@ mod tests {
     };
     use crate::backend::Backend;
     use crate::fehler::Fehler;
-    use kalnor_arbeitskopie::{Aenderungen, Art, Eintrag, Typ, Zusammenfassung};
     use kalnor_ledger::bericht::FeldSumme;
     use kalnor_ledger::projektion::BillingModus;
-    use kalnor_protokoll::ereignis::{
+    use kalnor_protocol::ereignis::{
         AssistentText, Aufloesungszustand, LaufBeendet, LaufEndStatus, Ratenlimit, RatenlimitStatus,
     };
-    use kalnor_protokoll::{Ereignis, Payload, Wert};
+    use kalnor_protocol::{Ereignis, Payload, Wert};
     use kalnor_runner::ClaudeProfil;
     use kalnor_sandbox::Vertraulichkeitsklasse;
     use kalnor_sandbox::{Auftragsdeklaration, Entscheidung, backend_zulaessig};
+    use kalnor_workcopy::{Aenderungen, Art, Eintrag, Typ, Zusammenfassung};
 
     #[test]
     fn bericht_json_uebersetzt_verschachtelte_felder_ohne_ledger_aenderung() {
@@ -5464,8 +5462,8 @@ mod tests {
 
     #[test]
     fn apply_hinweis_nur_fuer_laeufe_mit_schreibrecht() {
-        use kalnor_protokoll::ZugriffArt;
-        use kalnor_protokoll::ereignis::AuftragEingereicht;
+        use kalnor_protocol::ZugriffArt;
+        use kalnor_protocol::ereignis::AuftragEingereicht;
         let lauf = |access: Option<ZugriffArt>| {
             vec![Ereignis {
                 schema_version: 0,
@@ -5496,7 +5494,7 @@ mod tests {
             seq: 0,
             ts: "2026-11-08T10:00:00.000Z".to_owned(),
             actor_id: "cli".to_owned(),
-            payload: Payload::RunStarted(kalnor_protokoll::ereignis::LaufGestartet {
+            payload: Payload::RunStarted(kalnor_protocol::ereignis::LaufGestartet {
                 server: None,
                 server_kind: None,
                 mcp: None,
@@ -5663,7 +5661,7 @@ mod tests {
         assert!(ereignis_zeile(&beendet).contains("status=completed"));
 
         let mut aufgeloest = basis;
-        aufgeloest.payload = Payload::RunResolved(kalnor_protokoll::ereignis::LaufAufgeloest {
+        aufgeloest.payload = Payload::RunResolved(kalnor_protocol::ereignis::LaufAufgeloest {
             state: Aufloesungszustand::CancelledByOperator,
             reason: "grund".to_owned(),
         });
@@ -5727,7 +5725,7 @@ mod tests {
 
     #[test]
     fn billing_modus_folgt_dem_backend() {
-        let gestartet = |backend: &str| kalnor_protokoll::ereignis::LaufGestartet {
+        let gestartet = |backend: &str| kalnor_protocol::ereignis::LaufGestartet {
             server: None,
             server_kind: None,
             mcp: None,

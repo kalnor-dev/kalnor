@@ -149,7 +149,7 @@ fn pruefe_sqlite(daten: &[u8]) -> Result<BTreeMap<String, u64>, String> {
 }
 
 fn sha256(daten: &[u8]) -> String {
-    kalnor_geheimnis::crypto::sha256_hex(daten)
+    kalnor_security::crypto::sha256_hex(daten)
 }
 
 fn verify(wurzel: &Wurzel) -> Result<BTreeMap<String, VerifyBericht>, String> {

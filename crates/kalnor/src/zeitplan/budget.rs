@@ -3,7 +3,7 @@
 
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use kalnor_runner::Abbruch;
 
 use super::{JOB_BUDGET_ENV, budget_pruefen};

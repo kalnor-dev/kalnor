@@ -145,7 +145,7 @@ fn sicheren_ordner_anlegen(basis: &Path, ziel: &Path) -> Result<(), WebFehler> {
 /// Schreibt eine Datei atomar (`create_new`, `sync_all`, `rename`) und lehnt
 /// Symlinks am Zielpfad ab.
 fn atomar_ohne_symlink_schreiben(pfad: &Path, inhalt: &[u8]) -> Result<(), WebFehler> {
-    kalnor_geheimnis::fs_atomic::atomic_write(pfad, inhalt).map_err(|fehler| {
+    kalnor_security::fs_atomic::atomic_write(pfad, inhalt).map_err(|fehler| {
         if fehler.kind() == std::io::ErrorKind::InvalidInput {
             WebFehler::Bedienung(format!(
                 "Zieldatei ist ein Symlink oder keine reguläre Datei: {}",

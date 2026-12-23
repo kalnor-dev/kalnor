@@ -10,7 +10,7 @@ use std::process::Command;
 
 use kalnor::huelle::{Projektion, claude_sandbox};
 use kalnor::zugriff::Stufe;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 const BWRAP: &str = "/usr/bin/bwrap";
 const SH: &str = "/usr/bin/sh";
@@ -124,7 +124,7 @@ fn schreiben_landet_in_der_arbeitskopie_und_apply_uebernimmt() {
     let session = "01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7b";
     assert_eq!(p.abschliessen(Some(session)), None);
     drop(p);
-    let mut ak = kalnor_arbeitskopie::Arbeitskopie::oeffnen(&u.daten, session, &u.projekt).unwrap();
+    let mut ak = kalnor_workcopy::Arbeitskopie::oeffnen(&u.daten, session, &u.projekt).unwrap();
     let bericht = ak.uebernehmen(false).unwrap();
     assert_eq!((bericht.neu, bericht.geaendert), (2, 1));
     assert_eq!(
@@ -278,7 +278,7 @@ fn leser_und_schreiber_schliessen_sich_aus_und_apply_braucht_die_exklusive_sperr
         )
         .is_err()
     );
-    let mut ak = kalnor_arbeitskopie::Arbeitskopie::oeffnen(&u.daten, session, &u.projekt).unwrap();
+    let mut ak = kalnor_workcopy::Arbeitskopie::oeffnen(&u.daten, session, &u.projekt).unwrap();
     assert!(ak.uebernehmen(false).is_err(), "apply trotz Leser");
     assert!(ak.verwerfen().is_err(), "discard trotz Leser");
     drop((l1, l2));

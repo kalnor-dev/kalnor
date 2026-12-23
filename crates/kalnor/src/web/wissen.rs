@@ -394,7 +394,7 @@ fn notiz_bauen(scope: usize, teile: &[&str], inhalt: Option<Vec<u8>>, heute: &st
     let sha256 = if zu_gross {
         String::new()
     } else {
-        kalnor_protokoll::kanonisch::sha256_hex(&roh)
+        kalnor_protocol::kanonisch::sha256_hex(&roh)
     };
     let gesamt = String::from_utf8_lossy(&roh).into_owned();
     let (kopf, text) = kopf_trennen(&gesamt);
@@ -615,7 +615,7 @@ fn fundsatz(text: &str, woerter: &[String]) -> Option<String> {
         satz.push('…');
     }
     let satz = satz.replace("[[", "").replace("]]", "");
-    Some(kalnor_geheimnis::filtern(&satz))
+    Some(kalnor_security::filtern(&satz))
 }
 
 fn suchen(wurzeln: &Wurzeln, anfrage: &str) -> Result<Value, WissenFehler> {

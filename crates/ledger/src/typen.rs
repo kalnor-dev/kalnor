@@ -1,6 +1,6 @@
 //! Oeffentliche Typen der Speicherschicht.
 
-use kalnor_protokoll::{Ereignis, RunId};
+use kalnor_protocol::{Ereignis, RunId};
 
 /// Kopf eines Laufs im Ereignis-Speicher.
 #[derive(Debug, Clone, PartialEq, Eq)]

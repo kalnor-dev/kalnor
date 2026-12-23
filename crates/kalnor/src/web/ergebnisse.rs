@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use kalnor_ledger::{SqliteLedger, StateStore};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 use super::{
     AppState, audit_abgewiesen, audit_fehler, json_fehler, ledger_lesen, setze_sicherheits_header,

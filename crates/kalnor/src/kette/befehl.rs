@@ -3,8 +3,8 @@
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, StateStore};
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::{Payload, RunId, Wert};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::{Payload, RunId, Wert};
 use kalnor_runner::Abbruch;
 use serde_json::json;
 

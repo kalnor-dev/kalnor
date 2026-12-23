@@ -37,7 +37,7 @@ macht ihn über `chain.route` in CLI und Web sichtbar.
    Arbeitsfläche (Abschnitt „Ansicht“). Sie startet keinen Lauf und schreibt
    nichts.
 5. Kleine Zuarbeiten im Bestand: `basis_baum` mit Zählern und ein reiner
-   Zähllauf `basis_zaehlen` (`crates/arbeitskopie/src/stand.rs`), Gruppierung
+   Zähllauf `basis_zaehlen` (`crates/workcopy/src/stand.rs`), Gruppierung
    `role_model` in `kette/auswertung.rs` (nur intern), ein strenger Ladepfad
    `ketten_laden_streng` daneben (Abschnitt „Kontextschicht“), Einbettung und
    Override in `konfig.rs`, `jsonschema` als Abhängigkeit von `crates/kalnor`.
@@ -186,7 +186,7 @@ Die Antworten auf die offenen Punkte O1 bis O11 (2026-11-14) stehen im Abschnitt
   2. gegen `schemas/router.schema.json` prüfen, eingebettet, Draft 2020-12, mit
      `jsonschema::options().offline()` wie `ledger/src/preise.rs:98`;
   3. die Prüfungen C1 bis C7 im Code;
-  4. `sha256` berechnen, mit `kalnor_protokoll::kanonisch::hash_wert` über den
+  4. `sha256` berechnen, mit `kalnor_protocol::kanonisch::hash_wert` über den
      geparsten Wert.
 
   Fehlertexte sind deutsch und beginnen mit `router.v1.json: `.
@@ -661,7 +661,7 @@ Ausfall gibt es in P3 nicht.
 ### Reviewer-Regel (Entscheidung 4)
 
 - Der Reviewer hat immer ein anderes Backend als der Umsetzer (Filter 7). Das ist
-  strenger als `chain_unabhaengig` (`crates/protokoll/src/vertrag.rs:409`), die
+  strenger als `chain_unabhaengig` (`crates/protocol/src/vertrag.rs:409`), die
   dasselbe Backend mit zwei genannten Modellen zulässt. Die Vertragsprüfung bleibt
   unverändert als zweite Sicherung (`kette/review.rs:325`).
 - Die Stufe des Reviewers ist mindestens die des Umsetzers (Filter 8). Die Stufe
@@ -834,7 +834,7 @@ pub fn erklaeren(p: &Politik, k: &Kontext) -> serde_json::Value;
 pub fn plan_merkmale(plan: &Plan) -> (u64, u64, u64); // tickets, criteria, write_paths
 ```
 
-`Grundlage` ist `kalnor_protokoll::ereignis::Grundlage` (`measured`,
+`Grundlage` ist `kalnor_protocol::ereignis::Grundlage` (`measured`,
 `unmeasured_start_order`).
 
 ## Kontextschicht
@@ -1380,7 +1380,7 @@ Testdaten):
 21. `kontingent_status`: Abbildung, fehlendes Backend `unknown`, `low` filtert
     nicht nach Standard, `quota_low`, wenn `low` in `block_status` steht.
 
-**Zähllauf** (`crates/arbeitskopie/tests/stand.rs`):
+**Zähllauf** (`crates/workcopy/tests/stand.rs`):
 
 - `basis_baum_sha256` ergibt für einen festen Probeordner (Inhalte, Rechte,
   Symlink, ignorierte Datei) einen Golden-Wert, der vor dem Umbau mit dem alten

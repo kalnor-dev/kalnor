@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use kalnor_ledger::preise::PreisTabelle;
-use kalnor_protokoll::Wert;
+use kalnor_protocol::Wert;
 
 use crate::backend::Backend;
 use crate::einstellungen::{fremd, sonde, uebersicht};
@@ -641,7 +641,7 @@ async fn lokal_modelle() -> (Result<Vec<lokal::ServerStatus>, String>, Vec<Model
 mod tests {
     use super::{claude_modelle, codex_standardmodell, preis_modelle, usd};
     use kalnor_ledger::preise::laden;
-    use kalnor_protokoll::Wert;
+    use kalnor_protocol::Wert;
 
     #[test]
     fn claude_hat_vier_modelle_und_einen_standard() {

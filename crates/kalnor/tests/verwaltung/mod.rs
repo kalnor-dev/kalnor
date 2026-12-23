@@ -1044,7 +1044,7 @@ fn inbox_http_auth_sortierung_pending_apply_und_leerer_zustand() {
     let sess_apply = "sess_dddddddddddddddddddddddddddddddd";
 
     // Arbeitskopie mit offener Aenderung anlegen
-    let ak = kalnor_arbeitskopie::Arbeitskopie::anlegen(&daten, sess_apply, &proj_dir)
+    let ak = kalnor_workcopy::Arbeitskopie::anlegen(&daten, sess_apply, &proj_dir)
         .expect("Arbeitskopie");
     fs::write(ak.oben().join("neu.txt"), "aenderung\n").expect("aenderung");
 
@@ -1085,7 +1085,7 @@ fn inbox_http_auth_sortierung_pending_apply_und_leerer_zustand() {
             speicher
                 .anhaengen(
                     &rid,
-                    &kalnor_protokoll::NeuesEreignis {
+                    &kalnor_protocol::NeuesEreignis {
                         schema_version: 0,
                         ts: jetzt_ts.clone(),
                         actor_id: "runner".to_owned(),

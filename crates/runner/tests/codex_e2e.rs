@@ -12,9 +12,9 @@ use std::thread;
 use std::time::Duration;
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::wert::Wert;
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::wert::Wert;
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use kalnor_runner::{
     Abbruch, CodexFehler, CodexHuelle, CodexLaufSpez, CodexProfil, CodexSandbox, codex_lauf,
 };
@@ -89,7 +89,7 @@ fn endstatus(ereignisse: &[Ereignis]) -> LaufEndStatus {
         .expect("kein run_finished-Ereignis")
 }
 
-fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protokoll::ereignis::Nutzung> {
+fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protocol::ereignis::Nutzung> {
     ereignisse
         .iter()
         .filter_map(|ereignis| match &ereignis.payload {
@@ -155,7 +155,7 @@ fn kompletter_lauf_landet_vollstaendig_im_ledger() {
 /// aufgezeichnet. Der erste Spawn ist beendet, während der Kindthread arbeitet.
 #[test]
 fn kollaboration_bleibt_vom_codex_strom_bis_zum_ledger_erhalten() {
-    use kalnor_protokoll::ereignis::Unbekannt;
+    use kalnor_protocol::ereignis::Unbekannt;
     use kalnor_runner::codex::kollaboration_aus_altbestand;
 
     let (_verzeichnis, speicher) = neuer_speicher();

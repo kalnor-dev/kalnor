@@ -4,7 +4,7 @@
 //! `list_directory`) liefern solche Dateien standardmaessig nicht, sondern
 //! [`GESPERRT_TEXT`]. Freigabe pro Lauf mit `kalnor run --allow-secret-files`.
 //! Nicht betroffen: `execute_command` (liest weiter alles im Projekt; der
-//! Persistenzfilter aus `kalnor-geheimnis` schuetzt dann das Ledger).
+//! Persistenzfilter aus `kalnor-security` schuetzt dann das Ledger).
 
 use std::path::Path;
 

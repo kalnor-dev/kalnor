@@ -17,8 +17,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::SqliteLedger;
-use kalnor_protokoll::ereignis::{LaufEndStatus, Payload};
-use kalnor_protokoll::{Ereignis, RunId, Wert, ZugriffArt};
+use kalnor_protocol::ereignis::{LaufEndStatus, Payload};
+use kalnor_protocol::{Ereignis, RunId, Wert, ZugriffArt};
 use serde_json::{Value, json};
 
 const FRIST: Duration = Duration::from_secs(60);
@@ -355,7 +355,7 @@ fn nachricht_mit_rolle<'a>(anfrage: &'a Value, rolle: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("Rolle {rolle} fehlt"))
 }
 
-fn tool_ergebnisse(ereignisse: &[Ereignis]) -> Vec<&kalnor_protokoll::ereignis::WerkzeugErgebnis> {
+fn tool_ergebnisse(ereignisse: &[Ereignis]) -> Vec<&kalnor_protocol::ereignis::WerkzeugErgebnis> {
     ereignisse
         .iter()
         .filter_map(|ereignis| match &ereignis.payload {
@@ -365,7 +365,7 @@ fn tool_ergebnisse(ereignisse: &[Ereignis]) -> Vec<&kalnor_protokoll::ereignis::
         .collect()
 }
 
-fn run_finished(ereignisse: &[Ereignis]) -> &kalnor_protokoll::ereignis::LaufBeendet {
+fn run_finished(ereignisse: &[Ereignis]) -> &kalnor_protocol::ereignis::LaufBeendet {
     ereignisse
         .iter()
         .find_map(|ereignis| match &ereignis.payload {
@@ -382,7 +382,7 @@ fn usage_anzahl(ereignisse: &[Ereignis]) -> usize {
         .count()
 }
 
-fn run_started(ereignisse: &[Ereignis]) -> &kalnor_protokoll::ereignis::LaufGestartet {
+fn run_started(ereignisse: &[Ereignis]) -> &kalnor_protocol::ereignis::LaufGestartet {
     ereignisse
         .iter()
         .find_map(|ereignis| match &ereignis.payload {
@@ -418,7 +418,7 @@ fn task_submitted_access(ereignisse: &[Ereignis]) -> Option<ZugriffArt> {
         })
 }
 
-fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protokoll::ereignis::Nutzung> {
+fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protocol::ereignis::Nutzung> {
     ereignisse
         .iter()
         .filter_map(|ereignis| match &ereignis.payload {
@@ -932,7 +932,7 @@ fn deepseek_vierhundertzwei_ist_guthaben_mit_einer_anfrage() {
     assert_eq!(beendet.detail, Wert::Bekannt("guthaben".to_owned()));
     assert_eq!(anfragen_lesen(&anfragen_pfad).len(), 1);
     let ursache = beendet.failure.as_ref().expect("failure");
-    assert_eq!(ursache.class, kalnor_protokoll::FehlerKlasse::Billing);
+    assert_eq!(ursache.class, kalnor_protocol::FehlerKlasse::Billing);
     assert!(
         stderr.contains("fehler: Out of credit or billing issue (deepseek"),
         "stderr: {stderr}"
@@ -2390,7 +2390,7 @@ fn kill_unterbricht_verzoegerte_antwort_in_unter_zwei_sekunden() {
     );
     assert_eq!(
         run_finished(&ereignisse).status,
-        kalnor_protokoll::ereignis::LaufEndStatus::Killed
+        kalnor_protocol::ereignis::LaufEndStatus::Killed
     );
 }
 
@@ -3601,7 +3601,7 @@ fn fehlerlauf(
 
 #[test]
 fn fehlerklassen_ueber_http_ohne_wiederholung() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     if !bwrap_vorhanden() {
         eprintln!("{BWRAP} fehlt, Test uebersprungen");
         return;
@@ -3659,7 +3659,7 @@ fn fehlerklassen_ueber_http_ohne_wiederholung() {
 
 #[test]
 fn rate_limit_mit_langem_retry_after_endet_sofort_mit_wartezeit() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     if !bwrap_vorhanden() {
         eprintln!("{BWRAP} fehlt, Test uebersprungen");
         return;
@@ -4009,7 +4009,7 @@ fn strom_verbindungsabbruch_nach_text_ist_ein_fehler_ohne_wiederholung() {
     );
     assert_eq!(
         ende.failure.as_ref().expect("failure").class,
-        kalnor_protokoll::FehlerKlasse::Overloaded
+        kalnor_protocol::FehlerKlasse::Overloaded
     );
     assert_eq!(
         anfragen.len(),
@@ -4079,7 +4079,7 @@ fn strom_fehlerrahmen_mitten_im_strom_traegt_die_fehlerklasse() {
     assert_eq!(ausgang.status.code(), Some(1));
     let ende = run_finished(&ev);
     let ursache = ende.failure.as_ref().expect("failure");
-    assert_eq!(ursache.class, kalnor_protokoll::FehlerKlasse::Overloaded);
+    assert_eq!(ursache.class, kalnor_protocol::FehlerKlasse::Overloaded);
     assert_eq!(
         ursache.code,
         Wert::Bekannt("engine_overloaded_error".to_owned())

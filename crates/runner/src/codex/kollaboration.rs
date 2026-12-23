@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use kalnor_protokoll::Payload;
-use kalnor_protokoll::ereignis::{Unbekannt, WerkzeugAufruf, WerkzeugErgebnis};
-use kalnor_protokoll::wert::Wert;
+use kalnor_protocol::Payload;
+use kalnor_protocol::ereignis::{Unbekannt, WerkzeugAufruf, WerkzeugErgebnis};
+use kalnor_protocol::wert::Wert;
 use serde_json::{Map, Value, json};
 
 struct Kollaboration {

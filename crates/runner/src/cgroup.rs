@@ -6,7 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::fehler::CgroupFehler;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 const WARTE_INTERVALL: Duration = Duration::from_millis(20);
 

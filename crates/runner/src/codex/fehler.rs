@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use kalnor_lebenszyklus::LebenszyklusFehler;
 use kalnor_ledger::ZustandsFehler;
+use kalnor_lifecycle::LebenszyklusFehler;
 
 use crate::SupervisorFehler;
 

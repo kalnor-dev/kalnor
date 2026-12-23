@@ -20,8 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::SqliteLedger;
-use kalnor_protokoll::ereignis::Payload;
-use kalnor_protokoll::{Ereignis, FehlerKlasse, RunId, Wert};
+use kalnor_protocol::ereignis::Payload;
+use kalnor_protocol::{Ereignis, FehlerKlasse, RunId, Wert};
 use serde_json::{Value, json};
 
 /// Schluesselwert der Tests; erscheint nirgends ausser im Header an den eigenen Host.

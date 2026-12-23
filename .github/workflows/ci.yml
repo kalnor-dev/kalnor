@@ -45,11 +45,11 @@ jobs:
       - name: Contracts & architecture
         run: |
           cargo fetch --locked
-          cargo test -p kalnor-protokoll --test conformance
+          cargo test -p kalnor-protocol --test conformance
           cargo test -p kalnor --test architektur --test lizenzen
       - name: Crate integration tests without sandbox
         run: |
-          cargo test -p kalnor-arbeitskopie
+          cargo test -p kalnor-workcopy
           cargo test -p kalnor-ledger
           cargo test -p kalnor-mcp
           cargo test -p kalnor-runner --test claude_mapper --test codex_mapper
@@ -79,22 +79,22 @@ jobs:
       - name: Clippy (10 portable library crates, no unwrap/expect/panic)
         run: >-
           cargo clippy
-          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
-          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
-          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
+          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
           -p kalnor-provider --lib --
           -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test
-          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
-          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
-          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
+          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
           -p kalnor-provider --lib
       - name: Sandbox, conformance, ledger & MCP tests
         run: |
           cargo test -p kalnor-sandbox
-          cargo test -p kalnor-protokoll --test conformance
+          cargo test -p kalnor-protocol --test conformance
           cargo test -p kalnor-ledger
           cargo test -p kalnor-mcp
       - name: Windows isolation & parity tests
@@ -115,22 +115,22 @@ jobs:
       - name: Clippy (10 portable library crates, no unwrap/expect/panic)
         run: >-
           cargo clippy
-          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
-          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
-          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
+          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
           -p kalnor-provider --lib --
           -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test
-          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
-          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
-          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
+          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
           -p kalnor-provider --lib
       - name: Sandbox, conformance, ledger & MCP tests
         run: |
           cargo test -p kalnor-sandbox
-          cargo test -p kalnor-protokoll --test conformance
+          cargo test -p kalnor-protocol --test conformance
           cargo test -p kalnor-ledger
           cargo test -p kalnor-mcp
 

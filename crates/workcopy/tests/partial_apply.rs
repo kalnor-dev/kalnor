@@ -6,7 +6,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use kalnor_arbeitskopie::{
+use kalnor_workcopy::{
     Arbeitskopie, ArbeitskopieFehler, Art, DiffZeile, Hunk, UebernahmeAuswahl, ZeilenArt,
     anwenden_geprueft,
 };

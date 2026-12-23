@@ -43,7 +43,7 @@ use kalnor_ledger::bericht::{FeldSumme, TokenSummen, ZeitraumBericht, bericht_ze
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::projektion::{BillingEingaben, Projektion, Quelle, projiziere};
 use kalnor_ledger::{EventStore, LaufZustand, LedgerFehler, SqliteLedger, StateStore};
-use kalnor_protokoll::{Ereignis, Payload, RunId, Wert, ZugriffArt};
+use kalnor_protocol::{Ereignis, Payload, RunId, Wert, ZugriffArt};
 
 mod aenderungen;
 mod allgemein;
@@ -375,7 +375,7 @@ impl Sitzungen {
             abgelaufen = liste.len() != vorher;
             let schwelle = jetzt.saturating_add(SITZUNGS_VERLAENGERN_AB.as_secs());
             for eintrag in liste.iter_mut() {
-                if kalnor_geheimnis::crypto::constant_time_eq(
+                if kalnor_security::crypto::constant_time_eq(
                     eintrag.hash.as_bytes(),
                     hash.as_bytes(),
                 ) {
@@ -411,10 +411,8 @@ impl Sitzungen {
                 .lock()
                 .map_err(|_| "Sitzungsspeicher gesperrt")?;
             liste.retain(|sitzung| {
-                !kalnor_geheimnis::crypto::constant_time_eq(
-                    sitzung.hash.as_bytes(),
-                    hash.as_bytes(),
-                ) && sitzung.ist_aktiv(jetzt)
+                !kalnor_security::crypto::constant_time_eq(sitzung.hash.as_bytes(), hash.as_bytes())
+                    && sitzung.ist_aktiv(jetzt)
             });
         }
         if let Err(fehler) = self.pflegen_gesperrt() {
@@ -503,7 +501,7 @@ impl Sitzungen {
 
     fn schreibe_atomar(&self, eintraege: &[Sitzung]) -> Result<(), String> {
         let text = serde_json::to_string(eintraege).map_err(|fehler| fehler.to_string())?;
-        kalnor_geheimnis::fs_atomic::atomic_write(&self.pfad, text.as_bytes())
+        kalnor_security::fs_atomic::atomic_write(&self.pfad, text.as_bytes())
             .map_err(|fehler| fehler.to_string())
     }
 }
@@ -516,7 +514,7 @@ fn jetzt_secs() -> u64 {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    kalnor_geheimnis::crypto::sha256_hex(bytes)
+    kalnor_security::crypto::sha256_hex(bytes)
 }
 
 /// Cache für `aenderungen_offen`: je Arbeitskopie mit `mtime`-Fingerabdruck
@@ -881,7 +879,7 @@ impl<'a> KettenIndex<'a> {
             let Some(session) = e
                 .arbeitskopie_schluessel
                 .as_deref()
-                .filter(|s| kalnor_arbeitskopie::arbeitskopie_id_gueltig(s))
+                .filter(|s| kalnor_workcopy::arbeitskopie_id_gueltig(s))
             else {
                 continue;
             };
@@ -1553,7 +1551,7 @@ fn pruefe_token_inhalt(inhalt: &[u8], kandidat: &str, jetzt: u64) -> TokenPruefu
     if eintrag.ablauf <= jetzt {
         return TokenPruefung::Abgelaufen;
     }
-    if kalnor_geheimnis::crypto::constant_time_eq(eintrag.token.as_bytes(), kandidat.as_bytes()) {
+    if kalnor_security::crypto::constant_time_eq(eintrag.token.as_bytes(), kandidat.as_bytes()) {
         TokenPruefung::Gueltig
     } else {
         TokenPruefung::Ungueltig
@@ -2359,8 +2357,8 @@ async fn anzeige_filtern_antwort_mit(antwort: Response, grenze: usize) -> Respon
     // bleiben bytegenau.
     let gefiltert: Vec<u8> = match std::str::from_utf8(&bytes) {
         Err(_) => bytes.to_vec(),
-        Ok(text) if json => kalnor_geheimnis::filtern_json_text(text).into_bytes(),
-        Ok(text) => kalnor_geheimnis::filtern(text).into_bytes(),
+        Ok(text) if json => kalnor_security::filtern_json_text(text).into_bytes(),
+        Ok(text) => kalnor_security::filtern(text).into_bytes(),
     };
     teile.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(teile, Body::from(gefiltert))
@@ -3587,7 +3585,7 @@ async fn folge(
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    let prompt_preview = kalnor_geheimnis::filtern(&kuerzen_zeichen(&preview_roh, 160));
+    let prompt_preview = kalnor_security::filtern(&kuerzen_zeichen(&preview_roh, 160));
     let ansicht = WarteschlangenEintragAnsicht {
         id: queue_id,
         target_run_id: letzter_id.clone(),
@@ -4057,7 +4055,7 @@ async fn warte_auf_laufende_terminal(daten: &Path, run_id: &RunId, max_warten: D
 
 fn auftrag_ergaenzen(vorher: &str, ergaenzung: &str) -> String {
     let auftrag = verlaufsauftrag(vorher);
-    let eingabe = kalnor_geheimnis::filtern(auftrag.eingabe.trim());
+    let eingabe = kalnor_security::filtern(auftrag.eingabe.trim());
     if eingabe.is_empty() {
         ergaenzung.to_owned()
     } else if ergaenzung.trim().is_empty() {
@@ -4371,9 +4369,9 @@ fn vorgabe_aus_lauf_oder_fallback(
                     _ => None,
                 })
                 .is_some_and(|b| {
-                    b.status == kalnor_protokoll::ereignis::LaufEndStatus::Error
+                    b.status == kalnor_protocol::ereignis::LaufEndStatus::Error
                         && (b.failure.as_ref().is_some_and(|f| {
-                            f.class == kalnor_protokoll::FehlerKlasse::ContextLength
+                            f.class == kalnor_protocol::FehlerKlasse::ContextLength
                         }) || (!ereignisse
                             .iter()
                             .any(|ev| matches!(ev.payload, Payload::AssistantText(_)))
@@ -5194,7 +5192,7 @@ fn baue_gespraechskontext(
             bisher_nur_lokal = false;
         }
         let teile = verlaufsauftrag(roh);
-        let nutzer = kalnor_geheimnis::filtern(teile.eingabe.trim());
+        let nutzer = kalnor_security::filtern(teile.eingabe.trim());
         // Auch spaetere Antworten derselben Sitzung koennen interne Notizen
         // zitieren. Erst ein bereits externer Abschnitt beginnt ohne sie.
         if ziel_extern {
@@ -5204,7 +5202,7 @@ fn baue_gespraechskontext(
         }
         let assistent = letzter_assistent_text(&ereignisse)
             .filter(|_| !interne_antworten)
-            .map(|t| kalnor_geheimnis::filtern(t.trim()))
+            .map(|t| kalnor_security::filtern(t.trim()))
             .unwrap_or_default();
         // Abgeschlossener Compact-Checkpoint mit gueltiger Zusammenfassung:
         // alle aelteren Runden davor verwerfen und ab hier nur die kompakte
@@ -5354,7 +5352,7 @@ fn recherche_start_pruefen(
     Ok(())
 }
 
-fn recherche_vorlauf_aktiv(gestartet: &kalnor_protokoll::ereignis::LaufGestartet) -> bool {
+fn recherche_vorlauf_aktiv(gestartet: &kalnor_protocol::ereignis::LaufGestartet) -> bool {
     gestartet.mcp.as_deref() == Some(&[crate::recherche::SERVER.to_owned()][..])
         && gestartet.mcp_write.as_ref().is_none_or(Vec::is_empty)
 }
@@ -6193,7 +6191,7 @@ fn ledger_lesen(daten: &Path) -> Result<Option<SqliteLedger>, String> {
     }
 }
 
-fn lauf_start(ereignisse: &[Ereignis]) -> Option<&kalnor_protokoll::ereignis::LaufGestartet> {
+fn lauf_start(ereignisse: &[Ereignis]) -> Option<&kalnor_protocol::ereignis::LaufGestartet> {
     ereignisse
         .iter()
         .find_map(|ereignis| match &ereignis.payload {
@@ -6325,7 +6323,7 @@ fn lauf_fortsetzbar(daten: &Path, ereignisse: &[Ereignis], zustand: &str) -> boo
                 !session.is_empty()
                     && (!Backend::parsen(Some(Backend::name_normalisiert(&gestartet.backend)))
                         .is_ok_and(Backend::ist_provider)
-                        || (kalnor_arbeitskopie::session_id_gueltig(session)
+                        || (kalnor_workcopy::session_id_gueltig(session)
                             && daten
                                 .join("sessions")
                                 .join(format!("{session}.json"))
@@ -6424,7 +6422,7 @@ fn beziehungs_daten(ledger: &SqliteLedger) -> Result<BeziehungsDaten, String> {
                         .cloned()
                         .unwrap_or_else(|| e.ts.clone());
                     let vorschau = auftrags_titel_aus_prompt(&aufgabe.prompt)
-                        .map(|t| kalnor_geheimnis::filtern(&t))
+                        .map(|t| kalnor_security::filtern(&t))
                         .unwrap_or_default();
                     kinder_roh
                         .entry(rid.to_owned())
@@ -7086,14 +7084,14 @@ fn umgebung_gesetzt(variable: &str) -> bool {
 }
 
 fn zufalls_hex(anzahl_bytes: usize) -> Result<String, WebFehler> {
-    Ok(kalnor_geheimnis::crypto::random_hex(anzahl_bytes)?)
+    Ok(kalnor_security::crypto::random_hex(anzahl_bytes)?)
 }
 
 fn audit_json(zustand: &AppState, wert: Value) {
     // Anfragetext (Namen, Pfade) steht im Audit: DEL, C1 und Bidi maskiert, damit ein `cat`
     // der Datei im Terminal nichts ausloest. Das gelesene JSON bleibt gleich.
     // Geheimnisfilter vor dem Schreiben (Namen und Fehlertexte aus Anfragen).
-    let Ok(zeile) = crate::terminal::json_zeile(&kalnor_geheimnis::filtern_wert(&wert)) else {
+    let Ok(zeile) = crate::terminal::json_zeile(&kalnor_security::filtern_wert(&wert)) else {
         return;
     };
     let mut datei = match OpenOptions::new()
@@ -7339,7 +7337,7 @@ fn extern_import_starten(daten: &Path) -> crate::extern_verbrauch::GeteilterStat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kalnor_protokoll::ereignis::AuftragEingereicht;
+    use kalnor_protocol::ereignis::AuftragEingereicht;
 
     #[test]
     fn anzeigefilter_greift_nur_auf_modelltext_pfaden() {
@@ -7742,8 +7740,8 @@ mod tests {
 
     #[test]
     fn fehler_json_nennt_klasse_und_deutsche_meldung() {
-        use kalnor_protokoll::ereignis::{LaufBeendet, LaufEndStatus};
-        use kalnor_protokoll::{FehlerKlasse, LaufFehler};
+        use kalnor_protocol::ereignis::{LaufBeendet, LaufEndStatus};
+        use kalnor_protocol::{FehlerKlasse, LaufFehler};
         let mut ursache = LaufFehler::neu(FehlerKlasse::RateLimited, "deepseek");
         ursache.http_status = Wert::Bekannt(429);
         ursache.retry_after_ms = Wert::Bekannt(120_000);
@@ -7770,7 +7768,7 @@ mod tests {
 
     #[test]
     fn dauer_endet_mit_run_finished_trotz_spaeterer_ereignisse() {
-        use kalnor_protokoll::ereignis::{AenderungenVerworfen, LaufBeendet, LaufEndStatus};
+        use kalnor_protocol::ereignis::{AenderungenVerworfen, LaufBeendet, LaufEndStatus};
         let mit_ts = |ts: &str, payload: Payload| {
             let mut ereignis = aufgabe("x");
             ereignis.ts = ts.to_owned();
@@ -7916,9 +7914,7 @@ mod tests {
         answer: Option<&str>,
         parent_run_id: Option<&str>,
     ) {
-        use kalnor_protokoll::ereignis::{
-            AssistentText, LaufBeendet, LaufEndStatus, LaufGestartet,
-        };
+        use kalnor_protocol::ereignis::{AssistentText, LaufBeendet, LaufEndStatus, LaufGestartet};
         ledger.anlegen(run_id).expect("anlegen");
         let mut h = 0_u64;
         let mut haenge = |payload: Payload| {
@@ -7926,7 +7922,7 @@ mod tests {
             ledger
                 .anhaengen(
                     run_id,
-                    &kalnor_protokoll::NeuesEreignis {
+                    &kalnor_protocol::NeuesEreignis {
                         schema_version: 0,
                         ts: format!("2026-11-23T10:00:{h:02}.000Z"),
                         actor_id: "test".to_owned(),
@@ -8375,7 +8371,7 @@ mod tests {
 
         // Vorlauf mit Anhang, work-Notiz und withheld_notes.
         let body = "[Notiz work/geheim.md]\nSTRENG_GEHEIM_WORK\n";
-        let body_hash = kalnor_protokoll::kanonisch::sha256_hex(body.as_bytes());
+        let body_hash = kalnor_protocol::kanonisch::sha256_hex(body.as_bytes());
         let vorlauf_prompt = format!(
             "Analysiere das Log\n\n--- KALNOR-ANHAENGE [\"geheim.txt\"] ---\n[Anhang 1: geheim.txt]\nALTE_ANHANG_DATEN\n[Ende Anhang 1]\n--- ENDE KALNOR-ANHAENGE ---\n\n--- KALNOR-NOTIZEN {{\"notes\":[{{\"id\":\"work/geheim.md\",\"title\":\"Work\",\"visibility\":\"arbeit\"}}],\"withheld_notes\":[{{\"id\":\"private/vault.md\",\"title\":\"GEHEIMER_VAULT_TITEL\",\"visibility\":\"privat\"}}],\"body_sha256\":\"{body_hash}\"}} ---\n{body}--- ENDE KALNOR-NOTIZEN ---"
         );
@@ -8528,16 +8524,16 @@ mod tests {
         let ledger = SqliteLedger::oeffnen(daten.join("ledger.sqlite")).unwrap();
         ledger.anlegen(&r1).unwrap();
         for payload in [
-            Payload::TaskSubmitted(kalnor_protokoll::ereignis::AuftragEingereicht {
+            Payload::TaskSubmitted(kalnor_protocol::ereignis::AuftragEingereicht {
                 prompt: "Analysiere den Fehler".to_owned(),
                 parent_run_id: None,
                 access: None,
             }),
-            Payload::RunStarted(kalnor_protokoll::ereignis::LaufGestartet {
+            Payload::RunStarted(kalnor_protocol::ereignis::LaufGestartet {
                 backend: "agy".to_owned(),
-                session_id: kalnor_protokoll::Wert::Bekannt("conv-kaputt".to_owned()),
-                model: kalnor_protokoll::Wert::Bekannt("claude-opus-5-5-high".to_owned()),
-                cwd: kalnor_protokoll::Wert::Bekannt(cwd.display().to_string()),
+                session_id: kalnor_protocol::Wert::Bekannt("conv-kaputt".to_owned()),
+                model: kalnor_protocol::Wert::Bekannt("claude-opus-5-5-high".to_owned()),
+                cwd: kalnor_protocol::Wert::Bekannt(cwd.display().to_string()),
                 server: None,
                 server_kind: None,
                 mcp: None,
@@ -8548,21 +8544,21 @@ mod tests {
                 effort: Some("high".to_owned()),
                 reasoning: None,
             }),
-            Payload::RunFinished(kalnor_protokoll::ereignis::LaufBeendet {
-                status: kalnor_protokoll::ereignis::LaufEndStatus::Error,
+            Payload::RunFinished(kalnor_protocol::ereignis::LaufBeendet {
+                status: kalnor_protocol::ereignis::LaufEndStatus::Error,
                 exit_code: Some(3),
                 signal: None,
-                detail: kalnor_protokoll::Wert::Bekannt(
+                detail: kalnor_protocol::Wert::Bekannt(
                     "exit code 3: context window exceeded".to_owned(),
                 ),
                 reported_cost_micro_usd: None,
-                failure: Some(kalnor_protokoll::LaufFehler::neu(
-                    kalnor_protokoll::FehlerKlasse::ContextLength,
+                failure: Some(kalnor_protocol::LaufFehler::neu(
+                    kalnor_protocol::FehlerKlasse::ContextLength,
                     "agy",
                 )),
             }),
         ] {
-            let e = kalnor_protokoll::NeuesEreignis {
+            let e = kalnor_protocol::NeuesEreignis {
                 schema_version: 0,
                 ts: "2026-12-22T10:20:00Z".to_owned(),
                 actor_id: "test".to_owned(),
@@ -9510,11 +9506,11 @@ mod tests {
         ledger
             .anhaengen(
                 &rid,
-                &kalnor_protokoll::NeuesEreignis {
+                &kalnor_protocol::NeuesEreignis {
                     schema_version: 0,
                     ts: "2026-10-01T10:05:00.000Z".to_owned(),
                     actor_id: "claude".to_owned(),
-                    payload: Payload::AssistantText(kalnor_protokoll::ereignis::AssistentText {
+                    payload: Payload::AssistantText(kalnor_protocol::ereignis::AssistentText {
                         text: "zweite antwort".to_owned(),
                         partial: None,
                     }),

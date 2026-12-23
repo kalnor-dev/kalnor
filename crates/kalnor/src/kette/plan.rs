@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use kalnor_protokoll::kanonisch::hash_wert;
-use kalnor_protokoll::vertrag::{VertragsFehler, pruefe_vertrag};
+use kalnor_protocol::kanonisch::hash_wert;
+use kalnor_protocol::vertrag::{VertragsFehler, pruefe_vertrag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -35,7 +35,7 @@ pub enum PlanError {
         summary: String,
     },
     /// Canonical JSON hashing failed.
-    Hash(kalnor_protokoll::kanonisch::KanonischFehler),
+    Hash(kalnor_protocol::kanonisch::KanonischFehler),
 }
 
 impl fmt::Display for PlanError {

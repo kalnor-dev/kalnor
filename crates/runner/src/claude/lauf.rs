@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kalnor_ledger::{LaufErgebnis, LaufSpeicher};
-use kalnor_protokoll::RunId;
-use kalnor_protokoll::ereignis::LaufBeendet;
+use kalnor_protocol::RunId;
+use kalnor_protocol::ereignis::LaufBeendet;
 
 use crate::claude::policy::{env_erlaubt, env_explizit, kind_env, pruefe_abo_policy};
 use crate::claude::profil::claude_args;

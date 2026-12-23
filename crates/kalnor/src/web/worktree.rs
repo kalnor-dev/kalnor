@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use kalnor_ledger::SqliteLedger;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 use super::aenderungen::kind_ausfuehren_mit_daten;
 use super::{

@@ -15,8 +15,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{FreigabeEntscheidung, LaufEndStatus, Payload};
-use kalnor_protokoll::{Ereignis, RunId};
+use kalnor_protocol::ereignis::{FreigabeEntscheidung, LaufEndStatus, Payload};
+use kalnor_protocol::{Ereignis, RunId};
 use serde_json::{Value, json};
 
 const FRIST: Duration = Duration::from_secs(60);
@@ -305,7 +305,7 @@ fn tool_ergebnis(e: &[Ereignis]) -> (String, bool) {
         .find_map(|e| match &e.payload {
             Payload::ToolResult(r) => Some((
                 r.output.clone(),
-                r.is_error == kalnor_protokoll::Wert::Bekannt(true),
+                r.is_error == kalnor_protocol::Wert::Bekannt(true),
             )),
             _ => None,
         })
@@ -823,7 +823,7 @@ fn skills_index_nur_beschreibung_load_und_pfadangriffe() {
         .filter_map(|e| match &e.payload {
             Payload::ToolResult(r) => Some((
                 r.output.clone(),
-                r.is_error == kalnor_protokoll::Wert::Bekannt(true),
+                r.is_error == kalnor_protocol::Wert::Bekannt(true),
             )),
             _ => None,
         })

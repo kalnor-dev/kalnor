@@ -16,8 +16,8 @@ use kalnor::kette::dateien::Owner;
 use kalnor::kette::freigabe::{FreigabeInhalt, freigabe_ausstellen};
 use kalnor::kette::reservierung::{AufraeumNachweis, Reservierung, freigeben, reservieren};
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::Payload;
-use kalnor_protokoll::{Ereignis, RunId};
+use kalnor_protocol::ereignis::Payload;
+use kalnor_protocol::{Ereignis, RunId};
 use serde_json::{Value, json};
 
 const KETTE: &str = "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -221,7 +221,7 @@ fn cli(w: &Welt, args: &[&str]) -> Output {
 fn pruefe_folgelauf_ohne_grant(w: &Welt, port: u16, reserviert: bool) {
     let anfragen = w._wurzel.path().join("anfragen.jsonl");
     let vorher = fs::read(&anfragen).unwrap();
-    let ak = kalnor_arbeitskopie::Arbeitskopie::oeffnen(&w.daten, WC, &w.cwd).unwrap();
+    let ak = kalnor_workcopy::Arbeitskopie::oeffnen(&w.daten, WC, &w.cwd).unwrap();
     for backend in ["deepseek", "claude"] {
         for zugriff in ["read", "write"] {
             let mut b = gemeinsam::kalnor_befehl();
@@ -488,7 +488,7 @@ fn abgelehnte_freigaben_enden_mit_exit_2_und_deutscher_meldung() {
 fn ohne_freigabe_oeffnet_kein_lauf_eine_ketten_arbeitskopie() {
     let w = welt();
     // Eine vorhandene Ketten-Arbeitskopie.
-    kalnor_arbeitskopie::Arbeitskopie::anlegen(&w.daten, WC, &w.cwd).unwrap();
+    kalnor_workcopy::Arbeitskopie::anlegen(&w.daten, WC, &w.cwd).unwrap();
     for zugriff in ["write", "read"] {
         let mut b = gemeinsam::kalnor_befehl();
         b.env("KALNOR_DATA", &w.daten)

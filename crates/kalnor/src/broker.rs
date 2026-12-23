@@ -31,11 +31,11 @@ use std::time::{Duration, Instant};
 use rustix::fs::{AtFlags, CWD, Mode, OFlags, fchmod, fstat, mkdirat, openat, unlinkat};
 
 use base64::Engine as _;
-use kalnor_protokoll::Wert;
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::Wert;
+use kalnor_protocol::ereignis::{
     FreigabeAngefragt, FreigabeEntscheidung, FreigabeEntschieden, WerkzeugAufruf, WerkzeugErgebnis,
 };
-use kalnor_protokoll::{BildVerweis, RunId};
+use kalnor_protocol::{BildVerweis, RunId};
 use kalnor_provider::{LaufErweiterung, ProviderFehler, freigabe};
 use kalnor_runner::{Abbruch, FreigabeEmpfaenger, SeitenAnfrage, SeitenEreignis};
 use kalnor_sandbox::Vertraulichkeitsklasse;

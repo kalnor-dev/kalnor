@@ -8,7 +8,7 @@ use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::Command;
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 use super::bildschirm::{Bildschirm, Stil};
 use crate::fehler::Fehler;

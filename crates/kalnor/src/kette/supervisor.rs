@@ -14,19 +14,19 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use kalnor_arbeitskopie::{Arbeitskopie, ArbeitskopieFehler, KandidatStand, workcopy_id_neu};
-use kalnor_lebenszyklus::Ablaeufe;
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
+use kalnor_lifecycle::Ablaeufe;
+use kalnor_protocol::ereignis::{
     AuftragEingereicht, KetteBereit, KetteGestartet, KettePlanAbgelehnt, KettePlanAngenommen,
     KetteSchrittBeendet, KetteSchrittGestartet, KetteSchrittZurueckgesetzt, KetteWartet,
     KettenAusgang, KettenRolle, KettenRouter, KettenSchritt, KettenUrteil, LaufBeendet,
     LaufEndStatus, LaufGestartet, PruefErgebnis as PruefErgebnisEreignis, ReviewAufgezeichnet,
 };
-use kalnor_protokoll::kanonisch::hash_wert;
-use kalnor_protokoll::{FehlerKlasse, LaufFehler, NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
+use kalnor_protocol::kanonisch::hash_wert;
+use kalnor_protocol::{FehlerKlasse, LaufFehler, NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
 use kalnor_runner::Abbruch;
+use kalnor_workcopy::{Arbeitskopie, ArbeitskopieFehler, KandidatStand, workcopy_id_neu};
 use serde_json::json;
 
 use super::dateien::{

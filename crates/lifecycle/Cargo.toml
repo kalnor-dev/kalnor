@@ -1,5 +1,5 @@
 [package]
-name = "kalnor-geheimnis"
+name = "kalnor-lifecycle"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,9 +10,11 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-getrandom.workspace = true
-serde_json.workspace = true
-sha2.workspace = true
+kalnor-protocol.workspace = true
+kalnor-ledger.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+kalnor-ledger = { workspace = true, features = ["test-fixture"] }

@@ -10,11 +10,11 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use kalnor_arbeitskopie::{Arbeitskopie, SperrWache};
 use kalnor_runner::{
     Abbruch, LaufCgroup, PidDatei, ProzessStat, TRAMPOLIN_HANDSCHLAG, TRAMPOLIN_MARKER,
 };
 use kalnor_sandbox::{Haertung, LeseSandbox, LeseSandboxFehler, SECCOMP_FD, SeccompDatei};
+use kalnor_workcopy::{Arbeitskopie, SperrWache};
 use serde_json::Value;
 
 use crate::fehler::ProviderFehler;
@@ -551,14 +551,14 @@ fn arbeitskopie_und_argumente(
                             .map_err(|fehler| ProviderFehler::Werkzeug(fehler.to_string()))?;
                         (Some(ak), Some(wache))
                     }
-                    Err(kalnor_arbeitskopie::ArbeitskopieFehler::Fehlt(_)) => (None, None),
+                    Err(kalnor_workcopy::ArbeitskopieFehler::Fehlt(_)) => (None, None),
                     Err(fehler) => return Err(ProviderFehler::Werkzeug(fehler.to_string())),
                 }
             }
             Zugriff::Schreiben | Zugriff::Ausfuehren => {
                 let ak = match Arbeitskopie::oeffnen(wurzel, session, &spez.arbeitsverzeichnis) {
                     Ok(ak) => ak,
-                    Err(kalnor_arbeitskopie::ArbeitskopieFehler::Fehlt(_)) => {
+                    Err(kalnor_workcopy::ArbeitskopieFehler::Fehlt(_)) => {
                         Arbeitskopie::anlegen(wurzel, session, &spez.arbeitsverzeichnis)
                             .map_err(|fehler| ProviderFehler::Werkzeug(fehler.to_string()))?
                     }

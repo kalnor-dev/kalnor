@@ -1618,16 +1618,16 @@ dependencies = [
  "gix-index",
  "jsonschema",
  "junction",
- "kalnor-arbeitskopie",
  "kalnor-desktop",
- "kalnor-geheimnis",
- "kalnor-lebenszyklus",
  "kalnor-ledger",
+ "kalnor-lifecycle",
  "kalnor-mcp",
- "kalnor-protokoll",
+ "kalnor-protocol",
  "kalnor-provider",
  "kalnor-runner",
  "kalnor-sandbox",
+ "kalnor-security",
+ "kalnor-workcopy",
  "memchr",
  "rusqlite",
  "rustix",
@@ -1650,17 +1650,6 @@ dependencies = [
  "winx",
  "zbus",
  "zstd",
-]
-
-[[package]]
-name = "kalnor-arbeitskopie"
-version = "0.1.0"
-dependencies = [
- "rustix",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
 ]
 
 [[package]]
@@ -1687,31 +1676,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "kalnor-geheimnis"
-version = "0.1.0"
-dependencies = [
- "getrandom 0.4.3",
- "serde_json",
- "sha2",
- "tempfile",
-]
-
-[[package]]
-name = "kalnor-lebenszyklus"
-version = "0.1.0"
-dependencies = [
- "kalnor-ledger",
- "kalnor-protokoll",
- "tempfile",
-]
-
-[[package]]
 name = "kalnor-ledger"
 version = "0.1.0"
 dependencies = [
  "jsonschema",
- "kalnor-geheimnis",
- "kalnor-protokoll",
+ "kalnor-protocol",
+ "kalnor-security",
  "rusqlite",
  "serde",
  "serde_json",
@@ -1720,10 +1690,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "kalnor-lifecycle"
+version = "0.1.0"
+dependencies = [
+ "kalnor-ledger",
+ "kalnor-protocol",
+ "tempfile",
+]
+
+[[package]]
 name = "kalnor-mcp"
 version = "0.1.0"
 dependencies = [
- "kalnor-geheimnis",
+ "kalnor-security",
  "serde",
  "serde_json",
  "tempfile",
@@ -1731,7 +1710,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kalnor-protokoll"
+name = "kalnor-protocol"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
@@ -1747,13 +1726,13 @@ name = "kalnor-provider"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
- "kalnor-arbeitskopie",
- "kalnor-geheimnis",
- "kalnor-lebenszyklus",
  "kalnor-ledger",
- "kalnor-protokoll",
+ "kalnor-lifecycle",
+ "kalnor-protocol",
  "kalnor-runner",
  "kalnor-sandbox",
+ "kalnor-security",
+ "kalnor-workcopy",
  "regex",
  "rustix",
  "serde",
@@ -1770,11 +1749,11 @@ name = "kalnor-runner"
 version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
- "kalnor-geheimnis",
- "kalnor-lebenszyklus",
  "kalnor-ledger",
- "kalnor-protokoll",
+ "kalnor-lifecycle",
+ "kalnor-protocol",
  "kalnor-sandbox",
+ "kalnor-security",
  "rustix",
  "serde",
  "serde_json",
@@ -1787,9 +1766,30 @@ dependencies = [
 name = "kalnor-sandbox"
 version = "0.1.0"
 dependencies = [
- "kalnor-geheimnis",
+ "kalnor-security",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "kalnor-security"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "kalnor-workcopy"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
  "tempfile",
 ]
 

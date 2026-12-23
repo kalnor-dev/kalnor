@@ -1,10 +1,10 @@
 //! Stand-Identitaet (Spec "Stand-Identitaet") aus Sicht der Kette: Basis-Baum-Hash,
 //! Kandidaten-Hash, Entfernen ignorierter Eintraege und die Pfadpruefung eines
-//! Schritts. Die Hash-Bildung selbst liegt in `kalnor-arbeitskopie`.
+//! Schritts. Die Hash-Bildung selbst liegt in `kalnor-workcopy`.
 
 use std::path::Path;
 
-use kalnor_arbeitskopie::{
+use kalnor_workcopy::{
     Arbeitskopie, BasisBaum, KandidatStand, SperrWache, basis_baum, basis_baum_sha256,
 };
 

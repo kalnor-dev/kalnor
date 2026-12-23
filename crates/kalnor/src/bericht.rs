@@ -12,7 +12,7 @@ use kalnor_ledger::bericht::{
 use kalnor_ledger::preise::{PreisTabelle, TokenZaehler, listenpreis};
 use kalnor_ledger::projektion::{BillingEingaben, BillingModus, Quelle, projiziere};
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::{Ereignis, Payload, Wert};
+use kalnor_protocol::{Ereignis, Payload, Wert};
 use serde::Serialize;
 
 use crate::anbieter::Abrechnung;

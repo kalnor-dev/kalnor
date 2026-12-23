@@ -9,12 +9,12 @@ mod gemeinsam;
 use kalnor::kette::anzeige::status_json;
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     AuftragEingereicht, KetteBereit, KetteGestartet, KetteSchrittBeendet, KetteSchrittGestartet,
     KettenAusgang, KettenRolle, KettenRollen, KettenSchritt, KettenUrteil, LaufBeendet,
     LaufEndStatus, LaufGestartet, Nutzung, PruefErgebnis, WerkzeugAufruf, ZugriffArt,
 };
-use kalnor_protokoll::{
+use kalnor_protocol::{
     AenderungenAngewandt, AenderungenVerworfen, NeuesEreignis, Payload, RunId, Wert,
 };
 use serde_json::{Value, json};
@@ -262,7 +262,7 @@ impl Fix {
                 self.ev(
                     id,
                     s.bis - 1,
-                    Payload::ChainPlanAccepted(kalnor_protokoll::ereignis::KettePlanAngenommen {
+                    Payload::ChainPlanAccepted(kalnor_protocol::ereignis::KettePlanAngenommen {
                         plan_sha256: "7".repeat(64),
                         plan: json!({"titel": "Mini-Paket", "tickets": [
                             {"id": "T1", "titel": "Kern", "prioritaet": 1, "abhaengig_von": [],

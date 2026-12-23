@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant, SystemTime};
 
-use kalnor_arbeitskopie::{
+use kalnor_workcopy::{
     Arbeitskopie, ArbeitskopieFehler, Art, DiffErgebnis, LeseErgebnis, Typ, anwenden, diff,
     ordner_lies_datei, ordner_liste_html,
 };
@@ -128,7 +128,7 @@ fn anlegen(umgebung: &Umgebung) -> Arbeitskopie {
     Arbeitskopie::anlegen(&umgebung.wurzel.join("daten"), SESSION, &umgebung.basis).unwrap()
 }
 
-fn eintrag(ak: &Arbeitskopie, pfad: &str) -> kalnor_arbeitskopie::Eintrag {
+fn eintrag(ak: &Arbeitskopie, pfad: &str) -> kalnor_workcopy::Eintrag {
     ak.aenderungen()
         .unwrap()
         .eintraege
@@ -1198,7 +1198,7 @@ fn ordner_groesse_summiert_und_folgt_keinem_symlink() {
     schreibe(&t.path().join("a/b/y"), &"b".repeat(50));
     symlink(aussen.path(), t.path().join("ordner_link")).unwrap();
     symlink(aussen.path().join("riesig"), t.path().join("datei_link")).unwrap();
-    let summe = kalnor_arbeitskopie::ordner_groesse(t.path(), 100).unwrap();
+    let summe = kalnor_workcopy::ordner_groesse(t.path(), 100).unwrap();
     // 150 Bytes Inhalt plus die Laenge der beiden Link-Ziele, nie die 50000.
     assert!(
         (150..1000).contains(&summe),
@@ -1206,10 +1206,10 @@ fn ordner_groesse_summiert_und_folgt_keinem_symlink() {
     );
     // Fehlender Ordner zaehlt als leer; Symlink als Wurzel ist ein Fehler.
     assert_eq!(
-        kalnor_arbeitskopie::ordner_groesse(&t.path().join("nicht-da"), 10),
+        kalnor_workcopy::ordner_groesse(&t.path().join("nicht-da"), 10),
         Ok(0)
     );
-    assert!(kalnor_arbeitskopie::ordner_groesse(&t.path().join("ordner_link"), 10).is_err());
+    assert!(kalnor_workcopy::ordner_groesse(&t.path().join("ordner_link"), 10).is_err());
 }
 
 #[test]
@@ -1219,15 +1219,15 @@ fn ordner_groesse_besuchsgrenze_und_ordner_ohne_rechte() {
         schreibe(&t.path().join(format!("f{i}")), "");
     }
     assert!(matches!(
-        kalnor_arbeitskopie::ordner_groesse(t.path(), 4),
+        kalnor_workcopy::ordner_groesse(t.path(), 4),
         Err(ArbeitskopieFehler::Grenze(_))
     ));
-    assert_eq!(kalnor_arbeitskopie::ordner_groesse(t.path(), 5), Ok(0));
+    assert_eq!(kalnor_workcopy::ordner_groesse(t.path(), 5), Ok(0));
     // Ein Ordner mit Modus 000 versteckt nichts.
     let u = tempfile::tempdir().unwrap();
     schreibe(&u.path().join("zu/gross"), &"x".repeat(777));
     fs::set_permissions(u.path().join("zu"), fs::Permissions::from_mode(0o000)).unwrap();
-    let summe = kalnor_arbeitskopie::ordner_groesse(u.path(), 10);
+    let summe = kalnor_workcopy::ordner_groesse(u.path(), 10);
     fs::set_permissions(u.path().join("zu"), fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(summe, Ok(777));
 }
@@ -1249,10 +1249,7 @@ fn ordner_groesse_tiefer_baum_ohne_pfadgrenze() {
     )
     .unwrap();
     rustix::io::write(&datei, &[1_u8; 42]).unwrap();
-    assert_eq!(
-        kalnor_arbeitskopie::ordner_groesse(t.path(), 10_000),
-        Ok(42)
-    );
+    assert_eq!(kalnor_workcopy::ordner_groesse(t.path(), 10_000), Ok(42));
     // Aufraeumen ueber die Bibliothek ist nicht noetig: tempdir loescht per
     // Pfad und scheitert an der Tiefe, daher hier absichtlich per Deskriptor.
     drop(fd);

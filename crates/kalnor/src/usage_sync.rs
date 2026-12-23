@@ -15,7 +15,7 @@ use std::process::{Command, Stdio};
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::projektion::{BillingEingaben, Quelle, projiziere};
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::{Payload, Wert};
+use kalnor_protocol::{Payload, Wert};
 use serde::{Deserialize, Serialize};
 
 use crate::backend::Backend;
@@ -340,7 +340,7 @@ fn schreibe_datei_atomar(ziel: &Path, inhalt: &[u8]) -> Result<(), String> {
         .ok_or_else(|| "Zielpfad ohne Elternordner".to_owned())?;
     fs::create_dir_all(ordner).map_err(|e| e.to_string())?;
     let _ = fs::set_permissions(ordner, fs::Permissions::from_mode(0o700));
-    kalnor_geheimnis::fs_atomic::atomic_write(ziel, inhalt)
+    kalnor_security::fs_atomic::atomic_write(ziel, inhalt)
         .map_err(|e| format!("Sync-Datei nicht schreibbar: {e}"))
 }
 
@@ -647,8 +647,8 @@ pub fn sync_ausfuehren(
 mod tests {
     use super::*;
     use kalnor_ledger::StateStore;
-    use kalnor_protokoll::ereignis::{AuftragEingereicht, LaufGestartet, Nutzung};
-    use kalnor_protokoll::{NeuesEreignis, RunId};
+    use kalnor_protocol::ereignis::{AuftragEingereicht, LaufGestartet, Nutzung};
+    use kalnor_protocol::{NeuesEreignis, RunId};
 
     fn preise_test() -> PreisTabelle {
         kalnor_ledger::preise::laden(include_str!("../../../config/prices.v3.json")).unwrap()

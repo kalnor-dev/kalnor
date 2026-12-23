@@ -41,7 +41,7 @@ use time::{Duration, OffsetDateTime};
 
 use super::{AppState, audit_lokal, json_fehler};
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 const DATEI_GESPRAECHE: &str = "gespraeche.v1.json";
 const DATEI_PROJEKTE: &str = "projects.v1.json";
@@ -522,7 +522,7 @@ fn instructions_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
     if getrimmt.is_empty() {
         return Ok(None);
     }
-    Ok(Some(kalnor_geheimnis::filtern(getrimmt)))
+    Ok(Some(kalnor_security::filtern(getrimmt)))
 }
 
 fn default_backend_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
@@ -650,7 +650,7 @@ fn pinned_notes_pruefen(wert: &Value) -> Ergebnis<Vec<String>> {
 
 /// Haengt Projekt-Instruktionen als klar abgegrenzten, geheimnisgefilterten Block an.
 pub(super) fn projekt_kontext_anhaengen(prompt: String, instructions: &str) -> String {
-    let gefiltert = kalnor_geheimnis::filtern(instructions.trim());
+    let gefiltert = kalnor_security::filtern(instructions.trim());
     if gefiltert.is_empty() {
         return prompt;
     }
@@ -1059,16 +1059,15 @@ fn endgueltig_loeschen(daten: &Path, laeufe: &[LaufInfo], e: &Eintrag) -> Ergebn
         if fremde_sitzungen.contains(sitzung) {
             continue;
         }
-        if kalnor_arbeitskopie::session_id_gueltig(sitzung)
+        if kalnor_workcopy::session_id_gueltig(sitzung)
             && let Some(fd) = ablage_oeffnen(&daten.join("sessions"))?
         {
             aus.session_files += datei_entfernen(&fd, format!("{sitzung}.json"))?;
         }
-        if !kalnor_arbeitskopie::arbeitskopie_id_gueltig(sitzung) {
+        if !kalnor_workcopy::arbeitskopie_id_gueltig(sitzung) {
             continue;
         }
-        let wurzel =
-            kalnor_arbeitskopie::arbeitskopie::arbeitskopien_verzeichnis(daten).join(sitzung);
+        let wurzel = kalnor_workcopy::arbeitskopie::arbeitskopien_verzeichnis(daten).join(sitzung);
         if !wurzel.is_dir() {
             continue;
         }
@@ -1079,9 +1078,7 @@ fn endgueltig_loeschen(daten: &Path, laeufe: &[LaufInfo], e: &Eintrag) -> Ergebn
             .find(|l| l.sitzung.as_deref() == Some(sitzung))
             .and_then(|l| l.cwd.as_deref());
         let sauber = basis
-            .and_then(|b| {
-                kalnor_arbeitskopie::Arbeitskopie::oeffnen(daten, sitzung, Path::new(b)).ok()
-            })
+            .and_then(|b| kalnor_workcopy::Arbeitskopie::oeffnen(daten, sitzung, Path::new(b)).ok())
             .and_then(|ak| ak.aenderungen().ok())
             .is_some_and(|a| {
                 a.zusammenfassung.neu + a.zusammenfassung.geaendert + a.zusammenfassung.geloescht
@@ -1213,7 +1210,7 @@ fn projekt_json(p: &Projekt) -> Value {
         (Some(f), None) => Some(f.clone()),
         _ => None,
     };
-    let instructions = p.instructions.as_deref().map(kalnor_geheimnis::filtern);
+    let instructions = p.instructions.as_deref().map(kalnor_security::filtern);
     json!({
         "id": p.id,
         "name": p.name,
@@ -2220,8 +2217,8 @@ mod tests {
     #[test]
     fn rohtext_eines_geschwisterzweigs_bleibt_nur_bei_belegter_zuordnung_lesbar() {
         use kalnor_ledger::StateStore;
-        use kalnor_protokoll::ereignis::AuftragEingereicht;
-        use kalnor_protokoll::{NeuesEreignis, Payload};
+        use kalnor_protocol::ereignis::AuftragEingereicht;
+        use kalnor_protocol::{NeuesEreignis, Payload};
 
         let ordner = tempfile::tempdir().unwrap();
         let daten = ordner.path();

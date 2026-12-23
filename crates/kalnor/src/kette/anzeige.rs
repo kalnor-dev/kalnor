@@ -5,10 +5,10 @@
 
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     Ereignis, KettenAusgang, KettenSchritt, KettenUrteil, RoutingAnlass,
 };
-use kalnor_protokoll::{Payload, RunId, Wert};
+use kalnor_protocol::{Payload, RunId, Wert};
 use serde_json::{Value, json};
 
 use super::schritt::{Kosten, laufkosten};

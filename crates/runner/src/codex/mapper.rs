@@ -7,12 +7,12 @@
 
 use serde_json::{Map, Value, json};
 
-use kalnor_protokoll::Payload;
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::Payload;
+use kalnor_protocol::ereignis::{
     AssistentText, FehlerKlasse, LaufBeendet, LaufEndStatus, LaufFehler, LaufGestartet, Nutzung,
     QuotaArt, QuotaBeobachtet, Ratenlimit, RatenlimitStatus, WerkzeugAufruf, WerkzeugErgebnis,
 };
-use kalnor_protokoll::wert::Wert;
+use kalnor_protocol::wert::Wert;
 
 use crate::gemeinsam::{
     Vorentscheid, detail_anhaengen, exit_und_signal, geprueft as gemeinsam_geprueft, text_wert,

@@ -7,8 +7,8 @@
 //! erlaubt, ist ein Startfehler (Klassenlogik von `kalnor-sandbox`,
 //! `Backend::klasse`). In Klasse `local` ist die Belegung Pflichtangabe.
 
-use kalnor_protokoll::ereignis::{KettenRolle, KettenRollen};
-use kalnor_protokoll::vertrag::chain_unabhaengig;
+use kalnor_protocol::ereignis::{KettenRolle, KettenRollen};
+use kalnor_protocol::vertrag::chain_unabhaengig;
 use serde_json::Value;
 
 use crate::backend::Backend;

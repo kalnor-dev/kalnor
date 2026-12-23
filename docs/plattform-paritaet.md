@@ -21,7 +21,7 @@ lokale Gleichwertigkeit von Kalnor auf **Linux**, **macOS** und **Windows**.
 | Phase | Umfang | Status |
 |---|---|---|
 | **Phase 0** | Gemeinsamer Plattformvertrag (`SandboxPlan`), macOS-Seatbelt-SBPL-Engine (`seatbelt.rs`), Windows-AppContainer-/Job-Policy-Engine (`appcontainer.rs`), `Huelle`-Prüfung für `/usr/bin/sandbox-exec`, 3-OS-CI-Matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`) | Umgesetzt |
-| **Phase 1** | Plattformübergreifende Arbeitskopie (`kalnor-arbeitskopie`): APFS-`clonefile`/Staging auf macOS, Copy-on-Stage mit NTFS-ACLs auf Windows, identischer `StandHash` und atomares Übernehmen/Verwerfen | Offen |
+| **Phase 1** | Plattformübergreifende Arbeitskopie (`kalnor-workcopy`): APFS-`clonefile`/Staging auf macOS, Copy-on-Stage mit NTFS-ACLs auf Windows, identischer `StandHash` und atomares Übernehmen/Verwerfen | Offen |
 | **Phase 2** | Native Prozess-Supervisoren (`kalnor-runner`): macOS Prozessgruppen + `/usr/bin/sandbox-exec`, Windows Job Objects + AppContainer via `win-custody` (`kill_on_close`, kein Breakaway), Waisen-Recovery | Offen |
 | **Phase 3** | Geheimnis- und Egress-Isolation: macOS Keychain & Windows DPAPI/Credential Manager, verbindliches Loopback-Proxy-Egress-Routing auf allen drei Plattformen | Offen |
 | **Phase 4** | Vollständige Parität in `kalnor`: `run`, `chat`, `chain`, `web`, `local`, `schedule`, `tasks` und `hook pre-tool-use` auf macOS und Windows; `rust-macos`-CI um das `kalnor`-Binary erweitern | Offen |

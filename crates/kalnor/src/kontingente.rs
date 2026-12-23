@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{NeuesEreignis, QuotaArt, QuotaBeobachtet};
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::ereignis::{NeuesEreignis, QuotaArt, QuotaBeobachtet};
+use kalnor_protocol::{Payload, RunId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -60,7 +60,7 @@ pub enum KontingenteFehler {
     Ledger(kalnor_ledger::EventStoreFehler),
     /// Datenordner oder Ledger liessen sich nicht anlegen oder oeffnen (Grund ohne Geheimnisse).
     Oeffnen(String),
-    RunId(kalnor_protokoll::RunIdFehler),
+    RunId(kalnor_protocol::RunIdFehler),
     Mutex,
 }
 
@@ -88,7 +88,7 @@ impl std::error::Error for KontingenteFehler {}
 
 /// Grund fuer Hinweise und Fehlermeldungen: einzeilig, ohne Geheimnisse, begrenzt.
 fn grund_text(roh: &str) -> String {
-    let gefiltert = kalnor_geheimnis::filtern(roh);
+    let gefiltert = kalnor_security::filtern(roh);
     let einzeilig: String = gefiltert.split_whitespace().collect::<Vec<_>>().join(" ");
     einzeilig.chars().take(300).collect()
 }
@@ -156,7 +156,7 @@ impl Kontingente {
             let Some(key) = crate::konfig::dienst_schluessel(env_var) else {
                 continue;
             };
-            kalnor_geheimnis::aktiven_schluessel_merken(env_var, &key);
+            kalnor_security::aktiven_schluessel_merken(env_var, &key);
             let item = fetch_service_balance(service, &key)
                 .unwrap_or_else(|error| unknown_owned(service, "balance", error));
             if let Err(fehler) = self.protokolliere(&ledger, &observation_run, &item) {
@@ -295,7 +295,7 @@ impl Kontingente {
                             let observed_at = parse_timestamp(&event.ts).unwrap_or(0);
                             let rejected = matches!(
                                 rate.status,
-                                kalnor_protokoll::ereignis::RatenlimitStatus::Rejected
+                                kalnor_protocol::ereignis::RatenlimitStatus::Rejected
                             );
                             let key = rate.window.bekannt().cloned().unwrap_or_default();
                             let value = json!({"status": format!("{:?}", rate.status).to_ascii_lowercase(), "window": key, "utilization": rate.utilization.bekannt().map_or(json!("unknown"), |v| json!(v)), "resets_at": rate.resets_at.bekannt().map_or(json!("unknown"), |v| json!(v)), "observed_at": observed_at});
@@ -401,7 +401,7 @@ impl Kontingente {
                         let observed_at = parse_timestamp(&event.ts).unwrap_or(0);
                         let rejected = matches!(
                             rate.status,
-                            kalnor_protokoll::ereignis::RatenlimitStatus::Rejected
+                            kalnor_protocol::ereignis::RatenlimitStatus::Rejected
                         );
                         let key = rate.window.bekannt().cloned().unwrap_or_default();
                         let value = json!({"status": format!("{:?}", rate.status).to_ascii_lowercase(), "window": key, "utilization": rate.utilization.bekannt().map_or(json!("unknown"), |v| json!(v)), "resets_at": rate.resets_at.bekannt().map_or(json!("unknown"), |v| json!(v)), "observed_at": observed_at});
@@ -1207,7 +1207,7 @@ fn latest_codex_rejection(ledger: &SqliteLedger) -> Option<u64> {
             if matches!(
                 &event.payload,
                 Payload::RateLimit(rate)
-                    if rate.status == kalnor_protokoll::ereignis::RatenlimitStatus::Rejected
+                    if rate.status == kalnor_protocol::ereignis::RatenlimitStatus::Rejected
             ) && let Some(ts) = parse_timestamp(&event.ts)
             {
                 latest = latest.max(Some(ts));
@@ -1418,7 +1418,7 @@ pub struct ProbeErgebnis {
     /// HTTP-Status, soweit eine Antwort kam.
     pub http_status: Option<u16>,
     /// Fehlerklasse nach Anbieter P6 (`FehlerKlasse`), je Ausgang ausser `ok`.
-    pub fehlerklasse: Option<kalnor_protokoll::FehlerKlasse>,
+    pub fehlerklasse: Option<kalnor_protocol::FehlerKlasse>,
 }
 
 /// Warum eine Schluesselprobe gar nicht erst abfragt.
@@ -1473,7 +1473,7 @@ pub fn ueberschreibung_variable(backend: &str) -> Option<String> {
 fn klasse_fuer_status(
     profil: &kalnor_provider::AnbieterProfil,
     status: u16,
-) -> kalnor_protokoll::FehlerKlasse {
+) -> kalnor_protocol::FehlerKlasse {
     let antwort = kalnor_provider::ApiAntwort {
         status,
         koerper: Value::Null,
@@ -1482,15 +1482,15 @@ fn klasse_fuer_status(
         retry_after: None,
     };
     kalnor_provider::fehlerklasse::klassifiziere_antwort(profil, &antwort)
-        .unwrap_or(kalnor_protokoll::FehlerKlasse::Other)
+        .unwrap_or(kalnor_protocol::FehlerKlasse::Other)
 }
 
 /// Kategorie und Klasse eines gescheiterten Abrufs.
 fn probe_aus_fehler(
     profil: &kalnor_provider::AnbieterProfil,
     fehler: BalanceFehler,
-) -> (ProbeKategorie, Option<u16>, kalnor_protokoll::FehlerKlasse) {
-    use kalnor_protokoll::FehlerKlasse;
+) -> (ProbeKategorie, Option<u16>, kalnor_protocol::FehlerKlasse) {
+    use kalnor_protocol::FehlerKlasse;
     match fehler {
         BalanceFehler::Status(status) => {
             let klasse = klasse_fuer_status(profil, status);
@@ -1645,7 +1645,7 @@ fn pruefen_codex(daten: &Path) -> Result<ProbeErgebnis, ProbeAblehnung> {
                 backend: "codex".to_owned(),
                 kategorie: ProbeKategorie::ConnectionFailed,
                 http_status: None,
-                fehlerklasse: Some(kalnor_protokoll::FehlerKlasse::Other),
+                fehlerklasse: Some(kalnor_protocol::FehlerKlasse::Other),
             };
             let item = probe_beobachtung("codex", &ergebnis, "window");
             (ergebnis, item)
@@ -1683,7 +1683,7 @@ fn pruefen_agy(daten: &Path) -> Result<ProbeErgebnis, ProbeAblehnung> {
                 backend: "agy".to_owned(),
                 kategorie: ProbeKategorie::ConnectionFailed,
                 http_status: None,
-                fehlerklasse: Some(kalnor_protokoll::FehlerKlasse::Other),
+                fehlerklasse: Some(kalnor_protocol::FehlerKlasse::Other),
             };
             let item = probe_beobachtung("agy", &ergebnis, "window");
             (ergebnis, item)
@@ -1749,7 +1749,7 @@ fn pruefen_claude(daten: &Path) -> Result<ProbeErgebnis, ProbeAblehnung> {
             backend: "claude".to_owned(),
             kategorie: ProbeKategorie::ConnectionFailed,
             http_status: None,
-            fehlerklasse: Some(kalnor_protokoll::FehlerKlasse::Other),
+            fehlerklasse: Some(kalnor_protocol::FehlerKlasse::Other),
         };
         let item = probe_beobachtung("claude", &ergebnis, "window");
         (ergebnis, item)
@@ -1777,7 +1777,7 @@ fn pruefen_local(daten: &Path) -> Result<ProbeErgebnis, ProbeAblehnung> {
                 backend: "local".to_owned(),
                 kategorie: ProbeKategorie::ConnectionFailed,
                 http_status: None,
-                fehlerklasse: Some(kalnor_protokoll::FehlerKlasse::Other),
+                fehlerklasse: Some(kalnor_protocol::FehlerKlasse::Other),
             };
             let item = probe_beobachtung("local", &ergebnis, "window");
             (ergebnis, item)
@@ -1851,11 +1851,11 @@ fn parse_timestamp(ts: &str) -> Option<u64> {
 #[must_use]
 pub fn status_aus_beobachtung(
     backend: &str,
-    art: kalnor_protokoll::ereignis::QuotaArt,
+    art: kalnor_protocol::ereignis::QuotaArt,
     values: &Value,
     observed_at: u64,
 ) -> String {
-    use kalnor_protokoll::ereignis::QuotaArt;
+    use kalnor_protocol::ereignis::QuotaArt;
     if backend == "local" {
         let erreichbar = values.get("reachable").and_then(Value::as_bool) == Some(true);
         return if erreichbar { "ok" } else { "unknown" }.to_owned();
@@ -2055,7 +2055,7 @@ mod tests {
     #[test]
     fn probe_unterscheidet_status_netz_und_antwort_mit_fehlerklasse() {
         use super::{BalanceFehler, ProbeKategorie, fetch_balance_typisiert, probe_aus_fehler};
-        use kalnor_protokoll::FehlerKlasse;
+        use kalnor_protocol::FehlerKlasse;
         let profil = crate::backend::Backend::anbieter("kimi")
             .expect("kimi")
             .anbieter_profil(String::new())
@@ -2114,7 +2114,7 @@ mod tests {
             backend: "kimi".to_owned(),
             kategorie: ProbeKategorie::KeyRejected,
             http_status: Some(401),
-            fehlerklasse: Some(kalnor_protokoll::FehlerKlasse::Auth),
+            fehlerklasse: Some(kalnor_protocol::FehlerKlasse::Auth),
         };
         let beob = probe_beobachtung("kimi", &ergebnis, "balance");
         assert_eq!(beob.values, json!({}));
@@ -2230,7 +2230,7 @@ mod tests {
 
     #[test]
     fn fal_balance_faelle_und_schluesselschutz() {
-        use kalnor_protokoll::ereignis::QuotaArt;
+        use kalnor_protocol::ereignis::QuotaArt;
         for (body, status_soll, mikro_soll, avail_soll) in [
             (
                 r#"{"credits":{"current_balance":12.5,"currency":"USD"}}"#,
@@ -2291,7 +2291,7 @@ mod tests {
 
     #[test]
     fn tripo3d_balance_credits_usd_und_fehler() {
-        use kalnor_protokoll::ereignis::QuotaArt;
+        use kalnor_protocol::ereignis::QuotaArt;
         for (balance, status_soll, balance_text, avail_soll) in [
             ("10000", "ok", "10000", true),
             ("99", "low", "99", true),

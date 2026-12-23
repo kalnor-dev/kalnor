@@ -14,15 +14,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use kalnor_arbeitskopie::Arbeitskopie;
-use kalnor_lebenszyklus::Ablaeufe;
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::projektion::{BillingEingaben, BillingModus, projiziere_billing};
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{Ereignis, LaufEndStatus};
-use kalnor_protokoll::{Payload, RunId, Wert};
+use kalnor_lifecycle::Ablaeufe;
+use kalnor_protocol::ereignis::{Ereignis, LaufEndStatus};
+use kalnor_protocol::{Payload, RunId, Wert};
 use kalnor_runner::typen::CGROUP_WURZEL_STANDARD;
 use kalnor_runner::{Abbruch, LaufCgroup, PidDatei, ProzessStat};
+use kalnor_workcopy::Arbeitskopie;
 use rustix::process::{Pid, Signal, kill_process};
 
 use super::dateien::{atomar_schreiben, ketten_verzeichnis};
@@ -644,7 +644,7 @@ pub struct LaufErgebnis {
     /// Detail aus `run_finished`, falls vorhanden.
     pub detail: Option<String>,
     /// Strukturierte Fehlerursache aus `run_finished` (contract 0.20.0), falls vorhanden.
-    pub failure: Option<kalnor_protokoll::LaufFehler>,
+    pub failure: Option<kalnor_protocol::LaufFehler>,
     /// Letzte Assistentenausgabe.
     pub text: Option<String>,
     /// Kosten des Laufs.
@@ -733,7 +733,7 @@ fn kategorie_aus_text(text: &str) -> Option<&'static str> {
 pub fn sperre_frei(daten: &Path, workcopy_id: &str, cwd: &Path) -> bool {
     match Arbeitskopie::oeffnen(daten, workcopy_id, cwd) {
         Ok(ak) => ak.sperren().is_ok(),
-        Err(kalnor_arbeitskopie::ArbeitskopieFehler::Fehlt(_)) => true,
+        Err(kalnor_workcopy::ArbeitskopieFehler::Fehlt(_)) => true,
         Err(_) => false,
     }
 }
@@ -745,8 +745,8 @@ mod tests {
     #[test]
     fn text_mit_schwaerzungsmarke_wird_nicht_verwendet() {
         use kalnor_ledger::EventStore;
-        use kalnor_protokoll::ereignis::AssistentText;
-        use kalnor_protokoll::{NeuesEreignis, Payload};
+        use kalnor_protocol::ereignis::AssistentText;
+        use kalnor_protocol::{NeuesEreignis, Payload};
         let temp = tempfile::tempdir().unwrap();
         let ledger = SqliteLedger::oeffnen(temp.path().join("ledger.sqlite")).unwrap();
         let run = RunId::parse("run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").unwrap();
@@ -776,8 +776,8 @@ mod tests {
     #[test]
     fn schritttext_kommt_roh_beim_leser_an_und_gefiltert_im_ledger() {
         use kalnor_ledger::EventStore;
-        use kalnor_protokoll::ereignis::AssistentText;
-        use kalnor_protokoll::{NeuesEreignis, Payload};
+        use kalnor_protocol::ereignis::AssistentText;
+        use kalnor_protocol::{NeuesEreignis, Payload};
         let temp = tempfile::tempdir().unwrap();
         let ledger = SqliteLedger::oeffnen(temp.path().join("ledger.sqlite")).unwrap();
         let run = RunId::parse("run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();

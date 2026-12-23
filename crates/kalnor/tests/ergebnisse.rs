@@ -12,14 +12,12 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use kalnor::ergebnisse::{self, ErgebnisFehler, ErgebnisListe};
-use kalnor_arbeitskopie::Arbeitskopie;
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
-    AssistentText, AuftragEingereicht, LaufGestartet, WerkzeugAufruf,
-};
-use kalnor_protokoll::{
+use kalnor_protocol::ereignis::{AssistentText, AuftragEingereicht, LaufGestartet, WerkzeugAufruf};
+use kalnor_protocol::{
     AenderungenAngewandt, AenderungenVerworfen, DateiEintrag, NeuesEreignis, Payload, RunId, Wert,
 };
+use kalnor_workcopy::Arbeitskopie;
 use serde_json::{Value, json};
 
 const SESSION: &str = "sess_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -751,7 +749,7 @@ fn projektwurzel_mit_symlink_wird_abgelehnt() {
     fs::write(u.projekt.join("ok.txt"), "ok\n").unwrap();
     let link = u.projekt.parent().unwrap().join("proj-link");
     symlink(&u.projekt, &link).unwrap();
-    let lies = |w: &Path| kalnor_arbeitskopie::ordner_lies_datei(w, Path::new("ok.txt"), 100);
+    let lies = |w: &Path| kalnor_workcopy::ordner_lies_datei(w, Path::new("ok.txt"), 100);
     assert!(lies(&u.projekt).is_ok());
     assert!(lies(&link).is_err(), "Symlink als Wurzel");
     // Symlink mitten im Pfad.
@@ -759,8 +757,8 @@ fn projektwurzel_mit_symlink_wird_abgelehnt() {
     assert!(lies(&tief).is_err());
     let mitte = u.projekt.parent().unwrap().join("proj-link").join("");
     assert!(lies(&mitte).is_err());
-    assert!(kalnor_arbeitskopie::ordner_datei_groesse(&link, Path::new("ok.txt")).is_err());
-    assert!(kalnor_arbeitskopie::ordner_liste_html(&link, 2, 5).is_err());
+    assert!(kalnor_workcopy::ordner_datei_groesse(&link, Path::new("ok.txt")).is_err());
+    assert!(kalnor_workcopy::ordner_liste_html(&link, 2, 5).is_err());
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::Path;
 
-use kalnor_arbeitskopie::{Arbeitskopie, ArbeitskopieFehler, Art};
+use kalnor_workcopy::{Arbeitskopie, ArbeitskopieFehler, Art};
 use rustix::fs::{CWD, FileType, Mode, mknodat};
 
 const SESSION: &str = "sess_0123456789abcdef0123456789abcdef";

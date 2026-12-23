@@ -3,7 +3,7 @@
 //! erwartete Entscheidung oder einen konkreten Blockgrund.
 
 use kalnor_ledger::preise::PreisTabelle;
-use kalnor_protokoll::vertrag::chain_unabhaengig;
+use kalnor_protocol::vertrag::chain_unabhaengig;
 use serde_json::{Value, json};
 
 use super::*;
@@ -2771,7 +2771,7 @@ fn routing_ereignis_bildet_wahl_pin_und_blockade_nach_der_spec_ab() {
     // Gewaehlt: Review hard gegen Sonnet@high; Kandidaten in Ordnung (tier, rank, id).
     let e = lauf(&p, &k, &review_init(wahl(&p, SONNET_H), "hard"));
     let r = e.ereignis().expect("chosen ergibt ein Ereignis");
-    assert_eq!(r.step, kalnor_protokoll::ereignis::Schritt::Review);
+    assert_eq!(r.step, kalnor_protocol::ereignis::Schritt::Review);
     assert_eq!(r.task_type, "review.hard");
     assert_eq!(r.candidates, vec![SOL_H, OPUS, FABLE]);
     assert_eq!(r.chosen.as_deref(), Some(SOL_H));
@@ -2794,14 +2794,14 @@ fn routing_ereignis_bildet_wahl_pin_und_blockade_nach_der_spec_ab() {
         "payload": serde_json::to_value(&r).unwrap(),
         "prev_hash": "0".repeat(64),
     });
-    kalnor_protokoll::vertrag::pruefe_vertrag("event", &dokument).expect("gueltig");
+    kalnor_protocol::vertrag::pruefe_vertrag("event", &dokument).expect("gueltig");
 
     // Gepinnte Reparatur: Schritt repair, Leiterrolle implement, basis null.
     let mut k = kontext(tabelle());
     k.pins[1] = pin(SONNET_M);
     let e = lauf(&p, &k, &eskalation(wahl(&p, SONNET_M), "routine"));
     let r = e.ereignis().expect("pinned ergibt ein Ereignis");
-    assert_eq!(r.step, kalnor_protokoll::ereignis::Schritt::Repair);
+    assert_eq!(r.step, kalnor_protocol::ereignis::Schritt::Repair);
     assert_eq!(r.task_type, "implement.routine");
     assert_eq!(r.candidates, vec![SONNET_M]);
     assert_eq!(r.chosen.as_deref(), Some(SONNET_M));
@@ -2813,7 +2813,7 @@ fn routing_ereignis_bildet_wahl_pin_und_blockade_nach_der_spec_ab() {
         "payload": serde_json::to_value(&r).unwrap(),
         "prev_hash": "0".repeat(64),
     });
-    kalnor_protokoll::vertrag::pruefe_vertrag("event", &dokument).expect("gueltig");
+    kalnor_protocol::vertrag::pruefe_vertrag("event", &dokument).expect("gueltig");
 
     // Blockiert: kein Ereignis (Startfehler bzw. chain_ready.note).
     let e = lauf(
@@ -3117,7 +3117,7 @@ fn ausweichen_darf_teurer_sein_und_ist_protokolliert() {
             class: FehlerKlasse::Overloaded
         })
     );
-    kalnor_protokoll::vertrag::pruefe_vertrag("event", &ereignis_dokument(&ereignis))
+    kalnor_protocol::vertrag::pruefe_vertrag("event", &ereignis_dokument(&ereignis))
         .expect("gueltig");
     let j = e.json();
     assert_eq!(j["reason"], "sidestep");
@@ -3499,7 +3499,7 @@ fn planer_und_reparatur_weichen_aus() {
     assert_eq!(id_von(&e), SONNET_H);
     assert_eq!(
         e.ereignis().unwrap().step,
-        kalnor_protokoll::ereignis::Schritt::Repair
+        kalnor_protocol::ereignis::Schritt::Repair
     );
 }
 

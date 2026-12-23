@@ -264,7 +264,7 @@ impl ChatTransport for HttpClient {
                 status,
                 code: Some("invalid_response".to_owned()),
                 detail: "Antwort ohne content-Liste (keine Messages-API-Antwort)".to_owned(),
-                klasse: kalnor_protokoll::FehlerKlasse::Other,
+                klasse: kalnor_protocol::FehlerKlasse::Other,
                 retry_after: None,
             });
         }
@@ -628,7 +628,7 @@ fn werte_strom_aus(
                 status,
                 code: Some("invalid_response".to_owned()),
                 detail: "Antwort ohne content-Liste (keine Messages-API-Antwort)".to_owned(),
-                klasse: kalnor_protokoll::FehlerKlasse::Other,
+                klasse: kalnor_protocol::FehlerKlasse::Other,
                 retry_after: None,
             });
         }
@@ -752,8 +752,8 @@ fn strom_fehler(profil: &AnbieterProfil, fehler: StromFehler) -> ProviderFehler 
                 retry_after: None,
             };
             let klasse = fehlerklasse::klassifiziere_antwort(profil, &antwort)
-                .unwrap_or(kalnor_protokoll::FehlerKlasse::Other);
-            if klasse == kalnor_protokoll::FehlerKlasse::Billing
+                .unwrap_or(kalnor_protocol::FehlerKlasse::Other);
+            if klasse == kalnor_protocol::FehlerKlasse::Billing
                 && profil.quota_fehler.trifft_zu(status, code.as_deref())
             {
                 return ProviderFehler::Guthaben;
@@ -1343,7 +1343,7 @@ mod strom_tests {
         match a.ende {
             StromEnde::Fehler(ProviderFehler::Http { code, klasse, .. }) => {
                 assert_eq!(code.as_deref(), Some("engine_overloaded_error"));
-                assert_eq!(klasse, kalnor_protokoll::FehlerKlasse::Overloaded);
+                assert_eq!(klasse, kalnor_protocol::FehlerKlasse::Overloaded);
             }
             anderes => panic!("{anderes:?}"),
         }

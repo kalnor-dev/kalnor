@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use serde_json::{Value, json};
 
 const BWRAP: &str = "/usr/bin/bwrap";

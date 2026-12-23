@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use kalnor_protokoll::ereignis::RatenlimitStatus;
-use kalnor_protokoll::{Ereignis, Payload, QuotaArt};
+use kalnor_protocol::ereignis::RatenlimitStatus;
+use kalnor_protocol::{Ereignis, Payload, QuotaArt};
 
 use super::Einstellungen;
 use crate::backend::Backend;
@@ -163,8 +163,8 @@ pub(super) fn text(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kalnor_protokoll::ereignis::Ratenlimit;
-    use kalnor_protokoll::{QuotaBeobachtet, Wert};
+    use kalnor_protocol::ereignis::Ratenlimit;
+    use kalnor_protocol::{QuotaBeobachtet, Wert};
     use serde_json::json;
 
     fn ereignis(akteur: &str, payload: Payload) -> Ereignis {

@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 use super::{
     AppState, KinderPlatz, MAX_AUDIT_PFAD, MELDUNG_AKTION_FEHLGESCHLAGEN, MELDUNG_ANFRAGE_ZU_GROSS,

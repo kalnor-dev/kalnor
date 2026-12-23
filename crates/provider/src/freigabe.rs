@@ -11,7 +11,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use kalnor_protokoll::{FreigabeEntscheidung, RunId};
+use kalnor_protocol::{FreigabeEntscheidung, RunId};
 
 use crate::fehler::ProviderFehler;
 

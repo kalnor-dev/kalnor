@@ -11,16 +11,16 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
-kalnor-geheimnis.workspace = true
+kalnor-security.workspace = true
 kalnor-sandbox.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-kalnor-protokoll.workspace = true
-kalnor-arbeitskopie.workspace = true
+kalnor-protocol.workspace = true
+kalnor-workcopy.workspace = true
 kalnor-ledger.workspace = true
-kalnor-lebenszyklus.workspace = true
+kalnor-lifecycle.workspace = true
 kalnor-runner.workspace = true
 regex.workspace = true
 rustix.workspace = true

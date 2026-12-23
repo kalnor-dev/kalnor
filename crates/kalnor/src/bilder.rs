@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-use kalnor_protokoll::{BildVerweis, RunId};
+use kalnor_protocol::{BildVerweis, RunId};
 use sha2::{Digest, Sha256};
 
 /// Groesste erlaubte Bilddatei (roh, nach dem Dekodieren): 5 MiB.

@@ -12,7 +12,7 @@ use serde::Serialize;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
-use kalnor_protokoll::{Ereignis, Payload};
+use kalnor_protocol::{Ereignis, Payload};
 
 use super::verwaltung::{self, Meta, Projekte};
 use super::{
@@ -91,7 +91,7 @@ pub(super) fn offene_freigabe_detail(ereignisse: &[Ereignis]) -> String {
         Payload::ApprovalRequested(a) if !entschieden.contains(a.approval_id.as_str()) => Some(a),
         _ => None,
     }) {
-        return kalnor_geheimnis::filtern(&format!(
+        return kalnor_security::filtern(&format!(
             "Freigabe nötig: {}/{}",
             anfrage.server, anfrage.tool
         ));
@@ -107,7 +107,7 @@ pub(super) fn fehler_detail(ereignisse: &[Ereignis]) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return kalnor_geheimnis::filtern(meldung);
+        return kalnor_security::filtern(meldung);
     }
     if let Some(code) = wert
         .get("code")
@@ -115,7 +115,7 @@ pub(super) fn fehler_detail(ereignisse: &[Ereignis]) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return kalnor_geheimnis::filtern(&format!("Lauf fehlgeschlagen ({code})"));
+        return kalnor_security::filtern(&format!("Lauf fehlgeschlagen ({code})"));
     }
     "Lauf fehlgeschlagen".to_owned()
 }
@@ -126,7 +126,7 @@ fn projekt_name(meta: Option<&Meta>, cwd: Option<&str>, projekte: &Projekte) -> 
             return None;
         }
         if let Some(p) = projekte.projects.iter().find(|p| p.id == manuell) {
-            return Some(kalnor_geheimnis::filtern(&p.name));
+            return Some(kalnor_security::filtern(&p.name));
         }
     }
     let cwd = cwd?;
@@ -135,12 +135,12 @@ fn projekt_name(meta: Option<&Meta>, cwd: Option<&str>, projekte: &Projekte) -> 
         return None;
     }
     if let Some(p) = verwaltung::projekt_nach_ordner_in(&projekte.projects, pfad) {
-        return Some(kalnor_geheimnis::filtern(&p.name));
+        return Some(kalnor_security::filtern(&p.name));
     }
     pfad.file_name()
         .and_then(|n| n.to_str())
         .filter(|s| !s.is_empty())
-        .map(kalnor_geheimnis::filtern)
+        .map(kalnor_security::filtern)
 }
 
 fn lauf_titel_aus_cache(meta: Option<&Meta>, cache_titel: Option<&str>, run_id: &str) -> String {
@@ -149,10 +149,10 @@ fn lauf_titel_aus_cache(meta: Option<&Meta>, cache_titel: Option<&str>, run_id: 
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return kalnor_geheimnis::filtern(titel);
+        return kalnor_security::filtern(titel);
     }
     if let Some(titel) = cache_titel {
-        return kalnor_geheimnis::filtern(titel);
+        return kalnor_security::filtern(titel);
     }
     run_id.to_owned()
 }
@@ -345,11 +345,11 @@ mod tests {
     use super::*;
 
     use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-    use kalnor_protokoll::ereignis::{
+    use kalnor_protocol::ereignis::{
         AuftragEingereicht, FehlerKlasse, FreigabeAngefragt, LaufBeendet, LaufEndStatus,
         LaufFehler, LaufGestartet,
     };
-    use kalnor_protokoll::{NeuesEreignis, RunId, Wert};
+    use kalnor_protocol::{NeuesEreignis, RunId, Wert};
 
     use super::super::tests::test_app_state;
 

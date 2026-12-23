@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 use kalnor_ledger::{
     EventStoreFehler, LaufErgebnis, LaufFehler, LaufSpeicher, LaufZustand, ZustandsFehler,
 };
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     Aufloesungszustand, LaufAufgeloest, LaufBeendet, LaufEndStatus, LaufGestartet,
 };
-use kalnor_protokoll::lebenszyklus::Lebenszyklus;
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId};
+use kalnor_protocol::lebenszyklus::Lebenszyklus;
+use kalnor_protocol::{NeuesEreignis, Payload, RunId};
 
 /// Fehler der Lebenszyklus-Ablaeufe.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -400,7 +400,7 @@ where
                 status: LaufEndStatus::Orphaned,
                 exit_code: None,
                 signal: None,
-                detail: kalnor_protokoll::Wert::Unbekannt,
+                detail: kalnor_protocol::Wert::Unbekannt,
                 reported_cost_micro_usd: None,
                 failure: None,
             }),
@@ -494,9 +494,9 @@ mod tests {
     use std::thread;
 
     use kalnor_ledger::{EventStore, LaufErgebnis, SqliteLedger, StateStore};
-    use kalnor_protokoll::RunId;
-    use kalnor_protokoll::ereignis::LaufEndStatus;
-    use kalnor_protokoll::wert::Wert;
+    use kalnor_protocol::RunId;
+    use kalnor_protocol::ereignis::LaufEndStatus;
+    use kalnor_protocol::wert::Wert;
 
     use super::{Ablaeufe, Aufloesung, LebenszyklusFehler, RecoveryErgebnis, ziel_aus_status};
 
@@ -506,8 +506,8 @@ mod tests {
         RunId::parse(RUN).unwrap()
     }
 
-    fn gestartet() -> kalnor_protokoll::ereignis::LaufGestartet {
-        kalnor_protokoll::ereignis::LaufGestartet {
+    fn gestartet() -> kalnor_protocol::ereignis::LaufGestartet {
+        kalnor_protocol::ereignis::LaufGestartet {
             server: None,
             server_kind: None,
             mcp: None,
@@ -524,8 +524,8 @@ mod tests {
         }
     }
 
-    fn beendet(status: LaufEndStatus) -> kalnor_protokoll::ereignis::LaufBeendet {
-        kalnor_protokoll::ereignis::LaufBeendet {
+    fn beendet(status: LaufEndStatus) -> kalnor_protocol::ereignis::LaufBeendet {
+        kalnor_protocol::ereignis::LaufBeendet {
             status,
             exit_code: Some(0),
             signal: None,
@@ -820,8 +820,8 @@ mod tests {
         assert_eq!(ereignisse.len(), 1);
         assert!(matches!(
             &ereignisse[0].payload,
-            kalnor_protokoll::Payload::RunResolved(kalnor_protokoll::ereignis::LaufAufgeloest {
-                state: kalnor_protokoll::ereignis::Aufloesungszustand::Cancelled,
+            kalnor_protocol::Payload::RunResolved(kalnor_protocol::ereignis::LaufAufgeloest {
+                state: kalnor_protocol::ereignis::Aufloesungszustand::Cancelled,
                 reason,
             }) if reason == "nie gestartet"
         ));
@@ -1015,8 +1015,8 @@ mod tests {
         assert_eq!(ereignisse.len(), 3);
         assert!(matches!(
             &ereignisse[2].payload,
-            kalnor_protokoll::Payload::RunResolved(kalnor_protokoll::ereignis::LaufAufgeloest {
-                state: kalnor_protokoll::ereignis::Aufloesungszustand::Tombstoned,
+            kalnor_protocol::Payload::RunResolved(kalnor_protocol::ereignis::LaufAufgeloest {
+                state: kalnor_protocol::ereignis::Aufloesungszustand::Tombstoned,
                 reason,
             }) if reason == "manuell verworfen"
         ));
@@ -1196,7 +1196,7 @@ mod tests {
         assert_eq!(
             ereignisse
                 .iter()
-                .filter(|e| matches!(e.payload, kalnor_protokoll::Payload::RunFinished(_)))
+                .filter(|e| matches!(e.payload, kalnor_protocol::Payload::RunFinished(_)))
                 .count(),
             1
         );

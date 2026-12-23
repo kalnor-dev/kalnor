@@ -4,11 +4,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kalnor_protokoll::ereignis::Ereignis;
-use kalnor_protokoll::kanonisch::GENESIS_HASH;
-use kalnor_protokoll::kanonisch::hash_wert;
-use kalnor_protokoll::kette::{KettenFehler, pruefe_kette};
-use kalnor_protokoll::vertrag::pruefe_vertrag;
+use kalnor_protocol::ereignis::Ereignis;
+use kalnor_protocol::kanonisch::GENESIS_HASH;
+use kalnor_protocol::kanonisch::hash_wert;
+use kalnor_protocol::kette::{KettenFehler, pruefe_kette};
+use kalnor_protocol::vertrag::pruefe_vertrag;
 use serde_json::Value;
 
 const VERTRAEGE: &[&str] = &[
@@ -96,7 +96,7 @@ fn conformance_schemata() {
 fn browser_anker_rundtrip() {
     for pfad in faelle("browser_anchor/valid") {
         let wert = dokument(&pfad);
-        let anker: kalnor_protokoll::BrowserAnker =
+        let anker: kalnor_protocol::BrowserAnker =
             serde_json::from_value(wert.clone()).expect("Anker");
         assert_eq!(
             serde_json::to_value(anker).expect("Anker serialisieren"),
@@ -104,7 +104,7 @@ fn browser_anker_rundtrip() {
         );
     }
     for pfad in faelle("browser_anchor/invalid") {
-        assert!(serde_json::from_value::<kalnor_protokoll::BrowserAnker>(dokument(&pfad)).is_err());
+        assert!(serde_json::from_value::<kalnor_protocol::BrowserAnker>(dokument(&pfad)).is_err());
     }
 }
 

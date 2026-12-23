@@ -702,7 +702,7 @@ der Umgebungsvariablen. Die Schlüssel liegen in der Umgebung des Nutzers; das
 Werkzeug-Kind sieht weder sie noch Geheimnis-Orte (`.ssh`, `.gnupg`,
 Keyrings, `secrets/`). Secrets der MCP-Server werden in Ausgaben geschwärzt.
 
-**Geheimnisfilter (`kalnor-geheimnis`).** Vor jedem dauerhaften Schreiben
+**Geheimnisfilter (`kalnor-security`).** Vor jedem dauerhaften Schreiben
 und vor der Anzeige im Web läuft Freitext durch einen Filter:
 
 - Werte der Variablen `DEEPSEEK_API_KEY`, `KIMI_API_KEY`,

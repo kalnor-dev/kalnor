@@ -11,11 +11,11 @@ use std::thread;
 use std::time::Duration;
 
 use kalnor_ledger::{EventStore, MAX_SUCH_LAENGE, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     AssistentText, AuftragEingereicht, LaufGestartet, WerkzeugAufruf, WerkzeugErgebnis,
 };
-use kalnor_protokoll::kanonisch::{GENESIS_HASH, kanonisch};
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert};
+use kalnor_protocol::kanonisch::{GENESIS_HASH, kanonisch};
+use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert};
 use rusqlite::{Connection, params};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;

@@ -651,7 +651,7 @@ mod web_contract {
     use std::time::Duration;
 
     use kalnor_ledger::{SqliteLedger, StateStore};
-    use kalnor_protokoll::RunId;
+    use kalnor_protocol::RunId;
     use serde_json::Value;
 
     const DEUTSCH: &[&str] = &[

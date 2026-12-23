@@ -305,7 +305,7 @@ fn vermerke(
 /// Link-Local/Metadata-Ziel ist.
 #[must_use]
 pub fn ist_privates_ziel(ip: IpAddr) -> bool {
-    kalnor_geheimnis::net::is_private_ip(ip)
+    kalnor_security::net::is_private_ip(ip)
 }
 
 fn pruefe_und_aufloesen(

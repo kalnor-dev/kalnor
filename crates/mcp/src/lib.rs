@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 pub const ENTDECKUNG_SEITEN_MAX: usize = 50;
 pub const ENTDECKUNG_WERKZEUGE_MAX: usize = 1000;
 pub const ENTDECKUNG_BYTES_MAX: usize = 4 * 1024 * 1024;
-pub use kalnor_geheimnis::{SCHWAERZEN_MIN, schwaerzen, schwaerzen_wert};
+pub use kalnor_security::{SCHWAERZEN_MIN, schwaerzen, schwaerzen_wert};
 /// Hoechstgroesse einer Anfrage an einen Server.
 pub const NACHRICHT_MAX: usize = 1024 * 1024;
 /// Hoechstgroesse einer Antwort eines Servers: gross genug fuer ein Bild je Ergebnis

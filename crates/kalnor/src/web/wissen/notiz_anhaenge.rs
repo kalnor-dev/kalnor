@@ -249,7 +249,7 @@ fn vorbereiten_mit_wurzeln(
             ));
         }
     }
-    let body_sha256 = Some(kalnor_protokoll::kanonisch::sha256_hex(body.as_bytes()));
+    let body_sha256 = Some(kalnor_protocol::kanonisch::sha256_hex(body.as_bytes()));
     let meta = BlockMeta {
         notes: note_verweise,
         withheld_notes: withheld_verweise,
@@ -366,7 +366,7 @@ fn trennen_notizen_bereich(text: &str) -> Option<(usize, &str, BlockMeta)> {
         };
         match &meta.body_sha256 {
             Some(erwartet) => {
-                if kalnor_protokoll::kanonisch::sha256_hex(body.as_bytes()) == *erwartet {
+                if kalnor_protocol::kanonisch::sha256_hex(body.as_bytes()) == *erwartet {
                     return Some((pos, body, meta));
                 }
             }

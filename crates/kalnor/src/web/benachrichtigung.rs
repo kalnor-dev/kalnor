@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use kalnor_ledger::StateStore;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 /// Maximale Zeichenzahl des Auftragstitels in der Benachrichtigung.
 const MAX_TITEL_ZEICHEN: usize = 80;
@@ -102,21 +102,21 @@ pub(super) fn ist_aktiv() -> bool {
 }
 
 /// Bereinigt beliebigen Text fuer eine Desktop-Benachrichtigung:
-/// 1. Geheimnisfilter (`kalnor_geheimnis::filtern`)
+/// 1. Geheimnisfilter (`kalnor_security::filtern`)
 /// 2. Entfernt ANSI-Escape-Sequenzen, Steuerzeichen und Unicode-Bidi-Steuerzeichen
 /// 3. Zweiter Geheimnisfilter-Durchlauf (falls ein Escape-Code eine Wortgrenze verdeckte)
 /// 4. Glaettet Leerraum auf eine Zeile und kuerzt auf `max_zeichen`
 /// 5. Maskiert `&`, `<`, `>` gegen Pango-/HTML-Markup-Injection in Benachrichtigungs-Daemons
 #[must_use]
 pub(super) fn bereinige_text(roh: &str, max_zeichen: usize) -> String {
-    let erst = kalnor_geheimnis::filtern(roh);
+    let erst = kalnor_security::filtern(roh);
     // Erst Zeilenumbrueche als Leerraum erhalten, dann ANSI-Sequenzen/Steuerzeichen entfernen.
     let ohne_zeilenbruch: String = erst
         .chars()
         .map(|c| if c.is_whitespace() { ' ' } else { c })
         .collect();
     let sicher_zeile = crate::terminal::terminal_sicher_zeile(&ohne_zeilenbruch);
-    let gefiltert = kalnor_geheimnis::filtern(&sicher_zeile);
+    let gefiltert = kalnor_security::filtern(&sicher_zeile);
     let einzeilig = gefiltert.split_whitespace().collect::<Vec<_>>().join(" ");
     let gekuerzt = if einzeilig.chars().count() <= max_zeichen {
         einzeilig

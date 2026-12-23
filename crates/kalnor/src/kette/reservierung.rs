@@ -15,8 +15,8 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kalnor_protokoll::RunId;
-use kalnor_protokoll::kanonisch::sha256_hex;
+use kalnor_protocol::RunId;
+use kalnor_protocol::kanonisch::sha256_hex;
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};

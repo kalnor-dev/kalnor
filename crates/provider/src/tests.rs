@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{LaufEndStatus, Payload};
-use kalnor_protokoll::vertrag::pruefe_vertrag;
-use kalnor_protokoll::{Ereignis, RunId, Wert};
+use kalnor_protocol::ereignis::{LaufEndStatus, Payload};
+use kalnor_protocol::vertrag::pruefe_vertrag;
+use kalnor_protocol::{Ereignis, RunId, Wert};
 use kalnor_runner::Abbruch;
 use serde_json::{Value, json};
 
@@ -1495,7 +1495,7 @@ fn verwaister_oeffner_nach_schlussantwort_bleibt_completed() {
     assert_eq!(lauf.ergebnis.beendet.status, LaufEndStatus::Completed);
 }
 
-fn fehler_der(ergebnis: &crate::schleife::ProviderLaufErgebnis) -> kalnor_protokoll::LaufFehler {
+fn fehler_der(ergebnis: &crate::schleife::ProviderLaufErgebnis) -> kalnor_protocol::LaufFehler {
     ergebnis
         .beendet
         .failure
@@ -1526,7 +1526,7 @@ fn lauf_mit(
 
 #[test]
 fn klasse_overloaded_wird_wiederholt_und_gemeldet() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     let profil = AnbieterProfil::deepseek("deepseek-flash".to_owned());
     // 503 und dann Erfolg: Wiederholung innerhalb des Anbieters.
     let (ok, transport) = lauf_mit(
@@ -1558,7 +1558,7 @@ fn klasse_overloaded_wird_wiederholt_und_gemeldet() {
 
 #[test]
 fn klasse_rate_limited_beachtet_retry_after_und_grenze() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     let profil = AnbieterProfil::deepseek("deepseek-flash".to_owned());
     // Kurzes Retry-After: wiederholt.
     let (ok, transport) = lauf_mit(
@@ -1590,7 +1590,7 @@ fn klasse_rate_limited_beachtet_retry_after_und_grenze() {
 
 #[test]
 fn klassen_ohne_wiederholung_auth_kontext_policy_ungueltig() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     let fall = |profil: AnbieterProfil, antwort: FakeAntwort, klasse: FehlerKlasse| {
         let (ergebnis, transport) = lauf_mit(profil, vec![antwort, fertig_antwort()]);
         assert_eq!(
@@ -1650,7 +1650,7 @@ fn klassen_ohne_wiederholung_auth_kontext_policy_ungueltig() {
 
 #[test]
 fn inhaltsfilter_ist_policy_und_kosten_bleiben_im_ledger() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     let koerper = json!({
         "id": "resp_f", "model": "deepseek-flash",
         "choices": [{"index": 0, "finish_reason": "content_filter",
@@ -1670,7 +1670,7 @@ fn inhaltsfilter_ist_policy_und_kosten_bleiben_im_ledger() {
 
 #[test]
 fn billing_ohne_registry_regel_ist_klasse_billing() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     let (ergebnis, transport) = lauf_mit(
         AnbieterProfil::kimi("kimi-k3.1-pro".to_owned()),
         vec![FakeAntwort::status(
@@ -1686,7 +1686,7 @@ fn billing_ohne_registry_regel_ist_klasse_billing() {
 
 #[test]
 fn pause_ueber_dem_zeitlimit_endet_sofort() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     // Retry-After 20 s (unter der Grenze 30 s), Zeitlimit 1 s: keine Pause, kein zweiter Versuch.
     let temp = tempfile::tempdir().unwrap();
     let transport = FakeTransport::neu(vec![
@@ -1711,7 +1711,7 @@ fn pause_ueber_dem_zeitlimit_endet_sofort() {
 
 #[test]
 fn inhaltsfilter_ohne_nachricht_verbucht_usage() {
-    use kalnor_protokoll::FehlerKlasse;
+    use kalnor_protocol::FehlerKlasse;
     let koerper = json!({
         "id": "resp_g", "model": "deepseek-flash",
         "choices": [{"index": 0, "finish_reason": "content_filter"}],
@@ -1732,7 +1732,7 @@ fn inhaltsfilter_ohne_nachricht_verbucht_usage() {
     assert_eq!(
         ereignisse
             .iter()
-            .filter(|e| matches!(e.payload, kalnor_protokoll::Payload::Usage(_)))
+            .filter(|e| matches!(e.payload, kalnor_protocol::Payload::Usage(_)))
             .count(),
         1
     );
@@ -1864,7 +1864,7 @@ fn strom_spez(temp: &Path, profil: AnbieterProfil) -> ProviderLaufSpez {
     spez
 }
 
-fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protokoll::ereignis::Nutzung> {
+fn nutzungen(ereignisse: &[Ereignis]) -> Vec<&kalnor_protocol::ereignis::Nutzung> {
     ereignisse
         .iter()
         .filter_map(|e| match &e.payload {
@@ -1957,7 +1957,7 @@ fn strom_lauf_hat_dieselben_ledger_ereignisse_und_zeigt_text_vor_dem_laufende() 
 fn strom_filtert_ein_ueber_chunkgrenzen_zerlegtes_geheimnis_live_und_im_ledger() {
     let temp = tempfile::tempdir().unwrap();
     let geheimnis = "zz-Streamgeheim-7391-abcd";
-    kalnor_geheimnis::aktiven_schluessel_merken("STROM_TEST_API_KEY", geheimnis);
+    kalnor_security::aktiven_schluessel_merken("STROM_TEST_API_KEY", geheimnis);
     let spez = strom_spez(
         temp.path(),
         AnbieterProfil::deepseek("deepseek-flash".to_owned()),
@@ -2023,7 +2023,7 @@ fn strom_filtert_ein_ueber_chunkgrenzen_zerlegtes_geheimnis_live_und_im_ledger()
         "{live_text}"
     );
     // Ledger-Gleichheit: der Live-Text ist gleich dem gefilterten Ledger-Text.
-    assert_eq!(live_text, kalnor_geheimnis::filtern(&voll));
+    assert_eq!(live_text, kalnor_security::filtern(&voll));
     // Der Lauf selbst: Ledger und Live zeigen nie das Geheimnis.
     let lauf = lauf_oeffnen(temp.path());
     let run_id = spez.run_id.clone();
@@ -2074,7 +2074,7 @@ fn strom_fehler_nach_text_schreibt_unbekannte_usage_teiltext_nur_in_die_sitzung(
         Wert::Bekannt("stromfehler:verbindung".to_owned())
     );
     let klasse = ergebnis.beendet.failure.as_ref().unwrap().class;
-    assert_eq!(klasse, kalnor_protokoll::FehlerKlasse::Overloaded);
+    assert_eq!(klasse, kalnor_protocol::FehlerKlasse::Overloaded);
     let ev = ereignisse(&lauf, &run_id);
     let n = nutzungen(&ev);
     assert_eq!(n.len(), 1);
@@ -2278,7 +2278,7 @@ fn strom_fehlerrahmen_vor_dem_ersten_inhalt_wird_nur_bei_ausfaellen_wiederholt()
             status: 401,
             code: Some("invalid_key".to_owned()),
             detail: "x".to_owned(),
-            klasse: kalnor_protokoll::FehlerKlasse::Auth,
+            klasse: kalnor_protocol::FehlerKlasse::Auth,
             retry_after: None,
         },
         ProviderFehler::Guthaben,
@@ -2286,7 +2286,7 @@ fn strom_fehlerrahmen_vor_dem_ersten_inhalt_wird_nur_bei_ausfaellen_wiederholt()
             status: 400,
             code: None,
             detail: "x".to_owned(),
-            klasse: kalnor_protokoll::FehlerKlasse::ContextLength,
+            klasse: kalnor_protocol::FehlerKlasse::ContextLength,
             retry_after: None,
         },
         ProviderFehler::Strom("ungueltig".to_owned()),

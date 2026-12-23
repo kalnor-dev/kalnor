@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 /// Standard-Wurzel des cgroup-v2-Dateisystems.
 pub const CGROUP_WURZEL_STANDARD: &str = "/sys/fs/cgroup";

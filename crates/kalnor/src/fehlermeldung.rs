@@ -1,7 +1,7 @@
 //! Verstaendliche deutsche Meldungen zu `run_finished.failure` (contract 0.20.0) fuer
 //! Terminal, Chat, Kettenende und Web. Reine Funktionen; enthalten nie Freitext des Anbieters.
 
-use kalnor_protokoll::{FehlerKlasse, LaufFehler, Wert};
+use kalnor_protocol::{FehlerKlasse, LaufFehler, Wert};
 use time::OffsetDateTime;
 
 /// Zeitpunkt (Unix-Sekunden) als `JJJJ-MM-TT HH:MM UTC`.

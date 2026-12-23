@@ -2,8 +2,8 @@
 
 use std::fmt;
 
-use kalnor_geheimnis::net::AuthorityError;
 use kalnor_sandbox::Vertraulichkeitsklasse;
+use kalnor_security::net::AuthorityError;
 
 /// Typed error returned by provider profile and URL validation helpers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -511,7 +511,7 @@ fn lokal_basis_url() -> String {
 /// # Errors
 /// Returns [`ProfileError::InvalidLoopbackUrl`] or [`ProfileError::NotLoopback`].
 pub fn loopback_url_pruefen(url: &str) -> Result<(), ProfileError> {
-    use kalnor_geheimnis::net::{is_loopback_host, parse_authority};
+    use kalnor_security::net::{is_loopback_host, parse_authority};
     let auth = parse_authority(url).map_err(|source| {
         let reason = match source {
             AuthorityError::MissingScheme | AuthorityError::InvalidScheme => {
@@ -532,7 +532,7 @@ pub fn loopback_url_pruefen(url: &str) -> Result<(), ProfileError> {
 
 /// Ob eine Adresse ein privates Literal ist (RFC 1918, `fd00::/8`); Namen zaehlen nie.
 fn privates_literal(url: &str) -> bool {
-    let Ok(auth) = kalnor_geheimnis::net::parse_authority(url) else {
+    let Ok(auth) = kalnor_security::net::parse_authority(url) else {
         return false;
     };
     if auth.scheme != "http" {
@@ -540,7 +540,7 @@ fn privates_literal(url: &str) -> bool {
     }
     auth.host
         .parse::<std::net::IpAddr>()
-        .is_ok_and(kalnor_geheimnis::net::is_lan_literal_ip)
+        .is_ok_and(kalnor_security::net::is_lan_literal_ip)
 }
 
 /// S1 transport policy for `external` targets: `https` required; `http` only for loopback
