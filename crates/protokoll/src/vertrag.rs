@@ -18,6 +18,7 @@ const CANDIDATE: &str = include_str!("../../../schemas/candidate.schema.json");
 const EVENT: &str = include_str!("../../../schemas/event.schema.json");
 const LIFECYCLE: &str = include_str!("../../../schemas/lifecycle.schema.json");
 const PLAN_TICKET: &str = include_str!("../../../schemas/plan_ticket.schema.json");
+const PLAN_TICKET_V0: &str = include_str!("../../../schemas/plan_ticket.v0.schema.json");
 const PROFILE: &str = include_str!("../../../schemas/profile.schema.json");
 const RECEIPT: &str = include_str!("../../../schemas/receipt.schema.json");
 const REQUEST: &str = include_str!("../../../schemas/request.schema.json");
@@ -126,6 +127,7 @@ fn schemata() -> &'static [(&'static str, &'static str)] {
         ("event", EVENT),
         ("lifecycle", LIFECYCLE),
         ("plan_ticket", PLAN_TICKET),
+        ("plan_ticket_v0", PLAN_TICKET_V0),
         ("profile", PROFILE),
         ("receipt", RECEIPT),
         ("request", REQUEST),

@@ -2138,13 +2138,13 @@ impl Kette<'_> {
                         None,
                     )?;
                     if versuch == 2 {
-                        let kurz = prompts::kuerzen(&grund, 1500);
+                        let kurz = prompts::kuerzen(&grund.to_string(), 1500);
                         self.ereignis(Payload::ChainPlanRejected(KettePlanAbgelehnt {
                             reason: kurz.clone(),
                         }))?;
                         return Err(KettenEnde::Fehler(format!("Plan abgelehnt: {kurz}")));
                     }
-                    fehler = Some(grund);
+                    fehler = Some(grund.to_string());
                 }
             }
         }
@@ -3586,19 +3586,19 @@ impl Kette<'_> {
             }
         };
         let wert = json!({
-            "schema_version": 0,
-            "titel": titel,
-            "ziel": ziel,
-            "annahmen": [
+            "schema_version": 1,
+            "title": titel,
+            "goal": ziel,
+            "assumptions": [
                 "Fast-Profil: direkter Ablauf Umsetzung -> Prüfung ohne Plan- und Review-LLM."
             ],
             "tickets": [{
                 "id": "T1",
-                "titel": titel,
-                "ziel": ziel,
-                "kriterien": ["Alle konfigurierten Prüfbefehle laufen grün durch."],
-                "prioritaet": 1,
-                "abhaengig_von": [],
+                "title": titel,
+                "goal": ziel,
+                "criteria": ["Alle konfigurierten Prüfbefehle laufen grün durch."],
+                "priority": 1,
+                "depends_on": [],
                 "source_ref": null,
                 "evidence_requirements": [{
                     "kind": "executed_check",

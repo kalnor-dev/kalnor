@@ -8,13 +8,60 @@
 //! `existing_work_item_id` ungleich null und Evidenzart `external`.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use kalnor_protokoll::kanonisch::hash_wert;
-use kalnor_protokoll::vertrag::pruefe_vertrag;
+use kalnor_protokoll::vertrag::{VertragsFehler, pruefe_vertrag};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::pfadregel::plan_pfad_pruefen;
+
+/// Error returned when parsing or validating a planner `plan_ticket` document.
+#[derive(Debug)]
+pub enum PlanError {
+    /// The model response did not contain a top-level JSON object.
+    MissingJsonObject,
+    /// The document violated the JSON Schema contract (`plan_ticket` or `plan_ticket_v0`).
+    Contract {
+        /// Name of the validated contract schema.
+        schema: &'static str,
+        /// Underlying schema validation error.
+        source: VertragsFehler,
+    },
+    /// One or more host-side validation rules failed.
+    Invalid {
+        /// Formatted list of violations (at most [`MAX_FEHLER`] shown).
+        summary: String,
+    },
+    /// Canonical JSON hashing failed.
+    Hash(kalnor_protokoll::kanonisch::KanonischFehler),
+}
+
+impl fmt::Display for PlanError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PlanError::MissingJsonObject => {
+                f.write_str("The response does not contain a JSON object.")
+            }
+            PlanError::Contract { schema, source } => {
+                write!(f, "The plan violates the {schema} contract: {source}")
+            }
+            PlanError::Invalid { summary } => write!(f, "The plan is invalid: {summary}"),
+            PlanError::Hash(source) => write!(f, "Could not hash plan: {source}"),
+        }
+    }
+}
+
+impl std::error::Error for PlanError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            PlanError::Contract { source, .. } => Some(source),
+            PlanError::Hash(source) => Some(source),
+            PlanError::MissingJsonObject | PlanError::Invalid { .. } => None,
+        }
+    }
+}
 
 /// Hoechstzahl Tickets eines Plans in Ketten.
 pub const MAX_TICKETS: usize = 6;
@@ -28,15 +75,17 @@ const MAX_FEHLER: usize = 8;
 pub struct Ticket {
     /// Ticket-ID (`T1`, ...).
     pub id: String,
-    /// Titel.
+    /// Titel (`titel` or v1 `title`).
+    #[serde(alias = "title")]
     pub titel: String,
-    /// Prioritaet 1 (wichtigst) bis 5.
+    /// Prioritaet 1 (wichtigst) bis 5 (`prioritaet` or v1 `priority`).
+    #[serde(alias = "priority")]
     pub prioritaet: i64,
     /// IDs der Tickets, die zuerst fertig sein muessen (`abhaengig_von` oder `depends_on`).
     #[serde(default, alias = "depends_on")]
     pub abhaengig_von: Vec<String>,
-    /// Pruefbare Kriterien (Index = Position).
-    #[serde(default)]
+    /// Pruefbare Kriterien (Index = Position; `kriterien` or v1 `criteria`).
+    #[serde(default, alias = "criteria")]
     pub kriterien: Vec<String>,
     /// Normalisierte Schreibpfade.
     #[serde(default)]
@@ -166,20 +215,51 @@ fn ticket_id_gueltig(id: &str) -> bool {
     })
 }
 
-/// Pruefung des Modelltexts: Vertrag plus Host-Regeln, alles oder nichts.
-/// Der Fehlertext ist deutsch und nennt hoechstens [`MAX_FEHLER`] Verstoesse.
-pub fn plan_pruefen(modelltext: &str) -> Result<Plan, String> {
-    let json = letztes_json_objekt(modelltext)
-        .ok_or_else(|| "Die Antwort enthält kein JSON-Objekt.".to_owned())?;
+/// Validates the model output against the `plan_ticket` contract (v1 English or legacy v0
+/// German) and host rules, all-or-nothing.
+///
+/// # Errors
+/// Returns [`PlanError`] if no JSON object is present, the contract is violated, host rules fail
+/// (at most [`MAX_FEHLER`] violations are listed), or canonical hashing fails.
+pub fn plan_pruefen(modelltext: &str) -> Result<Plan, PlanError> {
+    let json = letztes_json_objekt(modelltext).ok_or(PlanError::MissingJsonObject)?;
     plan_aus_json(json)
 }
 
-/// Wie [`plan_pruefen`] fuer ein bereits gelesenes Objekt.
-pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
-    pruefe_vertrag("plan_ticket", &json)
-        .map_err(|fehler| format!("Der Plan verletzt den Vertrag plan_ticket: {fehler}"))?;
+/// Like [`plan_pruefen`] for an already parsed JSON object.
+///
+/// # Errors
+/// Returns [`PlanError`] if the contract is violated, host rules fail, or canonical hashing fails.
+pub fn plan_aus_json(json: Value) -> Result<Plan, PlanError> {
+    let is_v0 = json.get("schema_version").and_then(Value::as_u64) == Some(0);
+    let schema = if is_v0 {
+        "plan_ticket_v0"
+    } else {
+        "plan_ticket"
+    };
+    pruefe_vertrag(schema, &json).map_err(|source| PlanError::Contract { schema, source })?;
     let mut fehler: Vec<String> = Vec::new();
     let mut tickets: Vec<Ticket> = Vec::new();
+
+    let (k_title, k_goal, k_assumptions, k_criteria, k_priority, k_depends) = if is_v0 {
+        (
+            "titel",
+            "ziel",
+            "annahmen",
+            "kriterien",
+            "prioritaet",
+            "abhaengig_von",
+        )
+    } else {
+        (
+            "title",
+            "goal",
+            "assumptions",
+            "criteria",
+            "priority",
+            "depends_on",
+        )
+    };
 
     let text = |wert: &Value, name: &str| -> String {
         wert.get(name)
@@ -187,25 +267,27 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
             .unwrap_or("")
             .to_owned()
     };
-    if !laenge_ok(&text(&json, "titel"), 1, 120) {
-        fehler.push("titel muss 1 bis 120 Zeichen haben".to_owned());
+    if !laenge_ok(&text(&json, k_title), 1, 120) {
+        fehler.push(format!("{k_title} must be 1 to 120 characters"));
     }
-    if !laenge_ok(&text(&json, "ziel"), 1, 1500) {
-        fehler.push("ziel muss 1 bis 1500 Zeichen haben".to_owned());
+    if !laenge_ok(&text(&json, k_goal), 1, 1500) {
+        fehler.push(format!("{k_goal} must be 1 to 1500 characters"));
     }
     let annahmen = json
-        .get("annahmen")
+        .get(k_assumptions)
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
     if annahmen.len() > 10 {
-        fehler.push("annahmen: höchstens 10 Einträge".to_owned());
+        fehler.push(format!("{k_assumptions}: at most 10 entries"));
     }
     if annahmen
         .iter()
         .any(|a| !a.as_str().is_some_and(|t| laenge_ok(t, 0, 300)))
     {
-        fehler.push("annahmen: jeder Eintrag höchstens 300 Zeichen".to_owned());
+        fehler.push(format!(
+            "{k_assumptions}: each entry at most 300 characters"
+        ));
     }
     let roh = json
         .get("tickets")
@@ -214,7 +296,7 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
         .unwrap_or_default();
     if roh.is_empty() || roh.len() > MAX_TICKETS {
         fehler.push(format!(
-            "tickets: 1 bis {MAX_TICKETS} Tickets erlaubt, der Plan hat {}",
+            "tickets: 1 to {MAX_TICKETS} tickets allowed, plan has {}",
             roh.len()
         ));
     }
@@ -227,18 +309,18 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
             format!("Ticket {id}")
         };
         if !ticket_id_gueltig(&id) {
-            fehler.push(format!("{wo}: id muss T1, T2, ... heißen"));
+            fehler.push(format!("{wo}: id must be T1, T2, ..."));
         } else if !ids.insert(id.clone()) {
-            fehler.push(format!("{wo}: id kommt doppelt vor"));
+            fehler.push(format!("{wo}: duplicate id"));
         }
-        if !laenge_ok(&text(ticket, "titel"), 1, 120) {
-            fehler.push(format!("{wo}: titel muss 1 bis 120 Zeichen haben"));
+        if !laenge_ok(&text(ticket, k_title), 1, 120) {
+            fehler.push(format!("{wo}: {k_title} must be 1 to 120 characters"));
         }
-        if !laenge_ok(&text(ticket, "ziel"), 1, 1500) {
-            fehler.push(format!("{wo}: ziel muss 1 bis 1500 Zeichen haben"));
+        if !laenge_ok(&text(ticket, k_goal), 1, 1500) {
+            fehler.push(format!("{wo}: {k_goal} must be 1 to 1500 characters"));
         }
         let kriterien: Vec<String> = ticket
-            .get("kriterien")
+            .get(k_criteria)
             .and_then(Value::as_array)
             .map(|liste| {
                 liste
@@ -248,20 +330,17 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
             })
             .unwrap_or_default();
         if kriterien.is_empty() || kriterien.len() > 8 {
-            fehler.push(format!("{wo}: 1 bis 8 Kriterien erlaubt"));
+            fehler.push(format!("{wo}: 1 to 8 criteria allowed"));
         }
         if kriterien.iter().any(|k| !laenge_ok(k, 1, 300)) {
-            fehler.push(format!("{wo}: jedes Kriterium hat 1 bis 300 Zeichen"));
+            fehler.push(format!("{wo}: each criterion must be 1 to 300 characters"));
         }
-        let prioritaet = ticket
-            .get("prioritaet")
-            .and_then(Value::as_i64)
-            .unwrap_or(0);
+        let prioritaet = ticket.get(k_priority).and_then(Value::as_i64).unwrap_or(0);
         if !(1..=5).contains(&prioritaet) {
-            fehler.push(format!("{wo}: prioritaet muss 1 bis 5 sein"));
+            fehler.push(format!("{wo}: {k_priority} must be 1 to 5"));
         }
         let abhaengig: Vec<String> = ticket
-            .get("abhaengig_von")
+            .get(k_depends)
             .and_then(Value::as_array)
             .map(|l| {
                 l.iter()
@@ -269,7 +348,7 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
                     .collect()
             })
             .unwrap_or_default();
-        // Evidenz: je Kriterium ein Eintrag, nie `external`.
+        // Evidence: one entry per criterion, never `external`.
         let evidenz = ticket
             .get("evidence_requirements")
             .and_then(Value::as_array)
@@ -277,13 +356,13 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
             .unwrap_or_default();
         if evidenz.len() != kriterien.len() {
             fehler.push(format!(
-                "{wo}: evidence_requirements braucht genau einen Eintrag je Kriterium"
+                "{wo}: evidence_requirements requires exactly one entry per criterion"
             ));
         }
         for eintrag in &evidenz {
             if eintrag.get("kind").and_then(Value::as_str) == Some("external") {
                 fehler.push(format!(
-                    "{wo}: die Evidenzart external wird in Ketten nicht unterstützt"
+                    "{wo}: evidence kind external is not supported in chains"
                 ));
             }
             if let Some(pfade) = eintrag.get("source_paths").and_then(Value::as_array) {
@@ -300,7 +379,7 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
             .is_none_or(Value::is_null)
         {
             fehler.push(format!(
-                "{wo}: existing_work_item_id muss null sein (nicht unterstützt)"
+                "{wo}: existing_work_item_id must be null (not supported)"
             ));
         }
         let mut write_paths: Vec<String> = Vec::new();
@@ -310,7 +389,7 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
             .cloned()
             .unwrap_or_default();
         if roh_pfade.len() > 8 {
-            fehler.push(format!("{wo}: höchstens 8 write_paths"));
+            fehler.push(format!("{wo}: at most 8 write_paths"));
         }
         for pfad in &roh_pfade {
             match plan_pfad_pruefen(pfad.as_str().unwrap_or("")) {
@@ -321,49 +400,49 @@ pub fn plan_aus_json(json: Value) -> Result<Plan, String> {
         match ausfuehrung.get("kind").and_then(Value::as_str) {
             Some("code_change") if roh_pfade.is_empty() => {
                 fehler.push(format!(
-                    "{wo}: code_change braucht mindestens einen write_path"
+                    "{wo}: code_change requires at least one write_path"
                 ));
             }
             Some("evidence_only") if !roh_pfade.is_empty() => {
-                fehler.push(format!("{wo}: evidence_only darf keine write_paths haben"));
+                fehler.push(format!("{wo}: evidence_only must not have write_paths"));
             }
             _ => {}
         }
         tickets.push(Ticket {
             id,
-            titel: text(ticket, "titel"),
+            titel: text(ticket, k_title),
             prioritaet,
             abhaengig_von: abhaengig,
             kriterien,
             write_paths,
         });
     }
-    // Abhaengigkeiten: bekannte IDs, keine Selbstreferenz, keine Zyklen.
+    // Dependencies: known IDs, no self-reference, no cycles.
     for ticket in &tickets {
         for dep in &ticket.abhaengig_von {
             if dep == &ticket.id {
-                fehler.push(format!("Ticket {}: hängt von sich selbst ab", ticket.id));
+                fehler.push(format!("Ticket {}: depends on itself", ticket.id));
             } else if !ids.contains(dep) {
                 fehler.push(format!(
-                    "Ticket {}: abhaengig_von nennt das unbekannte Ticket {dep}",
+                    "Ticket {}: {k_depends} references unknown ticket {dep}",
                     ticket.id
                 ));
             }
         }
     }
     if zyklus(&tickets) {
-        fehler.push("abhaengig_von enthält einen Zyklus".to_owned());
+        fehler.push(format!("{k_depends} contains a cycle"));
     }
     if !fehler.is_empty() {
         let gesamt = fehler.len();
         fehler.truncate(MAX_FEHLER);
-        let mut meldung = format!("Der Plan ist ungültig: {}", fehler.join("; "));
+        let mut summary = fehler.join("; ");
         if gesamt > MAX_FEHLER {
-            meldung.push_str(&format!("; und {} weitere", gesamt - MAX_FEHLER));
+            summary.push_str(&format!("; and {} more", gesamt - MAX_FEHLER));
         }
-        return Err(meldung);
+        return Err(PlanError::Invalid { summary });
     }
-    let plan_sha256 = hash_wert(&json).map_err(|fehler| format!("Plan nicht hashbar: {fehler}"))?;
+    let plan_sha256 = hash_wert(&json).map_err(PlanError::Hash)?;
     Ok(Plan {
         json,
         plan_sha256,
@@ -409,14 +488,14 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn ticket(id: &str, abhaengig: &[&str], pfade: &[&str]) -> Value {
+    fn ticket(id: &str, depends_on: &[&str], pfade: &[&str]) -> Value {
         json!({
             "id": id,
-            "titel": format!("Titel {id}"),
-            "ziel": "Ziel",
-            "kriterien": ["Kriterium A", "Kriterium B"],
-            "prioritaet": 2,
-            "abhaengig_von": abhaengig,
+            "title": format!("Title {id}"),
+            "goal": "Goal",
+            "criteria": ["Criterion A", "Criterion B"],
+            "priority": 2,
+            "depends_on": depends_on,
             "source_ref": null,
             "evidence_requirements": [
                 {"kind": "source", "source_paths": ["src/a.rs"]},
@@ -432,10 +511,10 @@ mod tests {
 
     fn plan(tickets: Vec<Value>) -> Value {
         json!({
-            "schema_version": 0,
-            "titel": "Plan",
-            "ziel": "Das Ziel",
-            "annahmen": ["Annahme"],
+            "schema_version": 1,
+            "title": "Plan",
+            "goal": "The goal",
+            "assumptions": ["Assumption"],
             "tickets": tickets
         })
     }
@@ -501,49 +580,49 @@ mod tests {
     }
 
     fn fehler_von(plan_json: Value) -> String {
-        plan_aus_json(plan_json).unwrap_err()
+        plan_aus_json(plan_json).unwrap_err().to_string()
     }
 
     #[test]
     fn host_regeln_lehnen_ab_alles_oder_nichts() {
-        // Zyklus.
+        // Cycle.
         let zyklus = plan(vec![
             ticket("T1", &["T2"], &["a"]),
             ticket("T2", &["T1"], &["b"]),
         ]);
-        assert!(fehler_von(zyklus).contains("Zyklus"));
-        // Selbstreferenz und unbekannte Abhaengigkeit.
+        assert!(fehler_von(zyklus).contains("cycle"));
+        // Self-reference and unknown dependency.
         let selbst = plan(vec![ticket("T1", &["T1"], &["a"])]);
-        assert!(fehler_von(selbst).contains("von sich selbst"));
+        assert!(fehler_von(selbst).contains("depends on itself"));
         let fremd = plan(vec![ticket("T1", &["T9"], &["a"])]);
-        assert!(fehler_von(fremd).contains("unbekannte Ticket T9"));
-        // Doppelte und ungueltige IDs.
+        assert!(fehler_von(fremd).contains("unknown ticket T9"));
+        // Duplicate and invalid IDs.
         let doppelt = plan(vec![ticket("T1", &[], &["a"]), ticket("T1", &[], &["b"])]);
-        assert!(fehler_von(doppelt).contains("doppelt"));
+        assert!(fehler_von(doppelt).contains("duplicate id"));
         assert!(fehler_von(plan(vec![ticket("X1", &[], &["a"])])).contains("T1, T2"));
-        // Zu viele Tickets / keine Tickets.
+        // Too many tickets / empty tickets.
         let sieben: Vec<Value> = (1..=7)
             .map(|i| ticket(&format!("T{i}"), &[], &["a"]))
             .collect();
-        assert!(fehler_von(plan(sieben)).contains("1 bis 6"));
-        assert!(fehler_von(plan(vec![])).contains("1 bis 6"));
-        // Pfadregeln.
+        assert!(fehler_von(plan(sieben)).contains("1 to 6"));
+        assert!(fehler_von(plan(vec![])).contains("1 to 6"));
+        // Path rules.
         for pfad in ["../x", "/abs", ".git/x", ".kalnor/checks.json", "a\\b", ""] {
             let f = fehler_von(plan(vec![ticket("T1", &[], &[pfad])]));
             assert!(f.contains("write_paths"), "{pfad}: {f}");
         }
-        // code_change ohne Pfad / evidence_only mit Pfad.
+        // code_change without path / evidence_only with path.
         let mut t = ticket("T1", &[], &["a"]);
         t["execution"]["write_paths"] = json!([]);
-        assert!(fehler_von(plan(vec![t])).contains("code_change braucht"));
+        assert!(fehler_von(plan(vec![t])).contains("code_change requires"));
         let mut t = ticket("T1", &[], &[]);
         t["execution"]["write_paths"] = json!(["a"]);
         t["execution"]["kind"] = json!("evidence_only");
-        assert!(fehler_von(plan(vec![t])).contains("evidence_only darf keine"));
-        // Mehr als 8 Pfade.
+        assert!(fehler_von(plan(vec![t])).contains("evidence_only must not"));
+        // More than 8 paths.
         let neun: Vec<String> = (0..9).map(|i| format!("p{i}")).collect();
         let refs: Vec<&str> = neun.iter().map(String::as_str).collect();
-        assert!(fehler_von(plan(vec![ticket("T1", &[], &refs)])).contains("höchstens 8"));
+        assert!(fehler_von(plan(vec![ticket("T1", &[], &refs)])).contains("at most 8"));
     }
 
     #[test]
@@ -561,24 +640,24 @@ mod tests {
     #[test]
     fn grenzen_von_laengen_prioritaet_und_evidenzanzahl() {
         let mut t = ticket("T1", &[], &["a"]);
-        t["titel"] = json!("x".repeat(121));
-        assert!(fehler_von(plan(vec![t])).contains("titel"));
+        t["title"] = json!("x".repeat(121));
+        assert!(fehler_von(plan(vec![t])).contains("title"));
         let mut t = ticket("T1", &[], &["a"]);
-        t["prioritaet"] = json!(6);
-        assert!(fehler_von(plan(vec![t])).contains("prioritaet"));
+        t["priority"] = json!(6);
+        assert!(fehler_von(plan(vec![t])).contains("priority"));
         let mut t = ticket("T1", &[], &["a"]);
-        t["kriterien"] = json!(["x".repeat(301), "ok"]);
+        t["criteria"] = json!(["x".repeat(301), "ok"]);
         assert!(fehler_von(plan(vec![t])).contains("300"));
         let mut t = ticket("T1", &[], &["a"]);
-        t["kriterien"] = json!(["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
+        t["criteria"] = json!(["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
         let f = fehler_von(plan(vec![t]));
-        assert!(f.contains("1 bis 8 Kriterien"), "{f}");
+        assert!(f.contains("1 to 8 criteria"), "{f}");
         let mut t = ticket("T1", &[], &["a"]);
         t["evidence_requirements"] = json!([{"kind": "source", "source_paths": []}]);
-        assert!(fehler_von(plan(vec![t])).contains("genau einen Eintrag je Kriterium"));
+        assert!(fehler_von(plan(vec![t])).contains("exactly one entry per criterion"));
         let mut p = gut();
-        p["annahmen"] = json!(vec!["a"; 11]);
-        assert!(fehler_von(p).contains("höchstens 10"));
+        p["assumptions"] = json!(vec!["a"; 11]);
+        assert!(fehler_von(p).contains("at most 10"));
     }
 
     #[test]
@@ -587,20 +666,51 @@ mod tests {
         p.as_object_mut().unwrap().remove("tickets");
         let f = fehler_von(p);
         assert!(f.contains("plan_ticket"), "{f}");
-        let f = plan_pruefen("nur Prosa").unwrap_err();
-        assert!(f.contains("kein JSON-Objekt"), "{f}");
+        let f = plan_pruefen("nur Prosa").unwrap_err().to_string();
+        assert!(f.contains("does not contain a JSON object"), "{f}");
     }
 
     #[test]
     fn reihenfolge_beachtet_abhaengigkeit_und_prioritaet() {
         let mut a = ticket("T1", &["T3"], &["a"]);
-        a["prioritaet"] = json!(1);
+        a["priority"] = json!(1);
         let mut b = ticket("T2", &[], &["b"]);
-        b["prioritaet"] = json!(3);
+        b["priority"] = json!(3);
         let mut c = ticket("T3", &[], &["c"]);
-        c["prioritaet"] = json!(5);
+        c["priority"] = json!(5);
         let plan = plan_aus_json(plan(vec![a, b, c])).unwrap();
-        // T2 (Prio 3) vor T3 (Prio 5); T1 haengt von T3 ab.
+        // T2 (prio 3) before T3 (prio 5); T1 depends on T3.
         assert_eq!(plan.reihenfolge(), ["T2", "T3", "T1"]);
+    }
+
+    #[test]
+    fn legacy_v0_german_plan_is_still_accepted() {
+        let v0 = json!({
+            "schema_version": 0,
+            "titel": "Alter Plan",
+            "ziel": "Das Ziel",
+            "annahmen": ["Annahme"],
+            "tickets": [{
+                "id": "T1",
+                "titel": "Titel T1",
+                "ziel": "Ziel",
+                "kriterien": ["Kriterium A"],
+                "prioritaet": 2,
+                "abhaengig_von": [],
+                "source_ref": null,
+                "evidence_requirements": [
+                    {"kind": "source", "source_paths": ["src/a.rs"]}
+                ],
+                "execution": {
+                    "kind": "code_change",
+                    "write_paths": ["src/a"],
+                    "existing_work_item_id": null
+                }
+            }]
+        });
+        let parsed = plan_aus_json(v0).expect("legacy v0 plan must validate");
+        assert_eq!(parsed.tickets.len(), 1);
+        assert_eq!(parsed.tickets[0].titel, "Titel T1");
+        assert_eq!(parsed.tickets[0].prioritaet, 2);
     }
 }

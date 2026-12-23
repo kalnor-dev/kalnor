@@ -1,23 +1,23 @@
 {
-  "reason": "schema_version must be 0",
+  "reason": "schema_version must be 1",
   "expect_error": "schema_version",
   "document": {
-    "schema_version": 1,
-    "titel": "Vertraege v0",
-    "ziel": "Vertraege als JSON Schema",
-    "annahmen": [
+    "schema_version": 2,
+    "title": "Vertraege v0",
+    "goal": "Vertraege als JSON Schema",
+    "assumptions": [
       "ajv ist erlaubt"
     ],
     "tickets": [
       {
         "id": "T1",
-        "titel": "Schema bauen",
-        "ziel": "JSON Schema fuer Events",
-        "kriterien": [
+        "title": "Schema bauen",
+        "goal": "JSON Schema fuer Events",
+        "criteria": [
           "Tests gruen"
         ],
-        "prioritaet": 2,
-        "abhaengig_von": [],
+        "priority": 2,
+        "depends_on": [],
         "source_ref": null,
         "evidence_requirements": [
           {
@@ -37,13 +37,13 @@
       },
       {
         "id": "T2",
-        "titel": "Schema bauen",
-        "ziel": "JSON Schema fuer Events",
-        "kriterien": [
+        "title": "Schema bauen",
+        "goal": "JSON Schema fuer Events",
+        "criteria": [
           "Tests gruen"
         ],
-        "prioritaet": 2,
-        "abhaengig_von": [
+        "priority": 2,
+        "depends_on": [
           "T1"
         ],
         "source_ref": "review:ATH-12",

@@ -2,22 +2,22 @@
   "reason": "execution.kind not in enum",
   "expect_error": "enum",
   "document": {
-    "schema_version": 0,
-    "titel": "Vertraege v0",
-    "ziel": "Vertraege als JSON Schema",
-    "annahmen": [
+    "schema_version": 1,
+    "title": "Vertraege v0",
+    "goal": "Vertraege als JSON Schema",
+    "assumptions": [
       "ajv ist erlaubt"
     ],
     "tickets": [
       {
         "id": "T1",
-        "titel": "Schema bauen",
-        "ziel": "JSON Schema fuer Events",
-        "kriterien": [
+        "title": "Schema bauen",
+        "goal": "JSON Schema fuer Events",
+        "criteria": [
           "Tests gruen"
         ],
-        "prioritaet": 2,
-        "abhaengig_von": [],
+        "priority": 2,
+        "depends_on": [],
         "source_ref": null,
         "evidence_requirements": [
           {
