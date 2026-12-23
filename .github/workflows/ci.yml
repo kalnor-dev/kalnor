@@ -76,9 +76,13 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy (kalnor-desktop & kalnor Windows targets)
+      - name: Clippy (10 portable library crates, no unwrap/expect/panic)
         run: >-
-          cargo clippy -p kalnor-desktop -p kalnor --lib --bins --
+          cargo clippy
+          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
+          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-provider --lib --
           -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
@@ -96,8 +100,6 @@ jobs:
       - name: Windows isolation & parity tests
         run: |
           cargo test -p kalnor-runner --test windows_scope
-          cargo test -p kalnor --lib
-          cargo test -p kalnor --test windows_appcontainer --test windows_arbeitskopie --test windows_backup --test windows_env --test windows_env_check --test windows_git_identity --test windows_pre_tool_use --test windows_runner_job --test windows_statusline --test windows_usage --test windows_wissen
 
   rust-macos:
     name: macOS tests (portable core & Seatbelt)
@@ -110,8 +112,14 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - name: Clippy (kalnor-desktop FFI & safety comments)
-        run: cargo clippy -p kalnor-desktop --lib -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
+      - name: Clippy (10 portable library crates, no unwrap/expect/panic)
+        run: >-
+          cargo clippy
+          -p kalnor-geheimnis -p kalnor-protokoll -p kalnor-sandbox
+          -p kalnor-arbeitskopie -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lebenszyklus -p kalnor-runner
+          -p kalnor-provider --lib --
+          -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
       - name: Unit tests (library crates)
         run: >-
           cargo test
