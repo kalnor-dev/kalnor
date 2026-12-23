@@ -297,7 +297,16 @@ mod tests {
         for path in files {
             let content = std::fs::read_to_string(&path).expect("read rs");
             let prod = content.split("#[cfg(test)]").next().unwrap_or("");
-            for helper in ["json_fehler(", "fehler_antwort(", "fehler_mit_code("] {
+            for helper in [
+                "json_fehler(",
+                "fehler_antwort(",
+                "fehler_mit_code(",
+                "Fehl::eingabe(",
+                "Fehl::nicht_gefunden(",
+                "Fehl::konflikt(",
+                "Fehl::intern(",
+                "Fehler::Ungueltig(",
+            ] {
                 let mut rest = prod;
                 while let Some(pos) = rest.find(helper) {
                     let after = &rest[pos + helper.len() - 1..];

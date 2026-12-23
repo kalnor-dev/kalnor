@@ -84,7 +84,7 @@ impl<'a> Baum<'a> {
         stichtag: &str,
         meta: &BTreeMap<String, Meta>,
     ) -> Ergebnis<Vec<usize>> {
-        let fehler = || Fehl::intern("Gesprächszuordnung im Papierkorb ist widersprüchlich");
+        let fehler = || Fehl::intern("Conversation mapping in trash is inconsistent");
         let bis = zeit_lesen(stichtag).ok_or_else(fehler)?;
         if ids.first().map(String::as_str) != Some(self.knoten[wurzel].id) {
             return Err(fehler());
@@ -207,7 +207,7 @@ pub(super) fn gruppieren(
         let Some(&wurzel) = baum.index.get(id.as_str()) else {
             if m.members.is_some() {
                 return Err(Fehl::intern(
-                    "Gesprächswurzel im Papierkorb fehlt im Ledger",
+                    "Conversation root in trash is missing from ledger",
                 ));
             }
             continue;
@@ -217,7 +217,7 @@ pub(super) fn gruppieren(
             None => baum.alter_eintrag(wurzel, zeit),
         };
         if !laeufe.iter().all(|&i| belegt.insert(i)) {
-            return Err(Fehl::intern("Gespräche im Papierkorb überlappen sich"));
+            return Err(Fehl::intern("Conversations in trash overlap"));
         }
         zeilen.push(Eintrag {
             wurzel: id.clone(),

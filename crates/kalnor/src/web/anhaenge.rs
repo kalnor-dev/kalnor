@@ -175,7 +175,7 @@ fn art_bestimmen(name: &str, bytes: &[u8]) -> Result<Art, String> {
         return Ok(Art::Pdf);
     }
     if ende == "pdf" {
-        return Err("Keine gültige PDF-Datei.".to_owned());
+        return Err("Not a valid PDF file.".to_owned());
     }
     let office = match ende.as_str() {
         "docx" => Some(OfficeFormat::Docx),
@@ -186,7 +186,7 @@ fn art_bestimmen(name: &str, bytes: &[u8]) -> Result<Art, String> {
     };
     if let Some(format) = office {
         if !bytes.starts_with(b"PK\x03\x04") {
-            return Err("Keine gültige Office-Datei (ungültiges ZIP-Archiv).".to_owned());
+            return Err("Not a valid Office file (invalid ZIP archive).".to_owned());
         }
         return Ok(Art::Office(format));
     }
@@ -202,7 +202,7 @@ fn art_bestimmen(name: &str, bytes: &[u8]) -> Result<Art, String> {
 fn text_dekodieren(bytes: &[u8]) -> Result<String, String> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     if bytes.contains(&0) {
-        return Err("Die Datei ist kein Text (enthält Binärdaten).".to_owned());
+        return Err("The file is not text (contains binary data).".to_owned());
     }
     let text = std::str::from_utf8(bytes).map_err(|_| {
         "Die Datei ist kein gültiges UTF-8. Speichere sie als UTF-8-Text.".to_owned()
@@ -238,10 +238,10 @@ fn pdf_text(datei: &Path) -> Result<String, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "pdftotext lässt sich nicht starten.".to_owned())?;
+        .map_err(|_| "Could not start pdftotext.".to_owned())?;
     let Some(stdout) = kind.stdout.take() else {
         let _ = kind.kill();
-        return Err("pdftotext lässt sich nicht starten.".to_owned());
+        return Err("Could not start pdftotext.".to_owned());
     };
     let leser = std::thread::spawn(move || {
         let mut puffer = Vec::new();
@@ -267,10 +267,10 @@ fn pdf_text(datei: &Path) -> Result<String, String> {
         return Err("Das PDF braucht zu lange zum Lesen (Frist 30 s).".to_owned());
     };
     if !status.success() {
-        return Err("Das PDF lässt sich nicht lesen (verschlüsselt oder beschädigt).".to_owned());
+        return Err("Could not read PDF (encrypted or corrupted).".to_owned());
     }
     if ausgabe.len() as u64 > PDF_AUSGABE_MAX {
-        return Err("Der Text des PDF ist zu groß.".to_owned());
+        return Err("Extracted PDF text is too large.".to_owned());
     }
     let text = String::from_utf8_lossy(&ausgabe).replace('\u{c}', "\n");
     let text: Vec<&str> = text.lines().map(str::trim_end).collect();
@@ -407,7 +407,7 @@ fn pdf_seiten_rendern_mit(
             .metadata()
             .map_err(|_| "Metadaten der PDF-Seite nicht lesbar.".to_owned())?;
         if !meta.is_file() || meta.size() > BILD_MAX_BYTES as u64 {
-            return Err("Gerenderte PDF-Seite überschreitet 5 MiB.".to_owned());
+            return Err("Rendered PDF page exceeds 5 MiB.".to_owned());
         }
         let mut roh = Vec::new();
         datei
@@ -415,11 +415,11 @@ fn pdf_seiten_rendern_mit(
             .read_to_end(&mut roh)
             .map_err(|_| "Gerenderte PDF-Seite nicht lesbar.".to_owned())?;
         if roh.len() > BILD_MAX_BYTES {
-            return Err("Gerenderte PDF-Seite überschreitet 5 MiB.".to_owned());
+            return Err("Rendered PDF page exceeds 5 MiB.".to_owned());
         }
         let (bereinigt, mime, _) = bilder::bereinigen(&roh)?;
         if mime != "image/png" {
-            return Err("Gerenderte PDF-Seite ist kein gültiges PNG.".to_owned());
+            return Err("Rendered PDF page is not a valid PNG.".to_owned());
         }
         gesamt_bytes = gesamt_bytes
             .checked_add(bereinigt.len())
@@ -500,10 +500,10 @@ fn zip_eintrag_name_unzip_sicher(name: &str) -> bool {
 /// Zip-Bombs, Path-Traversal, Symlinks, Verschluesselung und Beschaedigung.
 fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
     if bytes.len() < 22 || !bytes.starts_with(b"PK\x03\x04") {
-        return Err("Ungültiges oder abgeschnittenes ZIP-Archiv.".to_owned());
+        return Err("Invalid or truncated ZIP archive.".to_owned());
     }
     if bytes.len() > MAX_DATEI {
-        return Err("Die Office-Datei überschreitet das Größenlimit.".to_owned());
+        return Err("The Office file exceeds the size limit.".to_owned());
     }
     let min_eocd = bytes.len().saturating_sub(22 + 65_535);
     let mut eocd_pos = None;
@@ -525,10 +525,10 @@ fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
     let cd_offset = lese_u32_le(bytes, eocd + 16).unwrap_or(0);
 
     if disk_nr != 0 || cd_disk != 0 || anzahl_disk != anzahl_gesamt {
-        return Err("Mehrteilige oder beschädigte ZIP-Archive werden abgelehnt.".to_owned());
+        return Err("Multi-part or corrupted ZIP archives are rejected.".to_owned());
     }
     if anzahl_gesamt == u16::MAX || cd_groesse == u32::MAX || cd_offset == u32::MAX {
-        return Err("ZIP64-Archive werden nicht unterstützt.".to_owned());
+        return Err("ZIP64 archives are not supported.".to_owned());
     }
     let anzahl = usize::from(anzahl_gesamt);
     if anzahl == 0 {
@@ -555,7 +555,7 @@ fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
         if pos.checked_add(46).is_none_or(|e| e > cd_ende)
             || lese_u32_le(bytes, pos) != Some(0x0201_4B50)
         {
-            return Err("Beschädigtes ZIP-Inhaltsverzeichnis.".to_owned());
+            return Err("Corrupted ZIP central directory.".to_owned());
         }
         let version_made = lese_u16_le(bytes, pos + 4).unwrap_or(0);
         let flags = lese_u16_le(bytes, pos + 8).unwrap_or(0);
@@ -570,17 +570,17 @@ fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
         let lokal_offset = lese_u32_le(bytes, pos + 42).unwrap_or(u32::MAX);
 
         if flags & 0x0001 != 0 {
-            return Err("Verschlüsselte Office-Dateien werden nicht unterstützt.".to_owned());
+            return Err("Encrypted Office files are not supported.".to_owned());
         }
         if methode != 0 && methode != 8 {
-            return Err("Nicht unterstützte ZIP-Kompressionsmethode.".to_owned());
+            return Err("Unsupported ZIP compression method.".to_owned());
         }
         if komprimiert == u32::MAX || entpackt == u32::MAX || lokal_offset == u32::MAX {
-            return Err("ZIP64-Einträge werden nicht unterstützt.".to_owned());
+            return Err("ZIP64 entries are not supported.".to_owned());
         }
         // Unix-Symlinks im ZIP-Archiv ablehnen.
         if (version_made >> 8) == 3 && ((ext_attr >> 16) & 0o170_000) == 0o120_000 {
-            return Err("ZIP-Archiv enthält unzulässige Symlinks.".to_owned());
+            return Err("ZIP archive contains disallowed symlinks.".to_owned());
         }
 
         let name_start = pos + 46;
@@ -592,10 +592,10 @@ fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
             .map_err(|_| "ZIP-Dateiname ist kein gültiges UTF-8.".to_owned())?
             .to_owned();
         if !zip_pfad_sicher(&name) {
-            return Err(format!("Unzulässiger Pfad im ZIP-Archiv: {name}"));
+            return Err(format!("Disallowed path in ZIP archive: {name}"));
         }
         if !gesehen.insert(name.clone()) {
-            return Err("ZIP-Archiv enthält doppelte Einträge.".to_owned());
+            return Err("ZIP archive contains duplicate entries.".to_owned());
         }
 
         if u64::from(entpackt) > OFFICE_MAX_ENTPACKT_EINZELN {
@@ -617,14 +617,14 @@ fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
         if entpackt > 65_536
             && (komprimiert == 0 || u64::from(entpackt) / u64::from(komprimiert) > OFFICE_MAX_RATIO)
         {
-            return Err("ZIP-Bombe erkannt (unzulässiges Kompressionsverhältnis).".to_owned());
+            return Err("ZIP bomb detected (excessive compression ratio).".to_owned());
         }
 
         let lokal = lokal_offset as usize;
         if lokal.checked_add(30).is_none_or(|e| e > cd_start)
             || lese_u32_le(bytes, lokal) != Some(0x0403_4B50)
         {
-            return Err("Beschädigter lokaler ZIP-Header.".to_owned());
+            return Err("Corrupted local ZIP header.".to_owned());
         }
         let l_methode = lese_u16_le(bytes, lokal + 8).unwrap_or(u16::MAX);
         let l_komp = lese_u32_le(bytes, lokal + 18).unwrap_or(0);
@@ -635,7 +635,7 @@ fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
             return Err("Abweichende Kompressionsmethode im ZIP-Header.".to_owned());
         }
         if flags & 0x0008 == 0 && (l_komp != komprimiert || l_entp != entpackt) {
-            return Err("Abweichende Größenangaben im ZIP-Header.".to_owned());
+            return Err("Mismatched size fields in ZIP header.".to_owned());
         }
         let daten_start = lokal
             .checked_add(30)
@@ -674,7 +674,7 @@ fn zip_eintrag_entpacken(
     rest_gesamt: &mut u64,
 ) -> Result<String, String> {
     if !zip_eintrag_name_unzip_sicher(&eintrag.name) {
-        return Err(format!("Unzulässiger XML-Eintragsname: {}", eintrag.name));
+        return Err(format!("Disallowed XML entry name: {}", eintrag.name));
     }
     let roh = if eintrag.methode == 0 {
         if eintrag.komprimiert != eintrag.entpackt {
@@ -684,7 +684,7 @@ fn zip_eintrag_entpacken(
             .get(eintrag.daten_start..eintrag.daten_ende)
             .ok_or_else(|| "ZIP-Eintrag außerhalb der Archivgrenzen.".to_owned())?;
         if slice.len() as u64 > OFFICE_MAX_ENTPACKT_EINZELN || slice.len() as u64 > *rest_gesamt {
-            return Err("ZIP-Bombe erkannt (Entpack-Limit überschritten).".to_owned());
+            return Err("ZIP bomb detected (decompression limit exceeded).".to_owned());
         }
         slice.to_vec()
     } else {
@@ -704,10 +704,10 @@ fn zip_eintrag_entpacken(
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .map_err(|_| "unzip lässt sich nicht starten.".to_owned())?;
+            .map_err(|_| "Could not start unzip.".to_owned())?;
         let Some(stdout) = kind.stdout.take() else {
             let _ = kind.kill();
-            return Err("unzip lässt sich nicht starten.".to_owned());
+            return Err("Could not start unzip.".to_owned());
         };
         let leser = std::thread::spawn(move || {
             let mut puffer = Vec::new();
@@ -730,19 +730,19 @@ fn zip_eintrag_entpacken(
         };
         let ausgabe = leser.join().unwrap_or_default();
         if ausgabe.len() as u64 > einzel_limit {
-            return Err("ZIP-Bombe erkannt (entpackte Daten überschreiten Limit).".to_owned());
+            return Err("ZIP bomb detected (extracted data exceeds limit).".to_owned());
         }
         let Some(status) = status else {
             return Err("Entpacken der Office-Datei dauert zu lange (Frist 15 s).".to_owned());
         };
         if !status.success() {
-            return Err("Office-Datei ist beschädigt und lässt sich nicht entpacken.".to_owned());
+            return Err("Office file is corrupted and cannot be extracted.".to_owned());
         }
         ausgabe
     };
 
     if crc32_ieee(&roh) != eintrag.crc32 {
-        return Err("Office-Datei ist beschädigt (CRC-32-Prüfung fehlgeschlagen).".to_owned());
+        return Err("Office file is corrupted (CRC-32 check failed).".to_owned());
     }
     *rest_gesamt = rest_gesamt.saturating_sub(roh.len() as u64);
     let ohne_bom = roh.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&roh);
@@ -1273,7 +1273,7 @@ fn office_text(format: OfficeFormat, zip_pfad: &Path, bytes: &[u8]) -> Result<St
             blaetter.sort_by_key(|(nr, _)| *nr);
             blaetter.truncate(OFFICE_MAX_XML_DATEIEN);
             if blaetter.is_empty() {
-                return Err("Keine gültige XLSX-Datei (keine Arbeitsblätter gefunden).".to_owned());
+                return Err("Not a valid XLSX file (no worksheets found).".to_owned());
             }
             let mehrere = blaetter.len() > 1;
             let mut rest = MAX_GESAMT_ZEICHEN;
@@ -1304,7 +1304,7 @@ fn office_text(format: OfficeFormat, zip_pfad: &Path, bytes: &[u8]) -> Result<St
             folien.sort_by_key(|(nr, _)| *nr);
             folien.truncate(OFFICE_MAX_XML_DATEIEN);
             if folien.is_empty() {
-                return Err("Keine gültige PPTX-Datei (keine Folien gefunden).".to_owned());
+                return Err("Not a valid PPTX file (no slides found).".to_owned());
             }
             let mut teile = Vec::new();
             for (nr, folie) in folien {
@@ -2368,7 +2368,7 @@ mod tests {
         let ratio_bomb = test_zip_bauen(&[ratio_entry]);
         let err = speichern(dir.path(), "ratio.docx", &ratio_bomb).unwrap_err();
         assert_eq!(err.0, StatusCode::BAD_REQUEST);
-        assert!(err.1.contains("Kompressionsverhältnis"), "{}", err.1);
+        assert!(err.1.contains("compression ratio"), "{}", err.1);
 
         // 5. Zu viele Eintraege (> 512)
         let namen: Vec<String> = (0..513).map(|i| format!("f{i}.xml")).collect();
@@ -2385,7 +2385,7 @@ mod tests {
         let trav = test_zip_bauen(&[TestZipEintrag::stored("../etc/passwd", b"x")]);
         let err = speichern(dir.path(), "trav.docx", &trav).unwrap_err();
         assert_eq!(err.0, StatusCode::BAD_REQUEST);
-        assert!(err.1.contains("Unzulässiger Pfad"), "{}", err.1);
+        assert!(err.1.contains("Disallowed path"), "{}", err.1);
 
         // 7. Symlink im ZIP-Eintrag
         let sym = TestZipEintrag {
@@ -2395,7 +2395,7 @@ mod tests {
         let sym_zip = test_zip_bauen(&[sym]);
         let err = speichern(dir.path(), "sym.docx", &sym_zip).unwrap_err();
         assert_eq!(err.0, StatusCode::BAD_REQUEST);
-        assert!(err.1.contains("Symlinks"), "{}", err.1);
+        assert!(err.1.contains("symlinks"), "{}", err.1);
 
         // 8. Verschluesseltes ZIP
         let enc = TestZipEintrag {
@@ -2405,7 +2405,7 @@ mod tests {
         let enc_zip = test_zip_bauen(&[enc]);
         let err = speichern(dir.path(), "enc.docx", &enc_zip).unwrap_err();
         assert_eq!(err.0, StatusCode::BAD_REQUEST);
-        assert!(err.1.contains("Verschlüsselte"), "{}", err.1);
+        assert!(err.1.contains("Encrypted"), "{}", err.1);
     }
 
     #[test]

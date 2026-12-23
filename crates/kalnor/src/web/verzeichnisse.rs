@@ -221,7 +221,7 @@ fn basis(zustand: &AppState) -> Result<(PathBuf, PathBuf), VerzeichnisFehler> {
         .map(PathBuf::from)
         .ok_or_else(|| VerzeichnisFehler::Ungueltig("HOME fehlt".to_owned()))?;
     let home = std::fs::canonicalize(home)
-        .map_err(|fehler| VerzeichnisFehler::Ungueltig(format!("HOME ungültig: {fehler}")))?;
+        .map_err(|fehler| VerzeichnisFehler::Ungueltig(format!("Invalid HOME: {fehler}")))?;
     let daten = std::fs::canonicalize(&zustand.daten)
         .map_err(|fehler| VerzeichnisFehler::Intern(format!("KALNOR_DATA ungültig: {fehler}")))?;
     Ok((home, daten))
@@ -246,7 +246,7 @@ fn pruefe_verzeichnis(
     })?;
     if !kanonisch.is_dir() || !eintrag_erlaubt(&kanonisch, home, daten) {
         return Err(VerzeichnisFehler::Ungueltig(
-            "Verzeichnis außerhalb der erlaubten Wurzel".to_owned(),
+            "Directory is outside the allowed root".to_owned(),
         ));
     }
     Ok(kanonisch)

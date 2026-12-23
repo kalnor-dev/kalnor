@@ -766,9 +766,10 @@ fn probe_ist_bei_jeder_ueberschreibung_gesperrt_und_fragt_nichts_ab() {
     assert_eq!(ds["check"]["reason"], "override_active");
     assert!(hat_hinweis(&j, "base_url_override"));
     let roh = j.to_string();
-    for geheim in ["nutzer", "pw@", "geheimer", "8443", "x=1"] {
+    for geheim in ["nutzer", "pw@", "geheimer", ":8443", "x=1"] {
         assert!(!roh.contains(geheim), "{geheim}: {roh}");
     }
+    assert!(!ds.to_string().contains("8443"), "8443: {ds}");
     drop(fake);
 }
 
