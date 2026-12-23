@@ -423,6 +423,7 @@ fn verarbeite_verbindung(
     ereignisse: &Mutex<Vec<EgressEreignis>>,
     handler: Option<&CredentialHandler>,
 ) {
+    let _ = client.set_nonblocking(false);
     let _ = client.set_read_timeout(Some(politik.verbindung_timeout));
     let _ = client.set_write_timeout(Some(politik.verbindung_timeout));
 
@@ -713,6 +714,7 @@ mod tests {
             let _ = echo.set_nonblocking(true);
             while !echo_stop_cl.load(Ordering::Relaxed) {
                 if let Ok((mut s, _)) = echo.accept() {
+                    let _ = s.set_nonblocking(false);
                     let mut buf = [0_u8; 64];
                     if let Ok(n) = s.read(&mut buf) {
                         let _ = s.write_all(&buf[..n]);
