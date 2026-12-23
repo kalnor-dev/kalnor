@@ -244,7 +244,7 @@ fn datei_lesen<T: for<'a> Deserialize<'a>>(pfad: &Path) -> Ergebnis<Option<T>> {
     match std::fs::read_to_string(pfad) {
         Ok(text) => serde_json::from_str(&text)
             .map(Some)
-            .map_err(|_| Fehl::intern("Verwaltungsdatei ist ungültig; nichts wurde überschrieben")),
+            .map_err(|_| Fehl::intern("Management file is invalid; nothing was overwritten")),
         Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err(Fehl::intern("Verwaltungsdatei nicht lesbar")),
     }
@@ -340,7 +340,7 @@ pub(super) fn ist_local_only(
         let id = RunId::parse(&eltern).map_err(|_| "Ungültige Vorgänger-ID im Ledger")?;
         aktuell = id;
     }
-    Err("Zyklus in der Gesprächskette")
+    Err("Cycle in conversation chain")
 }
 
 /// Liefert alle als `local_only` gesperrten Gespraechswurzeln fuer die Listenansicht.
@@ -437,7 +437,7 @@ fn text_pruefen(wert: &Value, max: usize, was: &'static str) -> Ergebnis<String>
 fn symbol_pruefen(wert: &Value) -> Ergebnis<String> {
     match wert.as_str() {
         Some(name) if SYMBOLE.contains(&name) => Ok(name.to_owned()),
-        _ => Err(Fehl::eingabe("Symbol ungültig")),
+        _ => Err(Fehl::eingabe("Invalid icon")),
     }
 }
 
@@ -445,7 +445,7 @@ fn symbol_pruefen(wert: &Value) -> Ergebnis<String> {
 /// Datenordner und nicht der Konfigurationsordner (dort liegen Zustand und Geheimnisse).
 fn ordner_pruefen(wert: &Value, daten: &Path) -> Ergebnis<String> {
     let Some(roh) = wert.as_str() else {
-        return Err(Fehl::eingabe("Ordner ungültig"));
+        return Err(Fehl::eingabe("Invalid folder"));
     };
     let roh = roh.trim();
     // `~/x` ist die Anzeigeform der Liste (cwd_display); sie wird unter HOME aufgeloest.
@@ -456,13 +456,13 @@ fn ordner_pruefen(wert: &Value, daten: &Path) -> Ergebnis<String> {
         None => Some(roh.to_owned()),
     };
     let Some(roh) = erweitert.as_deref() else {
-        return Err(Fehl::eingabe("Ordner ungültig"));
+        return Err(Fehl::eingabe("Invalid folder"));
     };
     if roh.is_empty() || roh.len() > MAX_PFAD || roh.contains('\0') || !roh.starts_with('/') {
-        return Err(Fehl::eingabe("Ordner ungültig"));
+        return Err(Fehl::eingabe("Invalid folder"));
     }
     if roh.split('/').any(|teil| teil == "..") {
-        return Err(Fehl::eingabe("Ordner ungültig"));
+        return Err(Fehl::eingabe("Invalid folder"));
     }
     let pfad: PathBuf = Path::new(roh)
         .components()
@@ -474,11 +474,11 @@ fn ordner_pruefen(wert: &Value, daten: &Path) -> Ergebnis<String> {
     for sperre in gesperrt {
         let sperre = std::fs::canonicalize(&sperre).unwrap_or(sperre);
         if pfad.starts_with(&sperre) {
-            return Err(Fehl::eingabe("Ordner ist für Projekte nicht erlaubt"));
+            return Err(Fehl::eingabe("Folder is not allowed for projects"));
         }
     }
     if pfad == Path::new("/") {
-        return Err(Fehl::eingabe("Ordner ungültig"));
+        return Err(Fehl::eingabe("Invalid folder"));
     }
     Ok(pfad.to_string_lossy().into_owned())
 }
@@ -508,7 +508,7 @@ fn instructions_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
         return Ok(None);
     }
     let Some(roh) = wert.as_str() else {
-        return Err(Fehl::eingabe("Instruktionen ungültig"));
+        return Err(Fehl::eingabe("Invalid instructions"));
     };
     if roh.len() > MAX_INSTRUCTIONS_BYTES
         || roh.contains('\0')
@@ -516,7 +516,7 @@ fn instructions_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
             .chars()
             .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
     {
-        return Err(Fehl::eingabe("Instruktionen ungültig"));
+        return Err(Fehl::eingabe("Invalid instructions"));
     }
     let getrimmt = roh.trim();
     if getrimmt.is_empty() {
@@ -530,7 +530,7 @@ fn default_backend_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
         return Ok(None);
     }
     let Some(roh) = wert.as_str() else {
-        return Err(Fehl::eingabe("Standard-Backend ungültig"));
+        return Err(Fehl::eingabe("Invalid default backend"));
     };
     let name = roh.trim();
     if name.is_empty()
@@ -539,7 +539,7 @@ fn default_backend_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
         || name.chars().any(char::is_control)
         || crate::backend::Backend::parsen(Some(name)).is_err()
     {
-        return Err(Fehl::eingabe("Standard-Backend ungültig"));
+        return Err(Fehl::eingabe("Invalid default backend"));
     }
     Ok(Some(name.to_owned()))
 }
@@ -549,7 +549,7 @@ fn default_model_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
         return Ok(None);
     }
     let Some(roh) = wert.as_str() else {
-        return Err(Fehl::eingabe("Standard-Modell ungültig"));
+        return Err(Fehl::eingabe("Invalid default model"));
     };
     let modell = roh.trim();
     if modell.is_empty()
@@ -557,7 +557,7 @@ fn default_model_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
         || modell.starts_with('-')
         || !modell.bytes().all(|b| b.is_ascii_graphic())
     {
-        return Err(Fehl::eingabe("Standard-Modell ungültig"));
+        return Err(Fehl::eingabe("Invalid default model"));
     }
     Ok(Some(modell.to_owned()))
 }
@@ -568,7 +568,7 @@ fn default_access_pruefen(wert: &Value) -> Ergebnis<Option<String>> {
     }
     match wert.as_str() {
         Some(stufe) if ZUGRIFF_STUFEN.contains(&stufe) => Ok(Some(stufe.to_owned())),
-        _ => Err(Fehl::eingabe("Standard-Zugriff ungültig")),
+        _ => Err(Fehl::eingabe("Invalid default access")),
     }
 }
 
@@ -577,16 +577,16 @@ fn default_mcp_pruefen(wert: &Value) -> Ergebnis<Vec<String>> {
         return Ok(Vec::new());
     }
     let Some(liste) = wert.as_array() else {
-        return Err(Fehl::eingabe("Standard-MCP ungültig"));
+        return Err(Fehl::eingabe("Invalid default MCP"));
     };
     if liste.len() > MAX_DEFAULT_MCP {
-        return Err(Fehl::eingabe("Standard-MCP ungültig"));
+        return Err(Fehl::eingabe("Invalid default MCP"));
     }
     let mut aus = Vec::with_capacity(liste.len());
     let mut gesehen = HashSet::new();
     for eintrag in liste {
         let Some(name) = eintrag.as_str() else {
-            return Err(Fehl::eingabe("Standard-MCP ungültig"));
+            return Err(Fehl::eingabe("Invalid default MCP"));
         };
         let ok = (1..=64).contains(&name.len())
             && !name.starts_with('-')
@@ -594,7 +594,7 @@ fn default_mcp_pruefen(wert: &Value) -> Ergebnis<Vec<String>> {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
         if !ok {
-            return Err(Fehl::eingabe("Standard-MCP ungültig"));
+            return Err(Fehl::eingabe("Invalid default MCP"));
         }
         if gesehen.insert(name.to_owned()) {
             aus.push(name.to_owned());
@@ -626,20 +626,20 @@ fn pinned_notes_pruefen(wert: &Value) -> Ergebnis<Vec<String>> {
         return Ok(Vec::new());
     }
     let Some(liste) = wert.as_array() else {
-        return Err(Fehl::eingabe("Angeheftete Notizen ungültig"));
+        return Err(Fehl::eingabe("Invalid pinned notes"));
     };
     if liste.len() > MAX_PINNED_NOTES {
-        return Err(Fehl::eingabe("Angeheftete Notizen ungültig"));
+        return Err(Fehl::eingabe("Invalid pinned notes"));
     }
     let mut aus = Vec::with_capacity(liste.len());
     let mut gesehen = HashSet::new();
     for eintrag in liste {
         let Some(roh) = eintrag.as_str() else {
-            return Err(Fehl::eingabe("Angeheftete Notizen ungültig"));
+            return Err(Fehl::eingabe("Invalid pinned notes"));
         };
         let pfad = roh.trim();
         if !pinned_note_pfad_ok(pfad) {
-            return Err(Fehl::eingabe("Angeheftete Notizen ungültig"));
+            return Err(Fehl::eingabe("Invalid pinned notes"));
         }
         if gesehen.insert(pfad.to_owned()) {
             aus.push(pfad.to_owned());
@@ -717,12 +717,12 @@ fn meta_setzen(
         if !["title", "pinned", "unread", "project", "read", "local_only"]
             .contains(&schluessel.as_str())
         {
-            return Err(Fehl::eingabe("Eingabe ungültig"));
+            return Err(Fehl::eingabe("Invalid input"));
         }
     }
     let m = g.conversations.entry(id.to_owned()).or_default();
     if m.purged_at.is_some() {
-        return Err(Fehl::nicht_gefunden("Gespräch ist endgültig gelöscht"));
+        return Err(Fehl::nicht_gefunden("Conversation is permanently deleted"));
     }
     if let Some(titel) = body.get("title") {
         m.title = if titel.is_null() {
@@ -732,10 +732,10 @@ fn meta_setzen(
         };
     }
     if let Some(wert) = body.get("pinned") {
-        m.pinned = wert.as_bool().ok_or(Fehl::eingabe("Eingabe ungültig"))?;
+        m.pinned = wert.as_bool().ok_or(Fehl::eingabe("Invalid input"))?;
     }
     if let Some(wert) = body.get("unread") {
-        m.unread = wert.as_bool().ok_or(Fehl::eingabe("Eingabe ungültig"))?;
+        m.unread = wert.as_bool().ok_or(Fehl::eingabe("Invalid input"))?;
     }
     if body.get("read").and_then(Value::as_bool) == Some(true) {
         m.unread = false;
@@ -750,10 +750,10 @@ fn meta_setzen(
         };
     }
     if let Some(wert) = body.get("local_only") {
-        let sperren = wert.as_bool().ok_or(Fehl::eingabe("Eingabe ungültig"))?;
+        let sperren = wert.as_bool().ok_or(Fehl::eingabe("Invalid input"))?;
         if !sperren && m.local_only {
             return Err(Fehl::konflikt(
-                "Die Sperre „Nur lokal“ kann für dieses Gespräch nicht wieder aufgehoben werden. Starte bei Bedarf ein neues Gespräch.",
+                "The strict local lock cannot be removed for this conversation. Start a new conversation if needed.",
             ));
         }
         if sperren {
@@ -766,7 +766,7 @@ fn meta_setzen(
 fn archivieren(g: &mut Gespraeche, id: &str, jetzt: OffsetDateTime) -> Ergebnis<()> {
     let m = g.conversations.entry(id.to_owned()).or_default();
     if m.purged_at.is_some() || m.trashed_at.is_some() {
-        return Err(Fehl::konflikt("Gespräch liegt im Papierkorb"));
+        return Err(Fehl::konflikt("Conversation is in the trash"));
     }
     m.archived_at = Some(zeit_text(jetzt));
     m.archived_by = None;
@@ -778,7 +778,7 @@ fn archivieren(g: &mut Gespraeche, id: &str, jetzt: OffsetDateTime) -> Ergebnis<
 fn wiederherstellen(g: &mut Gespraeche, id: &str, jetzt: OffsetDateTime) -> Ergebnis<()> {
     let m = g.conversations.entry(id.to_owned()).or_default();
     if m.purged_at.is_some() {
-        return Err(Fehl::konflikt("Gespräch ist endgültig gelöscht"));
+        return Err(Fehl::konflikt("Conversation is permanently deleted"));
     }
     m.members = None;
     if m.trashed_at.take().is_none() {
@@ -793,10 +793,10 @@ fn wiederherstellen(g: &mut Gespraeche, id: &str, jetzt: OffsetDateTime) -> Erge
 fn in_papierkorb(g: &mut Gespraeche, id: &str, jetzt: OffsetDateTime) -> Ergebnis<()> {
     let m = g.conversations.entry(id.to_owned()).or_default();
     if m.purged_at.is_some() {
-        return Err(Fehl::konflikt("Gespräch ist endgültig gelöscht"));
+        return Err(Fehl::konflikt("Conversation is permanently deleted"));
     }
     if m.trashed_at.is_some() {
-        return Err(Fehl::konflikt("Gespräch liegt bereits im Papierkorb"));
+        return Err(Fehl::konflikt("Conversation is already in the trash"));
     }
     m.trashed_at = Some(zeit_text(jetzt));
     m.pinned = false;
@@ -939,13 +939,13 @@ fn eintrag_zuletzt(laeufe: &[LaufInfo], e: &Eintrag) -> Option<OffsetDateTime> {
 fn ledger_oeffnen(daten: &Path) -> Ergebnis<SqliteLedger> {
     match super::ledger_lesen(daten) {
         Ok(Some(l)) => Ok(l),
-        Ok(None) => Err(Fehl::nicht_gefunden("Gespräch nicht gefunden")),
+        Ok(None) => Err(Fehl::nicht_gefunden("Conversation not found")),
         Err(_) => Err(Fehl::intern("Ledger nicht lesbar")),
     }
 }
 
 fn id_pruefen(id: &str) -> Ergebnis<RunId> {
-    RunId::parse(id).map_err(|_| Fehl::eingabe("Eingabe ungültig: id"))
+    RunId::parse(id).map_err(|_| Fehl::eingabe("Invalid input: id"))
 }
 
 // ---------- Endgueltig loeschen ----------
@@ -961,7 +961,7 @@ pub(super) struct Entfernt {
 }
 
 fn loeschfehler() -> Fehl {
-    Fehl::intern("Löschen unvollständig. Bitte erneut versuchen.")
+    Fehl::intern("Deletion incomplete. Please try again.")
 }
 
 /// Haelt den Ablageordner bis zum Unlink offen. Symlinks auf andere Ordner
@@ -1200,7 +1200,7 @@ async fn blockieren<T: Send + 'static>(
 fn koerper_objekt(k: Result<Json<Value>, JsonRejection>) -> Ergebnis<Map<String, Value>> {
     match k {
         Ok(Json(Value::Object(m))) => Ok(m),
-        _ => Err(Fehl::eingabe("Eingabe ungültig")),
+        _ => Err(Fehl::eingabe("Invalid input")),
     }
 }
 
@@ -1365,12 +1365,12 @@ async fn antwort_aktion(
         gespraeche_aendern(&daten, t, |g| {
             let eintraege = eintraege_bauen(&laeufe, &g.conversations)?;
             let Some(e) = eintrag_finden(&eintraege, &id) else {
-                return Err(Fehl::nicht_gefunden("Gespräch nicht gefunden"));
+                return Err(Fehl::nicht_gefunden("Conversation not found"));
             };
             let aendert_ort = matches!(name, "archive" | "trash");
             if aendert_ort && eintrag_laeuft(&laeufe, e) {
                 return Err(Fehl::konflikt(
-                    "Laufende Gespräche lassen sich nicht archivieren oder löschen",
+                    "Running conversations cannot be archived or deleted",
                 ));
             }
             if name == "meta"
@@ -1382,7 +1382,7 @@ async fn antwort_aktion(
                 && !e.laeufe.iter().all(|&i| laeufe[i].ist_lokal)
             {
                 return Err(Fehl::konflikt(
-                    "Dieses Gespräch enthält bereits Online-Aufträge und kann nicht mehr als „Nur lokal“ gesperrt werden.",
+                    "This conversation already contains online runs and can no longer be locked as strict local.",
                 ));
             }
             f(g, &projekte, &id, objekt.as_ref(), t)?;
@@ -1413,19 +1413,19 @@ pub(super) async fn endgueltig(
         gespraeche_aendern(&daten, t, |g| {
             let eintraege = eintraege_bauen(&laeufe, &g.conversations)?;
             let Some(e) = eintrag_finden(&eintraege, &id2) else {
-                return Err(Fehl::nicht_gefunden("Gespräch nicht gefunden"));
+                return Err(Fehl::nicht_gefunden("Conversation not found"));
             };
             if eintrag_laeuft(&laeufe, e) {
-                return Err(Fehl::konflikt(
-                    "Laufende Gespräche lassen sich nicht löschen",
-                ));
+                return Err(Fehl::konflikt("Running conversations cannot be deleted"));
             }
             let m = g.conversations.get(&id2).cloned().unwrap_or_default();
             if m.purged_at.is_some() {
-                return Err(Fehl::konflikt("Gespräch ist schon endgültig gelöscht"));
+                return Err(Fehl::konflikt(
+                    "Conversation is already permanently deleted",
+                ));
             }
             if m.trashed_at.is_none() {
-                return Err(Fehl::konflikt("Nur Gespräche im Papierkorb"));
+                return Err(Fehl::konflikt("Only conversations in the trash"));
             }
             let entfernt = endgueltig_loeschen(&daten, &laeufe, e)?;
             grabstein_setzen(g, &id2, t);
@@ -1457,7 +1457,7 @@ pub(super) async fn einstellungen(
                 None => Ok(None),
                 Some(w) => match w.as_u64() {
                     Some(n) if (min..=3650).contains(&n) => Ok(Some(n as u32)),
-                    _ => Err(Fehl::eingabe("Eingabe ungültig")),
+                    _ => Err(Fehl::eingabe("Invalid input")),
                 },
             }
         };
@@ -1467,7 +1467,7 @@ pub(super) async fn einstellungen(
             .keys()
             .any(|k| k != "auto_archive_days" && k != "trash_days")
         {
-            return Err(Fehl::eingabe("Eingabe ungültig"));
+            return Err(Fehl::eingabe("Invalid input"));
         }
         gespraeche_aendern(&daten, jetzt(), |g| {
             if let Some(n) = archiv {
@@ -1515,7 +1515,7 @@ const PROJEKT_FELDER: &[&str] = &[
 
 fn projekt_aus(p: &mut Projekt, body: &Map<String, Value>, daten: &Path) -> Ergebnis<()> {
     if let Some(n) = body.get("name") {
-        p.name = text_pruefen(n, MAX_NAME, "Name ungültig")?;
+        p.name = text_pruefen(n, MAX_NAME, "Invalid name")?;
     }
     if let Some(i) = body.get("icon") {
         p.icon = symbol_pruefen(i)?;
@@ -1550,7 +1550,7 @@ fn projekt_aus(p: &mut Projekt, body: &Map<String, Value>, daten: &Path) -> Erge
 
 fn projekt_anlegen(ort: &Ort, body: &Map<String, Value>) -> Ergebnis<Value> {
     if body.keys().any(|k| !PROJEKT_FELDER.contains(&k.as_str())) {
-        return Err(Fehl::eingabe("Eingabe ungültig"));
+        return Err(Fehl::eingabe("Invalid input"));
     }
     projekte_aendern(&ort.projekte, |ps| {
         if ps.projects.len() >= MAX_PROJEKTE {
@@ -1569,7 +1569,7 @@ fn projekt_anlegen(ort: &Ort, body: &Map<String, Value>) -> Ergebnis<Value> {
             pinned_notes: Vec::new(),
         };
         if !body.contains_key("name") {
-            return Err(Fehl::eingabe("Name ungültig"));
+            return Err(Fehl::eingabe("Invalid name"));
         }
         projekt_aus(&mut p, body, &ort.daten)?;
         let wert = projekt_json(&p);
@@ -1582,13 +1582,13 @@ fn projekt_anlegen(ort: &Ort, body: &Map<String, Value>) -> Ergebnis<Value> {
 /// `up`, `down`, `first`).
 fn projekt_aendern(ort: &Ort, id: &str, body: &Map<String, Value>) -> Ergebnis<Value> {
     if !projekt_id_gueltig(id) {
-        return Err(Fehl::eingabe("Eingabe ungültig: id"));
+        return Err(Fehl::eingabe("Invalid input: id"));
     }
     if body
         .keys()
         .any(|k| !PROJEKT_FELDER.contains(&k.as_str()) && k != "move")
     {
-        return Err(Fehl::eingabe("Eingabe ungültig"));
+        return Err(Fehl::eingabe("Invalid input"));
     }
     projekte_aendern(&ort.projekte, |ps| {
         let Some(pos) = ps.projects.iter().position(|p| p.id == id) else {
@@ -1600,7 +1600,7 @@ fn projekt_aendern(ort: &Ort, id: &str, body: &Map<String, Value>) -> Ergebnis<V
                 Some("up") => pos.saturating_sub(1),
                 Some("down") => (pos + 1).min(ps.projects.len() - 1),
                 Some("first") => 0,
-                _ => return Err(Fehl::eingabe("Eingabe ungültig")),
+                _ => return Err(Fehl::eingabe("Invalid input")),
             };
             let p = ps.projects.remove(pos);
             ps.projects.insert(ziel, p);
@@ -1614,7 +1614,7 @@ fn projekt_aendern(ort: &Ort, id: &str, body: &Map<String, Value>) -> Ergebnis<V
 /// auf die Ordner-Ableitung zurueck). Die Antwort reicht fuer `restore`.
 fn projekt_loeschen(ort: &Ort, id: &str) -> Ergebnis<Value> {
     if !projekt_id_gueltig(id) {
-        return Err(Fehl::eingabe("Eingabe ungültig: id"));
+        return Err(Fehl::eingabe("Invalid input: id"));
     }
     let t = jetzt();
     let (projekt, index) = projekte_aendern(&ort.projekte, |ps| {
@@ -1642,11 +1642,11 @@ fn projekt_wiederherstellen(ort: &Ort, body: &Map<String, Value>) -> Ergebnis<Va
         .get("project")
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
-        .ok_or(Fehl::eingabe("Eingabe ungültig"))?;
+        .ok_or(Fehl::eingabe("Invalid input"))?;
     if !projekt_id_gueltig(&projekt.id) || !SYMBOLE.contains(&projekt.icon.as_str()) {
-        return Err(Fehl::eingabe("Eingabe ungültig"));
+        return Err(Fehl::eingabe("Invalid input"));
     }
-    text_pruefen(&json!(projekt.name), MAX_NAME, "Name ungültig")?;
+    text_pruefen(&json!(projekt.name), MAX_NAME, "Invalid name")?;
     let folder = projekt
         .folder
         .as_ref()

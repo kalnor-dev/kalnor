@@ -13975,7 +13975,7 @@ fn wissen_speichern_committet_protokolliert_und_erkennt_konflikte() {
         serde_json::json!({"id": LOGS, "sha256": sha, "text": "Eigener Text\n"}),
     );
     assert_eq!(status, 409);
-    assert_eq!(k["error"], "Inzwischen geändert");
+    assert_eq!(k["error"], "Modified in the meantime");
     assert_eq!(k["code"], "changed");
     assert!(
         k["current"]["text"]
@@ -14269,7 +14269,7 @@ fn wissen_bestaetigen_einzeln_und_seit_bestaetigung_geaendert() {
         serde_json::json!({"id": LOGS, "sha256": l["sha256"]}),
     );
     assert_eq!(status, 400, "{a}");
-    assert!(a["error"].as_str().unwrap().contains("Widerspruch"));
+    assert!(a["error"].as_str().unwrap().contains("conflict"));
     server.stoppen();
 }
 

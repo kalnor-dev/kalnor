@@ -68,11 +68,11 @@ fn wurzel_pruefen(pfad: &Path, home: &Path, daten: &Path) -> Result<PathBuf, Str
         .components()
         .any(|teil| matches!(teil, std::path::Component::ParentDir))
     {
-        return Err("Gesprächsordner darf kein .. enthalten".to_owned());
+        return Err("Conversation folder must not contain ..".to_owned());
     }
     let home_kanonisch = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
     if !pfad.starts_with(home) && !pfad.starts_with(&home_kanonisch) {
-        return Err("Gesprächsordner muss unter $HOME liegen".to_owned());
+        return Err("Conversation folder must be under $HOME".to_owned());
     }
     // Vor dem Anlegen: nichts erzeugen, das Geschuetztes (Datenordner, Konfiguration,
     // Registry, Schluessel) enthaelt oder darin liegt.
@@ -97,7 +97,7 @@ pub(super) fn gespraech_anlegen(
     let mut baum = std::fs::DirBuilder::new();
     baum.recursive(true).mode(0o700);
     baum.create(wurzel)
-        .map_err(|fehler| format!("Gesprächsordner nicht anlegbar: {fehler}"))?;
+        .map_err(|fehler| format!("Could not create conversation folder: {fehler}"))?;
     let tag = tag_text();
     let mut einzeln = std::fs::DirBuilder::new();
     einzeln.mode(0o700);
@@ -107,15 +107,15 @@ pub(super) fn gespraech_anlegen(
         match einzeln.create(&ordner) {
             Ok(()) => {
                 std::fs::write(ordner.join(MARKE), b"")
-                    .map_err(|fehler| format!("Gesprächsordner nicht anlegbar: {fehler}"))?;
+                    .map_err(|fehler| format!("Could not create conversation folder: {fehler}"))?;
                 let kanonisch = pruefe_cwd(&ordner.to_string_lossy(), home, daten)?;
                 return Ok(kanonisch);
             }
             Err(fehler) if fehler.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(fehler) => return Err(format!("Gesprächsordner nicht anlegbar: {fehler}")),
+            Err(fehler) => return Err(format!("Could not create conversation folder: {fehler}")),
         }
     }
-    Err("Gesprächsordner nicht anlegbar: Kennung vergeben".to_owned())
+    Err("Could not create conversation folder: identifier already in use".to_owned())
 }
 
 fn tag_text() -> String {
@@ -163,7 +163,7 @@ pub(super) fn waehrung_lesen() -> &'static str {
 /// Setzt `anzeige_waehrung` (nur aus `WAEHRUNGEN`); alle anderen Felder bleiben.
 pub(super) fn waehrung_setzen(waehrung: &str) -> Result<(), &'static str> {
     if !WAEHRUNGEN.contains(&waehrung) {
-        return Err("Währung unbekannt");
+        return Err("Unknown currency");
     }
     feld_setzen("anzeige_waehrung", serde_json::json!(waehrung))
 }
@@ -222,7 +222,7 @@ pub(super) fn terminal_setzen(an: bool) -> Result<(), String> {
         serde_json::json!({})
     };
     let Some(objekt) = wert.as_object_mut() else {
-        return Err(format!("{DATEI} ungültig: kein Objekt"));
+        return Err(format!("Invalid {DATEI}: expected an object"));
     };
     objekt.insert("terminal_enabled".to_owned(), serde_json::Value::Bool(an));
     let neu = ordner.join(format!("{DATEI}.neu"));

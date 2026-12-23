@@ -66,7 +66,7 @@ impl From<WissenFehler> for Fehler {
             WissenFehler::Verweigert => Fehler::Verweigert(
                 "Dieses Wissen ist auf diesem Rechner nicht für Änderungen freigegeben.".into(),
             ),
-            WissenFehler::ZuGross => Fehler::Ungueltig("Notiz zu groß zum Bearbeiten".into()),
+            WissenFehler::ZuGross => Fehler::Ungueltig("Note is too large to edit".into()),
             WissenFehler::Intern(t) => Fehler::Intern(t),
         }
     }
@@ -98,14 +98,14 @@ pub(in crate::web) fn antwort(zustand: &AppState, aktion: &str, f: Fehler) -> Re
         Fehler::Geheimnis => (
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({
-                "error": "Der Text enthält etwas, das wie ein Schlüssel oder Zugangsdaten aussieht. Nichts wurde gespeichert. Entferne es und versuche es erneut.",
+                "error": "The text contains something that looks like a key or credentials. Nothing was saved. Remove it and try again.",
                 "code": code,
             }),
         ),
         Fehler::Repo(_, t) => (StatusCode::LOCKED, json!({"error": t, "code": code})),
         Fehler::Geaendert(aktuell) => (
             StatusCode::CONFLICT,
-            json!({"error": "Inzwischen geändert", "code": code, "current": aktuell}),
+            json!({"error": "Modified in the meantime", "code": code, "current": aktuell}),
         ),
         Fehler::Seither(t) => (StatusCode::CONFLICT, json!({"error": t, "code": code})),
         Fehler::NichtEingerichtet => (
@@ -114,7 +114,7 @@ pub(in crate::web) fn antwort(zustand: &AppState, aktion: &str, f: Fehler) -> Re
         ),
         Fehler::Intern(_) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            json!({"error": "Schreiben fehlgeschlagen. Es wurde nichts geändert.", "code": code}),
+            json!({"error": "Write failed. Nothing was changed.", "code": code}),
         ),
     };
     let ergebnis = if status == StatusCode::INTERNAL_SERVER_ERROR {
@@ -283,11 +283,11 @@ fn geheimnis_in(text: &str) -> bool {
 
 fn text_pruefen(text: &str) -> Result<(), Fehler> {
     if text.len() > MAX_TEXT {
-        return Err(Fehler::Ungueltig("Text zu groß".into()));
+        return Err(Fehler::Ungueltig("Text is too large".into()));
     }
     if text.contains('\0') {
         return Err(Fehler::Ungueltig(
-            "Text enthält ein unzulässiges Zeichen".into(),
+            "Text contains a disallowed character".into(),
         ));
     }
     if geheimnis_in(text) {
@@ -770,7 +770,7 @@ fn gelesen(w: &Wurzeln, id: &str) -> Result<Gelesen, Fehler> {
     let (scope, teile, pfad) = aufloesen(w, id, true)?;
     let bytes = match datei_lesen(&pfad, MAX_NOTIZ) {
         Ok(Some(b)) => b,
-        Ok(None) => return Err(Fehler::Ungueltig("Notiz zu groß zum Bearbeiten".into())),
+        Ok(None) => return Err(Fehler::Ungueltig("Note is too large to edit".into())),
         Err(_) => return Err(Fehler::NichtGefunden),
     };
     let text = String::from_utf8(bytes.clone()).map_err(|_| {
@@ -968,7 +968,7 @@ pub(in crate::web) async fn speichern(
         return antwort(
             &zustand,
             "knowledge_save",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_save", move || op_speichern(a)).await
@@ -993,7 +993,7 @@ fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
     sha_pruefen(&g, &a.sha256)?;
     if g.n.widerspruch {
         return Err(Fehler::Ungueltig(
-            "Bestätigen geht erst, wenn der Widerspruch geklärt ist.".into(),
+            "Confirmation is only possible after the conflict is resolved.".into(),
         ));
     }
     let store = bestaetigungen_laden();
@@ -1047,7 +1047,7 @@ pub(in crate::web) async fn bestaetigen(
         return antwort(
             &zustand,
             "knowledge_confirm",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_confirm", move || op_bestaetigen(a)).await
@@ -1148,7 +1148,7 @@ pub(in crate::web) async fn verwerfen(
         return antwort(
             &zustand,
             "knowledge_discard",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_discard", move || op_verwerfen(a)).await
@@ -1175,7 +1175,7 @@ fn op_verwerfen_batch(a: VerwerfenBatchAnfrage) -> Result<Value, Fehler> {
     }
     if a.items.len() > MAX_BATCH {
         return Err(Fehler::Ungueltig(format!(
-            "Höchstens {MAX_BATCH} Notizen auf einmal."
+            "At most {MAX_BATCH} notes at once."
         )));
     }
     let mut gesehen = BTreeSet::new();
@@ -1273,7 +1273,7 @@ pub(in crate::web) async fn verwerfen_batch(
         return antwort(
             &zustand,
             "knowledge_discard_batch",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_discard_batch", move || {
@@ -1319,7 +1319,7 @@ fn op_klaeren(a: KlaerenAnfrage) -> Result<Value, Fehler> {
             };
             let Some(gilt) = gilt else {
                 return Err(Fehler::Ungueltig(
-                    "Diese Aussage lässt sich nicht lesen. Bitte neu formulieren.".into(),
+                    "Could not parse this statement. Please rephrase it.".into(),
                 ));
             };
             (
@@ -1341,7 +1341,7 @@ fn op_klaeren(a: KlaerenAnfrage) -> Result<Value, Fehler> {
                 "Widerspruch geklärt: neu formuliert".to_owned(),
             )
         }
-        _ => return Err(Fehler::Ungueltig("Auswahl ungültig".into())),
+        _ => return Err(Fehler::Ungueltig("Invalid selection".into())),
     };
     let ersatz = normalisieren(&ersatz, "\n");
     let ersatz = ersatz.trim_end_matches('\n');
@@ -1386,7 +1386,7 @@ pub(in crate::web) async fn klaeren(
         return antwort(
             &zustand,
             "knowledge_resolve",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_resolve", move || op_klaeren(a)).await
@@ -1457,7 +1457,7 @@ pub(in crate::web) async fn gehoert_zu(
         return antwort(
             &zustand,
             "knowledge_project",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_project", move || op_zuordnen(a)).await
@@ -1508,13 +1508,13 @@ fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
         "oeffentlich" => (0, true),
         _ => {
             return Err(Fehler::Ungueltig(
-                "Sichtbarkeit: privat, Firma oder öffentlich".into(),
+                "Visibility: private, work, or public".into(),
             ));
         }
     };
     if sichtbar && !a.expanded {
         return Err(Fehler::Ungueltig(
-            "Breitere Sichtbarkeit braucht deine ausdrückliche Bestätigung.".into(),
+            "Broader visibility requires your explicit confirmation.".into(),
         ));
     }
     let projekt = projekt_pruefen(&a.project)?;
@@ -1628,7 +1628,7 @@ pub(in crate::web) async fn festhalten(
         return antwort(
             &zustand,
             "knowledge_create",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_create", move || op_festhalten(a)).await
@@ -1648,7 +1648,7 @@ fn ist_buchhaltung(p: &str) -> bool {
 
 fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
     if a.commit.len() != 40 || !a.commit.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(Fehler::Ungueltig("Commit ungültig".into()));
+        return Err(Fehler::Ungueltig("Invalid commit".into()));
     }
     let seither = |t: &str| {
         Fehler::Seither(format!(
@@ -1716,9 +1716,7 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
         .map(|t| String::from_utf8_lossy(t).into_owned())
         .collect();
     if pfade.is_empty() {
-        return Err(Fehler::Ungueltig(
-            "Die Handlung hat nichts geändert.".into(),
-        ));
+        return Err(Fehler::Ungueltig("The action changed nothing.".into()));
     }
     // Scope aus den Pfaden der Handlung (bei einem gemeinsamen Repo teilen sich alle Scopes
     // dieselbe Wurzel, der Fundort sagt dann nichts).
@@ -1744,7 +1742,7 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
         .text(&args)
         .ok_or_else(|| Fehler::Intern("git log".into()))?;
     if !spaeter.is_empty() {
-        return Err(seither("Seither wurde diese Notiz geändert."));
+        return Err(seither("This note has been modified since then."));
     }
     let wurzel = git.wurzel.clone();
     let vorher = schnappschuss(&wurzel, &pfade);
@@ -1778,7 +1776,7 @@ fn op_rueckgaengig(a: RueckgaengigAnfrage) -> Result<Value, Fehler> {
             .collect();
         if unmerged.is_empty() || unmerged.iter().any(|p| !ist_buchhaltung(p)) {
             zuruecksetzen(&git);
-            return Err(seither("Die Notiz lässt sich nicht sauber zurücksetzen."));
+            return Err(seither("Could not cleanly reset the note."));
         }
         for p in &unmerged {
             let r = lauf_ok(
@@ -1913,7 +1911,7 @@ pub(in crate::web) async fn rueckgaengig(
         return antwort(
             &zustand,
             "knowledge_undo",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_undo", move || op_rueckgaengig(a)).await

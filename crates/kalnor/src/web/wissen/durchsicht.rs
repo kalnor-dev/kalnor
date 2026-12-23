@@ -394,7 +394,7 @@ pub(in crate::web) async fn durchsicht_lesen(
         return antwort(
             &zustand,
             "knowledge_review",
-            Fehler::Ungueltig("Abfrage ungültig".into()),
+            Fehler::Ungueltig("Invalid query".into()),
         );
     };
     let projekt = abfrage
@@ -410,7 +410,7 @@ pub(in crate::web) async fn durchsicht_lesen(
         return antwort(
             &zustand,
             "knowledge_review",
-            Fehler::Ungueltig("Projekt ungültig".into()),
+            Fehler::Ungueltig("Invalid project".into()),
         );
     }
     ausfuehren(&zustand, PFAD, move || warteschlange(projekt.as_deref())).await
@@ -431,7 +431,7 @@ pub(in crate::web) async fn durchsicht_einstellung(
         return antwort(
             &zustand,
             "knowledge_review_settings",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_review_settings", move || {
@@ -473,7 +473,7 @@ pub(in crate::web) async fn spaeter(
         return antwort(
             &zustand,
             "knowledge_later",
-            Fehler::Ungueltig("Eingabe ungültig".into()),
+            Fehler::Ungueltig("Invalid input".into()),
         );
     };
     mutieren(&zustand, "knowledge_later", move || {
@@ -489,7 +489,7 @@ pub(in crate::web) async fn spaeter(
         }
         if liste.len() > MAX_BATCH {
             return Err(Fehler::Ungueltig(format!(
-                "Höchstens {MAX_BATCH} Notizen auf einmal."
+                "At most {MAX_BATCH} notes at once."
             )));
         }
         let mut gesehen = BTreeSet::new();

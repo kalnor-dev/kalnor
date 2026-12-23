@@ -201,7 +201,7 @@ fn teil_ok(teil: &str) -> bool {
 
 /// Prueft `scope/…/datei.md` und liefert Scope-Index und Teile.
 pub(super) fn kennung_pruefen(id: &str) -> Result<(usize, Vec<&str>), WissenFehler> {
-    let ungueltig = || WissenFehler::Ungueltig("Kennung ungültig".into());
+    let ungueltig = || WissenFehler::Ungueltig("Invalid identifier".into());
     if id.is_empty() || id.len() > MAX_ID {
         return Err(ungueltig());
     }
