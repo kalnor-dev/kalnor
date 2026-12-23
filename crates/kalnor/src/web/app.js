@@ -373,7 +373,7 @@ function geldSymbol(w) {
 
 /* Betrag (in Einheiten, nicht Mikro) der Waehrung `waehrung` -> { text, title }.
    Umgerechnet: "≈ 18,40 €", title "19,99 USD, Kurs EZB 21.11.2026". Gleiche Waehrung: unveraendert,
-   title leer. Kein Kurs: Originalbetrag, title "Kurs nicht verfügbar". */
+   title leer. Kein Kurs: Originalbetrag, title tr("app.s_2865bcb238", "Exchange rate unavailable"). */
 function geldFormat(betrag, waehrung, k, symbol = geldSymbol) {
   const kurs = k || WAEHRUNG;
   const w = String(waehrung || "USD").toUpperCase();
@@ -387,7 +387,7 @@ function geldFormat(betrag, waehrung, k, symbol = geldSymbol) {
   const nach = geldJeEur(ziel, kurs);
   const original = GELD2.format(betrag) + " " + w;
   if (von === null || nach === null) {
-    return { text: (klein(betrag) ? "< 0,01 " : GELD2.format(betrag) + " ") + symbol(w), title: "Kurs nicht verfügbar" };
+    return { text: (klein(betrag) ? "< 0,01 " : GELD2.format(betrag) + " ") + symbol(w), title: tr("app.s_2865bcb238", "Exchange rate unavailable") };
   }
   const datum = geldKursDatum(kurs.datum);
   return { text: zeige((betrag / von) * nach, "≈ "), title: original + ", Kurs EZB" + (datum ? " " + datum : "") };
@@ -435,7 +435,7 @@ function kostenText(summe) {
 /* Kostenanzeige mit Tooltip. Lokale Modelle kosten nichts. */
 function kostenAnzeige(summe, backend) {
   if (backend === "local") {
-    return { text: "kostenlos", title: "Läuft auf diesem Rechner" };
+    return { text: "kostenlos", title: tr("app.s_5dfddf83a1", "Running on this machine") };
   }
   if (!summe || typeof summe !== "object") {
     return { text: "–", title: "keine Preisdaten" };
@@ -446,7 +446,7 @@ function kostenAnzeige(summe, backend) {
     return { text: "–", title: "keine Preisdaten" };
   }
   if (offen > 0) {
-    return { text: "≥ " + usdMicro(bekannt), title: "Mindestens dieser Betrag, für einen Teil fehlen Preisdaten" + (usdMicroTitel(bekannt) ? " (" + usdMicroTitel(bekannt) + ")" : "") };
+    return { text: "≥ " + usdMicro(bekannt), title: tr("app.s_13a1573969", "At least this amount; pricing data is missing for part of it") + (usdMicroTitel(bekannt) ? " (" + usdMicroTitel(bekannt) + ")" : "") };
   }
   return { text: usdMicro(bekannt), title: usdMicroTitel(bekannt) };
 }
@@ -571,9 +571,9 @@ function ersteZeile(text) {
 const ZUSTAENDE = {
   queued: { text: "Wartet", kind: "wait", laeuft: true },
   starting: { text: "Startet", kind: "run", laeuft: true },
-  running: { text: "Läuft", kind: "run", laeuft: true },
+  running: { text: tr("app.s_90832cf160", "Running"), kind: "run", laeuft: true },
   waiting_input: { text: "Wartet auf Eingabe", kind: "wait", laeuft: true },
-  waiting_plan_approval: { text: "Plan prüfen", kind: "wait", laeuft: true },
+  waiting_plan_approval: { text: tr("app.s_32685963d5", "Review plan"), kind: "wait", laeuft: true },
   succeeded: { text: "Fertig", kind: "ok", laeuft: false },
   failed: { text: "Fehler", kind: "err", laeuft: false },
   cancelled: { text: "Abgebrochen", kind: "stop", laeuft: false },
@@ -854,7 +854,7 @@ function lauefeSeit(grenze) {
 }
 
 function lauefeText(z) {
-  return z.anzahl + (z.anzahl === 1 ? " Auftrag" : " Aufträge") + " · " + tokenText(z.tokens) + " Tokens";
+  return z.anzahl + (z.anzahl === 1 ? " Auftrag" : tr("app.s_b7d2275b57", " prompts")) + " · " + tokenText(z.tokens) + " Tokens";
 }
 
 let letztesFavicon = "";
@@ -880,7 +880,7 @@ function aktualisiereKopfStatus() {
   });
   document.querySelectorAll('[data-stat="heute"]').forEach((k) => {
     k.textContent = heute;
-    k.title = "Heute gestartete Aufträge und ihre Tokens (Eingabe plus Ausgabe)";
+    k.title = tr("app.s_8eafd95847", "Prompts started today and their tokens (input plus output)");
   });
   document.querySelectorAll(".kopf-stat, .statband").forEach((k) => {
     k.classList.toggle("aktiv", n > 0);
@@ -1290,7 +1290,7 @@ function fuelleLaufKnoten(li, e, mitOrdner, aktiveZeile) {
 
   const teile = [];
   if (e.anzahl > 1) {
-    teile.push(e.anzahl + " Aufträge");
+    teile.push(e.anzahl + tr("app.s_b7d2275b57", " prompts"));
   }
   teile.push(backendName(lauf.backend));
   const modell = modellName(lauf.model);
@@ -1320,14 +1320,14 @@ function fuelleLaufKnoten(li, e, mitOrdner, aktiveZeile) {
   ketteListenMarke(li, e);
   const auftraege = li.querySelector(".lauf-auftraege");
   auftraege.dataset.id = e.id;
-  auftraege.ariaLabel = "Auftragsstatus für " + knopf.title;
+  auftraege.ariaLabel = tr("app.s_eeea4000fd", "Task status for ") + knopf.title;
   auftraege.classList.toggle("aktiv", laeuft(lauf.state) || offeneAuftraege(e).length > 0);
   const wahl = li.querySelector(".lauf-wahl");
   if (wahl) {
     const gesperrt = auswahlGesperrt(e);
     wahl.disabled = gesperrt;
     wahl.checked = A.ids.has(e.id);
-    wahl.title = gesperrt ? "Laufende Gespräche können nicht in den Papierkorb verschoben werden" : "Gespräch markieren";
+    wahl.title = gesperrt ? tr("app.s_00898584ec", "Running conversations cannot be moved to the trash") : tr("app.s_762194a404", "Select conversation");
   }
   li.classList.toggle("markiert", A.aktiv && A.ids.has(e.id));
 }
@@ -1342,16 +1342,16 @@ function offeneAuftraege(e) {
 function auftragskarteSumme(offen) {
   const n = offen.length;
   if (!n) return "";
-  const auftraege = n === 1 ? "1 Auftrag" : n + " Aufträge";
+  const auftraege = n === 1 ? "1 Auftrag" : n + tr("app.s_b7d2275b57", " prompts");
   if (offen.every((l) => l.state === offen[0].state)) {
     switch (offen[0].state) {
-      case "running": return auftraege + (n === 1 ? " läuft" : " laufen");
+      case "running": return auftraege + (n === 1 ? tr("app.s_2faa914ab0", " running") : " laufen");
       case "starting": return auftraege + (n === 1 ? " startet" : " starten");
       case "queued": return auftraege + " in der Warteschlange";
       case "waiting_input": return auftraege + (n === 1 ? " wartet" : " warten") + " auf Eingabe";
     }
   }
-  return n + " offene Aufträge";
+  return n + tr("app.s_4b284a02a9", " pending prompts");
 }
 
 function auftragskarteFuellen(e) {
@@ -1634,7 +1634,7 @@ function listeZuNormal(wert) {
 function fensterTitel(wartet, laeuft) {
   let titel = "Kalnor";
   if (laeuft > 0) {
-    titel += " · " + laeuft + (laeuft === 1 ? " läuft" : " laufen");
+    titel += " · " + laeuft + (laeuft === 1 ? tr("app.s_2faa914ab0", " running") : " laufen");
   }
   if (wartet > 0) {
     titel += " · " + wartet + " wartet";
@@ -1649,7 +1649,7 @@ function projektNameFuerPfad(pfad, anzeige) {
   const treffer = (pfad ? projekte.find((p) => p.folder === pfad) : null) ||
     (voll ? projektNachOrdner(voll, projekte) : null);
   return {
-    name: treffer ? treffer.name : (ordnerKurz(voll) || voll || "Ordner wählen"),
+    name: treffer ? treffer.name : (ordnerKurz(voll) || voll || tr("app.s_25d4e96403", "Choose folder")),
     pfadAnzeige: voll,
     projekt: treffer || null
   };
@@ -1673,14 +1673,14 @@ function aktualisiereKopfArbeitsraum() {
   if (S.ansicht === "start") {
     if (N.allgemein) {
       text.textContent = ALLGEMEIN_NAME;
-      knopf.title = "Ohne Projekt (Allgemein): kein Arbeitsordner — Klick wählt Arbeitsraum";
+      knopf.title = tr("app.s_5a456ad39a", "No project (General): no workspace folder — click to choose a workspace");
     } else if (N.cwd) {
       const info = projektNameFuerPfad(N.cwd, N.cwdAnzeige);
       text.textContent = info.name;
-      knopf.title = "Arbeitsraum: " + info.pfadAnzeige + " — Klick wählt anderen Ordner";
+      knopf.title = "Arbeitsraum: " + info.pfadAnzeige + tr("app.s_b6ba112398", " — click to choose another folder");
     } else {
-      text.textContent = "Ordner wählen";
-      knopf.title = "Arbeitsraum wählen";
+      text.textContent = tr("app.s_25d4e96403", "Choose folder");
+      knopf.title = tr("app.s_fe55b56eeb", "Choose workspace");
     }
     knopf.hidden = false;
     return;
@@ -1782,7 +1782,7 @@ function gruppeKnoten(g, zu) {
   }
   const neuKnopf = li.querySelector(".gruppe-neu");
   neuKnopf.hidden = g.schluessel === "__pin" || (Boolean(g.projekt) && !g.projekt.folder);
-  neuKnopf.title = g.allgemein ? "Neues Gespräch ohne Projekt (Allgemein)" : "Neues Gespräch in „" + g.name + "“";
+  neuKnopf.title = g.allgemein ? tr("app.s_477503629c", "New conversation without project (General)") : tr("app.s_c0cc97cf91", "New conversation in “") + g.name + "“";
   li.querySelector(".gruppe-mehr").hidden = !gruppeHatMenue(g);
   setzeText(li, "name", g.anzeige);
   setzeText(li, "anzahl", String(g.eintraege.length));
@@ -1864,7 +1864,7 @@ function renderListe() {
     listeKnoten.clear();
     zustandKarte(zustandBox, {
       ikone: "alert",
-      title: "Gespräche nicht ladbar",
+      title: tr("app.s_1d5776303d", "Could not load conversations"),
       text: S.listeFehler,
       error: true,
       action: "Erneut versuchen",
@@ -1947,7 +1947,7 @@ function renderListe() {
       leerKarte = {
         ikone: "list",
         title: M.modus === "archiv" ? "Archiv ist leer" : "Papierkorb ist leer",
-        text: gefiltert ? "Zu diesem Filter gibt es hier nichts." : M.modus === "archiv" ? "Archivierte Gespräche erscheinen hier." : "Gelöschte Gespräche erscheinen hier, bis die Frist abläuft.",
+        text: gefiltert ? "Zu diesem Filter gibt es hier nichts." : M.modus === "archiv" ? tr("app.s_c63c51ade6", "Archived conversations appear here.") : tr("app.s_fde8c780d4", "Deleted conversations appear here until the retention period expires."),
         action: "Zur Liste",
         beiAktion: () => modusOeffnen("", "")
       };
@@ -1994,8 +1994,8 @@ function renderListe() {
       leerKarte = {
         ikone: "list",
         title: "Die Liste ist leer",
-        text: "Alle Gespräche sind archiviert oder im Papierkorb.",
-        action: "Archiv öffnen",
+        text: tr("app.s_08c03493d9", "All conversations are archived or in the trash."),
+        action: tr("app.s_9a98310f49", "Open archive"),
         beiAktion: () => modusOeffnen("archiv", "")
       };
     }
@@ -2023,8 +2023,8 @@ function renderListe() {
   if (!S.laeufe.length) {
     zustandKarte(zustandBox, {
       ikone: "list",
-      title: "Noch keine Gespräche",
-      text: "Starte das erste Gespräch. Es erscheint hier und läuft live mit.",
+      title: tr("app.s_6a43f907a7", "No conversations yet"),
+      text: tr("app.s_8643db7c06", "Start the first conversation. It appears here and updates live."),
       action: tr("sidebar.new_run", "Neues Gespräch"),
       primaer: true,
       beiAktion: () => neuerAuftrag()
@@ -2035,8 +2035,8 @@ function renderListe() {
     zustandKarte(zustandBox, {
       ikone: "search",
       title: "Keine Treffer",
-      text: "Zu diesem Filter gibt es keine Gespräche.",
-      action: "Filter zurücksetzen",
+      text: tr("app.s_d3472a5982", "No conversations match this filter."),
+      action: tr("app.s_f711760625", "Reset filter"),
       beiAktion: () => {
         S.filter = { q: "", state: "alle", backend: "" };
         $("suche").value = "";
@@ -2164,7 +2164,7 @@ function auswahlAktualisieren() {
   const knopf = $("liste-auswahl-knopf");
   if (knopf) {
     knopf.ariaPressed = A.aktiv ? "true" : "false";
-    knopf.textContent = A.aktiv ? "Fertig" : "Auswählen";
+    knopf.textContent = A.aktiv ? "Fertig" : tr("app.s_2ac692f438", "Select");
   }
   const leiste = $("liste-auswahl-leiste");
   if (leiste) {
@@ -2220,8 +2220,8 @@ function auswahlModusSetzen(an) {
 function auswahlUmschalten(id, mitShift) {
   const e = eintragMitId(id);
   if (!e || auswahlGesperrt(e)) {
-    melde("Laufende Gespräche können nicht markiert werden");
-    toast("Laufende Gespräche können nicht in den Papierkorb verschoben werden", true);
+    melde(tr("app.s_b04db2443f", "Running conversations cannot be selected"));
+    toast(tr("app.s_00898584ec", "Running conversations cannot be moved to the trash"), true);
     return;
   }
   if (!A.aktiv) {
@@ -2310,7 +2310,7 @@ async function verwSenden(pfad, body, entferntId) {
     if (fehler.status === 404 || fehler.status === 409) {
       await ladeListe();
       if (entferntId && schonEntfernt(entferntId)) {
-        toast("Gespräch bereits entfernt. Liste aktualisiert.");
+        toast(tr("app.s_163aa2c8c4", "Conversation already removed. List refreshed."));
         return null;
       }
     }
@@ -2332,7 +2332,7 @@ async function verwTitel(e, neu) {
   }
   const r = await verwSenden(verwPfad(e, "meta"), { title: neu === "" ? null : neu });
   if (r) {
-    hinweisZeigen(neu === "" ? "Name zurückgesetzt" : "Umbenannt", async () => (await verwSenden(verwPfad(e, "meta"), { title: alt })) !== null);
+    hinweisZeigen(neu === "" ? tr("app.s_b9e061ebe1", "Name reset") : "Umbenannt", async () => (await verwSenden(verwPfad(e, "meta"), { title: alt })) !== null);
   }
 }
 
@@ -2413,7 +2413,7 @@ async function verwPapierkorbMehrere() {
   if (ok.length > 0) {
     if (teil === "trash") {
       hinweisZeigen(
-        ok.length + (ok.length === 1 ? " Gespräch" : " Gespräche") + " in den Papierkorb gelegt (" + V.einstellungen.trash_days + " Tage)",
+        ok.length + (ok.length === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + " in den Papierkorb gelegt (" + V.einstellungen.trash_days + " Tage)",
         async () => {
           let erfolg = true;
           for (const item of ok) {
@@ -2429,13 +2429,13 @@ async function verwPapierkorbMehrere() {
         }
       );
     } else {
-      const msg = ok.length + (ok.length === 1 ? " Gespräch" : " Gespräche") + " wiederhergestellt";
+      const msg = ok.length + (ok.length === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + " wiederhergestellt";
       melde(msg);
       toast(msg);
     }
   }
   if (fehler > 0) {
-    toast(fehler + (fehler === 1 ? " Gespräch konnte" : " Gespräche konnten") + " nicht verschoben werden.", true);
+    toast(fehler + (fehler === 1 ? tr("app.s_c252372cad", " conversation could") : tr("app.s_27d0a921dc", " conversations could")) + " nicht verschoben werden.", true);
   }
 }
 
@@ -2461,8 +2461,8 @@ function verwEndgueltigFragenListe(liste) {
   V.endgueltigIds = gueltig.map((e) => e.id);
   $("endgueltig-text").textContent =
     gueltig.length === 1
-      ? "„" + eintragTitel(gueltig[0]) + "“ wird endgültig gelöscht: Bilder, technische Mitschnitte und die Sitzung werden entfernt und lassen sich nicht wiederherstellen. Gesprächsverlauf und Kosten bleiben im dauerhaften Protokoll erhalten."
-      : gueltig.length + " Gespräche werden endgültig gelöscht: Bilder, technische Mitschnitte und Sitzungen werden entfernt und lassen sich nicht wiederherstellen. Gesprächsverlauf und Kosten bleiben im dauerhaften Protokoll erhalten.";
+      ? "„" + eintragTitel(gueltig[0]) + tr("app.s_1e8928fa62", "” will be permanently deleted: images, technical logs, and the session will be removed and cannot be restored. Conversation history and costs remain in the permanent record.")
+      : gueltig.length + tr("app.s_4f48c0fa9d", " conversations will be permanently deleted: images, technical logs, and sessions will be removed and cannot be restored. Conversation history and costs remain in the permanent record.");
   $("endgueltig-fehler").textContent = "";
   $("endgueltig-ja").disabled = false;
   $("dlg-endgueltig").showModal();
@@ -2528,12 +2528,12 @@ async function verwEndgueltig() {
     renderStart();
   }
   if (ok.length > 0) {
-    const msg = ok.length === 1 ? "Endgültig gelöscht" : ok.length + " Gespräche endgültig gelöscht";
+    const msg = ok.length === 1 ? tr("app.s_bbec43d6d8", "Permanently deleted") : ok.length + tr("app.s_6c584ea56e", " conversations permanently deleted");
     melde(msg);
     toast(msg);
   }
   if (fehler > 0) {
-    toast(fehler + (fehler === 1 ? " Gespräch konnte" : " Gespräche konnten") + " nicht endgültig gelöscht werden.", true);
+    toast(fehler + (fehler === 1 ? tr("app.s_c252372cad", " conversation could") : tr("app.s_27d0a921dc", " conversations could")) + tr("app.s_bef85e53dd", " not be permanently deleted."), true);
   }
 }
 
@@ -2549,7 +2549,7 @@ function verwAutoHinweis() {
   }
   const n = ids.length;
   hinweisZeigen(
-    n + (n === 1 ? " Gespräch" : " Gespräche") + " automatisch archiviert (länger als " + V.einstellungen.auto_archive_days + " Tage nicht benutzt)",
+    n + (n === 1 ? tr("app.s_e9069f6c32", " conversation") : tr("app.s_ab09d81134", " conversations")) + tr("app.s_7620d2bc1e", " automatically archived (longer than ") + V.einstellungen.auto_archive_days + " Tage nicht benutzt)",
     async () => {
       let ok = true;
       for (const id of ids) {
@@ -2638,7 +2638,7 @@ function verwUmbenennenStart(e) {
   const li = listeKnoten.get(e.id);
   const zeile = li ? li.querySelector(".lauf") : null;
   const host = zeile && zeile.offsetParent !== null && !imKopf ? zeile : $("d-titel");
-  inlineBearbeiten(host, metaVon(V, e.id).title || eintragTitel(e), 120, "Neuer Name des Gesprächs", (neu) => verwTitel(e, neu));
+  inlineBearbeiten(host, metaVon(V, e.id).title || eintragTitel(e), 120, tr("app.s_fbf03ab05b", "New conversation name"), (neu) => verwTitel(e, neu));
 }
 
 /* ----- Menü (Popover): Gespräche und Projekte ----- */
@@ -2763,17 +2763,17 @@ function menueTaste(ereignis) {
 function eintragPunkte(e) {
   const a = ablageVon(e, V);
   const m = metaVon(V, e.id);
-  const laeuft = ablageGesperrt(e) ? "Läuft noch" : "";
+  const laeuft = ablageGesperrt(e) ? tr("app.s_d5cd08e4fb", "Still running") : "";
   if (a === "papierkorb") {
     return [
       { text: "Wiederherstellen", tun: () => verwWiederherstellen(e) },
       { trenner: true },
-      { text: "Endgültig löschen …", gefahr: true, deaktiviert: laeuft, tun: () => verwEndgueltigFragen(e) }
+      { text: tr("app.s_75e0f521dc", "Delete permanently …"), gefahr: true, deaktiviert: laeuft, tun: () => verwEndgueltigFragen(e) }
     ];
   }
   const punkte = [
     { text: "Umbenennen", symbol: "pen", tun: () => verwUmbenennenStart(e) },
-    { text: m.pinned ? "Lösen (nicht mehr anheften)" : "Anheften", symbol: "pin", tun: () => verwAnheften(e, !m.pinned) },
+    { text: m.pinned ? tr("app.s_81f99552cf", "Unpin") : "Anheften", symbol: "pin", tun: () => verwAnheften(e, !m.pinned) },
     istUngelesen(e, V)
       ? { text: "Als gelesen markieren", tun: () => verwGelesen(e, true) }
       : { text: "Als ungelesen markieren", tun: () => verwGelesen(e, false) },
@@ -2785,7 +2785,7 @@ function eintragPunkte(e) {
   } else {
     punkte.push({ text: "Archivieren", deaktiviert: laeuft, tun: () => verwArchivieren(e) });
   }
-  punkte.push({ text: "Löschen (Papierkorb)", gefahr: true, deaktiviert: laeuft, tun: () => verwPapierkorb(e) });
+  punkte.push({ text: tr("app.s_085173e53c", "Delete (trash)"), gefahr: true, deaktiviert: laeuft, tun: () => verwPapierkorb(e) });
   return punkte;
 }
 
@@ -2793,7 +2793,7 @@ function projektUntermenue(e) {
   const m = metaVon(V, e.id);
   const aktuell = projektVon(e, V);
   const punkte = [
-    { text: "Zurück", symbol: "up", tun: () => menueUntermenue(eintragPunkte(e)) },
+    { text: tr("app.s_4080624342", "Back"), symbol: "up", tun: () => menueUntermenue(eintragPunkte(e)) },
     { trenner: true },
     { text: "Automatisch (nach Ordner)", haken: m.project === undefined || m.project === null, tun: () => verwProjektZuordnen(e, null) }
   ];
@@ -2842,7 +2842,7 @@ async function projektLoeschen(p) {
     const r = await post("/api/projects/" + encodeURIComponent(p.id) + "/delete", {});
     await ladeVerwaltungDaten();
     renderListe();
-    hinweisZeigen("Projekt „" + p.name + "“ gelöscht. Die Gespräche bleiben", async () => {
+    hinweisZeigen("Projekt „" + p.name + tr("app.s_5ddb87d198", "” deleted. Conversations remain"), async () => {
       try {
         await post("/api/projects/restore", { project: r.project, index: r.index, assigned: r.assigned });
         await ladeVerwaltungDaten();
@@ -2886,15 +2886,15 @@ function gruppenPunkte(g) {
   const nr = V.projekte.findIndex((x) => x.id === p.id);
   return [
     { text: "Umbenennen", symbol: "pen", tun: () => projektDialog(p, { fokus: "name" }) },
-    { text: "Symbol ändern", symbol: p.icon, tun: () => projektDialog(p, { fokus: "symbol" }) },
-    { text: "Ordner festlegen oder ändern …", symbol: "folder", tun: () => projektDialog(p, { fokus: "ordner" }) },
-    { text: "Neues Gespräch in diesem Projekt", symbol: "plus", deaktiviert: p.folder ? "" : "Das Projekt hat keinen Ordner", tun: () => projektNeuesGespraech(p) },
+    { text: tr("app.s_ab59ad950f", "Change icon"), symbol: p.icon, tun: () => projektDialog(p, { fokus: "symbol" }) },
+    { text: tr("app.s_f071aad7d4", "Set or change folder …"), symbol: "folder", tun: () => projektDialog(p, { fokus: "ordner" }) },
+    { text: tr("app.s_1efb9dc2c5", "New conversation in this project"), symbol: "plus", deaktiviert: p.folder ? "" : "Das Projekt hat keinen Ordner", tun: () => projektNeuesGespraech(p) },
     { text: "Archiv dieses Projekts", tun: () => modusOeffnen("archiv", "p:" + p.id) },
     { trenner: true },
     { text: "Nach oben", symbol: "up", deaktiviert: nr <= 0 ? "Schon ganz oben" : "", tun: () => projektVerschieben(p, "up") },
     { text: "Nach unten", symbol: "down", deaktiviert: nr === V.projekte.length - 1 ? "Schon ganz unten" : "", tun: () => projektVerschieben(p, "down") },
     { trenner: true },
-    { text: "Projekt löschen (Gespräche bleiben)", gefahr: true, tun: () => projektLoeschen(p) }
+    { text: tr("app.s_df204bc7b9", "Delete project (conversations remain)"), gefahr: true, tun: () => projektLoeschen(p) }
   ];
 }
 
@@ -2945,7 +2945,7 @@ function projektDialog(p, opt) {
   P.ordner = p && p.folder ? p.folder : null;
   P.ordnerAnzeige = p && p.folder_display ? p.folder_display : "";
   P.danach = o.danach || null;
-  $("projekt-titel").textContent = p ? "Projekt ändern" : "Neues Projekt";
+  $("projekt-titel").textContent = p ? tr("app.s_a83a0a5bb0", "Edit project") : "Neues Projekt";
   $("projekt-name").value = p ? p.name : o.name || "";
   $("projekt-fehler").textContent = "";
   projektSymboleZeichnen();
@@ -3011,8 +3011,8 @@ function modusKopfZeichnen(modus, anzahl) {
   $("liste-modus-titel").textContent = (modus === "archiv" ? "Archiv" : "Papierkorb") + (projekt ? " · " + projekt.name : "") + " · " + anzahl;
   $("liste-modus-text").textContent =
     modus === "archiv"
-      ? "Archivierte Gespräche bleiben unverändert und lassen sich jederzeit wiederherstellen."
-      : "Gelöschte Gespräche bleiben " + V.einstellungen.trash_days + " Tage hier und lassen sich wiederherstellen. Danach werden Bilder, technische Mitschnitte und die Sitzung endgültig entfernt; Gesprächsverlauf und Kosten bleiben im dauerhaften Protokoll erhalten.";
+      ? tr("app.s_55516bcb3c", "Archived conversations stay unchanged and can be restored anytime.")
+      : tr("app.s_70a149c4be", "Deleted conversations remain for ") + V.einstellungen.trash_days + tr("app.s_71afed60ac", " days and can be restored. Afterwards images, technical logs, and the session are permanently removed; conversation history and costs remain in the permanent record.");
   const leerenKnopf = $("liste-papierkorb-leeren");
   if (leerenKnopf) {
     leerenKnopf.hidden = modus !== "papierkorb" || anzahl === 0;
@@ -3021,7 +3021,7 @@ function modusKopfZeichnen(modus, anzahl) {
   $("liste-auto-feld").hidden = modus !== "archiv";
   const tage = V.einstellungen.auto_archive_days;
   $("liste-auto").checked = tage > 0;
-  $("liste-auto-text").textContent = "Gespräche nach " + (tage > 0 ? tage : 30) + " Tagen ohne Aktivität automatisch archivieren";
+  $("liste-auto-text").textContent = tr("app.s_c89d8de13c", "Conversations by ") + (tage > 0 ? tage : 30) + tr("app.s_862a6c4de9", " days of inactivity");
 }
 
 function modusFussZeichnen() {
@@ -3050,7 +3050,7 @@ function ablageMeta(e) {
   if (a === "papierkorb") {
     const bis = Date.parse(m.trashed_at) + V.einstellungen.trash_days * 86400000;
     const rest = Math.max(0, Math.ceil((bis - Date.now()) / 86400000));
-    return "gelöscht " + relativ(m.trashed_at) + ", endgültig in " + rest + (rest === 1 ? " Tag" : " Tagen");
+    return tr("app.s_568eb8c838", "deleted ") + relativ(m.trashed_at) + tr("app.s_667cc26df5", ", permanent deletion in ") + rest + (rest === 1 ? " Tag" : " Tagen");
   }
   return "";
 }
@@ -3584,7 +3584,7 @@ function eintragLaeuft(e) {
 }
 
 function statusText(status) {
-  return ({ ok: "OK", low: "Niedrig", empty: "Leer", exhausted: "Erschöpft", unknown: "Unbekannt" })[status] || "Unbekannt";
+  return ({ ok: "OK", low: "Niedrig", empty: "Leer", exhausted: tr("app.s_bc4667bb46", "Exhausted"), unknown: "Unbekannt" })[status] || "Unbekannt";
 }
 
 function quotaBackends() {
@@ -3686,13 +3686,13 @@ function relativReset(ts) {
 
 function quotaFeldname(name) {
   return ({
-    available_balance: "Verfügbares Guthaben",
+    available_balance: tr("app.s_162ec2901c", "Available balance"),
     total_balance: "Gesamtguthaben",
     granted_balance: "Freiguthaben",
     topped_up_balance: "Aufgeladenes Guthaben",
     voucher_balance: "Gutschein-Guthaben",
     cash_balance: "Barguthaben",
-    is_available: "Anbieter verfügbar",
+    is_available: tr("app.s_05bfe1a6e8", "Provider available"),
     primary: "5-Stunden-Fenster",
     secondary: "Wochenfenster",
     "5h": "5-Stunden-Fenster",
@@ -3836,10 +3836,10 @@ function renderLokalVerwaltung() {
   const ersetzen = el("input", "");
   ersetzen.type = "checkbox";
   const ersetzenLabel = el("label", "haken");
-  ersetzenLabel.title = "Ohne Haken antwortet der Server mit einer Rückfrage, wenn der Name schon vergeben ist.";
+  ersetzenLabel.title = tr("app.s_28913278bc", "If unchecked, the server asks for confirmation when the name is already taken.");
   ersetzenLabel.appendChild(ersetzen);
   ersetzenLabel.appendChild(document.createTextNode(" Vorhandenen ersetzen"));
-  const knopf = el("button", "knopf", "Hinzufügen");
+  const knopf = el("button", "knopf", tr("app.s_f0d37b9d26", "Add"));
   knopf.type = "submit";
   [name, art, url, ersetzenLabel, knopf].forEach((k) => form.appendChild(k));
   form.addEventListener("submit", (ereignis) => {
@@ -3924,8 +3924,8 @@ function renderWissensRegistry() {
     const bisher = d && d.configured ? "der bisherige (" + d.path + ")" : "ein bisheriger Ordner";
     const zeile = el("div", "lokal-zeile");
     zeile.role = "group";
-    zeile.ariaLabel = "Bestätigung";
-    zeile.appendChild(el("span", "lokal-text", "Dieser Ordner wird als Wissens-Repo mit Geheimnissen geschützt; " + bisher + " dann nicht mehr. Speichern?"));
+    zeile.ariaLabel = tr("app.s_35229a5f44", "Confirmation");
+    zeile.appendChild(el("span", "lokal-text", tr("app.s_29f1f36b8b", "This folder is protected as a knowledge repo with secrets; ") + bisher + " dann nicht mehr. Speichern?"));
     const ja = el("button", "knopf", "Speichern");
     ja.type = "button";
     ja.addEventListener("click", () => speichereWissensRegistry(S.wissensRegistryEntwurf));
@@ -3954,13 +3954,13 @@ function renderWissensRegistry() {
 /* ---------- Anbieter-Registry (nur lesend, GET /api/providers) ---------- */
 
 const ANBIETER_HINWEIS = {
-  key_missing: "Schlüsselvariable nicht gesetzt",
+  key_missing: tr("app.s_1037c36c90", "Key variable not set"),
   not_in_ladders: "in keiner Leiter der Router-Politik",
   no_price: "mindestens ein Modell ohne Preis",
   free_price: "Inline-Preis 0 bei api_metered (Kosten gelten als 0)",
-  insecure_http: "unverschlüsseltes http",
+  insecure_http: tr("app.s_5b116b46ec", "unencrypted http"),
   key_env_shadows_cli: "Variable schaltet eine Abo-CLI auf API-Abrechnung um",
-  override_active: "Umgebungsüberschreibung der Basis-URL aktiv",
+  override_active: tr("app.s_11386c47e0", "Environment base URL override active"),
 };
 
 async function ladeAnbieter() {
@@ -3979,7 +3979,7 @@ async function pruefeAnbieter() {
     const daten = await api("/api/providers/check");
     const teile = ["Registry", "Router-Politik", "Preise"].map((name, i) => {
       const t = daten && [daten.registry, daten.router, daten.prices][i];
-      return name + ": " + (t && t.ok ? "ok" : t && t.error ? "Fehler (" + t.error + ")" : "nicht geprüft");
+      return name + ": " + (t && t.ok ? "ok" : t && t.error ? "Fehler (" + t.error + ")" : tr("app.s_f8ae484ce8", "not checked"));
     });
     S.anbieterPruefung = teile.join(" · ");
   } catch (fehler) {
@@ -4013,7 +4013,7 @@ function renderAnbieter() {
   const liste = el("ul", "lokal-liste");
   ((S.anbieter && S.anbieter.providers) || []).forEach((p) => {
     const zeile = el("li", "lokal-zeile");
-    const schluessel = p.key ? p.key.variable + (p.key.set ? " (gesetzt)" : " (nicht gesetzt)") : "kein Schlüssel";
+    const schluessel = p.key ? p.key.variable + (p.key.set ? " (gesetzt)" : " (nicht gesetzt)") : tr("app.s_3e7eda4eeb", "no key");
     const hinweise = (Array.isArray(p.hints) ? p.hints : []).map((h) => ANBIETER_HINWEIS[h] || h);
     zeile.appendChild(el("span", "lokal-text", p.id + " · " + (p.origin === "config" ? "eigene Datei" : "eingebettet") + " · " + p.protocol + " · " + p.host + " · " + schluessel + (hinweise.length ? " · " + hinweise.join("; ") : "")));
     const details = el("span", "feld-info", "");
@@ -4025,7 +4025,7 @@ function renderAnbieter() {
     liste.appendChild(zeile);
   });
   ziel.appendChild(liste);
-  const pruefen = el("button", "knopf ghost", "Registry prüfen");
+  const pruefen = el("button", "knopf ghost", tr("app.s_eed32f0bd5", "Check registry"));
   pruefen.type = "button";
   pruefen.addEventListener("click", pruefeAnbieter);
   ziel.appendChild(pruefen);
@@ -4038,7 +4038,7 @@ function renderAnbieter() {
 
 /* ---------- Verwaltete llama.cpp-Server (R22L) ---------- */
 
-const LLAMA_ZUSTAND = { gestoppt: "gestoppt", startet: "startet …", bereit: "läuft", verwaist: "verwaist (Aufsicht beendet, `kalnor recover`)" };
+const LLAMA_ZUSTAND = { gestoppt: "gestoppt", startet: "startet …", bereit: tr("app.s_bf662880f5", "running"), verwaist: "verwaist (Aufsicht beendet, `kalnor recover`)" };
 
 async function ladeLlama() {
   try {
@@ -4087,7 +4087,7 @@ async function llamaBenchPruefen() {
     const d = await api("/api/local/bench");
     if (d && d.state === "running") {
       S.llamaMessLauf = true;
-      S.llamaMeldung = "Messung läuft (höchstens 15 Minuten) …";
+      S.llamaMeldung = tr("app.s_cc3a7cab99", "Benchmark running (at most 15 minutes) …");
       renderLlama();
       window.setTimeout(llamaBenchPruefen, 2000);
       return;
@@ -4120,7 +4120,7 @@ function llamaMessText(daten) {
     }
     const lade = typeof e.ladezeit_ms === "number" ? ", Laden " + (e.ladezeit_ms / 1000).toFixed(1) + " s" : "";
     const vram = typeof e.vram_nachher_mib === "number" ? ", VRAM " + e.vram_nachher_mib + " MiB" : "";
-    zeilen.push(e.server + ": Prompt " + llamaZahl(e.median_prompt_tps) + " Tokens/s, Generierung " + llamaZahl(e.median_gen_tps) + " Tokens/s" + lade + vram + " (" + e.runs.length + " Läufe, erster ohne Wertung bei Kaltstart)");
+    zeilen.push(e.server + ": Prompt " + llamaZahl(e.median_prompt_tps) + " Tokens/s, Generierung " + llamaZahl(e.median_gen_tps) + " Tokens/s" + lade + vram + " (" + e.runs.length + tr("app.s_ccd6b40809", " runs, first excluded for cold start)"));
   });
   return zeilen;
 }
@@ -4208,7 +4208,7 @@ function renderLlama() {
     ziel.appendChild(abbrechen);
   }
   const form = el("form", "lokal-form llama-form");
-  const name = llamaFeld(form, "Name", el("input", "eingabe"), "Dient als Modellpräfix, z. B. llama.");
+  const name = llamaFeld(form, "Name", el("input", "eingabe"), tr("app.s_d77b63ad2a", "Used as model prefix, e.g. llama."));
   name.placeholder = "llama";
   name.required = true;
   const quelle = llamaFeld(form, "Modell", el("select", "eingabe"), "Aus der Ollama-Liste oder eine .gguf-Datei (absoluter Pfad).");
@@ -4231,11 +4231,11 @@ function renderLlama() {
   typen.forEach((t) => ctv.appendChild(new Option(t || "Standard", t)));
   const threads = llamaFeld(form, "CPU-Threads", el("input", "eingabe"), "Leer: Standard von llama.cpp.");
   threads.type = "number"; threads.min = "1";
-  const idle = llamaFeld(form, "Leerlauf bis Stopp (Minuten)", el("input", "eingabe"), "0 lässt den Server laufen.");
+  const idle = llamaFeld(form, "Leerlauf bis Stopp (Minuten)", el("input", "eingabe"), tr("app.s_e1c4981b6f", "0 keeps the server running."));
   idle.type = "number"; idle.min = "0"; idle.value = "15";
   const draft = llamaFeld(form, "Entwurfsmodell", el("input", "eingabe"), "Optional, spekulatives Decoding: ollama:NAME:TAG oder Dateipfad.");
   draft.placeholder = "ollama:qwen3:0.6b";
-  const extra = llamaFeld(form, "Weitere Optionen", el("input", "eingabe"), "Nur aus der Erlaubtliste: " + (daten.allowed_options || []).join(" ") + ". Durch Leerzeichen getrennt, Werte als eigene Einträge.");
+  const extra = llamaFeld(form, "Weitere Optionen", el("input", "eingabe"), "Nur aus der Erlaubtliste: " + (daten.allowed_options || []).join(" ") + tr("app.s_7bae64dbb2", ". Space-separated, values as separate entries."));
   extra.placeholder = "-b 2048 --no-warmup";
   const speichern = el("button", "knopf", "Anlegen");
   speichern.type = "submit";
@@ -4246,7 +4246,7 @@ function renderLlama() {
   const ersetzen = el("input", "");
   ersetzen.type = "checkbox";
   const ersetzenLabel = el("label", "haken");
-  ersetzenLabel.title = "Ohne Haken antwortet der Server mit einer Rückfrage, wenn der Name schon vergeben ist.";
+  ersetzenLabel.title = tr("app.s_28913278bc", "If unchecked, the server asks for confirmation when the name is already taken.");
   ersetzenLabel.appendChild(ersetzen);
   ersetzenLabel.appendChild(document.createTextNode(" Vorhandenen ersetzen"));
   form.appendChild(ersetzenLabel);
@@ -4255,7 +4255,7 @@ function renderLlama() {
   const modellWert = () => (quelle.value || datei.value.trim());
   vorschlag.addEventListener("click", async () => {
     const m = modellWert();
-    if (!m) { S.llamaFehler = "Zuerst ein Modell wählen."; renderLlama(); return; }
+    if (!m) { S.llamaFehler = tr("app.s_94d3875b0f", "Choose a model first."); renderLlama(); return; }
     S.llamaFehler = null;
     try {
       const v = await api("/api/local/suggest?model=" + encodeURIComponent(m) + "&cache_type=" + encodeURIComponent(ctk.value === "f16" ? "f16" : "q8_0"));
@@ -4285,7 +4285,7 @@ function renderLlama() {
     const box = el("div", "llama-vorschlag");
     box.appendChild(el("p", "", "Vorschlag: Schichten auf der GPU " + v.suggestion.gpu_layers + ", Experten im RAM " + v.suggestion.cpu_moe + ", Kontext " + v.suggestion.ctx));
     (v.suggestion.reasons || []).forEach((z) => box.appendChild(el("p", "feld-info", z)));
-    const uebernehmen = el("button", "knopf ghost", "Übernehmen");
+    const uebernehmen = el("button", "knopf ghost", tr("app.s_5943084263", "Apply"));
     uebernehmen.type = "button";
     uebernehmen.addEventListener("click", () => {
       ctx.value = String(v.suggestion.ctx);
@@ -4404,18 +4404,18 @@ function quotaWerteFuellen(q, werte) {
         const abgelaufen = typeof w.resets_at === "number" && w.resets_at * 1000 <= Date.now();
         const p = abgelaufen ? null : typeof w.used_percent === "number" ? w.used_percent : typeof w.used_per_mille === "number" ? w.used_per_mille / 10 : typeof w.utilization === "number" ? w.utilization / 10 : null;
         const reset = abgelaufen
-          ? "Zuletzt zurückgesetzt am " + RESET_ZEIT.format(new Date(w.resets_at * 1000)) + " · neuer Stand beim nächsten Lauf"
+          ? tr("app.s_246f563291", "Last reset on ") + RESET_ZEIT.format(new Date(w.resets_at * 1000)) + tr("app.s_e8bf8a3ccd", " · updates on next run")
           : typeof w.resets_at === "number"
             ? "Reset " + resetText(w.resets_at)
             : "Reset unbekannt";
         const frei = p === null ? null : 100 - Math.max(0, Math.min(100, p));
         const balkenWert = abgelaufen ? 100 : frei;
         const wertText = abgelaufen
-          ? "Frei (zurückgesetzt)"
+          ? tr("app.s_43ba41282f", "Free (reset)")
           : frei === null
             ? "unbekannt"
             : Math.round(frei) <= 0
-              ? "0 % frei · Erschöpft"
+              ? tr("app.s_3f3d51cdcc", "0 % free · Exhausted")
               : (100 - Math.round(100 - frei)) + " % frei";
         const zeile = quotaWert(werte, w.rohname ? w.name : quotaFeldname(w.name || w.window || "Fenster"), wertText, balkenWert, reset);
         zeile.dataset.kontingentFenster = "true";
@@ -4455,7 +4455,7 @@ function quotaUeberblick(liste) {
         teile.push({ label: kurzFenster(z.name), wert: z.wert, reset: z.reset });
       });
       if (!fenster.length) {
-        const guthaben = ["Verfügbares Guthaben", "Gesamtguthaben", "Aufgeladenes Guthaben", "Credits"].map((n) => zeilen.find((z) => z.name === n)).find(Boolean);
+        const guthaben = [tr("app.s_162ec2901c", "Available balance"), "Gesamtguthaben", "Aufgeladenes Guthaben", "Credits"].map((n) => zeilen.find((z) => z.name === n)).find(Boolean);
         if (guthaben) teile.push({ wert: guthaben.wert });
       }
       if (!teile.length) teile.push({ wert: statusText(q.status) });
@@ -4475,24 +4475,24 @@ const EIN_ZUSTAND = {
   found: ["ok", "s-ok", "Gefunden"],
   not_found: ["empty", "s-err", "Nicht gefunden"],
   missing_key: ["empty", "s-err", "Nicht eingerichtet"],
-  key_rejected: ["empty", "s-err", "Schlüssel abgelehnt"],
-  improvable: ["low", "s-wait", "Verbesserung möglich"],
+  key_rejected: ["empty", "s-err", tr("app.s_2673566b57", "Key rejected")],
+  improvable: ["low", "s-wait", tr("app.s_4b7523e404", "Improvement available")],
   unreachable: ["empty", "s-err", "Nicht erreichbar"],
-  invalid: ["empty", "s-err", "Ungültig"],
+  invalid: ["empty", "s-err", tr("app.s_7a123ddb46", "Invalid")],
   unknown: ["unknown", "s-unk", "Unbekannt"]
 };
 
 const EIN_PRUEFUNG = {
   ok: "In Ordnung",
-  key_rejected: "Schlüssel abgelehnt",
-  rate_limited: "Anbieter überlastet (429), später erneut prüfen",
+  key_rejected: tr("app.s_2673566b57", "Key rejected"),
+  rate_limited: tr("app.s_702b4ca3b1", "Provider overloaded (429), check again later"),
   provider_error: "Der Anbieter meldet einen Fehler",
   network_error: "Anbieter nicht erreichbar",
   invalid_response: "Antwort des Anbieters nicht lesbar",
   connection_failed: "Verbindung fehlgeschlagen"
 };
 
-const EIN_BESITZER = { self: "gehört dir", system: "Systemkonto", other_user: "gehört einem anderen Benutzer", unknown: "Besitzer unbekannt" };
+const EIN_BESITZER = { self: tr("app.s_a4154427f6", "owned by you"), system: "Systemkonto", other_user: tr("app.s_3d33fccb9c", "owned by another user"), unknown: "Besitzer unbekannt" };
 
 async function ladeEinstellungen(refresh) {
   EIN.laedt = true;
@@ -4518,7 +4518,7 @@ async function einPruefen(backend) {
   renderEinstellungen();
   try {
     const antwort = await post("/api/settings/backends/" + encodeURIComponent(backend) + "/check", {});
-    EIN.pruefung.set(backend, { ok: antwort.ok === true, text: String(antwort.text || EIN_PRUEFUNG[antwort.category] || "Geprüft") });
+    EIN.pruefung.set(backend, { ok: antwort.ok === true, text: String(antwort.text || EIN_PRUEFUNG[antwort.category] || tr("app.s_20313488e8", "Checked")) });
   } catch (fehler) {
     EIN.pruefung.set(backend, { ok: false, text: fehler.message });
   }
@@ -4551,7 +4551,7 @@ function oeffneEinrichten(backend) {
   EIN.dialog = backend;
   const h = b.next_step;
   $("einr-titel").textContent = backendName(backend) + " einrichten";
-  $("einr-hinweis").textContent = "Kalnor liest Schlüssel nur aus der Umgebung und speichert sie nie.";
+  $("einr-hinweis").textContent = tr("app.s_ad16e4a342", "Kalnor only reads keys from the environment and never saves them.");
   const liste = $("einr-schritte");
   leeren(liste);
   (Array.isArray(h.steps) ? h.steps : []).forEach((text, index) => {
@@ -4569,7 +4569,7 @@ async function einrichtenErneutPruefen() {
   await ladeEinstellungen(true);
   const b = EIN.dialog ? einBackend(EIN.dialog) : null;
   if (b && b.state === "missing_key") {
-    $("einr-hinweis").textContent = "Die Arbeitsfläche läuft noch mit der alten Umgebung: Starte sie nach dem Setzen der Variable neu.";
+    $("einr-hinweis").textContent = tr("app.s_acf3e033f9", "The workspace is still running with the old environment: restart it after setting the variable.");
   } else {
     $("dlg-einrichten").close();
   }
@@ -4585,7 +4585,7 @@ function einKarte(b) {
   const werte = feld(karte, "werte");
   werte.appendChild(el("p", "ein-satz", b.text));
   if (b.class === "external" && b.key && b.key.base_url_override) {
-    werte.appendChild(el("p", "feld-info", "Basis-URL überschrieben (Host " + b.key.base_url_override + "), Prüfung aus Sicherheitsgründen gesperrt."));
+    werte.appendChild(el("p", "feld-info", tr("app.s_5a02fc2d9a", "Base URL overridden (host ") + b.key.base_url_override + tr("app.s_fc3c40c213", "), check disabled for security reasons.")));
   }
   const pruef = EIN.pruefung.get(b.backend);
   if (pruef) {
@@ -4614,16 +4614,16 @@ function einKarte(b) {
     aktionen.appendChild(knopf);
   }
   if (b.check && b.check.available) {
-    const knopf = el("button", "knopf ghost", pruefend ? "Prüft …" : (b.class === "subscription" || b.backend === "local") ? "Verbindung prüfen" : "Schlüssel prüfen");
+    const knopf = el("button", "knopf ghost", pruefend ? tr("app.s_b7b39b2077", "Checking …") : (b.class === "subscription" || b.backend === "local") ? tr("app.s_c5fbda6793", "Check connection") : tr("app.s_68f4e8fb86", "Check key"));
     knopf.type = "button";
     knopf.disabled = pruefend;
     knopf.addEventListener("click", () => einPruefen(b.backend));
     aktionen.appendChild(knopf);
   } else if (b.check && b.check.reason === "override_active") {
-    const knopf = el("button", "knopf ghost", "Schlüssel prüfen");
+    const knopf = el("button", "knopf ghost", tr("app.s_68f4e8fb86", "Check key"));
     knopf.type = "button";
     knopf.disabled = true;
-    knopf.title = "Gesperrt: Basis-URL überschrieben";
+    knopf.title = tr("app.s_67ff2c6c49", "Locked: base URL overridden");
     aktionen.appendChild(knopf);
   }
   setzeText(karte, "alter", "");
@@ -4675,7 +4675,7 @@ function renderEinServer() {
   });
   ziel.appendChild(liste);
   (Array.isArray(lokal.installed_not_running) ? lokal.installed_not_running : []).forEach((name) => {
-    ziel.appendChild(el("p", "feld-info", name + " ist installiert, läuft aber nicht. Starte den Dienst außerhalb von Kalnor."));
+    ziel.appendChild(el("p", "feld-info", name + tr("app.s_d115accbc1", " is installed but not running. Start the service outside Kalnor.")));
   });
   einServerAktionen(ziel, lokal, server);
 }
@@ -5817,7 +5817,7 @@ function waehrungFeldAktualisieren() {
   feld.value = WAEHRUNG.anzeige;
   const datum = geldKursDatum(WAEHRUNG.datum);
   $("ein-waehrung-info").textContent = WAEHRUNG.usdEur === null
-    ? "Kurs nicht verfügbar: Beträge bleiben in ihrer Originalwährung."
+    ? tr("app.s_25f63ffb72", "Exchange rate unavailable: amounts remain in their original currency.")
     : "Kurs der EZB vom " + datum + ": 1 € = " + GELD2.format(1 / WAEHRUNG.usdEur) + " $.";
 }
 
@@ -5968,7 +5968,7 @@ function renderUiProfilGenerator(aktiv) {
 
   const erklaerung = el("ol", "ein-ui-profil-schritte");
   [
-    "Die Vorgaben oben gelten automatisch für alle Projekte ohne eigene Datei.",
+    tr("app.s_55ab0820f8", "The defaults above apply automatically to all projects without their own file."),
     "Nur wenn ein Projekt eigene Regeln braucht (z. B. eigene Fachbegriffe, Schriften oder Layout-Modus), passe die Felder unten an.",
     "Speichere die JSON-Datei im Projektordner unter `.kalnor/ui-profile.json` – Kalnor liest sie ab dem nächsten Lauf und in `kalnor ui-check` automatisch."
   ].forEach((schritt) => {
@@ -6049,7 +6049,7 @@ function renderUiProfilGenerator(aktiv) {
   ], (v) => {
     EIN_UI_PROFIL.language = v;
   });
-  addInput("uip-btn-max", "Max. Button-Länge (Zeichen)", EIN_UI_PROFIL.max_button_chars, "36", (v) => {
+  addInput("uip-btn-max", tr("app.s_e2d9d230e6", "Max button length (chars)"), EIN_UI_PROFIL.max_button_chars, "36", (v) => {
     EIN_UI_PROFIL.max_button_chars = v;
   });
   addInput("uip-fonts", "Verbotene Schriften", EIN_UI_PROFIL.banned_fonts_text, "Inter, Roboto, Arial", (v) => {
@@ -6365,10 +6365,10 @@ function renderDesktopEinstellung() {
   tb.replaceChildren();
   /* Deine Einträge */
   const eigene = desktopEigene(apps, preset, DES.namen);
-  desktopGruppenKopf(tb, "Deine Einträge", eigene.length);
+  desktopGruppenKopf(tb, tr("app.s_fc94290c5d", "Your entries"), eigene.length);
   if (!eigene.length) {
     const tr = el("tr", "ein-desktop-leer");
-    const td = el("td", "feld-info", "Noch keine eigenen Einträge.");
+    const td = el("td", "feld-info", tr("app.s_fab347279f", "No custom entries yet."));
     td.colSpan = 3;
     tr.appendChild(td);
     tb.appendChild(tr);
@@ -6443,7 +6443,7 @@ function renderDesktopEinstellung() {
   });
   /* Feste Sperre, eingeklappt, nur lesend */
   const fest = d && Array.isArray(d.fixed) ? d.fixed : [];
-  desktopGruppenKopf(tb, "Feste Sperre (nicht änderbar)", fest.length);
+  desktopGruppenKopf(tb, tr("app.s_d4240b1bc0", "Permanent lock (cannot be changed)"), fest.length);
   fest.forEach((g) => {
     desktopKnopfZeile(tb, "f-" + g.name, g.title, desktopAnzahl(g.count), desktopSchloss("fest gesperrt"));
     if (DES.offen["f-" + g.name]) {
@@ -6493,7 +6493,7 @@ function renderDesktopEinstellung() {
       liste.appendChild(li);
     });
     if (treffer.length > 120) {
-      liste.appendChild(el("li", "feld-info", "Weitere Apps über die Suche."));
+      liste.appendChild(el("li", "feld-info", tr("app.s_64b3080ea5", "More apps via search.")));
     }
   }
   $("ein-desktop-frage").hidden = !DES.frage;
@@ -6530,7 +6530,7 @@ function desktopEinstellungVerdrahten() {
   $("ein-desktop-frei-add").addEventListener("click", () => {
     const app = desktopAppNormal($("ein-desktop-frei").value);
     if (!app) {
-      DES.info = "Keine gültige App-ID.";
+      DES.info = tr("app.s_3234bdd968", "Not a valid app ID.");
       renderDesktopEinstellung();
       return;
     }
@@ -6577,24 +6577,24 @@ function ladeHardware(refresh) {
    die Seite; Werte stehen nur in der Vorschau, nie im Verlauf oder Audit. */
 const PLAN = { daten: null, anfrage: null, laeuft: false, rechnet: false, fehler: null, verlauf: null, verlaufFehler: null, detail: new Map() };
 
-const PLAN_TITEL = { adopt: "Erkannte Server eintragen", undo: "Änderung zurücknehmen", optimize: "Optimieren" };
+const PLAN_TITEL = { adopt: "Erkannte Server eintragen", undo: tr("app.s_d324ad4655", "Revert change"), optimize: "Optimieren" };
 const PLAN_FLAG = {
-  estimate_only: "Schätzung, nicht gemessen",
+  estimate_only: tr("app.s_d123519f0c", "Estimate, not measured"),
   ends_autodetect: "Beendet die automatische Erkennung: ab dann gilt nur diese Liste",
   starts_autodetect: "Schaltet die automatische Erkennung wieder ein",
-  foreign_change_seen: "Datei wurde außerhalb von Kalnor geändert; die Sicherung bewahrt diese Fassung",
-  later_changes: "Setzt auch spätere Änderungen zurück",
-  restarts_needed: "Der Server läuft: die neuen Werte gelten erst nach einem Neustart"
+  foreign_change_seen: tr("app.s_340ff633ff", "File was modified outside Kalnor; the backup preserves this version"),
+  later_changes: tr("app.s_fddcd5298a", "Also reverts later changes"),
+  restarts_needed: tr("app.s_80627093cc", "The server is running: new values take effect after restart")
 };
 const PLAN_ZIEL = {
   speed: "So viele Schichten wie möglich auf der Grafikkarte, kürzerer Kontext.",
-  balanced: "32k Kontext, Rest so schnell wie möglich.",
-  context: "Größter Kontext, der noch passt. Langsamer."
+  balanced: tr("app.s_a6ca5c187b", "32k context, rest as fast as possible."),
+  context: tr("app.s_c3616d2d60", "Largest context that still fits. Slower.")
 };
-const VERLAUF_ART = { adopt: "Erkannte Server eingetragen", direct: "Direkt geändert", undo: "Zurückgenommen", optimize: "Optimieren" };
+const VERLAUF_ART = { adopt: "Erkannte Server eingetragen", direct: tr("app.s_8a5e3fa958", "Changed directly"), undo: tr("app.s_9ec1f5de64", "Reverted"), optimize: "Optimieren" };
 const VERLAUF_GRUND = {
-  backup_pruned: "Sicherung entfernt (nur die letzten 20 Änderungen bleiben zurücknehmbar).",
-  recovered_unknown: "Nach einem Absturz nachgetragen, nicht zurücknehmbar."
+  backup_pruned: tr("app.s_1c9affee24", "Backup removed (only the last 20 changes remain reversible)."),
+  recovered_unknown: tr("app.s_9eaad81aa1", "Recovered after a crash, not reversible.")
 };
 const PLAN_NEU_LADEN = ["config_changed", "plan_expired", "plan_unknown", "plan_mismatch"];
 
@@ -6663,9 +6663,9 @@ function renderPlanDialog() {
   if (!p) return;
   const optimieren = p.kind === "optimize";
   const ohnePlan = p.plan_id === null || p.plan_id === undefined;
-  $("plan-titel").textContent = PLAN_TITEL[p.kind] || "Änderung";
+  $("plan-titel").textContent = PLAN_TITEL[p.kind] || tr("app.s_4bfa056459", "change");
   const n = p.changes.length;
-  $("plan-kopf").textContent = (optimieren && p.server ? p.server : "Lokale Server") + " · " + n + (n === 1 ? " Änderung" : " Änderungen");
+  $("plan-kopf").textContent = (optimieren && p.server ? p.server : "Lokale Server") + " · " + n + (n === 1 ? tr("app.s_40cf7c260a", " change") : tr("app.s_bfb98b0329", " changes"));
   const zielBox = $("plan-ziel");
   zielBox.hidden = !optimieren;
   if (optimieren) {
@@ -6680,7 +6680,7 @@ function renderPlanDialog() {
   if (PLAN.rechnet) {
     tabelle.appendChild(el("p", "feld-info", "Wird berechnet …"));
   } else if (ohnePlan) {
-    tabelle.appendChild(el("p", "feld-info", p.text || "Es gibt nichts zu ändern."));
+    tabelle.appendChild(el("p", "feld-info", p.text || tr("app.s_c2221f4745", "Nothing to change.")));
   }
   const t = el("table", "");
   const kopf = el("tr", "");
@@ -6710,13 +6710,13 @@ function renderPlanDialog() {
   $("plan-unveraendert").hidden = !(p.unchanged || []).length;
   $("plan-fuss").textContent = ohnePlan
     ? ""
-    : n + (n === 1 ? " Änderung" : " Änderungen") + (optimieren && p.server ? " an " + p.server : "") + " · wirkt beim nächsten Start · jederzeit zurücknehmbar";
+    : n + (n === 1 ? tr("app.s_40cf7c260a", " change") : tr("app.s_bfb98b0329", " changes")) + (optimieren && p.server ? " an " + p.server : "") + tr("app.s_d914002894", " · takes effect on next start · reversible anytime");
   const fehler = PLAN.fehler;
   $("plan-fehler").textContent = fehler ? fehler.message : "";
   const neuLaden = Boolean(fehler && fehler.daten && PLAN_NEU_LADEN.indexOf(fehler.daten.category) !== -1);
   $("plan-neu").hidden = !neuLaden;
   $("plan-uebernehmen").disabled = PLAN.laeuft || PLAN.rechnet || neuLaden || ohnePlan;
-  $("plan-uebernehmen").textContent = PLAN.laeuft ? "Wird übernommen …" : "Übernehmen";
+  $("plan-uebernehmen").textContent = PLAN.laeuft ? tr("app.s_00c3246fea", "Applying …") : tr("app.s_5943084263", "Apply");
 }
 
 async function planUebernehmen() {
@@ -6743,15 +6743,15 @@ async function planUebernehmen() {
   ladeEinstellungen(false);
   ladeVerlauf();
   if (antwort.no_change) {
-    einBand("Keine Änderung: die Datei bleibt unverändert.");
+    einBand(tr("app.s_bcc3c286d6", "No change: the file remains unchanged."));
     return;
   }
   const n = p.changes.length;
   const text = antwort.followup === "failed"
-    ? "Übernommen. Der Verlaufseintrag wird beim nächsten Zugriff nachgetragen."
-    : n + (n === 1 ? " Änderung übernommen." : " Änderungen übernommen.") + " Ein laufender Server nutzt die neuen Werte erst nach einem Neustart.";
+    ? tr("app.s_c2816444b5", "Applied. The history entry will be recorded on the next access.")
+    : n + (n === 1 ? tr("app.s_e902c97150", " change applied.") : tr("app.s_083d8d7458", " changes applied.")) + " Ein laufender Server nutzt die neuen Werte erst nach einem Neustart.";
   const knoepfe = [
-    { text: "Zurücknehmen", beiKlick: () => planErzeugen({ kind: "undo", change_id: antwort.change_id }) },
+    { text: tr("app.s_1651c015ea", "Revert"), beiKlick: () => planErzeugen({ kind: "undo", change_id: antwort.change_id }) },
     { text: "Im Verlauf ansehen", beiKlick: () => einReiter("verlauf") }
   ];
   /* Neu starten nur für verwaltete Server, die von der Änderung betroffen sind und laufen */
@@ -6789,12 +6789,12 @@ function einServerAktionen(ziel, lokal, server) {
   };
   const erkanntNeu = server.some((s) => s.reachable && !s.in_use);
   if (lokal.list_mode === "file" && erkanntNeu) {
-    knopf("Übernehmen …", () => planErzeugen({ kind: "adopt" }));
+    knopf(tr("app.s_a843a1591e", "Applying …"), () => planErzeugen({ kind: "adopt" }));
   } else if (lokal.list_mode === "detected" && server.some((s) => s.reachable)) {
     knopf("Als feste Liste eintragen …", () => planErzeugen({ kind: "adopt" }));
   }
   if (lokal.state === "invalid" && lokal.list_mode !== "env") {
-    knopf("Letzte gültige Fassung wiederherstellen", () => planErzeugen({ kind: "undo" }));
+    knopf(tr("app.s_46ea06bba9", "Restore last valid version"), () => planErzeugen({ kind: "undo" }));
   }
   if (aktionen.childNodes.length) ziel.appendChild(aktionen);
 }
@@ -6827,7 +6827,7 @@ function renderEinVerlauf() {
   const ziel = $("ein-verlauf-liste");
   if (!ziel) return;
   leeren(ziel);
-  ziel.appendChild(el("h3", "", "Verlauf der Änderungen"));
+  ziel.appendChild(el("h3", "", tr("app.s_54d9ca39ec", "Change history")));
   if (PLAN.verlaufFehler) {
     const f = el("p", "feld-fehler", PLAN.verlaufFehler);
     f.role = "alert";
@@ -6838,7 +6838,7 @@ function renderEinVerlauf() {
     ziel.appendChild(vorlage("t-skel-detail"));
     return;
   }
-  if (!PLAN.verlauf.length) ziel.appendChild(el("p", "feld-info", "Noch keine Änderungen."));
+  if (!PLAN.verlauf.length) ziel.appendChild(el("p", "feld-info", tr("app.s_cc711197a4", "No changes yet.")));
   PLAN.verlauf.forEach((z) => {
     const zeile = el("div", "ein-verlauf-zeile");
     const kopf = el("div", "ein-verlauf-kopf");
@@ -6856,7 +6856,7 @@ function renderEinVerlauf() {
       knoepfe.appendChild(a);
     }
     if (z.can_undo) {
-      const u = el("button", "knopf ghost", "Zurücknehmen");
+      const u = el("button", "knopf ghost", tr("app.s_1651c015ea", "Revert"));
       u.type = "button";
       u.addEventListener("click", () => planErzeugen({ kind: "undo", change_id: z.change_id }));
       knoepfe.appendChild(u);
@@ -6940,7 +6940,7 @@ function renderBackendBalken(ziel) {
   const je = S.report && S.report.by_backend ? S.report.by_backend : null;
   const namen = je ? Object.keys(je).sort() : [];
   if (!namen.length) {
-    ziel.appendChild(el("p", "feld-info", S.berichtFehler ? "Bericht nicht ladbar: " + S.berichtFehler : S.report ? "Noch keine Aufträge erfasst." : "Lade …"));
+    ziel.appendChild(el("p", "feld-info", S.berichtFehler ? "Bericht nicht ladbar: " + S.berichtFehler : S.report ? tr("app.s_8c1845b4fa", "No prompts recorded yet.") : "Lade …"));
     return;
   }
   const max = Math.max.apply(null, namen.map((n) => tokensBackend(je[n])).concat([1]));
@@ -7010,7 +7010,7 @@ function laufSitzungText(m) {
     /* Systemzeile: Kalnor-Läufe und externe Sitzungen zusammen */
     const teile = [];
     const l = zahlOder(m.run_count, 0);
-    if (l > 0) teile.push(l === 1 ? "1 Lauf" : l + " Läufe");
+    if (l > 0) teile.push(l === 1 ? "1 Lauf" : l + tr("app.s_15732361e2", " runs"));
     if (n > 0) teile.push(n === 1 ? "1 Sitzung" : n + " Sitzungen");
     return teile.length ? teile.join(" · ") : "–";
   }
@@ -7102,7 +7102,7 @@ function renderKosten() {
     zustandKarte(bereich, {
       ikone: "chart",
       title: ansicht === "kosten" ? "Keine Kosten im Zeitraum" : "Kein Verbrauch im Zeitraum",
-      text: "Wähle einen längeren Zeitraum oder starte ein Gespräch.",
+      text: tr("app.s_2d1b30f1ef", "Select a longer period or start a conversation."),
       action: tr("sidebar.new_run", "Neues Gespräch"),
       primaer: true,
       beiAktion: () => neuerAuftrag()
@@ -7222,7 +7222,7 @@ function renderVerlauf(ansicht) {
   const kosten = ansicht === "kosten";
   ziel.appendChild(el("h3", "", kosten ? "Monatsverlauf der Kosten" : "Monatsverlauf der Tokens (neu)"));
   if (!zeilen.length) {
-    ziel.appendChild(el("p", "feld-info", "Kein Verlauf im gewählten Zeitraum."));
+    ziel.appendChild(el("p", "feld-info", tr("app.s_306802092e", "No history in the selected period.")));
     return;
   }
   ziel.appendChild(el("p", "feld-info", "Je UTC-Monat und System, im gewählten Zeitraum. Für den ganzen Verlauf „Gesamt“ wählen." + (kosten ? " Kosten sind berechnet; externe Sitzungen zeigen den API-Gegenwert." : " Cache gelesen ist nicht enthalten.")));
@@ -7305,7 +7305,7 @@ const ARCHIV_AGENT = { claude: "Claude", codex: "Codex", kimi: "Kimi", agy: "Ant
 async function archivImportieren(datei) {
   if (!datei) return;
   if (datei.size > ARCHIV_MAX_BYTES) {
-    S.archivFehler = "Archivdatei ist größer als 64 MiB";
+    S.archivFehler = tr("app.s_5fd8ad91ca", "Archive file exceeds 64 MiB");
     renderArchiv();
     return;
   }
@@ -7414,15 +7414,15 @@ function importFortschritt() {
   const imp = S.report && S.report.external_import;
   if (!imp || imp.complete || imp.error || S.berichtHerkunft === "kalnor") return null;
   const gesamt = zahlOder(imp.total_files, 0);
-  return gesamt > 0 ? "Import läuft: " + ZAHL.format(Math.max(0, gesamt - zahlOder(imp.pending_files, 0))) + " von " + ZAHL.format(gesamt) + " Dateien. Externe Werte sind bis dahin unvollständig." : "Import startet …";
+  return gesamt > 0 ? tr("app.s_42ceb4f1a6", "Import running: ") + ZAHL.format(Math.max(0, gesamt - zahlOder(imp.pending_files, 0))) + " von " + ZAHL.format(gesamt) + tr("app.s_135a12ebe0", " files. External values are incomplete until then.") : "Import startet …";
 }
 
 function renderImportHinweis() {
   const hinweis = $("k-import");
   const overlap = S.report && S.report.archive_overlap;
   const archivHinweis = overlap && S.berichtHerkunft !== "kalnor"
-    ? "Archiv und Live-Erfassung überschneiden sich an " + ZAHL.format(overlap.affected_agent_days)
-      + " Agent/UTC-Tagen. Archivanteile bleiben dort unberücksichtigt. Der Verbrauch kann unvollständig sein."
+    ? tr("app.s_82f795a8c3", "Archive and live tracking overlap on ") + ZAHL.format(overlap.affected_agent_days)
+      + tr("app.s_7b1e3986d3", " agent/UTC days. Archive portions are excluded there. Usage may be incomplete.")
       + (overlap.local_host_known ? "" : " Lokaler Hostname unbekannt.")
     : null;
   const text = [importFortschritt(), archivHinweis].filter(Boolean).join(" ");
@@ -7440,9 +7440,9 @@ function renderKKacheln(ansicht) {
     const berechnet = kostenAnzeige(gesamt && gesamt.cost && gesamt.cost.computed);
     const gemeldet = kostenAnzeige(gemeldetSumme(gesamt));
     kacheln.replaceChildren(
-      kachel("Heute", kostenAnzeige(heute.summe).text, heute.anzahl === 1 ? "1 Auftrag" : heute.anzahl + " Aufträge", kostenAnzeige(heute.summe).title),
-      kachel("Diese Woche", kostenAnzeige(woche.summe).text, woche.anzahl === 1 ? "1 Auftrag" : woche.anzahl + " Aufträge", kostenAnzeige(woche.summe).title),
-      kachel(zr + " berechnet", gesamt ? berechnet.text : "–", gesamt ? zahlOder(gesamt.run_count, 0) + " Läufe" : "", gesamt ? berechnet.title : ""),
+      kachel("Heute", kostenAnzeige(heute.summe).text, heute.anzahl === 1 ? "1 Auftrag" : heute.anzahl + tr("app.s_b7d2275b57", " prompts"), kostenAnzeige(heute.summe).title),
+      kachel("Diese Woche", kostenAnzeige(woche.summe).text, woche.anzahl === 1 ? "1 Auftrag" : woche.anzahl + tr("app.s_b7d2275b57", " prompts"), kostenAnzeige(woche.summe).title),
+      kachel(zr + " berechnet", gesamt ? berechnet.text : "–", gesamt ? zahlOder(gesamt.run_count, 0) + tr("app.s_15732361e2", " runs") : "", gesamt ? berechnet.title : ""),
       kachel(zr + " gemeldet", gesamt ? gemeldet.text : "–", gesamt ? ZAHL.format(zahlOder(gesamt.request_count, 0)) + " Anfragen" : "", gesamt ? gemeldet.title : "")
     );
     return;
@@ -7454,8 +7454,8 @@ function renderKKacheln(ansicht) {
   const summe = zeilen.reduce((x, m) => x + modellTokens(m), 0);
   kacheln.replaceChildren(
     kachel(zr + ": Tokens neu", neu ? summeText(neu, tokenText) : "–", gesamt ? "Cache gelesen " + (cache ? summeText(cache, tokenText) : "–") + " · " + ZAHL.format(zahlOder(gesamt.request_count, 0)) + " Anfragen" : ""),
-    kachel("Läufe", gesamt ? String(zahlOder(gesamt.run_count, 0)) : "–", zr),
-    kachel("Größter Anteil", spitze ? zeilenName(spitze) : "–", spitze && summe > 0 ? Math.round((modellTokens(spitze) / summe) * 100) + " % " + basisText() : "", spitze ? zeilenName(spitze) : "")
+    kachel(tr("app.s_84135e3309", "Runs"), gesamt ? String(zahlOder(gesamt.run_count, 0)) : "–", zr),
+    kachel(tr("app.s_143df0a066", "Largest share"), spitze ? zeilenName(spitze) : "–", spitze && summe > 0 ? Math.round((modellTokens(spitze) / summe) * 100) + " % " + basisText() : "", spitze ? zeilenName(spitze) : "")
   );
 }
 
@@ -7606,7 +7606,7 @@ function geldTabelle(zeilen) {
       if (zelle.textContent !== "–") zelle.textContent += " (API-Gegenwert)";
       zelle.title = "API-Gegenwert zum Listenpreis. Abo-Nutzung kostet pro Token nichts; der Betrag ist nur ein Vergleichswert.";
     } else if (m.origin === "all" && systemKinder(m).some((k) => k.origin === "external")) {
-      feld(zeile, "berechnet").title = "Enthält den API-Gegenwert externer Sitzungen. Abo-Nutzung kostet pro Token nichts.";
+      feld(zeile, "berechnet").title = tr("app.s_efdb79d681", "Includes the API equivalent of external sessions. Subscription usage costs nothing per token.");
     }
     setzeKosten(feld(zeile, "gemeldet"), gemeldetSumme(m), m.backend);
     const anteil = gesamt > 0 ? kostenZahl(m) / gesamt : 0;
@@ -7748,7 +7748,7 @@ function starteDetail(id) {
   $("d-antwort-anfang").hidden = true;
   $("folge-box").hidden = true;
   $("d-id-text").textContent = id;
-  $("d-titel").textContent = "Gespräch " + id;
+  $("d-titel").textContent = tr("app.s_495c78247c", "Conversation ") + id;
   zeigeKopfLeer();
   $("d-zustand").replaceChildren(vorlage("t-skel-detail"));
   $("haupt").scrollTop = 0;
@@ -7813,7 +7813,7 @@ function worktreeText(wt) {
   const c = zahlOder(wt.commits_ahead, 0);
   const d = zahlOder(wt.dirty_files, 0);
   const cText = c === 1 ? "1 Commit" : c + " Commits";
-  const dText = d === 0 ? "sauber" : d === 1 ? "1 Änderung" : d + " Änderungen";
+  const dText = d === 0 ? "sauber" : d === 1 ? tr("app.s_dbd3b9566b", "1 change") : d + tr("app.s_bfb98b0329", " changes");
   return "Aufgaben-Branch: " + wt.branch + " · " + cText + " · " + dText;
 }
 
@@ -7827,21 +7827,21 @@ async function fuehreWorktreeMergeAus() {
   wtVerwerfenBestaetigt = "";
   $("d-wt-mergen").disabled = true;
   $("d-wt-verwerfen").disabled = true;
-  $("d-wt-mergen").textContent = "Übernimmt …";
+  $("d-wt-mergen").textContent = tr("app.s_6fa66ed6a9", "Applying …");
   try {
     const erg = await post("/api/runs/" + encodeURIComponent(D.id) + "/worktree/merge", {
       commit_dirty: zahlOder(wt.dirty_files, 0) > 0,
       keep: false
     });
     const ziel = erg && erg.target_branch ? erg.target_branch : "Basis";
-    toast("Aufgaben-Branch " + (erg.branch || wt.branch) + " in " + ziel + " übernommen.", false, 6000);
+    toast("Aufgaben-Branch " + (erg.branch || wt.branch) + " in " + ziel + tr("app.s_0bdb9f4343", " applied."), false, 6000);
     ladeLetztenLaufNeu();
     tick(true);
   } catch (fehler) {
-    toast(fehler.message || "Übernahme fehlgeschlagen", true, 9000);
+    toast(fehler.message || tr("app.s_93a0dce0b9", "Apply failed"), true, 9000);
   } finally {
     wtAktionAktiv = false;
-    $("d-wt-mergen").textContent = "Branch übernehmen";
+    $("d-wt-mergen").textContent = tr("app.s_588f798500", "Merge branch");
     ladeLetztenLaufNeu();
   }
 }
@@ -8007,7 +8007,7 @@ async function ladeKette(gen) {
 
 /* ---------- Live-Text (R23): laufender Antworttext aus /api/runs/{id}/live ----------
    Flüchtig und nie Teil des Ledgers: Der Text steht nur bis zum zugehörigen assistant_text des
-   Ledgers im Verlauf (Nachführregel); ein abgebrochenes Segment bleibt als "unvollständig". */
+   Ledgers im Verlauf (Nachführregel); ein abgebrochenes Segment bleibt als tr("app.s_e867505575", "incomplete"). */
 
 const LIVE_TAKT = 300;
 const LIVE = { run: null, offset: 0, segs: [], gesetzt: 0, timer: null, gesehen: false, leer: 0, knoten: null };
@@ -8160,7 +8160,7 @@ function liveZeichnen(r) {
     const hinweis = document.createElement("div");
     hinweis.className = "live-hinweis";
     if (s.ende !== null && s.ende !== "fertig") {
-      hinweis.textContent = "unvollständig";
+      hinweis.textContent = tr("app.s_e867505575", "incomplete");
     } else if (laufend) {
       hinweis.textContent = "Antwort entsteht …";
     }
@@ -8420,7 +8420,7 @@ function oeffneLokalOnlineDialog(zielBackendId, zielKlasse) {
     : tr("privacy.external", "Online · API");
   $("lo-text").textContent = tr(
     "dialog.local_to_online_text",
-    "Dieses Gespräch lief bisher rein lokal. Beim Wechsel zu {backend} ({tier}) würde der bisherige Gesprächsverlauf als Kontext an das Online-Backend gesendet.",
+    tr("app.s_329723828d", "This conversation has run strictly locally so far. Switching to {backend} ({tier}) would send the existing conversation history as context to the online backend."),
     { backend: backendName(zielBackendId), tier: tier }
   );
   return new Promise((resolve) => {
@@ -8458,10 +8458,10 @@ function zeigeKopfKette() {
     titel = ersteZeile(erst.daten.task);
   }
   if (unbekannt(titel)) {
-    titel = !unbekannt(erst.daten.last_answer) ? ersteZeile(erst.daten.last_answer) : "Gespräch " + erst.id;
+    titel = !unbekannt(erst.daten.last_answer) ? ersteZeile(erst.daten.last_answer) : tr("app.s_495c78247c", "Conversation ") + erst.id;
   }
   const eigenerTitel = metaVon(V, listenEintragId(D.branch || D.id)).title;
-  $("d-titel").textContent = eigenerTitel || bereinigeTitel(titel) || "Gespräch " + erst.id;
+  $("d-titel").textContent = eigenerTitel || bereinigeTitel(titel) || tr("app.s_495c78247c", "Conversation ") + erst.id;
   fuelleBadge($("d-badge"), letzt.state, letzt.id);
 
   const l = listenLauf(letzt.id);
@@ -8474,7 +8474,7 @@ function zeigeKopfKette() {
   setzeMeta("d-backend", unbekannt(backend) ? "" : backendName(backend));
   setzeMeta("d-modell", unbekannt(modell) ? "" : modellName(modell));
   setzeMeta("d-ordner", unbekannt(ordner) ? "" : ordner);
-  setzeMeta("d-anzahl", runs.length > 1 ? runs.length + " Aufträge" : "");
+  setzeMeta("d-anzahl", runs.length > 1 ? runs.length + tr("app.s_b7d2275b57", " prompts") : "");
   const allgemeinRaum = l.general === true || (!unbekannt(l.cwd_display) && l.cwd_display === LISTE_ALLGEMEIN);
   const pfadAnzeige = !unbekannt(ordner) ? ordner : "";
   if (allgemeinRaum) {
@@ -8496,7 +8496,7 @@ function zeigeKopfKette() {
     $("d-ak-uebernehmen").hidden = true;
     $("d-arbeitsraum-zeile").hidden = false;
     $("folge-arbeitsraum-text").textContent = ALLGEMEIN_NAME;
-    $("folge-arbeitsraum").title = "Ohne Projekt (Allgemein): kein Arbeitsordner — Klick startet neues Gespräch in anderem Ordner";
+    $("folge-arbeitsraum").title = tr("app.s_30ebce0a17", "No project (General): no workspace folder — click to start a new conversation in another folder");
     $("folge-arbeitsraum").hidden = true;
   } else if (pfadAnzeige) {
     const e = eintragMitId(listenEintragId(D.branch || D.id));
@@ -8542,20 +8542,20 @@ function zeigeKopfKette() {
       wtMergeEl.hidden = false;
       wtMergeEl.disabled = aktiv || wtAktionAktiv || !hatAend;
       if (!wtAktionAktiv) {
-        wtMergeEl.textContent = "Branch übernehmen";
+        wtMergeEl.textContent = tr("app.s_588f798500", "Merge branch");
       }
       wtMergeEl.title = aktiv
-        ? "Erst nach Abschluss des Laufs verfügbar"
+        ? tr("app.s_91a239a22a", "Only available after the run finishes")
         : !hatAend
-          ? "Bisher keine Änderungen im Aufgaben-Branch"
-          : "Aufgaben-Branch in " + (wt.target_branch || "HEAD") + " übernehmen";
+          ? tr("app.s_53348470da", "No changes in the task branch yet")
+          : "Aufgaben-Branch in " + (wt.target_branch || "HEAD") + tr("app.s_2843918b0c", " apply");
       wtDiscardEl.hidden = false;
       wtDiscardEl.disabled = aktiv || wtAktionAktiv;
       if (!wtAktionAktiv) {
         wtDiscardEl.textContent = wtVerwerfenBestaetigt === D.id ? "Wirklich verwerfen?" : "Branch verwerfen";
       }
       wtDiscardEl.title = aktiv
-        ? "Erst nach Abschluss des Laufs verfügbar"
+        ? tr("app.s_91a239a22a", "Only available after the run finishes")
         : "Aufgaben-Branch und isoliertes Verzeichnis verwerfen";
     } else {
       wtEl.hidden = true;
@@ -8563,22 +8563,22 @@ function zeigeKopfKette() {
       wtMergeEl.hidden = true;
       wtDiscardEl.hidden = true;
       if (offen > 0) {
-        $("d-arbeitsraum-ak-text").textContent = offen === 1 ? "Arbeitskopie: 1 Änderung" : "Arbeitskopie: " + offen + " Änderungen";
+        $("d-arbeitsraum-ak-text").textContent = offen === 1 ? tr("app.s_9c0f0be22c", "Workcopy: 1 change") : "Arbeitskopie: " + offen + tr("app.s_bfb98b0329", " changes");
         akEl.classList.add("hat-aenderungen");
-        akEl.title = "Unübernommene Änderungen in der isolierten Arbeitskopie prüfen (noch nicht im Ordner auf der Platte)";
+        akEl.title = tr("app.s_982e380eab", "Review unapplied changes in the isolated workcopy (not yet in the folder on disk)");
         akEl.disabled = false;
         akEl.hidden = false;
         akUebernehmenEl.hidden = false;
         akUebernehmenEl.disabled = laeuft(letzt.state) || kettenLaeuft();
         akUebernehmenEl.title = akUebernehmenEl.disabled
-          ? "Erst nach Abschluss des Laufs verfügbar"
-          : "Änderungen aus der Arbeitskopie in den Arbeitsordner übernehmen";
+          ? tr("app.s_91a239a22a", "Only available after the run finishes")
+          : tr("app.s_b2fd07eee7", "Apply changes from the workcopy to the workspace folder");
         hatOffene = true;
       } else if (schreibt) {
-        $("d-arbeitsraum-ak-text").textContent = "Arbeitskopie: 0 Änderungen";
+        $("d-arbeitsraum-ak-text").textContent = tr("app.s_1521e46746", "Workcopy: 0 changes");
         akEl.classList.remove("hat-aenderungen");
         akEl.title = hatAkDaten
-          ? "Arbeitskopie öffnen (bisher keine Änderungen)"
+          ? tr("app.s_a29e745bba", "Open workcopy (no changes yet)")
           : "Schreibende Aufträge landen in einer isolierten Arbeitskopie; hier prüfen sobald Änderungen vorliegen";
         akEl.disabled = !hatAkDaten;
         akEl.hidden = false;
@@ -8595,7 +8595,7 @@ function zeigeKopfKette() {
     $("d-git-hilfe").hidden = $("d-arbeitsraum-git").hidden && $("d-arbeitsraum-wt").hidden;
     $("d-arbeitsraum-zeile").hidden = false;
     $("folge-arbeitsraum-text").textContent = info.name;
-    $("folge-arbeitsraum").title = "Arbeitsordner dieses Gesprächs: " + info.pfadAnzeige + " — Klick startet neues Gespräch in anderem Ordner";
+    $("folge-arbeitsraum").title = tr("app.s_6bea08c66e", "Workspace folder for this conversation: ") + info.pfadAnzeige + tr("app.s_a59db71cf8", " — click to start a new conversation in another folder");
     $("folge-arbeitsraum").hidden = true;
   } else {
     $("d-arbeitsraum-zeile").hidden = true;
@@ -8627,7 +8627,7 @@ function zeigeKopfKette() {
   const defekt = runs.find((r) => r.daten.chain_check && r.daten.chain_check.ok === false);
   kette.hidden = !defekt;
   if (defekt) {
-    kette.textContent = "Kettenprüfung fehlgeschlagen: " + (defekt.daten.chain_check.error || "unbekannter Fehler");
+    kette.textContent = tr("app.s_c426489375", "Chain check failed: ") + (defekt.daten.chain_check.error || "unbekannter Fehler");
   }
   /* Strukturierte Fehlerursache des letzten Laufs (Vertrag 0.20.0): Klasse, Anbieter, Reset */
   const fehlerBand = $("d-fehler");
@@ -8645,7 +8645,7 @@ function zeigeKopfKette() {
   $("d-ausgabe-unter").textContent = t.reasoning > 0 ? "Reasoning " + tokenText(t.reasoning) : "";
   $("d-tps").textContent = tpsText(t.pps);
   $("d-zahlen-titel").hidden = runs.length < 2;
-  $("d-zahlen-titel").textContent = "Gesamt, " + runs.length + " Aufträge";
+  $("d-zahlen-titel").textContent = "Gesamt, " + runs.length + tr("app.s_b7d2275b57", " prompts");
 
   /* Kosten nur klein in der Meta-Zeile */
   const summe = { known: 0, unknown: 0 };
@@ -8928,10 +8928,10 @@ function zeigeFolgeWarnung() {
   w.textContent = w.hidden ? "" : sel.title;
   const g = gesperrtText(f.alle, f.b);
   $("folge-gesperrt").hidden = !g;
-  $("folge-gesperrt").textContent = g ? "Nicht verfügbar: " + g : "";
+  $("folge-gesperrt").textContent = g ? tr("app.s_f1ef8ad0d9", "Unavailable: ") + g : "";
 }
 
-const NICHT_FORTSETZBAR = "Dieser Lauf lässt sich nicht fortsetzen. Starte einen neuen Lauf im selben Ordner.";
+const NICHT_FORTSETZBAR = tr("app.s_341f30896c", "This run cannot be resumed. Start a new run in the same folder.");
 
 /* Entwurf, Zugriffsstufe und Fehler gehören zur Unterhaltung; sie liegen nur im Speicher der Seite */
 const folgeMap = new Map();
@@ -9042,7 +9042,7 @@ function aktualisiereWarteschlange() {
       metaTeile.push(e.notes_count === 1 ? "1 Notiz" : e.notes_count + " Notizen");
     }
     if (e.attachments_count > 0) {
-      metaTeile.push(e.attachments_count === 1 ? "1 Anhang" : e.attachments_count + " Anhänge");
+      metaTeile.push(e.attachments_count === 1 ? "1 Anhang" : e.attachments_count + tr("app.s_fc7828d2f8", " attachments"));
     }
     if (metaTeile.length) {
       const metaEl = el("div", "folge-queue-meta", metaTeile.join(" · "));
@@ -9153,7 +9153,7 @@ async function bearbeiteWarteschlangenEintrag(entryId) {
     $("queue-bearbeiten-prompt").disabled = false;
     $("queue-bearbeiten-speichern").disabled = false;
     $("queue-bearbeiten-hinweis").textContent = antwort.redacted
-      ? "Der Auftrag enthält geschwärzte Stellen. Beim Speichern wird der angezeigte Text übernommen."
+      ? tr("app.s_13b2c1cd6e", "The prompt contains redacted sections. Saving keeps the displayed text.")
       : "";
     $("queue-bearbeiten-prompt").focus();
   } catch (f) {
@@ -9348,7 +9348,7 @@ function aktualisiereFolge() {
     grund = "Der angenommene Auftrag wird geladen. Deine Eingabe bleibt erhalten.";
   } else if (laeuftKette) {
     if (queueVoll) {
-      grund = "Warteschlange voll (höchstens 10 ausstehende Aufträge)";
+      grund = tr("app.s_e0147da1a2", "Queue full (at most 10 pending prompts)");
     }
   } else if ((fort === false || z.nfFuer === D.letzter) && !eff.brauchtNeuenAbschnitt) {
     grund = NICHT_FORTSETZBAR;
@@ -9397,14 +9397,14 @@ function aktualisiereFolge() {
       uText.textContent = hatInhalt ? "Sofort senden" : "Stopp";
     }
     unterbrechenKnopf.title = hatInhalt
-      ? "Lauf unterbrechen und den Auftrag mit dieser Ergänzung neu starten (Alt+Enter)"
+      ? tr("app.s_c52b5f59a6", "Interrupt run and restart the prompt with this supplement (Alt+Enter)")
       : "Laufendes Modell sofort anhalten";
     unterbrechenKnopf.disabled = startAusstehend || z.sendet || (hatInhalt
       ? Boolean(visionFehler) || Boolean(anhangFehler)
       : abbruchAngefordert.has(r.id));
     $("folge-hinweis").textContent = alteSendeBelegung()
-      ? "Strg+Enter reiht ein · Alt+Enter ergänzt den laufenden Auftrag"
-      : "Enter reiht ein · Alt+Enter ergänzt den laufenden Auftrag";
+      ? tr("app.s_dfe59441ac", "Ctrl+Enter queues · Alt+Enter supplements the running prompt")
+      : tr("app.s_ca4ce3f560", "Enter queues · Alt+Enter supplements the running prompt");
   } else {
     $("folge-hinweis").textContent = sendeHinweis(alteSendeBelegung());
   }
@@ -9597,7 +9597,7 @@ function zeigeFreigabe(offen) {
     : "";
   $("fr-inline-args").scrollTop = 0;
   if (aktuelleFreigabe?.unvollstaendig) {
-    $("fr-inline-fehler").textContent = "Freigabe gesperrt. Die Argumente sind nicht vollständig sichtbar.";
+    $("fr-inline-fehler").textContent = tr("app.s_961d0682ae", "Approval blocked. Arguments are not fully visible.");
   }
   if (offen) {
     bindeFreigabeKnopf("fr-inline-ja", aktuelleFreigabe, true, false);
@@ -9711,8 +9711,8 @@ const LOKALE_SLASH_BEFEHLE = {
   "/help": { aktion: "hilfe" },
   "/exit": { aktion: "hinweis", text: "Zum Beenden eines laufenden Auftrags bitte den Stopp-Knopf nutzen." },
   "/quit": { aktion: "hinweis", text: "Zum Beenden eines laufenden Auftrags bitte den Stopp-Knopf nutzen." },
-  "/login": { aktion: "hinweis", text: "An- und Abmeldung bitte direkt im Terminal durchführen (claude, codex oder agy login)." },
-  "/logout": { aktion: "hinweis", text: "An- und Abmeldung bitte direkt im Terminal durchführen (claude, codex oder agy login)." },
+  "/login": { aktion: "hinweis", text: tr("app.s_82e1dde36f", "Please sign in and out directly in the terminal (claude, codex, or agy login).") },
+  "/logout": { aktion: "hinweis", text: tr("app.s_82e1dde36f", "Please sign in and out directly in the terminal (claude, codex, or agy login).") },
   "/schedule": { aktion: "hinweis", text: "Zeitpläne funktionieren im Einzelaufruf nicht. Nutze dafür einen Systemd-Timer oder eine Aufgabe." }
 };
 
@@ -9744,7 +9744,7 @@ function sessionKomprimieren(fokus) {
   const lauf = D.letzter;
   const r = lauf ? D.runs.get(lauf) : null;
   if (!lauf || !r || z.sendet || folgeStartAusstehend(z) || laeuft(r.state)) {
-    const msg = "Session lässt sich nur bei einem geöffneten, beendeten Gespräch komprimieren.";
+    const msg = tr("app.s_f00026fc34", "Session can only be compacted for an open, finished conversation.");
     hinweisZeigen(msg);
     melde(msg);
     return;
@@ -9773,7 +9773,7 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
   } else if (cmd.aktion === "status") {
     if (quelle === "folge" && D.id) {
       layoutZoneSetzen("details", true);
-      melde("Status im Details-Bereich geöffnet.");
+      melde(tr("app.s_83d04bcfe4", "Status opened in details panel."));
     } else {
       geheZu("#/kontingente");
       ladeKontingente(true);
@@ -9783,14 +9783,14 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
       layoutZoneSetzen("arbeit", true);
       geheZu(reiterHash("aenderungen"));
     } else {
-      const msg = "Kein geöffneter Lauf für Änderungen.";
+      const msg = tr("app.s_7300def882", "No open run for changes.");
       hinweisZeigen(msg);
       melde(msg);
     }
   } else if (cmd.aktion === "modell") {
     const sel = $(quelle === "folge" ? "folge-modell" : "c-modell");
     if (sel) sel.focus();
-    melde("Modell direkt hier im Dropdown wählen.");
+    melde(tr("app.s_dbdc981edf", "Choose the model directly in this dropdown."));
   } else if (cmd.aktion === "einstellungen") {
     geheZu("#/einstellungen");
   } else if (cmd.aktion === "neu") {
@@ -9818,7 +9818,7 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
     if (quelle === "folge" && D.letzter) {
       sessionKomprimieren(cmd.argument || "");
     } else {
-      const msg = "Bitte zuerst ein laufendes/bestehendes Gespräch öffnen, um die Session zu komprimieren.";
+      const msg = tr("app.s_aeb1424a43", "Please open an active/existing conversation first to compact the session.");
       hinweisZeigen(msg);
       melde(msg);
     }
@@ -9873,7 +9873,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
     return;
   }
   if (Array.from(prompt).length > MAX_PROMPT) {
-    setzeFolgeFehler(z, key, "Der Auftrag ist zu lang (höchstens " + ZAHL.format(MAX_PROMPT) + " Zeichen).");
+    setzeFolgeFehler(z, key, tr("app.s_5193ea4e58", "The prompt is too long (at most ") + ZAHL.format(MAX_PROMPT) + " Zeichen).");
     return;
   }
   const anhangFehler = anhangGrund("f");
@@ -10723,7 +10723,7 @@ function markiereKeineAenderung(r, daten) {
   if (soll && !r.keineNode) {
     const k = el("p", "keine-aenderung");
     k.appendChild(ikone("alert"));
-    k.appendChild(el("span", "", "In diesem Auftrag wurde keine Datei geändert."));
+    k.appendChild(el("span", "", tr("app.s_c0c6866b76", "No file was changed in this prompt.")));
     r.keineNode = k;
     if (r.ergebnisNode) {
       r.ergebnisNode.after(k);
@@ -10762,7 +10762,7 @@ function baueAuftrag(text, anhaenge, ts, bilder, notizen, zurueckgehalten) {
   setzeText(k, "text", text);
   feld(k, "text").hidden = !text.trim();
   if (Array.isArray(anhaenge) && anhaenge.length) {
-    setzeText(k, "anhaenge", "Anhänge: " + anhaenge.join(", "));
+    setzeText(k, "anhaenge", tr("app.s_fe0ec369cf", "Attachments: ") + anhaenge.join(", "));
     feld(k, "anhaenge").hidden = false;
   }
   if (Array.isArray(notizen) && notizen.length) {
@@ -10779,7 +10779,7 @@ function baueAuftrag(text, anhaenge, ts, bilder, notizen, zurueckgehalten) {
       return titel ? (sicht ? titel + " (" + sicht + ")" : titel) : "";
     }).filter(Boolean);
     if (teile.length) {
-      setzeText(k, "zurueckgehalten", "zurückgehalten: " + teile.join(", "));
+      setzeText(k, "zurueckgehalten", tr("app.s_11905f8ffc", "held back: ") + teile.join(", "));
       feld(k, "zurueckgehalten").hidden = false;
     }
   }
@@ -10846,9 +10846,9 @@ async function kopiere(text, knopf, ikoneSlot, label) {
   const alt = label.dataset.old || label.textContent;
   label.dataset.old = alt;
   if (!ok) {
-    label.textContent = "Kopieren nicht möglich";
+    label.textContent = tr("app.s_d5bb0cb3b2", "Could not copy");
     knopf.classList.add("fehler");
-    toast("Kopieren nicht möglich", true);
+    toast(tr("app.s_d5bb0cb3b2", "Could not copy"), true);
   } else {
     setzeIkone(ikoneSlot, "check");
     label.textContent = "Kopiert";
@@ -10866,13 +10866,13 @@ function beitragVerknuepfen(k, quelle, inhalt) {
   feld(k, "verweis").addEventListener("click", () => {
     const ziel = $("folge-prompt");
     if (ziel.disabled || !ziel.getClientRects().length) {
-      toast("Der Folgeauftrag ist derzeit nicht verfügbar.", true);
+      toast(tr("app.s_336fb0b478", "Follow-up prompt is currently unavailable."), true);
       return;
     }
     const kopf = "[" + quelle + "]\n";
     const platz = MAX_PROMPT - ziel.value.length - kopf.length - 4;
     if (platz < 1) {
-      toast("Im Auftrag ist kein Platz für einen Verweis.", true);
+      toast(tr("app.s_36a6fa573b", "No room left in the prompt for a reference."), true);
       return;
     }
     const text = inhalt();
@@ -11267,14 +11267,14 @@ function uebersetzeEnde(detail) {
 /* Feste Kurztexte der Kategorien (wie `llama::Kategorie::meldung`; ein Rust-Test prüft den Gleichstand) */
 const LLAMA_KATEGORIEN = {
   model_unreadable: "Modell-Datei nicht lesbar oder nicht bindbar",
-  model_invalid: "Modell-Datei ungültig (keine geprüfte GGUF-Datei)",
+  model_invalid: tr("app.s_c75d64e997", "Invalid model file (not a verified GGUF file)"),
   clone_lock_busy: "Modell-Klon wird gerade von einem anderen Start verwaltet",
-  reflink_missing: "Modell liegt in einem beschreibbaren Ordner ohne Reflink-Unterstützung",
+  reflink_missing: tr("app.s_5aa0b22064", "Model lives in a writable folder without reflink support"),
   filesystem: "Dateisystemfehler bei Modell-Bindung oder Klon",
   server_start_failed: "Server-Start fehlgeschlagen",
   timeout: "Frist abgelaufen",
   aborted: "Abgebrochen",
-  config_invalid: "Konfiguration oder Eingabe ungültig",
+  config_invalid: tr("app.s_e05081915d", "Invalid configuration or input"),
   server_unknown: "Server unbekannt oder nicht verwaltet",
   busy: "Port oder GPU ist belegt",
   unknown: "Aktion fehlgeschlagen"
@@ -11302,7 +11302,7 @@ const ENDE_TEXTE = {
   killed: { text: "Abgebrochen", kind: "stop" },
   timeout: { text: "Zeitlimit erreicht", kind: "err" },
   orphaned: { text: "Verwaist", kind: "unk" },
-  crashed: { text: "Abgestürzt", kind: "err" },
+  crashed: { text: tr("app.s_8076ab5a0a", "Crashed"), kind: "err" },
   unknown: { text: "Unklar beendet", kind: "unk" }
 };
 
@@ -11375,18 +11375,18 @@ function baueEreignis(ev) {
         ziel.push(bytesText(p.bytes));
       }
       if (n(p.conflicts_overridden) > 0) {
-        ziel.push(n(p.conflicts_overridden) + (n(p.conflicts_overridden) === 1 ? " Konflikt überschrieben" : " Konflikte überschrieben"));
+        ziel.push(n(p.conflicts_overridden) + (n(p.conflicts_overridden) === 1 ? tr("app.s_fa355c3ae8", " conflict overwritten") : tr("app.s_74caf51886", " conflicts overwritten")));
       }
       return ereignisKnoten(
         ev,
-        "Änderungen übernommen: " + n(p.files_new) + " neu, " + n(p.files_changed) + " geändert, " + n(p.files_deleted) + " gelöscht",
+        tr("app.s_822878c941", "Changes applied: ") + n(p.files_new) + " neu, " + n(p.files_changed) + tr("app.s_8bd29e40f2", " changed, ") + n(p.files_deleted) + tr("app.s_34affbfba2", " deleted"),
         "check",
         { class: "ende aend-ev z-ok", target: ziel.join(" · ") }
       );
     }
     case "changes_discarded": {
       const n = typeof p.files === "number" ? p.files : 0;
-      return ereignisKnoten(ev, "Änderungen verworfen (" + n + (n === 1 ? " Datei)" : " Dateien)"), "ban", { class: "ende aend-ev z-stop" });
+      return ereignisKnoten(ev, tr("app.s_7e40f6bf3a", "Changes discarded (") + n + (n === 1 ? " Datei)" : " Dateien)"), "ban", { class: "ende aend-ev z-stop" });
     }
     case "approval_requested":
       return ereignisKnoten(ev, "Freigabe angefragt", "alert", {
@@ -11395,7 +11395,7 @@ function baueEreignis(ev) {
       });
     case "approval_decided": {
       const erlaubt = p.decision === "allow";
-      const von = { terminal: "Terminal", cli: "CLI", web: "Arbeitsfläche", timeout: "Frist abgelaufen", policy: "ohne Entscheider" }[p.decided_by] || String(p.decided_by || "");
+      const von = { terminal: "Terminal", cli: "CLI", web: tr("app.s_bf7e1a0699", "Workspace"), timeout: "Frist abgelaufen", policy: "ohne Entscheider" }[p.decided_by] || String(p.decided_by || "");
       return ereignisKnoten(ev, erlaubt ? "Freigabe erteilt" : "Freigabe abgelehnt", erlaubt ? "check" : "ban", {
         class: "ende " + (erlaubt ? "z-ok" : "z-stop"),
         target: von
@@ -11405,9 +11405,9 @@ function baueEreignis(ev) {
       // Steht bereits als Block "Auftrag" am Anfang der Zeitleiste.
       return null;
     case "routing_decision":
-      return ereignisKnoten(ev, "Routing", "route", { dim: true, target: unbekannt(p.chosen) ? "" : "gewählt: " + backendName(p.chosen) });
+      return ereignisKnoten(ev, "Routing", "route", { dim: true, target: unbekannt(p.chosen) ? "" : tr("app.s_e24667a431", "selected: ") + backendName(p.chosen) });
     case "run_resolved":
-      return ereignisKnoten(ev, "Lauf aufgelöst", "flag", {
+      return ereignisKnoten(ev, tr("app.s_c19e4c4872", "Run resolved"), "flag", {
         dim: true,
         target: [p.state, p.reason].filter((x) => !unbekannt(x)).join(" · ")
       });
@@ -11438,11 +11438,11 @@ function befehlText(eingabe) {
 
 const SCHRITT_STATUS_TEXT = {
   pending: { text: "offen", klasse: "schritt-offen", ikone: "t-open" },
-  in_progress: { text: "läuft", klasse: "schritt-laeuft", ikone: "t-run" },
+  in_progress: { text: tr("app.s_bf662880f5", "running"), klasse: "schritt-laeuft", ikone: "t-run" },
   done: { text: "erledigt", klasse: "schritt-erledigt", ikone: "t-done" },
   completed: { text: "erledigt", klasse: "schritt-erledigt", ikone: "t-done" },
-  skipped: { text: "übersprungen", klasse: "schritt-uebersprungen", ikone: "t-skip" },
-  cancelled: { text: "übersprungen", klasse: "schritt-uebersprungen", ikone: "t-skip" },
+  skipped: { text: tr("app.s_f311a8073a", "skipped"), klasse: "schritt-uebersprungen", ikone: "t-skip" },
+  cancelled: { text: tr("app.s_f311a8073a", "skipped"), klasse: "schritt-uebersprungen", ikone: "t-skip" },
   failed: { text: "fehlgeschlagen", klasse: "schritt-fehler", ikone: "t-err" }
 };
 
@@ -11739,7 +11739,7 @@ function codexAgentenstand(events, laufAktiv, aktiveLaeufe) {
   const agenten = new Map();
   const gemeldet = new Set();
   const nachrichten = [];
-  const aktionen = { spawn_agent: "Delegation", send_input: "Nachricht", wait: "Statusabfrage", close_agent: "Schließen" };
+  const aktionen = { spawn_agent: "Delegation", send_input: "Nachricht", wait: "Statusabfrage", close_agent: tr("app.s_44424b1870", "Close") };
   for (const ev of events) {
     if (ev?.codex_collaboration !== true || !Array.isArray(ev.codex_agents) || !ev.payload) continue;
     const call = ev.type === "tool_call";
@@ -12015,7 +12015,7 @@ function extrahierenAktivitaet(events, laufAktiv, aktiveLaeufe) {
             von: rolle,
             an: akteurNameAufloesen(ev.actor_id, idZuName) || "Koordinator",
             art: "ergebnis",
-            artText: erg.fehler ? "Fehler" : "Rückmeldung",
+            artText: erg.fehler ? "Fehler" : tr("app.s_1e9ae428cd", "Reply"),
             kurz: reinesKuerzen(erg.output, 140),
             inhalt: erg.output,
             meta: dauerMs !== null ? "Dauer: " + reineKurzDauer(dauerMs) : "",
@@ -12295,7 +12295,7 @@ const SUBAGENT_STATUS_TEXT = {
   nicht_gefunden: { text: "zuletzt nicht gefunden", klasse: "schritt-offen", ikone: "t-open" },
   zuletzt_aktiv: { text: "zuletzt aktiv", klasse: "schritt-offen", ikone: "t-open" },
   beendet: { text: "beendet", klasse: "schritt-erledigt", ikone: "t-done" },
-  laeuft: { text: "läuft", klasse: "schritt-laeuft", ikone: "t-run" },
+  laeuft: { text: tr("app.s_bf662880f5", "running"), klasse: "schritt-laeuft", ikone: "t-run" },
   fertig: { text: "fertig", klasse: "schritt-erledigt", ikone: "t-done" },
   fehler: { text: "fehler", klasse: "schritt-fehler", ikone: "t-err" }
 };
@@ -12593,7 +12593,7 @@ function schwarmNachrichten(runs) {
           const absender = name === "send_message" && !unbekannt(session) ? session : ev.actor_id;
           if (!unbekannt(absender)) post.von = absender;
         }
-        if (!post.ziele.length && ["send_message", "SendMessage"].includes(name)) post.ziele.push("Empfänger unbekannt");
+        if (!post.ziele.length && ["send_message", "SendMessage"].includes(name)) post.ziele.push(tr("app.s_8cc2911a77", "Unknown recipient"));
         let seq;
         if (name === "post_message" && erg?.is_error === false) {
           const nummer = /^recorded on the board as #(\d+)\b/i.exec(erg.output);
@@ -12720,7 +12720,7 @@ function baueWerkzeug(ev, p) {
   const k = ereignisKnoten(ev, istBefehl ? "Befehl" : browser ? browser.text : anzeige.label, iko, {
     class: istBefehl ? "werkzeug befehl" : browser ? "werkzeug browser-schritt" : "werkzeug",
     target: istBefehl ? "$ " + kuerzen(befehlText(p.input).replace(/\s+/g, " "), 200) : browser ? kuerzen(browser.url, 160) : anzeige.target,
-    status: "läuft …",
+    status: tr("app.s_3e4dd76dfa", "running …"),
     fuellen: (knoten) => fuelleWerkzeugKoerper(knoten)
   });
   k.istBefehl = istBefehl;
@@ -12833,12 +12833,12 @@ const BEFEHL_ZEILEN = 12;
    Markierungen der Werkzeuge oder des Providers erklären einen Ausschnitt. */
 function kuerzungsHinweis(ausgabe) {
   if (/^\[Kompakte Ausgabe fuer /u.test(ausgabe) && /^\[Vollständige Ausgabe \(\d+ Zeilen, \d+ Bytes\) gespeichert unter:/mu.test(ausgabe)) {
-    return "Das Protokoll enthält einen Ausschnitt. Der Pfad zur vollständigen Ausgabe steht im Ergebnis.";
+    return tr("app.s_733e7a9229", "The log contains an excerpt. The path to the full output is in the result.");
   }
   if (/^\.\.\.\[\d+ Bytes gekürzt\]\.\.\.$/mu.test(ausgabe)
       || /^\[Hinweis: Auslagerung auf Platte fehlgeschlagen; \d+ Zeilen \/ \d+ Bytes gekürzt\]$/mu.test(ausgabe)
       || /^\[\.\.\. (?:gekürzt durch Kontext-Hygiene: ursprünglich \d+ Bytes; bei Bedarf erneut laden|hart gekürzt bei ContextLength: ursprünglich \d+ Bytes)\]$/mu.test(ausgabe)) {
-    return "Das Protokoll kennzeichnet diese Ausgabe als gekürzt.";
+    return tr("app.s_676bc1a02a", "The log marks this output as truncated.");
   }
   return "";
 }
@@ -13925,7 +13925,7 @@ function aktualisiereReiter() {
   reiterRoving($("d-reiter"));
   const sichtbar = Array.from(document.querySelectorAll("#d-reiter [role=tab]")).filter((k) => !k.hidden);
   $("arbeit-leer").textContent = sichtbar.length
-    ? "Wähle oben einen Reiter: " + sichtbar.map((k) => k.firstElementChild ? k.firstElementChild.textContent : k.textContent).join(", ") + "."
+    ? tr("app.s_404f4607b0", "Choose a tab above: ") + sichtbar.map((k) => k.firstElementChild ? k.firstElementChild.textContent : k.textContent).join(", ") + "."
     : "Änderungen, Vorschau und Ergebnisse des gewählten Laufs erscheinen hier, sobald es sie gibt.";
   if (D.reiter === "aenderungen" && !hatAend && D.aend.geladen) {
     geheZu(verlaufHash());
@@ -14045,7 +14045,7 @@ function terminalNeu() {
    wie die Antworten (mdBauen). Pfade, Ordnernamen und Kopfdaten sieht die Oberfläche nie. */
 
 const WISSEN_ALTER = 30 * 1000;
-const WISSEN_SICHT = { privat: "privat", firma: "Firma", oeffentlich: "öffentlich" };
+const WISSEN_SICHT = { privat: "privat", firma: "Firma", oeffentlich: tr("app.s_0907964877", "public") };
 
 const W = {
   daten: null,
@@ -14105,13 +14105,13 @@ function wissenMetaText(n, mitStand) {
     teile.push("≠ Widerspruch");
   } else if (n.state === "bestaetigt") {
     const am = n.confirmed_on ? " " + wissenDatumKurz(n.confirmed_on) : "";
-    teile.push(n.changed_since_confirmation ? "bestätigt" + am + ", seither geändert" : "bestätigt" + am);
+    teile.push(n.changed_since_confirmation ? tr("app.s_ef789de878", "confirmed") + am + tr("app.s_2e0a09eb80", ", changed since then") : tr("app.s_ef789de878", "confirmed") + am);
   } else {
     teile.push("Entwurf");
   }
   teile.push(WISSEN_SICHT[n.visibility] || "");
   if (n.kind === "aktuell") {
-    teile.push(n.project ? "gehört zu " + n.project + (n.project_set ? "" : " (abgeleitet)") : "Allgemein");
+    teile.push(n.project ? tr("app.s_dbf0767414", "belongs to ") + n.project + (n.project_set ? "" : " (abgeleitet)") : "Allgemein");
   } else {
     teile.push("nur lesbar, nicht aktuell");
   }
@@ -14119,7 +14119,7 @@ function wissenMetaText(n, mitStand) {
     teile.push("veraltet");
   }
   if (n.later_until) {
-    teile.push("zurückgestellt bis " + wissenDatum(n.later_until));
+    teile.push(tr("app.s_67f305afed", "deferred until ") + wissenDatum(n.later_until));
   }
   if (mitStand && n.updated) {
     teile.push("Stand " + wissenDatum(n.updated));
@@ -14305,7 +14305,7 @@ function wissenAuswahlAnwenden() {
   });
   const leiste = $("w-auswahl-leiste");
   leiste.hidden = W.auswahl.size === 0;
-  $("w-auswahl-zahl").textContent = W.auswahl.size + " ausgewählt";
+  $("w-auswahl-zahl").textContent = W.auswahl.size + tr("app.s_d4dcf8adce", " selected");
   $("w-auswahl-spaeter").disabled = W.batchSchreibt;
   $("w-auswahl-verwerfen").disabled = W.batchSchreibt;
   $("w-auswahl-aufheben").disabled = W.batchSchreibt;
@@ -14373,7 +14373,7 @@ async function wissenAuswahlSpaeter() {
     W.anker = "";
     const anzahl = ids.length;
     hinweisZeigen(
-      (anzahl === 1 ? "1 Notiz" : anzahl + " Notizen") + " zurückgestellt bis " + wissenDatum(a.until),
+      (anzahl === 1 ? "1 Notiz" : anzahl + " Notizen") + tr("app.s_0f38ee1b25", " deferred until ") + wissenDatum(a.until),
       async () => {
         try {
           const zurueck = {};
@@ -14439,7 +14439,7 @@ function wissenZeile(n, woerter, snippet) {
     haken.type = "checkbox";
     haken.className = "w-haken";
     haken.checked = W.auswahl.has(n.id);
-    haken.ariaLabel = "Notiz " + n.title + " auswählen";
+    haken.ariaLabel = "Notiz " + n.title + tr("app.s_5cb859fc5b", " select");
     haken.addEventListener("click", (ereignis) => {
       ereignis.stopPropagation();
       if (ereignis.shiftKey) {
@@ -14556,7 +14556,7 @@ function wissenUebersichtBauen(ziel) {
       }, (ul) => {
         if (name && W.daten.writable && W.daten.writable.length) {
           const li = el("li", "w-eintrag");
-          const k = el("button", "w-brot-knopf", "Durchsicht für " + name);
+          const k = el("button", "w-brot-knopf", tr("app.s_2ead50999b", "Review for ") + name);
           k.type = "button";
           k.addEventListener("click", () => geheZu(durchsichtHash(name)));
           li.appendChild(k);
@@ -14608,7 +14608,7 @@ function wissenSucheBauen(ziel) {
     );
   }
   if (s.truncated) {
-    ziel.appendChild(el("p", "feld-info", "Die Trefferliste ist gekürzt. Enger suchen zeigt den Rest."));
+    ziel.appendChild(el("p", "feld-info", tr("app.s_77fdfa1b93", "The result list is truncated. Narrow your search to see the rest.")));
   }
   return q !== "";
 }
@@ -14824,7 +14824,7 @@ function renderWissen() {
       $("w-editor").hidden = true;
       $("w-text").hidden = false;
       leeren($("w-text"));
-      $("w-text").appendChild(wissenZustandKarte(W.notizFehler, "", "Zur Übersicht", () => wissenGehe({ v: "uebersicht" })));
+      $("w-text").appendChild(wissenZustandKarte(W.notizFehler, "", tr("app.s_90d08e27d5", "Back to overview"), () => wissenGehe({ v: "uebersicht" })));
     } else {
       W.notizSig = "";
       t.textContent = "Notiz wird geladen …";
@@ -14858,7 +14858,7 @@ function renderWissen() {
     return;
   }
   if (!W.daten.configured) {
-    zustand.appendChild(wissenZustandKarte("Registry nicht eingerichtet", "Den Ordner mit dem Wissen legst du in den Einstellungen fest.", "Einstellungen öffnen", () => geheZu("#/einstellungen")));
+    zustand.appendChild(wissenZustandKarte("Registry nicht eingerichtet", "Den Ordner mit dem Wissen legst du in den Einstellungen fest.", tr("app.s_dd5e857e5d", "Open settings"), () => geheZu("#/einstellungen")));
     return;
   }
   if (W.fehler) {
@@ -14873,9 +14873,9 @@ function renderWissen() {
     if (W.sucheFehler) {
       zustand.appendChild(wissenZustandKarte("Suche fehlgeschlagen", W.sucheFehler, "", null));
     } else if (!W.suche) {
-      zustand.appendChild(el("p", "feld-info", "Suche läuft …"));
+      zustand.appendChild(el("p", "feld-info", tr("app.s_6cb94f7c58", "Searching …")));
     } else if (!wissenSucheBauen(gruppen)) {
-      zustand.appendChild(el("p", "feld-info", "Keine Treffer für „" + q + "“ in Titeln und Texten."));
+      zustand.appendChild(el("p", "feld-info", tr("app.s_d59e4f4338", "No matches for “") + q + "“ in Titeln und Texten."));
     }
     wissenAuswahlAnwenden();
     return;
@@ -14891,7 +14891,7 @@ function renderWissen() {
     W.anker = "";
   }
   const bestaetigt = alle.filter((n) => n.state === "bestaetigt").length;
-  zaehler.textContent = alle.length + (alle.length === 1 ? " Notiz" : " Notizen") + " · " + bestaetigt + " bestätigt";
+  zaehler.textContent = alle.length + (alle.length === 1 ? " Notiz" : " Notizen") + " · " + bestaetigt + tr("app.s_a8ae1e6c77", " confirmed");
   const schreibbar = Array.isArray(W.daten.writable) && W.daten.writable.length > 0;
   $("w-werkzeuge").hidden = !schreibbar;
   if (!alle.length) {

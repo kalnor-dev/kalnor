@@ -6934,10 +6934,11 @@ fn liste_nach_projekt_gruppiert_jedes_gespraech_einmal() {
     }
     let verzeichnis = tempfile::tempdir().expect("Tempdir");
     let datei = verzeichnis.path().join("lauf.js");
+    let s_tr = "function tr(_k, f, p) { if (typeof f === 'string' && p) { let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{' + k + '}').join(String(v)); return t; } return f; }\n";
     fs::write(
         &datei,
         format!(
-            "/* ---------- Liste nach Projekt: Logik ----------{logik}\n{}",
+            "{s_tr}/* ---------- Liste nach Projekt: Logik ----------{logik}\n{}",
             include_str!("js/liste_projekte.js")
         ),
     )
@@ -7114,10 +7115,11 @@ fn waehrung_formatierung_zwei_nachkommastellen_und_umrechnung() {
     }
     let verzeichnis = tempfile::tempdir().expect("Tempdir");
     let datei = verzeichnis.path().join("lauf.js");
+    let s_tr = "function tr(_k, f, p) { if (typeof f === 'string' && p) { let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{' + k + '}').join(String(v)); return t; } return f; }\n";
     fs::write(
         &datei,
         format!(
-            "/* ---------- Waehrung: Logik ----------{logik}\n{}",
+            "{s_tr}/* ---------- Waehrung: Logik ----------{logik}\n{}",
             include_str!("js/waehrung.js")
         ),
     )
@@ -11291,6 +11293,7 @@ function knoten(tag) {{
     remove() {{ this.entfernt = true; }} }};
 }}
 const document = {{ createElement: knoten }};
+function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}
 /*{code}
 const lauf = D.runs.get("R");
 const ledger = (...texte) => {{ lauf.daten.events = texte.map((t) => ({{ type: "assistant_text", payload: {{ text: t }} }})); }};
@@ -11326,7 +11329,7 @@ assert.deepStrictEqual(sichtbar(), []);
 lauf.state = "failed";
 liveNachfuehren(lauf);
 liveZeichnen(lauf);
-assert.deepStrictEqual(sichtbar(), ["halber Satz|unvollständig"]);
+assert.deepStrictEqual(sichtbar(), ["halber Satz|incomplete"]);
 
 // Teiltext im Ledger (partial, contract 0.25.0): ersetzt das abgebrochene Segment, kein Doppeltext.
 lauf.daten.events.push({{ type: "assistant_text", payload: {{ text: "halber Satz", partial: true }} }});
@@ -16421,7 +16424,7 @@ fn wissen_stufe_c_und_b_reste_ui_und_csp() {
         "/api/knowledge/discard-batch",
         "/api/knowledge/later",
         "mitgegeben: ",
-        "zurückgehalten: ",
+        "held back: ",
         "withheld_notes",
     ] {
         assert!(js.contains(muster), "app.js ohne {muster}");
@@ -18384,7 +18387,7 @@ fn detail_json_liefert_git_stand_und_ui_hat_branch_und_arbeitskopie_status() {
         assert!(html.contains(marker), "index.html ohne {marker}");
     }
     assert!(js.contains("git.branch"));
-    assert!(js.contains("Arbeitskopie: 0 Änderungen"));
+    assert!(js.contains("Workcopy: 0 changes"));
 
     let (_verz, daten, cwd, home) = neues_umfeld();
     assert!(
@@ -18682,7 +18685,8 @@ fn details_aktivitaet_bereich_und_subagenten_erkennung() {
         .expect("leereAktivitaet");
     let helper_js = &js[slice_start..slice_end];
     let script = format!(
-        "function unbekannt(v) {{ return v === undefined || v === null || v === 'unknown'; }}\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
+         function unbekannt(v) {{ return v === undefined || v === null || v === 'unknown'; }}\n\
          function kuerzen(s, n) {{ return String(s || '').slice(0, n); }}\n\
          function werkzeugZiel() {{ return ''; }}\n\
          {helper_js}\n\
@@ -18864,7 +18868,8 @@ fn quota_darstellung_und_usage_befehl() {
         ..js.find("async function sendeFolge(").expect("sendeFolge")];
 
     let script = format!(
-        "function mkNode(cls) {{\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
+         function mkNode(cls) {{\n\
            const classes = new Set(cls ? cls.split(/\\s+/).filter(Boolean) : []);\n\
            return {{\n\
              children: [],\n\
@@ -18963,7 +18968,7 @@ fn quota_darstellung_und_usage_befehl() {
          if (!feld(werte.children[2], 'wert').textContent.includes('100 % frei')) {{\n\
            throw new Error('0%-Grenzfall unerwartet: ' + feld(werte.children[2], 'wert').textContent);\n\
          }}\n\
-         if (!feld(werte.children[3], 'wert').textContent.includes('0 % frei') || !feld(werte.children[3], 'fuellung').classList.has('stufe-kritisch')) {{\n\
+         if (!feld(werte.children[3], 'wert').textContent.includes('0 % free') || !feld(werte.children[3], 'fuellung').classList.has('stufe-kritisch')) {{\n\
            throw new Error('100%-Grenzfall / stufe-kritisch unerwartet: ' + feld(werte.children[3], 'wert').textContent);\n\
          }}\n\
          if (!feld(werte.children[4], 'wert').textContent.includes('49 % frei')) {{\n\
@@ -19113,7 +19118,8 @@ fn lokale_slash_befehle_und_ui_profil_generator() {
         ..js.find("const EIN_UI_PROFIL =").expect("EIN_UI_PROFIL")];
 
     let script = format!(
-        "{s_slash}\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
+         {s_slash}\n\
          {s_profil}\n\
          const erwartet = [\n\
            ['/usage', 'kontingente'], ['/quota', 'kontingente'], ['/cost', 'kosten'],\n\
@@ -19523,7 +19529,8 @@ fn glossar_und_wort_erklaeren_sowie_harness_woerter_verbot() {
     let s_slice = &js[s_start..s_ende];
 
     let script = format!(
-        "{g_slice}\n{s_slice}\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
+         {g_slice}\n{s_slice}\n\
          const assert = require('assert');\n\
          assert.strictEqual(glossarNormalisiere('  „Sandbox“! '), 'Sandbox');\n\
          assert.strictEqual(glossarNormalisiere('<script>'), 'script');\n\
@@ -19846,6 +19853,7 @@ fn schwarm_kommunikation_und_working_task_icons_vollstaendig() {
 
     let script = format!(
         "const assert = require('assert');\n\
+         function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
          function unbekannt(v) {{ return v === undefined || v === null || v === 'unknown'; }}\n\
          function kuerzen(s, n) {{ return String(s || '').slice(0, n); }}\n\
          function werkzeugZiel() {{ return ''; }}\n\
@@ -20001,7 +20009,8 @@ fn befehlsliste_und_slash_vervollstaendigung() {
         .expect("LOKALE_SLASH_BEFEHLE")
         ..js.find("async function sendeFolge(").expect("sendeFolge")];
     let script = format!(
-        "{logik}\n\
+        "function tr(_k, f, p) {{ if (typeof f === 'string' && p) {{ let t = f; for (const [k, v] of Object.entries(p)) t = t.split('{{' + k + '}}').join(String(v)); return t; }} return f; }}\n\
+         {logik}\n\
          {slash_parser}\n\
          const assert = require('assert');\n\
          assert.deepStrictEqual(slashSuche('/', 1), {{ start: 0, ende: 1, query: '' }});\n\

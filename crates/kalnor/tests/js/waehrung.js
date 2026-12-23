@@ -37,10 +37,10 @@ assert.strictEqual(g.title, "82,74 CNY, Kurs EZB 21.11.2026");
 // Unbekannte Waehrung oder kein Kurs: Original, Hinweis im Titel.
 g = geldFormat(3, "XYZ", eur);
 assert.strictEqual(g.text, "3,00 XYZ");
-assert.strictEqual(g.title, "Kurs nicht verfügbar");
+assert.strictEqual(g.title, "Exchange rate unavailable");
 g = geldFormat(19.99, "USD", ohne);
 assert.strictEqual(g.text, "19,99 $");
-assert.strictEqual(g.title, "Kurs nicht verfügbar");
+assert.strictEqual(g.title, "Exchange rate unavailable");
 
 // Kleinstbetraege nie als 0,00.
 assert.strictEqual(geldFormat(0.001, "USD", usd).text, "< 0,01 $");
