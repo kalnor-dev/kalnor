@@ -61,6 +61,11 @@ pub fn routing_policy_version(text: &str) -> String {
 
 /// Parst einen positiven USD-Betrag exakt als ganzzahlige Mikro-USD (ohne Gleitkomma,
 /// hoechstens 6 Nachkommastellen).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn der Betrag leer, negativ, ungültig formatiert ist
+/// oder mehr als 6 Nachkommastellen bzw. einen Überlauf enthält.
 pub fn usd_mikro_parsen(text: &str) -> Result<u64, String> {
     let sauber = text.trim();
     if sauber.is_empty() {
@@ -134,17 +139,24 @@ pub struct AutoRouteOptionen {
 /// Ein Kandidat in der Einzellauf-Router-Entscheidung (inkl. Filtergrund).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoKandidat {
+    /// Eindeutige Kennung des Router-Kandidaten.
     pub id: String,
+    /// Optionaler Filtergrund, falls der Kandidat ausgeschlossen wurde.
     pub gefiltert: Option<String>,
 }
 
 /// Ergebnis einer Einzellauf-Entscheidung des Auto-Routers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AutoEntscheidung {
+    /// Abgeleitete Aufgabenklasse (z. B. `routine`, `complex`).
     pub aufgabenklasse: String,
+    /// Ausgewählter Kandidat, sofern einer geeignet war.
     pub wahl: Option<Wahl>,
+    /// Ablehnungsgrund, falls kein Kandidat gewählt werden konnte.
     pub blockiert_grund: Option<String>,
+    /// Alle geprüften Kandidaten samt eventuellem Filtergrund.
     pub kandidaten: Vec<AutoKandidat>,
+    /// Protokolliertes `routing_decision`-Ereignis bei erfolgreicher Wahl.
     pub ereignis: Option<RoutingEntscheidung>,
 }
 
@@ -169,9 +181,24 @@ pub struct AutoRoutePlaner {
     bisher_ausgewichen: u64,
 }
 
+struct KandidatInfo {
+    id: String,
+    backend: Backend,
+    model: Option<String>,
+    effort: Option<String>,
+    tier: Option<u8>,
+    rank: u32,
+    gefiltert: Option<String>,
+}
+
 impl AutoRoutePlaner {
     /// Laedt Politik, Preistabelle, Ordnermerkmale sowie Messwerte und Kontingentstatus
     /// rein lesend aus dem Ledger (kein Netz, kein Schreiben).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn Politik, Preistabelle, Ledger, Ordnermerkmale
+    /// oder Planer-Optionen nicht gültig geladen werden können.
     pub fn laden(
         cwd: &Path,
         daten_verzeichnis: &Path,
@@ -204,6 +231,10 @@ impl AutoRoutePlaner {
     }
 
     /// Reiner Konstruktor ohne Dateisystem/Ledger-I/O (ideal fuer deterministische Tests).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn `max_tier` oder weitere Optionen ungültig sind.
     #[allow(clippy::too_many_arguments)]
     pub fn aus_komponenten(
         politik: Politik,
@@ -268,6 +299,10 @@ impl AutoRoutePlaner {
     }
 
     /// Erste deterministische Entscheidung fuer den Einzellauf.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn der Router keine Entscheidung berechnen kann.
     pub fn waehle_initial(&self) -> Result<AutoEntscheidung, String> {
         let kontext = self.kontext();
         let anfrage = Anfrage {
@@ -284,6 +319,11 @@ impl AutoRoutePlaner {
 
     /// Ausweichen (Sidestep) nach `rate_limited` oder `overloaded` auf den naechsten
     /// geeigneten Router-Kandidaten derselben Stufe.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn `ausfall_klasse` kein Sidestep-Auslöser ist oder
+    /// die erneute Router-Auswahl fehlschlägt.
     pub fn waehle_sidestep(
         &mut self,
         vorher: &Wahl,
@@ -392,30 +432,11 @@ impl AutoRoutePlaner {
         }
     }
 
-    fn loese_ohne_ketten_reviewer(
+    fn kandidaten_aus_json(
         &self,
-        roh: &Entscheidung,
-        anlass: RoutingAnlass,
+        json: &serde_json::Value,
         sidestep_stufe: Option<u8>,
-        after_failure: Option<NachAusfall>,
-    ) -> AutoEntscheidung {
-        let aufgabenklasse = roh.klasse().to_owned();
-        let json = roh.json();
-        let start_tier = self
-            .politik
-            .leiter(LeiterRolle::Implement, roh.klasse())
-            .map_or(1, |l| l.start_tier);
-
-        struct KandidatInfo {
-            id: String,
-            backend: Backend,
-            model: Option<String>,
-            effort: Option<String>,
-            tier: Option<u8>,
-            rank: u32,
-            gefiltert: Option<String>,
-        }
-
+    ) -> Vec<KandidatInfo> {
         let mut infos: Vec<KandidatInfo> = Vec::new();
         if let Some(liste) = json["candidates"].as_array() {
             for eintrag in liste {
@@ -463,6 +484,22 @@ impl AutoRoutePlaner {
                 });
             }
         }
+        infos
+    }
+
+    fn loese_ohne_ketten_reviewer(
+        &self,
+        roh: &Entscheidung,
+        anlass: RoutingAnlass,
+        sidestep_stufe: Option<u8>,
+        after_failure: Option<NachAusfall>,
+    ) -> AutoEntscheidung {
+        let aufgabenklasse = roh.klasse().to_owned();
+        let start_tier = self
+            .politik
+            .leiter(LeiterRolle::Implement, roh.klasse())
+            .map_or(1, |l| l.start_tier);
+        let infos = self.kandidaten_aus_json(&roh.json(), sidestep_stufe);
 
         // Deterministische Auswahl: bei Sidestep exakt dieselbe Stufe, sonst niedrigste
         // verfuegbare Stufe >= start_tier (Fallback auf hoechste darunter liegende Stufe).
@@ -544,6 +581,10 @@ impl AutoRoutePlaner {
     }
 
     /// Erzeugt eine kompakte, deterministische Text-Erklaerung fuer `kalnor run --route auto --explain`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die initiale Router-Entscheidung fehlschlägt.
     pub fn erklaeren_text(&self) -> Result<(String, bool), String> {
         let initial = self.waehle_initial()?;
         let mut out = String::new();

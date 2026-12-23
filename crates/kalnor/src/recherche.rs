@@ -34,6 +34,11 @@ pub fn erlaubt(werkzeug: &str) -> bool {
 }
 
 /// Prueft einen Aufruf hart; `Err` ist der Ablehnungsgrund (geht als Fehlerergebnis zum Modell).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn das Werkzeug nicht freigegeben ist, Argumente
+/// kein JSON-Objekt sind, unbekannte Schlüssel enthalten oder eine URL abgelehnt wird.
 pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
     let Some((_, schluessel)) = ERLAUBT.iter().find(|(n, _)| *n == werkzeug) else {
         return Err(format!(

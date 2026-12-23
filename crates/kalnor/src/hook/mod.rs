@@ -62,6 +62,11 @@ pub fn hooks_state_dir() -> PathBuf {
 
 /// Liest das Maschinenprofil (`desktop` oder `server`) aus `KALNOR_CONFIG/profile`,
 /// mit Uebergangs-Rueckfall auf `~/.config/aios/profile` nur bei `NotFound`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `HOME` fehlt, die Profildatei nicht lesbar ist
+/// oder ein unbekanntes Profil enthält.
 pub fn profil_lesen() -> Result<String, String> {
     let home = std::env::var_os("HOME")
         .filter(|s| !s.is_empty())
@@ -92,6 +97,10 @@ pub(crate) fn profil_lesen_in(konfig: Option<&Path>, home: &Path) -> Result<Stri
 }
 
 /// CLI-Dispatcher fuer `kalnor hook ...`.
+///
+/// # Errors
+///
+/// Derzeit fehlerfrei; gibt `Result` für die einheitliche CLI-Signatur zurück.
 pub fn ausfuehren(args: HookArgs) -> Result<i32, Fehler> {
     let code = match args.befehl {
         HookBefehl::SessionStart => session_start::ausfuehren(),

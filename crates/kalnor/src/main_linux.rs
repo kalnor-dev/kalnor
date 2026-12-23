@@ -24,8 +24,7 @@ use rustix::fs::Mode;
 #[path = "tray.rs"]
 mod tray;
 
-pub(super) fn main() -> ExitCode {
-    let argumente: Vec<OsString> = std::env::args_os().collect();
+fn sondermodus_pruefen(argumente: Vec<OsString>) -> Result<Vec<OsString>, ExitCode> {
     if argumente
         .get(1)
         .is_some_and(|wert| wert == TRAMPOLIN_MARKER)
@@ -46,127 +45,55 @@ pub(super) fn main() -> ExitCode {
     {
         let Some(name) = argumente.get(2).and_then(|n| n.to_str()) else {
             eprintln!("aufsicht: Servername fehlt");
-            return ExitCode::from(64);
+            return Err(ExitCode::from(64));
         };
-        return match kalnor::llama::lauf::aufsicht(name) {
+        return Err(match kalnor::llama::lauf::aufsicht(name) {
             Ok(code) => ExitCode::from(code as u8),
             Err(fehler) => {
                 melde(&fehler);
                 ExitCode::from(1)
             }
-        };
+        });
     }
 
-    if argumente.get(1).is_some_and(|wert| wert == WERKZEUG_MARKER) {
-        match werkzeug_modus_ausfuehren(Zugriff::Lesen) {
-            Ok(()) => return ExitCode::SUCCESS,
-            Err(fehler) => {
-                melde(format!("Werkzeug: {fehler}"));
-                return ExitCode::from(1);
-            }
-        }
-    }
-
-    if argumente
-        .get(1)
-        .is_some_and(|wert| wert == WERKZEUG_MARKER_SCHREIBEN)
-    {
-        match werkzeug_modus_ausfuehren(Zugriff::Schreiben) {
-            Ok(()) => return ExitCode::SUCCESS,
-            Err(fehler) => {
-                melde(format!("Werkzeug: {fehler}"));
-                return ExitCode::from(1);
-            }
-        }
-    }
-
-    if argumente
-        .get(1)
-        .is_some_and(|wert| wert == WERKZEUG_MARKER_AUSFUEHREN)
-    {
-        match werkzeug_modus_ausfuehren(Zugriff::Ausfuehren) {
-            Ok(()) => return ExitCode::SUCCESS,
-            Err(fehler) => {
-                melde(format!("Werkzeug: {fehler}"));
-                return ExitCode::from(1);
-            }
-        }
-    }
-
-    // Eigene Daten (Ledger, PID-, Rohstromdateien) unabhaengig vom Aufruf
-    // mit Nur-Owner-Rechten anlegen.
-    rustix::process::umask(Mode::from_bits_truncate(0o077));
-
-    // Ohne Befehl startet die interaktive Unterhaltung (`kalnor` = `kalnor chat`).
-    let mut aufruf = argumente;
-    if aufruf.len() == 1 {
-        aufruf.push(OsString::from("chat"));
-    }
-    let cli = match Cli::try_parse_from(aufruf) {
-        Ok(cli) => cli,
-        Err(fehler)
-            if matches!(
-                fehler.kind(),
-                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
-            ) =>
-        {
-            let _ = fehler.print();
-            return ExitCode::SUCCESS;
-        }
-        Err(fehler) if fehler.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
-            let _ = fehler.print();
-            return ExitCode::from(2);
-        }
-        Err(fehler) => {
-            melde(clap_fehler_text(&fehler));
-            return ExitCode::from(2);
-        }
+    let werkzeug_zugriff = match argumente.get(1).and_then(|wert| wert.to_str()) {
+        Some(WERKZEUG_MARKER) => Some(Zugriff::Lesen),
+        Some(WERKZEUG_MARKER_SCHREIBEN) => Some(Zugriff::Schreiben),
+        Some(WERKZEUG_MARKER_AUSFUEHREN) => Some(Zugriff::Ausfuehren),
+        _ => None,
     };
-
-    // Rechte der Kalnor-Ordner pruefen und bei Bedarf reparieren.
-    if let Err(fehler) = kalnor::rechte::start_pruefung() {
-        melde(&fehler);
-        return ExitCode::from(fehler.exit_code() as u8);
-    }
-
-    #[cfg(target_os = "linux")]
-    tray::bei_interaktivem_start(&cli.befehl);
-
-    let ergebnis = match cli.befehl {
-        Befehl::Katalog(args) => befehle::katalog(args),
-        Befehl::Run(args) => {
-            if args.explain {
-                let abbruch = Abbruch::neu();
-                befehle::run(args, &abbruch)
-            } else {
-                let abbruch = Abbruch::neu();
-                let signale = match Signale::installieren(abbruch.clone()) {
-                    Ok(signale) => signale,
-                    Err(fehler) => {
-                        melde(&fehler);
-                        return ExitCode::from(fehler.exit_code() as u8);
-                    }
-                };
-                let ergebnis = befehle::run(args, &abbruch);
-                drop(signale);
-                ergebnis
+    if let Some(zugriff) = werkzeug_zugriff {
+        return Err(match werkzeug_modus_ausfuehren(zugriff) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(fehler) => {
+                melde(format!("Werkzeug: {fehler}"));
+                ExitCode::from(1)
             }
-        }
+        });
+    }
+    Ok(argumente)
+}
+
+fn mit_signalen(
+    ausfuehren: impl FnOnce(&Abbruch) -> Result<i32, kalnor::fehler::Fehler>,
+) -> Result<i32, kalnor::fehler::Fehler> {
+    let abbruch = Abbruch::neu();
+    let signale = Signale::installieren(abbruch.clone())?;
+    let ergebnis = ausfuehren(&abbruch);
+    drop(signale);
+    ergebnis
+}
+
+fn befehl_ausfuehren(befehl: Befehl) -> ExitCode {
+    let ergebnis = match befehl {
+        Befehl::Katalog(args) => befehle::katalog(args),
+        Befehl::Run(args) if args.explain => befehle::run(args, &Abbruch::neu()),
+        Befehl::Run(args) => mit_signalen(|abbruch| befehle::run(args, abbruch)),
         Befehl::Chat(args) => kalnor::chat::chat(args),
         Befehl::Models(args) => befehle::modelle(args),
         Befehl::Chain(args) => match args.befehl {
             kalnor::cli::ChainBefehl::Run(args) => {
-                let abbruch = Abbruch::neu();
-                let signale = match Signale::installieren(abbruch.clone()) {
-                    Ok(signale) => signale,
-                    Err(fehler) => {
-                        melde(&fehler);
-                        return ExitCode::from(fehler.exit_code() as u8);
-                    }
-                };
-                let ergebnis = kalnor::kette::befehl::run(args, &abbruch);
-                drop(signale);
-                ergebnis
+                mit_signalen(|abbruch| kalnor::kette::befehl::run(args, abbruch))
             }
             kalnor::cli::ChainBefehl::Status(args) => kalnor::kette::befehl::status(args),
             kalnor::cli::ChainBefehl::Cancel(args) => kalnor::kette::befehl::cancel(args),
@@ -174,20 +101,24 @@ pub(super) fn main() -> ExitCode {
             kalnor::cli::ChainBefehl::Report(args) => kalnor::kette::befehl::report(args),
             kalnor::cli::ChainBefehl::Route(args) => kalnor::kette::befehl::route(args),
         },
-        Befehl::Web(args) => match match args.befehl {
-            Some(kalnor::cli::WebBefehl::Login) => web::web_anmeldung(),
-            Some(kalnor::cli::WebBefehl::Open { app, desktop }) => web::web_oeffnen(app, desktop),
-            Some(kalnor::cli::WebBefehl::InstallDesktop { uninstall }) => {
-                web::web_install_desktop(uninstall)
-            }
-            None | Some(kalnor::cli::WebBefehl::Serve) => web::web(args),
-        } {
-            Ok(code) => return ExitCode::from(code as u8),
-            Err(fehler) => {
-                melde(&fehler);
-                return ExitCode::from(fehler.exit_code() as u8);
-            }
-        },
+        Befehl::Web(args) => {
+            return match match args.befehl {
+                Some(kalnor::cli::WebBefehl::Login) => web::web_anmeldung(),
+                Some(kalnor::cli::WebBefehl::Open { app, desktop }) => {
+                    web::web_oeffnen(app, desktop)
+                }
+                Some(kalnor::cli::WebBefehl::InstallDesktop { uninstall }) => {
+                    web::web_install_desktop(uninstall)
+                }
+                None | Some(kalnor::cli::WebBefehl::Serve) => web::web(args),
+            } {
+                Ok(code) => ExitCode::from(code as u8),
+                Err(fehler) => {
+                    melde(&fehler);
+                    ExitCode::from(fehler.exit_code() as u8)
+                }
+            };
+        }
         Befehl::Status(args) => befehle::status(args),
         Befehl::Events(args) => befehle::events(args),
         Befehl::Search(args) => befehle::search(args),
@@ -222,7 +153,6 @@ pub(super) fn main() -> ExitCode {
         Befehl::Setup(args) => kalnor::setup::ausfuehren(args),
         Befehl::Uninstall(args) => kalnor::uninstall::ausfuehren(args),
     };
-
     match ergebnis {
         Ok(code) => ExitCode::from(code as u8),
         Err(fehler) => {
@@ -230,6 +160,53 @@ pub(super) fn main() -> ExitCode {
             ExitCode::from(fehler.exit_code() as u8)
         }
     }
+}
+
+pub(super) fn main() -> ExitCode {
+    let mut aufruf = match sondermodus_pruefen(std::env::args_os().collect()) {
+        Ok(argumente) => argumente,
+        Err(code) => return code,
+    };
+
+    // Eigene Daten (Ledger, PID-, Rohstromdateien) unabhaengig vom Aufruf
+    // mit Nur-Owner-Rechten anlegen.
+    rustix::process::umask(Mode::from_bits_truncate(0o077));
+
+    // Ohne Befehl startet die interaktive Unterhaltung (`kalnor` = `kalnor chat`).
+    if aufruf.len() == 1 {
+        aufruf.push(OsString::from("chat"));
+    }
+    let cli = match Cli::try_parse_from(aufruf) {
+        Ok(cli) => cli,
+        Err(fehler)
+            if matches!(
+                fehler.kind(),
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+            ) =>
+        {
+            let _ = fehler.print();
+            return ExitCode::SUCCESS;
+        }
+        Err(fehler) if fehler.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+            let _ = fehler.print();
+            return ExitCode::from(2);
+        }
+        Err(fehler) => {
+            melde(clap_fehler_text(&fehler));
+            return ExitCode::from(2);
+        }
+    };
+
+    // Rechte der Kalnor-Ordner pruefen und bei Bedarf reparieren.
+    if let Err(fehler) = kalnor::rechte::start_pruefung() {
+        melde(&fehler);
+        return ExitCode::from(fehler.exit_code() as u8);
+    }
+
+    #[cfg(target_os = "linux")]
+    tray::bei_interaktivem_start(&cli.befehl);
+
+    befehl_ausfuehren(cli.befehl)
 }
 
 /// Fehlermeldung auf stderr. Fehlertexte enthalten Fremdtext (Dateinamen, Servermeldungen,

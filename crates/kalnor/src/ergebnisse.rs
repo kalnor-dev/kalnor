@@ -117,6 +117,7 @@ pub struct ErgebnisDatei {
 /// Ergebnis der Kernfunktion.
 #[derive(Debug, Clone, Serialize)]
 pub struct ErgebnisListe {
+    /// Lauf-ID, für die die Ergebnisliste erzeugt wurde.
     pub run_id: String,
     /// Projektordner (absolut).
     pub base: String,
@@ -124,6 +125,7 @@ pub struct ErgebnisListe {
     pub working_copy: bool,
     /// Anzahl der Dateien im Zustand `open`.
     pub open: usize,
+    /// Enthaltene Ergebnisdateien mit Status- und Download-Metadaten.
     pub files: Vec<ErgebnisDatei>,
 }
 
@@ -393,6 +395,11 @@ fn arbeitskopie(daten: &Path, kontext: &Kontext) -> Result<Option<Arbeitskopie>,
 }
 
 /// Die Ergebnisse der Unterhaltung, zu der `run_id` gehoert.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn Laufkontext, Ledger oder Arbeitskopie nicht
+/// geladen werden können.
 pub fn liste(
     ledger: &SqliteLedger,
     daten: &Path,
@@ -482,6 +489,11 @@ pub fn liste(
 
 /// Inhalt einer Ergebnisdatei. Nur Dateien der Ergebnisliste sind lesbar; der
 /// Pfad wird nie zusammengesetzt, sondern deskriptorbasiert aufgeloest.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn die Datei nicht in der Ergebnisliste liegt,
+/// nicht herunterladbar ist, zu groß ist oder nicht gelesen werden kann.
 pub fn datei_lesen(
     ledger: &SqliteLedger,
     daten: &Path,
@@ -524,6 +536,11 @@ fn inhalt(
 }
 
 /// Alle lesbaren Ergebnisdateien als ZIP (Methode stored, ohne Kompression).
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn keine lesbaren Dateien vorliegen, das
+/// Größenlimit überschritten wird oder eine Datei nicht gelesen werden kann.
 pub fn zip_bauen(
     ledger: &SqliteLedger,
     daten: &Path,
@@ -620,6 +637,11 @@ fn antwort_texte(
 }
 
 /// Die Antwort eines Laufs als Markdown-Text; `NichtGefunden`, wenn es keine gibt.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn Lauf oder Antwort fehlen, ein Lesefehler
+/// auftritt oder das Größenlimit überschritten wird.
 pub fn antwort_markdown(ledger: &SqliteLedger, run_id: &RunId) -> Result<String, ErgebnisFehler> {
     antwort_markdown_mit_sicht(ledger, run_id, true)
 }
@@ -651,6 +673,11 @@ pub(crate) fn antwort_markdown_mit_sicht(
 /// Bewahrt bereits gespeicherte Schwaerzungen auch bei geaenderten Filtern.
 /// Exportiert wie die Detailansicht nur die Nutzereingabe ohne Anhaenge,
 /// Projekt- und Notizbloecke oder erneut eingebettete Gespraechsabschnitte.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn die Kette leer ist, eine Lauf-ID ungültig ist
+/// oder fehlt, ein Ledger-Fehler auftritt oder das Größenlimit überschritten wird.
 pub fn konversation_markdown(
     ledger: &SqliteLedger,
     kette_ids: &[String],
@@ -779,9 +806,179 @@ fn schliesse_laenge_pruefen(
     Ok(())
 }
 
+fn schreibe_voll_metadaten(
+    teil: &mut String,
+    ereignisse: &[kalnor_protocol::Ereignis],
+    gestartet: Option<&kalnor_protocol::ereignis::LaufGestartet>,
+    eingereicht: Option<&kalnor_protocol::ereignis::AuftragEingereicht>,
+    beendet: Option<&kalnor_protocol::ereignis::LaufBeendet>,
+) {
+    let mut meta_zeilen = Vec::new();
+    if let Some(a) = eingereicht
+        && let Some(zugriff) = a.access
+    {
+        meta_zeilen.push(format!("- **Zugriff:** `{zugriff:?}`"));
+    }
+    if let Some(s) = gestartet {
+        if let Some(cwd) = wert_text(&s.cwd) {
+            meta_zeilen.push(format!("- **Arbeitsordner:** `{cwd}`"));
+        }
+        if let Some(sid) = wert_text(&s.session_id) {
+            meta_zeilen.push(format!("- **Sitzung:** `{sid}`"));
+        }
+        if let Some(wc) = s.workcopy_id.as_deref().filter(|w| !w.is_empty()) {
+            meta_zeilen.push(format!("- **Arbeitskopie:** `{wc}`"));
+        }
+        if let Some(mcp) = &s.mcp
+            && !mcp.is_empty()
+        {
+            meta_zeilen.push(format!("- **MCP:** `{}`", mcp.join(", ")));
+        }
+    }
+    if let Some(b) = beendet {
+        let mut status_text = format!("{:?}", b.status);
+        if let Some(code) = b.exit_code {
+            status_text.push_str(&format!(" (exit_code: {code})"));
+        }
+        if let Some(sig) = b.signal.as_deref().filter(|s| !s.is_empty()) {
+            status_text.push_str(&format!(" (signal: {sig})"));
+        }
+        meta_zeilen.push(format!("- **Abschluss:** {status_text}"));
+        if let Some(f) = &b.failure {
+            let meldung = crate::fehlermeldung::meldung_jetzt(f);
+            meta_zeilen.push(format!(
+                "- **Fehlerursache:** {meldung} (`{:?}` · `{}`)",
+                f.class, f.provider
+            ));
+        }
+    }
+
+    let mut in_tok = 0_u64;
+    let mut out_tok = 0_u64;
+    let mut cache_tok = 0_u64;
+    let mut cost_micro = 0_u64;
+    for e in ereignisse {
+        if let Payload::Usage(u) = &e.payload {
+            in_tok = in_tok.saturating_add(u.input_tokens.bekannt().copied().unwrap_or(0));
+            out_tok = out_tok.saturating_add(u.output_tokens.bekannt().copied().unwrap_or(0));
+            cache_tok =
+                cache_tok.saturating_add(u.cache_read_tokens.bekannt().copied().unwrap_or(0));
+            cost_micro =
+                cost_micro.saturating_add(u.cost_micro_usd.bekannt().copied().unwrap_or(0));
+        }
+    }
+    if in_tok > 0 || out_tok > 0 || cache_tok > 0 || cost_micro > 0 {
+        meta_zeilen.push(format!(
+            "- **Verbrauch:** Eingabe {in_tok} (Cache {cache_tok}) · Ausgabe {out_tok} · Kosten {cost_micro} µUSD"
+        ));
+    }
+
+    if !meta_zeilen.is_empty() {
+        teil.push_str("### Metadaten\n\n");
+        teil.push_str(&meta_zeilen.join("\n"));
+        teil.push_str("\n\n");
+    }
+}
+
+fn schreibe_voll_ereignis(teil: &mut String, e: &kalnor_protocol::Ereignis) {
+    match &e.payload {
+        Payload::TaskSubmitted(a) => {
+            let auftrag = crate::web::verlaufsauftrag(&a.prompt);
+            teil.push_str(&format!("#### [seq {} · {}] Nutzer\n\n", e.seq, e.ts));
+            let eingabe = auftrag.eingabe.trim_end();
+            if !eingabe.is_empty() {
+                teil.push_str(eingabe);
+                teil.push_str("\n\n");
+            }
+            if !auftrag.anhaenge.is_empty() {
+                teil.push_str(&format!("*Anhänge:* {}\n\n", auftrag.anhaenge.join(", ")));
+            }
+        }
+        Payload::AssistantText(t) => {
+            let hinweis = if t.partial == Some(true) {
+                " *(Antwort unvollständig)*"
+            } else {
+                ""
+            };
+            teil.push_str(&format!(
+                "#### [seq {} · {}] Antwort{}\n\n{}\n\n",
+                e.seq,
+                e.ts,
+                hinweis,
+                t.text.trim_end()
+            ));
+        }
+        Payload::ToolCall(tc) => {
+            teil.push_str(&format!(
+                "#### [seq {} · {}] Werkzeugaufruf `{}` (`{}`)\n\n{}\n\n",
+                e.seq,
+                e.ts,
+                tc.name,
+                tc.call_id,
+                markdown_codeblock("json", &json_kompakt(&tc.input))
+            ));
+        }
+        Payload::ToolResult(tr) => {
+            let fehler_tag = match tr.is_error.bekannt() {
+                Some(true) => " · **FEHLER**",
+                Some(false) => " · OK",
+                None => "",
+            };
+            let exit_tag = match tr.exit_code.bekannt() {
+                Some(c) => format!(" · exit_code={c}"),
+                None => String::new(),
+            };
+            teil.push_str(&format!(
+                "#### [seq {} · {}] Werkzeugergebnis (`{}`{}{})\n\n{}\n\n",
+                e.seq,
+                e.ts,
+                tr.call_id,
+                fehler_tag,
+                exit_tag,
+                markdown_codeblock("text", &tr.output)
+            ));
+        }
+        Payload::RunFinished(b) => {
+            teil.push_str(&format!(
+                "#### [seq {} · {}] Lauf beendet (`{:?}`)\n\n",
+                e.seq, e.ts, b.status
+            ));
+            if let Some(detail) = wert_text(&b.detail) {
+                teil.push_str(&format!(
+                    "**Detail:**\n\n{}\n\n",
+                    markdown_codeblock("text", detail)
+                ));
+            }
+            if let Some(f) = &b.failure {
+                let meldung = crate::fehlermeldung::meldung_jetzt(f);
+                let raw = serde_json::to_value(f).unwrap_or(serde_json::Value::Null);
+                teil.push_str(&format!(
+                    "**Fehler ({meldung}):**\n\n{}\n\n",
+                    markdown_codeblock("json", &json_kompakt(&raw))
+                ));
+            }
+        }
+        andere => {
+            let typ = format!("{:?}", andere.typ());
+            let raw = serde_json::to_value(andere).unwrap_or(serde_json::Value::Null);
+            teil.push_str(&format!(
+                "#### [seq {} · {}] {typ}\n\n{}\n\n",
+                e.seq,
+                e.ts,
+                markdown_codeblock("json", &json_kompakt(&raw))
+            ));
+        }
+    }
+}
+
 /// Vollstaendiger Export eines Gespraechs als Markdown: Nutzer, Antworten, saemtliche
 /// Werkzeugaufrufe mit Ein- und Ausgaben, Fehlerursachen, Limits, Usage und Metadaten.
 /// Nutzt `ereignisse_gefiltert`, damit geschwaerzte Geheimnisse nie im Klartext erscheinen.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn die Kette leer ist, eine Lauf-ID ungültig ist
+/// oder fehlt, ein Ledger-Fehler auftritt oder das Größenlimit überschritten wird.
 pub fn konversation_markdown_voll(
     ledger: &SqliteLedger,
     kette_ids: &[String],
@@ -848,164 +1045,12 @@ pub fn konversation_markdown_voll(
             ));
         }
 
-        // Metadaten-Zusammenfassung je Auftrag
-        let mut meta_zeilen = Vec::new();
-        if let Some(a) = eingereicht
-            && let Some(zugriff) = a.access
-        {
-            meta_zeilen.push(format!("- **Zugriff:** `{zugriff:?}`"));
-        }
-        if let Some(s) = gestartet {
-            if let Some(cwd) = wert_text(&s.cwd) {
-                meta_zeilen.push(format!("- **Arbeitsordner:** `{cwd}`"));
-            }
-            if let Some(sid) = wert_text(&s.session_id) {
-                meta_zeilen.push(format!("- **Sitzung:** `{sid}`"));
-            }
-            if let Some(wc) = s.workcopy_id.as_deref().filter(|w| !w.is_empty()) {
-                meta_zeilen.push(format!("- **Arbeitskopie:** `{wc}`"));
-            }
-            if let Some(mcp) = &s.mcp
-                && !mcp.is_empty()
-            {
-                meta_zeilen.push(format!("- **MCP:** `{}`", mcp.join(", ")));
-            }
-        }
-        if let Some(b) = beendet {
-            let mut status_text = format!("{:?}", b.status);
-            if let Some(code) = b.exit_code {
-                status_text.push_str(&format!(" (exit_code: {code})"));
-            }
-            if let Some(sig) = b.signal.as_deref().filter(|s| !s.is_empty()) {
-                status_text.push_str(&format!(" (signal: {sig})"));
-            }
-            meta_zeilen.push(format!("- **Abschluss:** {status_text}"));
-            if let Some(f) = &b.failure {
-                let meldung = crate::fehlermeldung::meldung_jetzt(f);
-                meta_zeilen.push(format!(
-                    "- **Fehlerursache:** {meldung} (`{:?}` · `{}`)",
-                    f.class, f.provider
-                ));
-            }
-        }
-
-        let mut in_tok = 0_u64;
-        let mut out_tok = 0_u64;
-        let mut cache_tok = 0_u64;
-        let mut cost_micro = 0_u64;
-        for e in &ereignisse {
-            if let Payload::Usage(u) = &e.payload {
-                in_tok = in_tok.saturating_add(u.input_tokens.bekannt().copied().unwrap_or(0));
-                out_tok = out_tok.saturating_add(u.output_tokens.bekannt().copied().unwrap_or(0));
-                cache_tok =
-                    cache_tok.saturating_add(u.cache_read_tokens.bekannt().copied().unwrap_or(0));
-                cost_micro =
-                    cost_micro.saturating_add(u.cost_micro_usd.bekannt().copied().unwrap_or(0));
-            }
-        }
-        if in_tok > 0 || out_tok > 0 || cache_tok > 0 || cost_micro > 0 {
-            meta_zeilen.push(format!(
-                "- **Verbrauch:** Eingabe {in_tok} (Cache {cache_tok}) · Ausgabe {out_tok} · Kosten {cost_micro} µUSD"
-            ));
-        }
-
-        if !meta_zeilen.is_empty() {
-            teil.push_str("### Metadaten\n\n");
-            teil.push_str(&meta_zeilen.join("\n"));
-            teil.push_str("\n\n");
-        }
+        schreibe_voll_metadaten(&mut teil, &ereignisse, gestartet, eingereicht, beendet);
 
         // Chronologisches Vollprotokoll
         teil.push_str("### Ereignisprotokoll\n\n");
         for e in &ereignisse {
-            match &e.payload {
-                Payload::TaskSubmitted(a) => {
-                    let auftrag = crate::web::verlaufsauftrag(&a.prompt);
-                    teil.push_str(&format!("#### [seq {} · {}] Nutzer\n\n", e.seq, e.ts));
-                    let eingabe = auftrag.eingabe.trim_end();
-                    if !eingabe.is_empty() {
-                        teil.push_str(eingabe);
-                        teil.push_str("\n\n");
-                    }
-                    if !auftrag.anhaenge.is_empty() {
-                        teil.push_str(&format!("*Anhänge:* {}\n\n", auftrag.anhaenge.join(", ")));
-                    }
-                }
-                Payload::AssistantText(t) => {
-                    let hinweis = if t.partial == Some(true) {
-                        " *(Antwort unvollständig)*"
-                    } else {
-                        ""
-                    };
-                    teil.push_str(&format!(
-                        "#### [seq {} · {}] Antwort{}\n\n{}\n\n",
-                        e.seq,
-                        e.ts,
-                        hinweis,
-                        t.text.trim_end()
-                    ));
-                }
-                Payload::ToolCall(tc) => {
-                    teil.push_str(&format!(
-                        "#### [seq {} · {}] Werkzeugaufruf `{}` (`{}`)\n\n{}\n\n",
-                        e.seq,
-                        e.ts,
-                        tc.name,
-                        tc.call_id,
-                        markdown_codeblock("json", &json_kompakt(&tc.input))
-                    ));
-                }
-                Payload::ToolResult(tr) => {
-                    let fehler_tag = match tr.is_error.bekannt() {
-                        Some(true) => " · **FEHLER**",
-                        Some(false) => " · OK",
-                        None => "",
-                    };
-                    let exit_tag = match tr.exit_code.bekannt() {
-                        Some(c) => format!(" · exit_code={c}"),
-                        None => String::new(),
-                    };
-                    teil.push_str(&format!(
-                        "#### [seq {} · {}] Werkzeugergebnis (`{}`{}{})\n\n{}\n\n",
-                        e.seq,
-                        e.ts,
-                        tr.call_id,
-                        fehler_tag,
-                        exit_tag,
-                        markdown_codeblock("text", &tr.output)
-                    ));
-                }
-                Payload::RunFinished(b) => {
-                    teil.push_str(&format!(
-                        "#### [seq {} · {}] Lauf beendet (`{:?}`)\n\n",
-                        e.seq, e.ts, b.status
-                    ));
-                    if let Some(detail) = wert_text(&b.detail) {
-                        teil.push_str(&format!(
-                            "**Detail:**\n\n{}\n\n",
-                            markdown_codeblock("text", detail)
-                        ));
-                    }
-                    if let Some(f) = &b.failure {
-                        let meldung = crate::fehlermeldung::meldung_jetzt(f);
-                        let raw = serde_json::to_value(f).unwrap_or(serde_json::Value::Null);
-                        teil.push_str(&format!(
-                            "**Fehler ({meldung}):**\n\n{}\n\n",
-                            markdown_codeblock("json", &json_kompakt(&raw))
-                        ));
-                    }
-                }
-                andere => {
-                    let typ = format!("{:?}", andere.typ());
-                    let raw = serde_json::to_value(andere).unwrap_or(serde_json::Value::Null);
-                    teil.push_str(&format!(
-                        "#### [seq {} · {}] {typ}\n\n{}\n\n",
-                        e.seq,
-                        e.ts,
-                        markdown_codeblock("json", &json_kompakt(&raw))
-                    ));
-                }
-            }
+            schreibe_voll_ereignis(&mut teil, e);
         }
 
         schliesse_laenge_pruefen(&mut gesamt, teil.len(), MAX_EXPORT_VOLL)?;
@@ -1032,6 +1077,7 @@ pub struct CodeBlock {
     pub lang: String,
     /// Dateiname (nur Name, ohne Ordner).
     pub name: String,
+    /// Roher Inhalt des Codeblocks (nicht in JSON serialisiert).
     #[serde(skip)]
     pub inhalt: String,
 }
@@ -1173,6 +1219,11 @@ fn gueltiger_dateiname(wort: &str) -> bool {
 /// der Infozeile des Blocks oder in der letzten Textzeile davor, sonst aus dem
 /// Sprach-Tag (`index.html` fuer HTML, sonst `block-N.ext`); doppelte Namen
 /// bekommen ein Suffix.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn Lauf oder Antwort fehlen, ein Lesefehler
+/// auftritt oder das Größenlimit überschritten wird.
 pub fn code_bloecke(
     ledger: &SqliteLedger,
     run_id: &RunId,
@@ -1255,6 +1306,11 @@ pub(crate) fn code_bloecke_mit_sicht(
 
 /// Oeffnet einen validierten, absoluten Ordner mit `xdg-open` (eigener Prozess,
 /// keine Shell). Der Ordner muss ein echtes Verzeichnis sein.
+///
+/// # Errors
+///
+/// Gibt [`ErgebnisFehler`] zurück, wenn der Pfad nicht absolut, nicht vorhanden oder
+/// kein Verzeichnis ist oder `xdg-open` fehlschlägt.
 pub fn ordner_oeffnen(ordner: &Path) -> Result<(), ErgebnisFehler> {
     if !ordner.is_absolute() {
         return Err(ErgebnisFehler::Ungueltig(

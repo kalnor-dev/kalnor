@@ -605,6 +605,11 @@ struct LaufDaten {
 }
 
 /// Fuehrt `kalnor selbsttest` aus und liefert den Exitcode.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn das Backend unbekannt oder nicht selbsttestfähig ist,
+/// der Kontext nicht erstellt oder das Arbeitsverzeichnis nicht angelegt werden kann.
 pub fn selbsttest(args: SelbsttestArgs) -> Result<i32, Fehler> {
     let ohne_live = args.ohne_live;
     let backend = Backend::parsen(args.backend.as_deref())?;
@@ -667,6 +672,105 @@ pub fn selbsttest(args: SelbsttestArgs) -> Result<i32, Fehler> {
     );
 
     Ok(if fehlgeschlagen == 0 { 0 } else { 1 })
+}
+
+fn pruefe_schritt_a_ereignisse(
+    daten: &Path,
+    kontext: &Kontext,
+    run_id: &RunId,
+    lauf: &LaufDaten,
+    protokoll: &mut Protokoll,
+) {
+    let status_ok = lauf.zustand == "succeeded";
+    protokoll.punkte.push(if status_ok {
+        Pruefpunkt::bestanden(
+            "Schritt A: Zustand succeeded",
+            format!("Endzustand ist {}", lauf.zustand),
+        )
+    } else {
+        Pruefpunkt::fehlgeschlagen(
+            "Schritt A: Zustand succeeded",
+            format!("Endzustand ist {}", lauf.zustand),
+        )
+    });
+
+    protokoll.punkte.push(if lauf.kette_ok {
+        Pruefpunkt::bestanden("Schritt A: Kette intakt", "Hash-Kette wurde geprüft")
+    } else {
+        Pruefpunkt::fehlgeschlagen("Schritt A: Kette intakt", "Hash-Kette ist ungültig")
+    });
+
+    let reihenfolge = routing_vor_start(&lauf.ereignisse);
+    protokoll.punkte.push(if reihenfolge {
+        Pruefpunkt::bestanden(
+            "Schritt A: Ereignisreihenfolge",
+            "routing_decision liegt vor run_started",
+        )
+    } else {
+        Pruefpunkt::fehlgeschlagen(
+            "Schritt A: Ereignisreihenfolge",
+            "routing_decision liegt nicht vor run_started",
+        )
+    });
+
+    let werkzeuge = hat_werkzeugpaar(&lauf.ereignisse);
+    protokoll.punkte.push(if werkzeuge {
+        Pruefpunkt::bestanden(
+            "Schritt A: Werkzeug-Runde",
+            "mindestens ein tool_call und ein tool_result vorhanden",
+        )
+    } else {
+        Pruefpunkt::fehlgeschlagen(
+            "Schritt A: Werkzeug-Runde",
+            "tool_call oder tool_result fehlt",
+        )
+    });
+
+    let nutzung = hat_nutzung(&lauf.ereignisse);
+    protokoll.punkte.push(if nutzung {
+        Pruefpunkt::bestanden(
+            "Schritt A: usage",
+            "mindestens ein usage-Ereignis vorhanden",
+        )
+    } else {
+        Pruefpunkt::fehlgeschlagen("Schritt A: usage", "kein usage-Ereignis vorhanden")
+    });
+
+    let genau_ein_ende = run_finished_anzahl(&lauf.ereignisse, None) == 1;
+    protokoll.punkte.push(if genau_ein_ende {
+        Pruefpunkt::bestanden(
+            "Schritt A: genau ein run_finished",
+            "genau ein run_finished-Ereignis vorhanden",
+        )
+    } else {
+        Pruefpunkt::fehlgeschlagen(
+            "Schritt A: genau ein run_finished",
+            "nicht genau ein run_finished-Ereignis vorhanden",
+        )
+    });
+
+    let report_ok = report_konsistent(daten, kontext, run_id, &lauf.ereignisse);
+    protokoll.punkte.push(if report_ok {
+        Pruefpunkt::bestanden(
+            "Schritt A: report konsistent",
+            "Bericht stimmt mit den Ereignissen überein",
+        )
+    } else {
+        Pruefpunkt::fehlgeschlagen(
+            "Schritt A: report konsistent",
+            "Bericht weicht von den Ereignissen ab",
+        )
+    });
+
+    let cgroup_ok = cgroup_weg(run_id);
+    protokoll.punkte.push(if cgroup_ok {
+        Pruefpunkt::bestanden("Schritt A: keine Reste", "Lauf-cgroup wurde entfernt")
+    } else {
+        Pruefpunkt::fehlgeschlagen(
+            "Schritt A: keine Reste",
+            "Lauf-cgroup ist noch vorhanden oder nicht bestimmbar",
+        )
+    });
 }
 
 /// Schritt A: kurzer Lauf mit Werkzeug Read, danach Pruefung der Ereignisse.
@@ -741,97 +845,7 @@ fn schritt_a(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         }
     };
     protokoll.diagnose = lauf.detail.clone();
-
-    let status_ok = lauf.zustand == "succeeded";
-    protokoll.punkte.push(if status_ok {
-        Pruefpunkt::bestanden(
-            "Schritt A: Zustand succeeded",
-            format!("Endzustand ist {}", lauf.zustand),
-        )
-    } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: Zustand succeeded",
-            format!("Endzustand ist {}", lauf.zustand),
-        )
-    });
-
-    protokoll.punkte.push(if lauf.kette_ok {
-        Pruefpunkt::bestanden("Schritt A: Kette intakt", "Hash-Kette wurde geprüft")
-    } else {
-        Pruefpunkt::fehlgeschlagen("Schritt A: Kette intakt", "Hash-Kette ist ungültig")
-    });
-
-    let reihenfolge = routing_vor_start(&lauf.ereignisse);
-    protokoll.punkte.push(if reihenfolge {
-        Pruefpunkt::bestanden(
-            "Schritt A: Ereignisreihenfolge",
-            "routing_decision liegt vor run_started",
-        )
-    } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: Ereignisreihenfolge",
-            "routing_decision liegt nicht vor run_started",
-        )
-    });
-
-    let werkzeuge = hat_werkzeugpaar(&lauf.ereignisse);
-    protokoll.punkte.push(if werkzeuge {
-        Pruefpunkt::bestanden(
-            "Schritt A: Werkzeug-Runde",
-            "mindestens ein tool_call und ein tool_result vorhanden",
-        )
-    } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: Werkzeug-Runde",
-            "tool_call oder tool_result fehlt",
-        )
-    });
-
-    let nutzung = hat_nutzung(&lauf.ereignisse);
-    protokoll.punkte.push(if nutzung {
-        Pruefpunkt::bestanden(
-            "Schritt A: usage",
-            "mindestens ein usage-Ereignis vorhanden",
-        )
-    } else {
-        Pruefpunkt::fehlgeschlagen("Schritt A: usage", "kein usage-Ereignis vorhanden")
-    });
-
-    let genau_ein_ende = run_finished_anzahl(&lauf.ereignisse, None) == 1;
-    protokoll.punkte.push(if genau_ein_ende {
-        Pruefpunkt::bestanden(
-            "Schritt A: genau ein run_finished",
-            "genau ein run_finished-Ereignis vorhanden",
-        )
-    } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: genau ein run_finished",
-            "nicht genau ein run_finished-Ereignis vorhanden",
-        )
-    });
-
-    let report_ok = report_konsistent(daten, kontext, &run_id, &lauf.ereignisse);
-    protokoll.punkte.push(if report_ok {
-        Pruefpunkt::bestanden(
-            "Schritt A: report konsistent",
-            "Bericht stimmt mit den Ereignissen überein",
-        )
-    } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: report konsistent",
-            "Bericht weicht von den Ereignissen ab",
-        )
-    });
-
-    let cgroup_ok = cgroup_weg(&run_id);
-    protokoll.punkte.push(if cgroup_ok {
-        Pruefpunkt::bestanden("Schritt A: keine Reste", "Lauf-cgroup wurde entfernt")
-    } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: keine Reste",
-            "Lauf-cgroup ist noch vorhanden oder nicht bestimmbar",
-        )
-    });
+    pruefe_schritt_a_ereignisse(daten, kontext, &run_id, &lauf, protokoll);
 }
 
 /// Schritt B: Waisenfall ueber SIGKILL, recover und resolve.
@@ -946,6 +960,16 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         )
     });
 
+    pruefe_schritt_b_recovery(daten, kontext, &run_id, pid, protokoll);
+}
+
+fn pruefe_schritt_b_recovery(
+    daten: &Path,
+    kontext: &Kontext,
+    run_id: &RunId,
+    pid: PidDatei,
+    protokoll: &mut Protokoll,
+) {
     let mut erster = kontext.befehl(daten);
     erster.arg("recover").arg("--wait");
     let erste = ausfuehren(erster, RECOVER_FRIST);
@@ -965,7 +989,7 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
     });
 
     let keine_prozesse = !prozess_lebt(pid.kind_pid, pid.kind_startzeit);
-    let keine_cgroup = cgroup_weg(&run_id);
+    let keine_cgroup = cgroup_weg(run_id);
     protokoll.punkte.push(if keine_prozesse && keine_cgroup {
         Pruefpunkt::bestanden(
             "Schritt B: keine Überbleibsel",
@@ -978,7 +1002,7 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         )
     });
 
-    let lauf = lese_lauf(daten, &run_id);
+    let lauf = lese_lauf(daten, run_id);
     let nach_recover = lauf.as_ref().ok();
     let zustand_unknown = nach_recover.is_some_and(|lauf| lauf.zustand == "unknown");
     protokoll.punkte.push(if zustand_unknown {
@@ -1015,13 +1039,22 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         Pruefpunkt::fehlgeschlagen("Schritt B: Kette intakt", "Hash-Kette ist ungültig")
     });
 
+    pruefe_schritt_b_resolve(daten, kontext, run_id, protokoll);
+}
+
+fn pruefe_schritt_b_resolve(
+    daten: &Path,
+    kontext: &Kontext,
+    run_id: &RunId,
+    protokoll: &mut Protokoll,
+) {
     let mut zweiter = kontext.befehl(daten);
     zweiter.arg("recover").arg("--wait");
     let zweite = ausfuehren(zweiter, RECOVER_FRIST);
     let zweite_ok = zweite
         .as_ref()
         .is_ok_and(|ausgang| ausgang.status.success());
-    let nach_zweitem = lese_lauf(daten, &run_id).ok();
+    let nach_zweitem = lese_lauf(daten, run_id).ok();
     let unveraendert = nach_zweitem.as_ref().is_some_and(|lauf| {
         lauf.zustand == "unknown"
             && run_finished_anzahl(&lauf.ereignisse, Some(LaufEndStatus::Orphaned)) == 1
@@ -1049,7 +1082,7 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
     let resolve_ok = resolve_ausgang
         .as_ref()
         .is_ok_and(|ausgang| ausgang.status.success());
-    let nach_resolve = lese_lauf(daten, &run_id).ok();
+    let nach_resolve = lese_lauf(daten, run_id).ok();
     let tombstoned = nach_resolve
         .as_ref()
         .is_some_and(|lauf| lauf.zustand == "tombstoned");
@@ -1067,7 +1100,7 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
 
     let report_ok = nach_resolve
         .as_ref()
-        .is_some_and(|lauf| report_konsistent(daten, kontext, &run_id, &lauf.ereignisse));
+        .is_some_and(|lauf| report_konsistent(daten, kontext, run_id, &lauf.ereignisse));
     protokoll.punkte.push(if report_ok {
         Pruefpunkt::bestanden(
             "Schritt B: report konsistent",
@@ -1168,6 +1201,18 @@ fn schritt_c(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         )
     });
 
+    pruefe_schritt_c_uebernahme(daten, arbeit, kontext, &run_id, datei, inhalt, protokoll);
+}
+
+fn pruefe_schritt_c_uebernahme(
+    daten: &Path,
+    arbeit: &Path,
+    kontext: &Kontext,
+    run_id: &RunId,
+    datei: &str,
+    inhalt: &str,
+    protokoll: &mut Protokoll,
+) {
     let mut aenderungen = kontext.befehl(daten);
     aenderungen.arg("changes").arg(run_id.as_str());
     let aenderungen_ausgang = match ausfuehren(aenderungen, REPORT_FRIST) {

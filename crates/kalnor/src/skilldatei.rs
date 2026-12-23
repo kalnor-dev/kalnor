@@ -20,6 +20,11 @@ const SICHER: ResolveFlags = ResolveFlags::from_bits_truncate(
 
 /// Oeffnet einen absoluten Ordnerpfad komponentenweise ohne Symlinks: ein
 /// einziger `openat2` ab `/` mit `RESOLVE_NO_SYMLINKS` (gilt fuer jede Komponente).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `ordner` nicht absolut ist, `.`/`..` enthält,
+/// nicht geöffnet werden kann oder ein Symlink im Pfad liegt.
 pub fn skill_wurzel_oeffnen(ordner: &Path) -> Result<OwnedFd, String> {
     let fehl = || "Skill-Ordner nicht lesbar oder Symlink im Pfad".to_owned();
     if !ordner.is_absolute()
@@ -50,6 +55,10 @@ pub fn skill_wurzel_oeffnen(ordner: &Path) -> Result<OwnedFd, String> {
 }
 
 /// Wie [`skill_datei_lesen_fd`], oeffnet die Wurzel aber selbst.
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`skill_wurzel_oeffnen`] oder [`skill_datei_lesen_fd`] zurück.
 pub fn skill_datei_lesen(ordner: &Path, relativ: &str) -> Result<String, String> {
     skill_datei_lesen_fd(&skill_wurzel_oeffnen(ordner)?, relativ)
 }
@@ -86,6 +95,12 @@ pub fn unterordner(wurzel: &OwnedFd) -> Vec<(String, OwnedFd)> {
 /// Liest eine Datei innerhalb eines Skill-Ordners: relativer Pfad ohne `..`,
 /// keine Symlinks, keine Hardlinks (nlink == 1), nur regulaere Dateien
 /// (`fstat` nach `open` mit `O_NONBLOCK`), hoechstens 256 KiB, gueltiges UTF-8.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn der Pfad ungültig ist oder die Wurzel verlässt,
+/// ein Symlink/Hardlink/Nicht-Regulärdatei vorliegt, die Datei fehlt, zu groß ist
+/// oder kein gültiges UTF-8 enthält.
 pub fn skill_datei_lesen_fd(wurzel: &OwnedFd, relativ: &str) -> Result<String, String> {
     if relativ.is_empty() || relativ.contains('\0') {
         return Err("Pfad ungültig".to_owned());

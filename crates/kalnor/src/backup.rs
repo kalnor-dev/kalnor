@@ -50,18 +50,26 @@ impl Manifest {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct DbEintrag {
+    /// Dateiname der gesicherten Datenbank.
     pub name: String,
+    /// Dateigröße in Bytes.
     pub size: u64,
+    /// Hex-kodierter SHA-256-Hash der gesicherten Datei.
     pub sha256: String,
+    /// Ergebnis von `PRAGMA integrity_check`.
     pub integrity: String,
+    /// Zeilenzahlen je Tabelle.
     pub tables: BTreeMap<String, u64>,
 }
 
 /// Ergebnis eines Verifikationslaufs.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct VerifyBericht {
+    /// Hex-kodierter SHA-256-Hash der geprüften Datenbankdatei.
     pub sha256: String,
+    /// Ergebnis von `PRAGMA integrity_check`.
     pub integrity: String,
+    /// Zeilenzahlen je Tabelle.
     pub tables: BTreeMap<String, u64>,
 }
 
@@ -200,46 +208,10 @@ fn temp_ordner(root: &Path) -> Result<TempOrdner, String> {
     Ok(TempOrdner { pfad, privat: true })
 }
 
-/// Erstellt konsistente `VACUUM INTO`-Kopien inklusive `SHA256SUMS`, `manifest.json`
-/// und Retention (`keep` neueste eigene Tagesordner).
-///
-/// # Errors
-/// Bricht vor dem atomaren Austausch bei fremdem Ziel oder unvollstaendiger
-/// Sicherung ab. Fehler nach der Publikation werden separat ausgewiesen.
-pub fn backup_databases(
+fn sichere_datenbanken_in(
     state_dir: &Path,
-    backup_root: Option<&Path>,
-    keep: usize,
-    stamp: Option<&str>,
-) -> Result<PathBuf, String> {
-    let root = backup_root
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| state_dir.join("backups"));
-    let tag = match stamp {
-        Some(s) => s.to_owned(),
-        None => heutiger_tag_utc(),
-    };
-    if !ist_tagesordner(&tag) {
-        return Err(format!("Ungueltiger Tagesordner: {tag}"));
-    }
-
-    dir_0700(&root)?;
-    let wurzel = File::open(&root).map_err(|e| format!("Backup-Wurzel oeffnen: {e}"))?;
-    wurzel
-        .lock()
-        .map_err(|e| format!("Backup-Wurzel sperren: {e}"))?;
-    let ziel = root.join(&tag);
-    let quelle = state_dir
-        .canonicalize()
-        .map_err(|e| format!("Quellordner: {e}"))?;
-    let bisher = match fs::symlink_metadata(&ziel) {
-        Ok(_) => Some(eigene_sicherung(&ziel, &quelle)?),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("Sicherungsziel pruefen: {e}")),
-    };
-    let mut staging = temp_ordner(&root)?;
-    let day_dir = &staging.pfad;
-
+    day_dir: &Path,
+) -> Result<(Vec<DbEintrag>, String), String> {
     let mut entries = Vec::new();
     let mut sum_lines = String::new();
 
@@ -284,6 +256,50 @@ pub fn backup_databases(
             state_dir.display()
         ));
     }
+    Ok((entries, sum_lines))
+}
+
+/// Erstellt konsistente `VACUUM INTO`-Kopien inklusive `SHA256SUMS`, `manifest.json`
+/// und Retention (`keep` neueste eigene Tagesordner).
+///
+/// # Errors
+/// Bricht vor dem atomaren Austausch bei fremdem Ziel oder unvollstaendiger
+/// Sicherung ab. Fehler nach der Publikation werden separat ausgewiesen.
+pub fn backup_databases(
+    state_dir: &Path,
+    backup_root: Option<&Path>,
+    keep: usize,
+    stamp: Option<&str>,
+) -> Result<PathBuf, String> {
+    let root = backup_root
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| state_dir.join("backups"));
+    let tag = match stamp {
+        Some(s) => s.to_owned(),
+        None => heutiger_tag_utc(),
+    };
+    if !ist_tagesordner(&tag) {
+        return Err(format!("Ungueltiger Tagesordner: {tag}"));
+    }
+
+    dir_0700(&root)?;
+    let wurzel = File::open(&root).map_err(|e| format!("Backup-Wurzel oeffnen: {e}"))?;
+    wurzel
+        .lock()
+        .map_err(|e| format!("Backup-Wurzel sperren: {e}"))?;
+    let ziel = root.join(&tag);
+    let quelle = state_dir
+        .canonicalize()
+        .map_err(|e| format!("Quellordner: {e}"))?;
+    let bisher = match fs::symlink_metadata(&ziel) {
+        Ok(_) => Some(eigene_sicherung(&ziel, &quelle)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("Sicherungsziel pruefen: {e}")),
+    };
+    let mut staging = temp_ordner(&root)?;
+    let day_dir = &staging.pfad;
+
+    let (entries, sum_lines) = sichere_datenbanken_in(state_dir, day_dir)?;
 
     atomar_schreiben(&day_dir.join("SHA256SUMS"), sum_lines.as_bytes())
         .map_err(|e| format!("SHA256SUMS schreiben: {e}"))?;
@@ -554,6 +570,11 @@ pub fn verify_backup(
 }
 
 /// CLI-Einstieg fuer `kalnor backup`.
+///
+/// # Errors
+///
+/// Gibt Fehler beim Ermitteln des Datenordners oder beim Ausführen von Backup bzw.
+/// Verifikation zurück.
 pub fn ausfuehren(args: BackupArgs) -> Result<i32, Fehler> {
     let state_dir = match args.state_dir {
         Some(p) => p,

@@ -32,6 +32,11 @@ pub struct CredentialRoute {
 }
 
 /// Baut die Egress-Politik passend zum Runner-Backend plus explizit freigegebener Zusatzhosts.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn das Backend keinen Egress-Proxy unterstützt
+/// oder ein Zusatzhost ungültig ist.
 pub fn politik_fuer_backend(
     backend: Backend,
     extra_hosts: &[String],
@@ -56,6 +61,11 @@ pub fn politik_fuer_backend(
 }
 
 /// Startet den Loopback-Egress-Proxy fuer ein Runner-Backend.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn die Politik ungültig ist oder der Proxy nicht
+/// gestartet werden kann.
 pub fn starte_runner_egress(
     backend: Backend,
     extra_hosts: &[String],
@@ -156,76 +166,29 @@ pub fn baue_credential_handler(routen: BTreeMap<String, CredentialRoute>) -> Cre
         };
 
         let methode = anfrage.methode.to_ascii_uppercase();
-        let ant = match methode.as_str() {
-            "GET" => {
-                let mut req = agent.get(&ziel_url);
-                for (k, v) in &anfrage.header {
-                    if erhalte_header_erlaubt(k, &route.header_name) {
-                        req = req.header(k, v);
-                    }
-                }
-                req = req.header(&route.header_name, &auth_wert);
-                req.call()
-            }
-            "HEAD" => {
-                let mut req = agent.head(&ziel_url);
-                for (k, v) in &anfrage.header {
-                    if erhalte_header_erlaubt(k, &route.header_name) {
-                        req = req.header(k, v);
-                    }
-                }
-                req = req.header(&route.header_name, &auth_wert);
-                req.call()
-            }
-            "DELETE" => {
-                let mut req = agent.delete(&ziel_url);
-                for (k, v) in &anfrage.header {
-                    if erhalte_header_erlaubt(k, &route.header_name) {
-                        req = req.header(k, v);
-                    }
-                }
-                req = req.header(&route.header_name, &auth_wert);
-                req.call()
-            }
-            "POST" => {
-                let mut req = agent.post(&ziel_url);
-                for (k, v) in &anfrage.header {
-                    if erhalte_header_erlaubt(k, &route.header_name) {
-                        req = req.header(k, v);
-                    }
-                }
-                req = req.header(&route.header_name, &auth_wert);
-                req.send(&anfrage.body[..])
-            }
-            "PUT" => {
-                let mut req = agent.put(&ziel_url);
-                for (k, v) in &anfrage.header {
-                    if erhalte_header_erlaubt(k, &route.header_name) {
-                        req = req.header(k, v);
-                    }
-                }
-                req = req.header(&route.header_name, &auth_wert);
-                req.send(&anfrage.body[..])
-            }
-            "PATCH" => {
-                let mut req = agent.patch(&ziel_url);
-                for (k, v) in &anfrage.header {
-                    if erhalte_header_erlaubt(k, &route.header_name) {
-                        req = req.header(k, v);
-                    }
-                }
-                req = req.header(&route.header_name, &auth_wert);
-                req.send(&anfrage.body[..])
-            }
-            anderes => {
+        let ant = match sende_upstream_anfrage(
+            &agent,
+            &methode,
+            &ziel_url,
+            &anfrage.header,
+            &anfrage.body,
+            &route.header_name,
+            &auth_wert,
+        ) {
+            Ok(Some(antwort)) => antwort,
+            Ok(None) => {
                 return Ok(ProxyAntwort {
                     status: 405,
                     header: Vec::new(),
-                    body: format!("unsupported method {anderes}\n").into_bytes(),
+                    body: format!("unsupported method {methode}\n").into_bytes(),
                 });
             }
-        }
-        .map_err(|f| schwaerze(&format!("Upstream-Aufruf fehlgeschlagen: {f}")))?;
+            Err(fehler) => {
+                return Err(schwaerze(&format!(
+                    "Upstream-Aufruf fehlgeschlagen: {fehler}"
+                )));
+            }
+        };
 
         let status = ant.status().as_u16();
         let mut resp_header = Vec::new();
@@ -254,6 +217,42 @@ pub fn baue_credential_handler(routen: BTreeMap<String, CredentialRoute>) -> Cre
             body,
         })
     })
+}
+
+fn sende_upstream_anfrage(
+    agent: &ureq::Agent,
+    methode: &str,
+    ziel_url: &str,
+    header: &[(String, String)],
+    body: &[u8],
+    injizierter_header: &str,
+    auth_wert: &str,
+) -> Result<Option<ureq::http::Response<ureq::Body>>, ureq::Error> {
+    let baue = |mut req: ureq::RequestBuilder<ureq::typestate::WithoutBody>| {
+        for (k, v) in header {
+            if erhalte_header_erlaubt(k, injizierter_header) {
+                req = req.header(k, v);
+            }
+        }
+        req.header(injizierter_header, auth_wert)
+    };
+    let baue_body = |mut req: ureq::RequestBuilder<ureq::typestate::WithBody>| {
+        for (k, v) in header {
+            if erhalte_header_erlaubt(k, injizierter_header) {
+                req = req.header(k, v);
+            }
+        }
+        req.header(injizierter_header, auth_wert)
+    };
+    match methode {
+        "GET" => baue(agent.get(ziel_url)).call().map(Some),
+        "HEAD" => baue(agent.head(ziel_url)).call().map(Some),
+        "DELETE" => baue(agent.delete(ziel_url)).call().map(Some),
+        "POST" => baue_body(agent.post(ziel_url)).send(body).map(Some),
+        "PUT" => baue_body(agent.put(ziel_url)).send(body).map(Some),
+        "PATCH" => baue_body(agent.patch(ziel_url)).send(body).map(Some),
+        _ => Ok(None),
+    }
 }
 
 fn erhalte_header_erlaubt(name: &str, injizierter_header: &str) -> bool {

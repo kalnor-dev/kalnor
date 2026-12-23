@@ -35,7 +35,9 @@ pub const QUELLE_CODEX: &str = "codex_cli";
 /// Wurzelordner der Sitzungsdateien; `None` heisst nicht vorhanden.
 #[derive(Debug, Clone, Default)]
 pub struct Wurzeln {
+    /// Ordner mit Claude-Code-Projekt-Sitzungsdateien.
     pub claude_projekte: Option<PathBuf>,
+    /// Ordner mit Codex-CLI-Sitzungsdateien.
     pub codex_sitzungen: Option<PathBuf>,
 }
 
@@ -63,7 +65,9 @@ impl Wurzeln {
 /// Grenzen eines Importlaufs, damit `report` schnell bleibt.
 #[derive(Debug, Clone, Copy)]
 pub struct Grenzen {
+    /// Maximale Anzahl gelesener Bytes pro Importlauf.
     pub budget_bytes: u64,
+    /// Maximale Laufzeit eines Importlaufs.
     pub frist: Duration,
 }
 
@@ -102,6 +106,7 @@ pub struct ImportStatus {
     pub new_requests: u64,
     /// Gelesene Bytes in diesem Lauf.
     pub bytes_read: u64,
+    /// Optionale Fehlermeldung, falls der Importlauf abgebrochen wurde.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
@@ -109,28 +114,46 @@ pub struct ImportStatus {
 /// Summe je Quelle und Modell (nach Ausschluss der Kalnor-Sitzungen).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternGruppe {
+    /// Kennung der externen Quelle (`claude_code` oder `codex_cli`).
     pub quelle: &'static str,
+    /// Normalisierter Backend-Name.
     pub backend: &'static str,
+    /// Modellname.
     pub model: String,
+    /// Anzahl der Anfragen.
     pub anfragen: u64,
+    /// Anzahl der unterschiedlichen Sitzungen.
     pub sitzungen: u64,
+    /// Nicht gecachte Eingabetokens.
     pub input_uncached: u64,
+    /// Aus dem Cache gelesene Tokens.
     pub cache_read: u64,
+    /// In den Cache geschriebene Tokens.
     pub cache_write: u64,
+    /// Ausgabetokens.
     pub output: u64,
+    /// Reasoning-Tokens (sofern vom Anbieter ausgewiesen).
     pub reasoning: u64,
 }
 
 /// Aggregierte Tageszeile fuer den Export nach `usage_sync`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternTagesGruppe {
+    /// UTC-Tag (`YYYY-MM-DD`).
     pub day: String,
+    /// Normalisierter Backend-Name.
     pub backend: &'static str,
+    /// Modellname.
     pub model: String,
+    /// Nicht gecachte Eingabetokens.
     pub inp: u64,
+    /// Aus dem Cache gelesene Tokens.
     pub cr: u64,
+    /// In den Cache geschriebene Tokens.
     pub cw: u64,
+    /// Ausgabetokens.
     pub out: u64,
+    /// Anzahl der Anfragen.
     pub requests: u64,
 }
 
@@ -235,6 +258,11 @@ const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS files(
 
 impl ExternIndex {
     /// Oeffnet den Index, legt Ordner und Tabellen bei Bedarf an.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn der Ordner oder die SQLite-Datenbank nicht
+    /// angelegt, geöffnet oder migriert werden kann.
     pub fn oeffnen(pfad: &Path) -> Result<Self, String> {
         if let Some(ordner) = pfad.parent() {
             std::fs::create_dir_all(ordner).map_err(|e| format!("Index-Ordner: {e}"))?;
@@ -262,6 +290,11 @@ impl ExternIndex {
 
     /// Wie `oeffnen`, legt aber keinen Ordner an: Fehlt der Datenordner,
     /// lebt der Index nur im Speicher (der CLI-Bericht hinterlaesst nichts).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn der Index weder auf der Platte noch im Speicher
+    /// initialisiert werden kann.
     pub fn oeffnen_ohne_anlegen(pfad: &Path) -> Result<Self, String> {
         if pfad.parent().is_none_or(Path::is_dir) {
             return Self::oeffnen(pfad);
@@ -274,6 +307,11 @@ impl ExternIndex {
 
     /// Oeffnet einen vorhandenen Index nur lesend, ohne zu warten oder zu
     /// schreiben. `None`, wenn es ihn (noch) nicht gibt.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die vorhandene Datenbank nicht lesend geöffnet
+    /// werden kann.
     pub fn oeffnen_lesend(pfad: &Path) -> Result<Option<Self>, String> {
         if !pfad.is_file() {
             return Ok(None);
@@ -437,6 +475,10 @@ impl ExternIndex {
     /// Summen je Quelle und Modell ab dem UTC-Tag `ab_tag` (`YYYY-MM-DD`),
     /// ohne die Sitzungen in `ausgeschlossen`. Der Index haelt je Tag;
     /// hier wird ueber den Zeitraum gefaltet.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die SQLite-Abfrage fehlschlägt.
     pub fn gruppen(
         &self,
         ab_tag: Option<&str>,
@@ -450,6 +492,10 @@ impl ExternIndex {
     }
 
     /// Wie `gruppen`, aber zusaetzlich je UTC-Monat (`YYYY-MM`).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die SQLite-Abfrage fehlschlägt.
     pub fn gruppen_je_monat(
         &self,
         ab_tag: Option<&str>,
@@ -460,6 +506,10 @@ impl ExternIndex {
 
     /// Aggregierte Tageszeilen je `(day, backend, model)` ohne Session-Filter,
     /// fuer den konfliktfreien Export in `usage_sync`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die SQLite-Abfrage fehlschlägt.
     pub fn tages_gruppen(
         &self,
         ausgeschlossen: &HashSet<String>,
@@ -531,6 +581,10 @@ impl ExternIndex {
 
     /// Frueheste und spaeteste Tage je Live-Quelle (alle Sitzungen, ohne
     /// Zeitfilter): `(source, von, bis)`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die SQLite-Abfrage fehlschlägt.
     pub fn live_abdeckung(&self) -> Result<Vec<(String, String, String)>, String> {
         let mut stmt = self
             .conn

@@ -48,6 +48,7 @@ use warteliste::{Auftrag, MAX_AUFTRAEGE, Warteliste};
 /// Gespraech aendern.
 #[derive(Debug, Clone)]
 pub struct Einstellungen {
+    /// Ausgewähltes Backend für Folgeaufträge.
     pub backend: Backend,
     /// `None`: Standardmodell des Backends.
     pub modell: Option<String>,
@@ -55,6 +56,7 @@ pub struct Einstellungen {
     pub zugriff: String,
     /// Reasoning-Aufwand für Folgeaufträge; leer bedeutet Backend-Standard.
     pub reasoning: Option<String>,
+    /// Arbeitsverzeichnis der Unterhaltung.
     pub cwd: PathBuf,
     /// MCP-Server fuer die naechsten Auftraege (`/mcp`); leer: keine.
     pub mcp: Vec<String>,
@@ -67,7 +69,9 @@ pub struct Einstellungen {
 /// Anfrage einer Freigabe je Aufruf.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreigabeAnfrage {
+    /// Lauf-ID des anfragenden Laufs.
     pub run_id: String,
+    /// Eindeutige ID der Freigabeanfrage.
     pub approval_id: String,
     /// Name des Werkzeugs, z. B. `server.tool`.
     pub werkzeug: String,
@@ -78,7 +82,9 @@ pub struct FreigabeAnfrage {
 /// Entscheidung des Menschen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FreigabeAntwort {
+    /// Freigabe für diesen einzelnen Werkzeugaufruf erteilt.
     Erlauben,
+    /// Werkzeugaufruf abgelehnt.
     Ablehnen,
 }
 
@@ -86,6 +92,7 @@ pub enum FreigabeAntwort {
 /// sobald das Ereignis `approval_requested` im Ledger steht, und schreibt die
 /// Antwort ueber dieselbe Kernfunktion wie `kalnor approve`.
 pub trait FreigabeFrager {
+    /// Fragt den Benutzer nach der Entscheidung für eine einzelne Freigabeanfrage.
     fn fragen(&mut self, anfrage: &FreigabeAnfrage) -> FreigabeAntwort;
     /// Verarbeitet bereitstehende Folgeeingaben im Takt der Laufbeobachtung.
     fn eingaben_abholen(&mut self) {}
@@ -179,7 +186,87 @@ struct Sitzung {
     alles_gut: bool,
 }
 
+fn fortsetzung_laden(
+    args: &ChatArgs,
+    daten: &befehle::Daten,
+    cwd: &std::path::Path,
+) -> Result<Option<fortsetzen::Fortsetzung>, Fehler> {
+    let ergebnis = if let Some(eingabe) = &args.resume {
+        let id = RunId::parse(eingabe).map_err(|_| {
+            Fehler::Bedienung(format!("chat: ungültige --resume-Lauf-ID: {eingabe}"))
+        })?;
+        Some(fortsetzen::laden(&daten.ledger, &daten.wurzel, &id))
+    } else if args.weiter {
+        Some(
+            fortsetzen::letzter_im_ordner(&daten.ledger, cwd)
+                .and_then(|id| fortsetzen::laden(&daten.ledger, &daten.wurzel, &id)),
+        )
+    } else {
+        None
+    };
+    ergebnis
+        .transpose()
+        .map_err(|text| Fehler::Bedienung(format!("chat: {text}")))
+}
+
+struct FortsetzungStand {
+    kette: Vec<RunId>,
+    session: Option<String>,
+    wochenrest: Option<statuszeile::Wochenrest>,
+}
+
+fn fortsetzung_anwenden(
+    args: &ChatArgs,
+    backend: Backend,
+    einst: &mut Einstellungen,
+    fort: fortsetzen::Fortsetzung,
+) -> Result<FortsetzungStand, Fehler> {
+    if args.cwd.is_some() && fort.cwd != einst.cwd {
+        return Err(Fehler::Bedienung(format!(
+            "chat: die Unterhaltung gehört zu {}, nicht zu {}",
+            fort.cwd.display(),
+            einst.cwd.display()
+        )));
+    }
+    einst.cwd = fort.cwd;
+    einst.backend = if args.backend.is_some() {
+        backend
+    } else {
+        fort.backend
+    };
+    einst.modell = if einst.backend == fort.backend {
+        args.modell.clone().or(fort.modell.clone())
+    } else {
+        args.modell.clone()
+    };
+    let wechsel = einst.backend != fort.backend || einst.modell != fort.modell;
+    einst.zugriff = args.zugriff.clone().unwrap_or(fort.zugriff);
+    if args.zugriff.is_none() && !zugriff_erlaubt(einst.backend, &einst.zugriff) {
+        einst.zugriff = "read".to_owned();
+    }
+    if args.reasoning.is_none() {
+        einst.reasoning = fort
+            .reasoning
+            .filter(|stufe| !wechsel || einst.effort_pruefen(stufe).is_ok());
+    }
+    // Die Werkzeugauswahl des letzten Laufs gilt weiter.
+    einst.mcp = fort.mcp;
+    einst.mcp_write = fort.mcp_write;
+    einst.skills = fort.skills;
+    let session = if wechsel { None } else { fort.session };
+    Ok(FortsetzungStand {
+        kette: fort.kette,
+        session,
+        wochenrest: fort.wochenrest,
+    })
+}
+
 /// Fuehrt `kalnor chat` aus.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn Arbeitsverzeichnis, Backend, Fortsetzung oder
+/// Terminaleinstellungen ungültig sind.
 pub fn chat(args: ChatArgs) -> Result<i32, Fehler> {
     let interaktiv = stdin_ist_terminal();
     let angefordert = match &args.cwd {
@@ -210,60 +297,12 @@ pub fn chat(args: ChatArgs) -> Result<i32, Fehler> {
         skills: None,
     };
     let daten = befehle::daten_oeffnen()?;
-    let mut kette = Vec::new();
-    let mut session = None;
-    let mut fortgesetzt = false;
-    let mut wochenrest = None;
-    let fortsetzung = if let Some(eingabe) = &args.resume {
-        let id = RunId::parse(eingabe).map_err(|_| {
-            Fehler::Bedienung(format!("chat: ungültige --resume-Lauf-ID: {eingabe}"))
-        })?;
-        Some(fortsetzen::laden(&daten.ledger, &daten.wurzel, &id))
-    } else if args.weiter {
-        Some(
-            fortsetzen::letzter_im_ordner(&daten.ledger, &einst.cwd)
-                .and_then(|id| fortsetzen::laden(&daten.ledger, &daten.wurzel, &id)),
-        )
-    } else {
-        None
-    };
-    if let Some(fortsetzung) = fortsetzung {
-        let fort = fortsetzung.map_err(|text| Fehler::Bedienung(format!("chat: {text}")))?;
-        if args.cwd.is_some() && fort.cwd != einst.cwd {
-            return Err(Fehler::Bedienung(format!(
-                "chat: die Unterhaltung gehört zu {}, nicht zu {}",
-                fort.cwd.display(),
-                einst.cwd.display()
-            )));
-        }
-        einst.cwd = fort.cwd.clone();
-        einst.backend = if args.backend.is_some() {
-            backend
-        } else {
-            fort.backend
-        };
-        einst.modell = if einst.backend == fort.backend {
-            args.modell.clone().or(fort.modell.clone())
-        } else {
-            args.modell.clone()
-        };
-        let wechsel = einst.backend != fort.backend || einst.modell != fort.modell;
-        einst.zugriff = args.zugriff.clone().unwrap_or(fort.zugriff.clone());
-        if args.zugriff.is_none() && !zugriff_erlaubt(einst.backend, &einst.zugriff) {
-            einst.zugriff = "read".to_owned();
-        }
-        if args.reasoning.is_none() {
-            einst.reasoning = fort
-                .reasoning
-                .filter(|stufe| !wechsel || einst.effort_pruefen(stufe).is_ok());
-        }
-        // Die Werkzeugauswahl des letzten Laufs gilt weiter.
-        einst.mcp = fort.mcp;
-        einst.mcp_write = fort.mcp_write;
-        einst.skills = fort.skills;
-        kette = fort.kette;
-        wochenrest = fort.wochenrest;
-        session = if wechsel { None } else { fort.session };
+    let (mut kette, mut session, mut wochenrest, mut fortgesetzt) = (Vec::new(), None, None, false);
+    if let Some(fort) = fortsetzung_laden(&args, &daten, &einst.cwd)? {
+        let stand = fortsetzung_anwenden(&args, backend, &mut einst, fort)?;
+        kette = stand.kette;
+        session = stand.session;
+        wochenrest = stand.wochenrest;
         fortgesetzt = true;
     }
 
@@ -431,6 +470,94 @@ impl Sitzung {
         }
     }
 
+    fn zeile_verarbeiten(&mut self, roh: String, eingabe: &mut dyn Eingabe) -> Weiter {
+        let bildmarken = eingabe.bildmarken();
+        let text = fortsetzungen_aufloesen(&roh);
+        if text.trim().is_empty() {
+            if self.eingefuegte_bilder.is_empty() && bildmarken.is_empty() {
+                return Weiter::Ja;
+            }
+        } else {
+            eingabe.merken(&roh);
+        }
+        self.sigint.store(0, Ordering::SeqCst);
+        // Eine Zeile mit echten Bildmarken ist der zugehoerige Bildauftrag.
+        let mut analyse = if bildmarken.is_empty() {
+            analysieren(&text)
+        } else {
+            Analyse::Auftrag(text)
+        };
+        let mut liste = Warteliste::default();
+        let einzel = matches!(&analyse, Analyse::Auftrag(_));
+        // Bereits bestätigte Eingaben stehen vor allem, was während
+        // einer synchronen Beobachtung eines anderen Laufs eintrifft.
+        match &mut analyse {
+            Analyse::Auftrag(text) => {
+                liste.aufnehmen(Auftrag {
+                    text: std::mem::take(text),
+                    bilder: bildmarken,
+                });
+            }
+            Analyse::Befehl(Slash::Queue(auftraege)) => {
+                for text in auftraege.drain(..) {
+                    liste.aufnehmen(text.into());
+                }
+            }
+            _ => {}
+        }
+        let bisheriges_backend = self.einst.backend;
+        if !matches!(
+            &analyse,
+            Analyse::Befehl(Slash::Quit | Slash::New | Slash::Runs(_)) | Analyse::Fehler(_)
+        ) {
+            match self.unterhaltung_abgleichen(eingabe, &mut liste) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.serie_anhalten(&mut liste, eingabe);
+                    self.anzeige
+                        .hinweis("Beobachtung beendet. Die Eingabe steht im Verlauf.");
+                    return Weiter::Ja;
+                }
+                Err(fehler) => {
+                    self.serie_anhalten(&mut liste, eingabe);
+                    self.anzeige.fehler(&fehler);
+                    self.alles_gut = false;
+                    return Weiter::Ja;
+                }
+            }
+        }
+        if self.einst.backend != bisheriges_backend
+            && matches!(
+                &analyse,
+                Analyse::Auftrag(_) | Analyse::Befehl(Slash::Queue(_))
+            )
+        {
+            self.serie_anhalten(&mut liste, eingabe);
+            self.anzeige.hinweis(&format!(
+                "Backend in der anderen Ansicht auf {} gewechselt. Prüfe die Einstellung und sende den Auftrag erneut.",
+                self.einst.backend.name(),
+            ));
+            self.alles_gut = false;
+            return Weiter::Ja;
+        }
+        let mut weiter = match analyse {
+            Analyse::Befehl(befehl) => self.befehl(befehl, eingabe, &mut liste),
+            Analyse::Fehler(meldung) => {
+                self.anzeige.fehler(&meldung);
+                Weiter::Ja
+            }
+            Analyse::Auftrag(_) => Weiter::Ja,
+        };
+        if !liste.angehalten() && !liste.wartend().is_empty() {
+            if weiter == Weiter::Ja {
+                weiter = self.abarbeiten(&mut liste, eingabe, einzel);
+            } else {
+                self.serie_anhalten(&mut liste, eingabe);
+            }
+        }
+        weiter
+    }
+
     fn schleife(&mut self, eingabe: &mut dyn Eingabe) {
         let mut strg_c_zuvor = false;
         if eingabe.interaktiv() {
@@ -450,91 +577,7 @@ impl Sitzung {
                         .hinweis("Strg+C: erneut Strg+C oder Strg+D beendet die Sitzung.");
                 }
                 Lesen::Zeile(roh) => {
-                    let bildmarken = eingabe.bildmarken();
-                    let text = fortsetzungen_aufloesen(&roh);
-                    if text.trim().is_empty() {
-                        if self.eingefuegte_bilder.is_empty() && bildmarken.is_empty() {
-                            continue;
-                        }
-                    } else {
-                        eingabe.merken(&roh);
-                    }
-                    self.sigint.store(0, Ordering::SeqCst);
-                    // Eine Zeile mit echten Bildmarken ist der zugehoerige Bildauftrag.
-                    let mut analyse = if bildmarken.is_empty() {
-                        analysieren(&text)
-                    } else {
-                        Analyse::Auftrag(text)
-                    };
-                    let mut liste = Warteliste::default();
-                    let einzel = matches!(&analyse, Analyse::Auftrag(_));
-                    // Bereits bestätigte Eingaben stehen vor allem, was während
-                    // einer synchronen Beobachtung eines anderen Laufs eintrifft.
-                    match &mut analyse {
-                        Analyse::Auftrag(text) => {
-                            liste.aufnehmen(Auftrag {
-                                text: std::mem::take(text),
-                                bilder: bildmarken,
-                            });
-                        }
-                        Analyse::Befehl(Slash::Queue(auftraege)) => {
-                            for text in auftraege.drain(..) {
-                                liste.aufnehmen(text.into());
-                            }
-                        }
-                        _ => {}
-                    }
-                    let bisheriges_backend = self.einst.backend;
-                    if !matches!(
-                        &analyse,
-                        Analyse::Befehl(Slash::Quit | Slash::New | Slash::Runs(_))
-                            | Analyse::Fehler(_)
-                    ) {
-                        match self.unterhaltung_abgleichen(eingabe, &mut liste) {
-                            Ok(true) => {}
-                            Ok(false) => {
-                                self.serie_anhalten(&mut liste, eingabe);
-                                self.anzeige
-                                    .hinweis("Beobachtung beendet. Die Eingabe steht im Verlauf.");
-                                continue;
-                            }
-                            Err(fehler) => {
-                                self.serie_anhalten(&mut liste, eingabe);
-                                self.anzeige.fehler(&fehler);
-                                self.alles_gut = false;
-                                continue;
-                            }
-                        }
-                    }
-                    if self.einst.backend != bisheriges_backend
-                        && matches!(
-                            &analyse,
-                            Analyse::Auftrag(_) | Analyse::Befehl(Slash::Queue(_))
-                        )
-                    {
-                        self.serie_anhalten(&mut liste, eingabe);
-                        self.anzeige.hinweis(&format!(
-                            "Backend in der anderen Ansicht auf {} gewechselt. Prüfe die Einstellung und sende den Auftrag erneut.",
-                            self.einst.backend.name(),
-                        ));
-                        self.alles_gut = false;
-                        continue;
-                    }
-                    let mut weiter = match analyse {
-                        Analyse::Befehl(befehl) => self.befehl(befehl, eingabe, &mut liste),
-                        Analyse::Fehler(meldung) => {
-                            self.anzeige.fehler(&meldung);
-                            Weiter::Ja
-                        }
-                        Analyse::Auftrag(_) => Weiter::Ja,
-                    };
-                    if !liste.angehalten() && !liste.wartend().is_empty() {
-                        if weiter == Weiter::Ja {
-                            weiter = self.abarbeiten(&mut liste, eingabe, einzel);
-                        } else {
-                            self.serie_anhalten(&mut liste, eingabe);
-                        }
-                    }
+                    let weiter = self.zeile_verarbeiten(roh, eingabe);
                     if weiter == Weiter::Ende {
                         break;
                     }
@@ -725,6 +768,13 @@ impl Sitzung {
         let ergebnis = starter.ausfuehren(&argumente, &prompt, &mut LaufEingabe { eingabe, liste });
         eingabe.lauf_aktiv(false);
         self.anzeige.projekt(&self.einst.cwd);
+        self.auftrag_ergebnis_verarbeiten(ergebnis)
+    }
+
+    fn auftrag_ergebnis_verarbeiten(
+        &mut self,
+        ergebnis: Result<lauf::LaufErgebnis, String>,
+    ) -> bool {
         match ergebnis {
             Err(meldung) => {
                 self.anzeige.fehler(&meldung);

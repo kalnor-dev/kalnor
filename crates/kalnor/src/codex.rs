@@ -94,6 +94,11 @@ pub enum PfadFehler {
 /// `auth.json` (die einzige schreibbare Bindquelle) darf kein Symlink sein und braucht eine
 /// sichere Kette ihres kanonischen Pfads. Ergibt den `CODEX_HOME`, der gebunden wird: der
 /// kanonische Ordner der `auth.json`, sonst `codex_home` unveraendert.
+///
+/// # Errors
+///
+/// Gibt [`PfadFehler::Unsicher`] bei unsicherer Pfadkette oder Symlink zurück und
+/// [`PfadFehler::Fehlt`], wenn `auth.json` nicht kanonisiert werden kann.
 pub fn huelle_pfade_pruefen(programm: &Path, codex_home: &Path) -> Result<PathBuf, PfadFehler> {
     if !kette_sicher(programm) {
         return Err(PfadFehler::Unsicher);
@@ -185,6 +190,10 @@ pub fn rechte_pfade(programm: &Path, codex_home: &Path) -> (Vec<PathBuf>, Vec<Pa
 }
 
 /// `CODEX_HOME` des Laufs aus `HOME` und der Umgebung.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn `HOME` nicht gesetzt oder leer ist.
 pub fn codex_home_fuer_lauf() -> Result<PathBuf, Fehler> {
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
@@ -236,6 +245,11 @@ pub fn lese_sandbox(
 /// Immer verbotene Pfade: das Kalnor-Datenverzeichnis (Ledger, PID- und
 /// Rohstromdateien) und die absoluten, durch `:` getrennten Eintraege aus
 /// `KALNOR_READ_FORBIDDEN`.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Io`] zurück, wenn `daten` nicht absolut aufgelöst werden kann,
+/// oder [`Fehler::Bedienung`], wenn ein Eintrag in `KALNOR_READ_FORBIDDEN` nicht absolut ist.
 pub fn verbotene_pfade(daten: &Path, extra: Option<&OsStr>) -> Result<Vec<PathBuf>, Fehler> {
     let absolut = std::path::absolute(daten).map_err(Fehler::Io)?;
     let mut ergebnis = vec![absolut];
@@ -254,6 +268,10 @@ pub fn verbotene_pfade(daten: &Path, extra: Option<&OsStr>) -> Result<Vec<PathBu
 }
 
 /// Baut die Huelle aus der Lese-Sandbox und den Codex-Argumenten.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn die `bwrap`-Argumente nicht erzeugt werden können.
 pub fn huelle_bauen(
     sandbox: &LeseSandbox,
     codex_programm: &Path,
@@ -285,6 +303,11 @@ pub fn huelle_bauen(
 ///   die Huelle legt darueber eine leere, schreibgeschuetzte Flaeche (`kalnor_sandbox`).
 ///
 /// Jeder Aufrufer, der eine Huelle baut, ruft dies vor [`huelle_bauen`] auf.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn geschützte Pfade nicht geladen werden können oder
+/// eine Bindquelle gegen die Schutzregeln verstößt.
 pub fn huelle_quellen_pruefen(sandbox: &mut LeseSandbox) -> Result<(), Fehler> {
     let mut quellen: Vec<(String, PathBuf)> = vec![(
         "Arbeitsverzeichnis der Hülle".to_owned(),
@@ -328,6 +351,11 @@ pub struct BildTempOrdner {
 impl BildTempOrdner {
     /// Legt `img_<run_id>` im sicheren Runtime-Ordner (`0o700`) an und schreibt die
     /// Bilder mit `0o600` (`create_new`, `O_NOFOLLOW`).
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn die Runtime-Basis nicht ermittelt oder der Ordner
+    /// bzw. eine Bilddatei nicht sicher angelegt und geschrieben werden kann.
     pub fn anlegen(run_id: &RunId, bilder: &[(&str, &[u8])]) -> Result<Self, Fehler> {
         use std::io::Write as _;
         let basis = crate::broker::runtime_basis()?;
@@ -365,11 +393,13 @@ impl BildTempOrdner {
         Ok(wache)
     }
 
+    /// Pfad des temporären Bildordners.
     #[must_use]
     pub fn ordner(&self) -> &Path {
         &self.ordner
     }
 
+    /// Pfade der abgelegten Eingabebilder innerhalb des temporären Ordners.
     #[must_use]
     pub fn pfade(&self) -> &[PathBuf] {
         &self.pfade
@@ -384,6 +414,11 @@ impl Drop for BildTempOrdner {
 
 /// Alles, was `run --backend codex` vor jedem Seiteneffekt klaeren muss: baut die
 /// Huelle mit der Projektion (Arbeitskopie als Overlay).
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `bwrap` oder `HOME` fehlt, die Pfadprüfung fehlschlägt,
+/// eine Bindquelle geschützt ist oder die Hülle nicht gebaut werden kann.
 #[allow(clippy::too_many_arguments)]
 pub fn huelle_fuer_lauf(
     profil: &CodexProfil,

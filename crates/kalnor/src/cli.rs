@@ -91,6 +91,7 @@ pub struct Cli {
     /// Show version information.
     #[arg(short = 'V', long, action = clap::ArgAction::Version)]
     pub version: Option<bool>,
+    /// Selected top-level CLI subcommand.
     #[command(subcommand)]
     pub befehl: Befehl,
 }
@@ -230,6 +231,7 @@ pub struct KatalogArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct WebArgs {
+    /// Auszuführender Unterbefehl für die Web-Arbeitsfläche.
     #[command(subcommand)]
     pub befehl: Option<WebBefehl>,
 
@@ -274,6 +276,7 @@ pub enum WebBefehl {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct ChainArgs {
+    /// Auszuführender Ketten-Unterbefehl.
     #[command(subcommand)]
     pub befehl: ChainBefehl,
 }
@@ -957,6 +960,7 @@ pub struct QuotaArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct ProviderArgs {
+    /// Auszuführender Provider-Unterbefehl.
     #[command(subcommand)]
     pub befehl: ProviderBefehl,
 }
@@ -1006,6 +1010,7 @@ pub struct ProviderCheckArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct SettingsArgs {
+    /// Auszuführender Einstellungs-Unterbefehl.
     #[command(subcommand)]
     pub befehl: Option<SettingsBefehl>,
     /// Maschinenlesbare Ausgabe (Form von `GET /api/settings`).
@@ -1107,6 +1112,7 @@ pub struct SettingsApplyArgs {
 /// Argumente von `kalnor settings history`.
 #[derive(Debug, Args)]
 pub struct SettingsHistoryArgs {
+    /// Optionaler Unterbefehl für den Änderungsverlauf.
     #[command(subcommand)]
     pub befehl: Option<SettingsHistoryBefehl>,
     /// Maschinenlesbare Ausgabe (Form von `GET /api/settings/history`).
@@ -1173,6 +1179,7 @@ pub struct SettingsCheckArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct UsageArgs {
+    /// Auszuführender Verbrauchs-Unterbefehl.
     #[command(subcommand)]
     pub befehl: UsageBefehl,
 }
@@ -1268,6 +1275,7 @@ pub struct UsageImportLedgerArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct LocalArgs {
+    /// Auszuführender Unterbefehl für lokale Server.
     #[command(subcommand)]
     pub befehl: LocalBefehl,
 }
@@ -1328,6 +1336,7 @@ pub struct LocalAddArgs {
     /// Fehlt die Serverliste, die Vorschau ohne Rückfrage übernehmen (nötig ohne Terminal).
     #[arg(long)]
     pub yes: bool,
+    /// Optionen für einen verwalteten lokalen Server.
     #[command(flatten)]
     pub verwaltet: crate::llama::befehl::VerwaltetArgs,
 }
@@ -1414,6 +1423,7 @@ pub struct VerwerfenArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct WorktreeArgs {
+    /// Auszuführender Worktree-Unterbefehl.
     #[command(subcommand)]
     pub befehl: WorktreeBefehl,
 }
@@ -1773,6 +1783,7 @@ pub struct UiCheckArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct StandardsArgs {
+    /// Auszuführender Standards-Unterbefehl.
     #[command(subcommand)]
     pub befehl: StandardsBefehl,
 }
@@ -1828,6 +1839,7 @@ pub struct StandardsCheckArgs {
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct ScheduleArgs {
+    /// Auszuführender Zeitplan-Unterbefehl.
     #[command(subcommand)]
     pub befehl: ScheduleBefehl,
 }
@@ -1979,6 +1991,7 @@ pub struct TasksArgs {
     #[arg(long, global = true)]
     pub json: bool,
 
+    /// Auszuführender Aufgaben-Unterbefehl.
     #[command(subcommand)]
     pub befehl: TasksBefehl,
 }

@@ -36,8 +36,11 @@ pub const REASONING_STUFEN: [&str; 3] = ["low", "medium", "high"];
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Server {
+    /// Kurzer eindeutiger Servername (`a-z`, `0-9`, `-`, `_`).
     pub name: String,
+    /// Serverart (`ollama`, `strata`, `lmstudio`, `llamacpp` oder `openai`).
     pub kind: String,
+    /// Loopback-Basis-URL des Servers.
     pub base_url: String,
     /// Verwalteter llama.cpp-Server (R22L): Kalnor startet `llama-server` selbst.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,6 +68,11 @@ impl Server {
     }
 
     /// Prueft Name, Art und Loopback-Adresse.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn Name, Art, Verwaltungskonfiguration oder die
+    /// Loopback-URL ungültig sind.
     pub fn pruefen(&self) -> Result<(), String> {
         let name_ok = !self.name.is_empty()
             && self.name.len() <= 32
@@ -115,17 +123,24 @@ pub struct ModellInfo {
     pub context: Option<u64>,
     /// Vision-Faehigkeit (Ollama `capabilities`), `None`, wenn unbekannt.
     pub vision: Option<bool>,
+    /// Optionale Beschreibung des Modells.
     pub description: String,
 }
 
 /// Zustand eines Servers nach einer Abfrage.
 #[derive(Debug, Clone, Serialize)]
 pub struct ServerStatus {
+    /// Konfigurierter oder erkannter Servername.
     pub name: String,
+    /// Serverart (`ollama`, `strata`, `lmstudio`, `llamacpp` oder `openai`).
     pub kind: String,
+    /// Loopback-Basis-URL des Servers.
     pub base_url: String,
+    /// Ob der Server bei der Abfrage erreichbar war.
     pub reachable: bool,
+    /// Optionale Fehlermeldung bei nicht erreichbarem oder fehlerhaftem Server.
     pub error: Option<String>,
+    /// Gemeldete Modelle des Servers.
     pub models: Vec<ModellInfo>,
     /// Zustand eines verwalteten llama.cpp-Servers (`gestoppt`, `startet`, `bereit`, `verwaist`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -200,6 +215,11 @@ pub(crate) fn parsen(text: &str) -> Result<Vec<Server>, String> {
 }
 
 /// Liest die Konfigurationsdatei; `None`, wenn es sie nicht gibt.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Llama`] bei ungültiger Konfiguration oder [`Fehler::Io`] bei
+/// Lesefehlern außer `NotFound` zurück.
 pub fn gespeichert() -> Result<Option<Vec<Server>>, Fehler> {
     let Some(pfad) = datei_pfad() else {
         return Ok(None);
@@ -302,6 +322,11 @@ fn schreib_fehler(fehler: SchreibFehler) -> HinzuFehler {
 /// es die Datei noch nicht, entsteht sie nicht hier: `startlist_needed`, die Startliste
 /// legt nur ein Plan `adopt` an (E4). Geschrieben wird ueber den Schreiber (Sperre, Sicherung,
 /// Verlauf).
+///
+/// # Errors
+///
+/// Gibt [`HinzuFehler`] zurück, wenn der Server bereits existiert, die Startliste fehlt
+/// oder das Schreiben fehlschlägt.
 pub fn hinzufuegen(server: Server, ersetzen: bool) -> Result<Hinzu, HinzuFehler> {
     hinzufuegen_mit(|_| Ok(server), ersetzen).map(|(_, hinzu)| hinzu)
 }
@@ -309,6 +334,10 @@ pub fn hinzufuegen(server: Server, ersetzen: bool) -> Result<Hinzu, HinzuFehler>
 /// Wie [`hinzufuegen`], aber der Server entsteht unter der Listen-Sperre aus dem gespeicherten
 /// Stand (etwa mit einem freien Port): zwei parallele Aufrufe sehen sich so nie gleichzeitig
 /// dieselbe Wahl treffen.
+///
+/// # Errors
+///
+/// Gibt [`HinzuFehler`] zurück, wenn `bauen`, die Konflikterkennung oder das Schreiben fehlschlägt.
 pub fn hinzufuegen_mit(
     bauen: impl FnOnce(&[Server]) -> Result<Server, Fehler>,
     ersetzen: bool,
@@ -334,6 +363,10 @@ pub fn hinzufuegen_mit(
 }
 
 /// Entfernt einen Server aus der Datei; `false`, wenn er nicht drin steht (auch ohne Datei).
+///
+/// # Errors
+///
+/// Gibt Fehler des Schreibers zurück, außer wenn der Server nicht vorhanden ist.
 pub fn entfernen(name: &str) -> Result<bool, Fehler> {
     match schreiber::aendern(Absicht::ServerWeg {
         name: name.to_owned(),
@@ -665,6 +698,10 @@ fn feste_liste() -> Result<Option<Vec<Server>>, Fehler> {
 
 /// Die Server ohne Zustandsabfrage (Konfiguration, Test-Umgebungsvariable) oder
 /// die automatisch erkannten.
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`feste_liste`] zurück, wenn die gespeicherte Liste ungültig oder unlesbar ist.
 pub fn server_liste() -> Result<Vec<Server>, Fehler> {
     Ok(match feste_liste()? {
         Some(liste) => liste,
@@ -681,6 +718,10 @@ pub fn server_liste() -> Result<Vec<Server>, Fehler> {
 }
 
 /// Alle Server mit Zustand (Konfiguration oder Erkennung).
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`feste_liste`] zurück, wenn die gespeicherte Liste ungültig oder unlesbar ist.
 pub fn status_alle() -> Result<Vec<ServerStatus>, Fehler> {
     Ok(match feste_liste()? {
         Some(liste) => parallel_abfragen(&liste),
@@ -689,6 +730,10 @@ pub fn status_alle() -> Result<Vec<ServerStatus>, Fehler> {
 }
 
 /// Wie [`status_alle`], fuer die Web-API (siehe [`ServerStatus::fuer_web`]).
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`status_alle`] zurück.
 pub fn status_alle_fuer_web() -> Result<Vec<ServerStatus>, Fehler> {
     Ok(status_alle()?
         .into_iter()
@@ -712,6 +757,10 @@ fn ist_standardname(name: &str) -> bool {
 
 /// Praefixiert eine unpraefixierte Modell-ID mit `ollama:` (bisheriges
 /// Verhalten), damit sie in der Modellliste gefunden wird.
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`feste_liste`] zurück, wenn die gespeicherte Liste ungültig oder unlesbar ist.
 pub fn id_normalisieren(id: &str) -> Result<String, Fehler> {
     let liste = feste_liste()?;
     let bekannt = |name: &str| match &liste {
@@ -727,12 +776,19 @@ pub fn id_normalisieren(id: &str) -> Result<String, Fehler> {
 /// Ziel eines Laufs: Server und Modellname beim Server.
 #[derive(Debug, Clone)]
 pub struct Ziel {
+    /// Ausgewählter lokaler Server.
     pub server: Server,
+    /// Modellname ohne Serverpräfix.
     pub modell: String,
 }
 
 /// Loest `--model` auf. Ohne Angabe gilt das Standardmodell auf Ollama.
 /// Prueft die Loopback-Grenze, bevor irgendetwas gestartet wird.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn der Modellname fehlt, der Server nicht
+/// gefunden oder nicht erreichbar ist oder die Serverprüfung fehlschlägt.
 pub fn aufloesen(modell: Option<&str>) -> Result<Ziel, Fehler> {
     let id = modell.unwrap_or(LOKAL_MODELL_STANDARD);
     let liste = feste_liste()?;
@@ -788,6 +844,11 @@ pub fn aufloesen(modell: Option<&str>) -> Result<Ziel, Fehler> {
 }
 
 /// Prueft `--reasoning` gegen Stufe und Serverart.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn die Stufe ungültig ist oder die Serverart
+/// kein `reasoning_effort` unterstützt.
 pub fn reasoning_pruefen(server: &Server, stufe: &str) -> Result<(), Fehler> {
     if !REASONING_STUFEN.contains(&stufe) {
         return Err(Fehler::Bedienung(format!(

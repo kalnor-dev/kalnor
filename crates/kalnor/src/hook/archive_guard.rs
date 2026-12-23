@@ -16,6 +16,7 @@ use super::hooks_state_dir;
 
 const MARKER: &str = ".archive-frozen";
 const MEASURE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Exit-Code, mit dem der Hook einen unzulässigen Zugriff blockiert.
 pub const BLOCK: i32 = 2;
 
 fn file_tool_key(tool: &str) -> Option<&'static str> {
@@ -287,6 +288,11 @@ fn log_failure(tool: Option<&str>, detail: &str) {
 }
 
 /// Prueft ein Hook-Payload; `Err(grund)` bedeutet Blockierung (Exit 2).
+///
+/// # Errors
+///
+/// Gibt die Begründung zurück, wenn der Zugriff in einem eingefrorenen Archiv
+/// blockiert wird oder die Prüfung fehlgeschlagen ist (fail-closed).
 pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
     let Some(tool) = payload.get("tool_name").and_then(Value::as_str) else {
         return Ok(());

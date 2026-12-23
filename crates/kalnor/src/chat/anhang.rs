@@ -170,6 +170,11 @@ fn ordner_liste(pfad: &Path, anzeige: &str) -> Result<String, String> {
 /// `wurzel` muss ein kanonischer Pfad sein. Ein Pfadangriff (`..`, absoluter
 /// Pfad ausserhalb, Symlink hinaus, zu grosse Textdatei, unbekanntes Binärformat) ergibt `Err`; ein
 /// nicht vorhandener Pfad bleibt Text und steht in `unbekannt`.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn eine Pfadmarke `wurzel` verlässt, ein Symlink
+/// hinausführt, eine Datei zu groß oder ein Binärformat nicht zugelassen ist.
 pub fn aufloesen(eingabe: &str, wurzel: &Path) -> Result<Aufloesung, String> {
     let mut auftrag = eingabe.to_owned();
     let mut angehaengt: Vec<String> = Vec::new();
@@ -242,6 +247,11 @@ pub fn aufloesen(eingabe: &str, wurzel: &Path) -> Result<Aufloesung, String> {
 }
 
 /// Liest ein PNG aus der lokalen Linux-Zwischenablage.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn weder `wl-paste` noch `xclip` ein gültiges PNG
+/// innerhalb des Größenlimits liefern oder die temporäre Datei nicht geschrieben werden kann.
 pub fn zwischenablage() -> Result<tempfile::NamedTempFile, String> {
     use std::io::Write as _;
     use std::process::{Command, Stdio};

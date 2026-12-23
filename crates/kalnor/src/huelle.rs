@@ -64,6 +64,11 @@ impl Projektion {
     /// (`wc_`): sie wird geoeffnet, bei `write`/`exec` auch angelegt, und nie
     /// umbenannt. Ohne Freigabe oeffnet kein Lauf eine `wc_`-Arbeitskopie:
     /// `resume` kennt nur Session-IDs.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn eine Session-ID ungültig ist oder die Arbeitskopie
+    /// bzw. der Worktree nicht geöffnet, angelegt oder gesperrt werden kann.
     pub fn vorbereiten(
         daten_wurzel: &Path,
         stufe: Stufe,
@@ -87,6 +92,11 @@ impl Projektion {
     }
 
     /// Bereitet die Projektion mit optionalem Git-Worktree-Modus (`nutze_git_worktree`) vor.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn eine Session-ID ungültig ist oder Worktree bzw.
+    /// Arbeitskopie nicht geöffnet, angelegt oder gesperrt werden können.
     #[allow(clippy::too_many_arguments)]
     pub fn vorbereiten_mit_modus(
         daten_wurzel: &Path,
@@ -119,6 +129,51 @@ impl Projektion {
             }
             return Ok(Projektion::leer(stufe));
         }
+        if let Some(wt) = Self::versuche_git_worktree(
+            daten_wurzel,
+            stufe,
+            resume,
+            cwd,
+            run_id,
+            nutze_git_worktree,
+            worktree_branch,
+            vorhandener_worktree_id,
+            vorhandene_ak_id,
+        )? {
+            return Ok(wt);
+        }
+
+        let (ak, neu, vorlaeufig) =
+            Self::overlay_vorbereiten(daten_wurzel, stufe, resume, cwd, run_id, vorhandene_ak_id)?;
+        // Schreiber exklusiv, Leser gemeinsam: kein Leser sieht einen halb uebernommenen Stand.
+        let sperre = match (&ak, stufe.schreibt()) {
+            (Some(ak), true) => Some(ak.sperren()?),
+            (Some(ak), false) => Some(ak.sperren_gemeinsam()?),
+            _ => None,
+        };
+        Ok(Projektion {
+            ziel: ak.map_or(ProjektionZiel::Keine, ProjektionZiel::Overlay),
+            _sperre: sperre,
+            _wt_sperre: None,
+            stufe,
+            neu,
+            vorlaeufig,
+            codex_ablage: None,
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn versuche_git_worktree(
+        daten_wurzel: &Path,
+        stufe: Stufe,
+        resume: Option<&str>,
+        cwd: &Path,
+        run_id: &RunId,
+        nutze_git_worktree: bool,
+        worktree_branch: Option<&str>,
+        vorhandener_worktree_id: Option<&str>,
+        vorhandene_ak_id: Option<&str>,
+    ) -> Result<Option<Projektion>, Fehler> {
         if let Some(wt_id) = resume.or(vorhandener_worktree_id.filter(|s| !s.is_empty())) {
             match GitWorktree::oeffnen(daten_wurzel, wt_id, Some(cwd)) {
                 Ok(wt) => {
@@ -127,7 +182,7 @@ impl Projektion {
                     } else {
                         Some(wt.sperren_gemeinsam()?)
                     };
-                    return Ok(Projektion {
+                    return Ok(Some(Projektion {
                         ziel: ProjektionZiel::GitWorktree(wt),
                         _sperre: None,
                         _wt_sperre: wt_sperre,
@@ -135,7 +190,7 @@ impl Projektion {
                         neu: false,
                         vorlaeufig: false,
                         codex_ablage: None,
-                    });
+                    }));
                 }
                 Err(crate::git_worktree::GitWorktreeFehler::Fehlt(_)) => {}
                 Err(fehler) => return Err(fehler.into()),
@@ -160,7 +215,7 @@ impl Projektion {
             let wt =
                 GitWorktree::anlegen(daten_wurzel, &id, cwd, worktree_branch, run_id.as_str())?;
             let wt_sperre = Some(wt.sperren()?);
-            return Ok(Projektion {
+            return Ok(Some(Projektion {
                 ziel: ProjektionZiel::GitWorktree(wt),
                 _sperre: None,
                 _wt_sperre: wt_sperre,
@@ -168,10 +223,20 @@ impl Projektion {
                 neu: true,
                 vorlaeufig,
                 codex_ablage: None,
-            });
+            }));
         }
+        Ok(None)
+    }
 
-        let (ak, neu, vorlaeufig) = match (resume, stufe.schreibt()) {
+    fn overlay_vorbereiten(
+        daten_wurzel: &Path,
+        stufe: Stufe,
+        resume: Option<&str>,
+        cwd: &Path,
+        run_id: &RunId,
+        vorhandene_ak_id: Option<&str>,
+    ) -> Result<(Option<Arbeitskopie>, bool, bool), Fehler> {
+        let ergebnis = match (resume, stufe.schreibt()) {
             (Some(session), schreibt) => match Arbeitskopie::oeffnen(daten_wurzel, session, cwd) {
                 Ok(ak) => (Some(ak), false, false),
                 Err(ArbeitskopieFehler::Fehlt(_)) => {
@@ -209,21 +274,7 @@ impl Projektion {
                 }
             }
         };
-        // Schreiber exklusiv, Leser gemeinsam: kein Leser sieht einen halb uebernommenen Stand.
-        let sperre = match (&ak, stufe.schreibt()) {
-            (Some(ak), true) => Some(ak.sperren()?),
-            (Some(ak), false) => Some(ak.sperren_gemeinsam()?),
-            _ => None,
-        };
-        Ok(Projektion {
-            ziel: ak.map_or(ProjektionZiel::Keine, ProjektionZiel::Overlay),
-            _sperre: sperre,
-            _wt_sperre: None,
-            stufe,
-            neu,
-            vorlaeufig,
-            codex_ablage: None,
-        })
+        Ok(ergebnis)
     }
 
     /// Projektion eines Kettenschritts: die Arbeitskopie der Freigabe.
@@ -276,6 +327,10 @@ impl Projektion {
     /// der Sitzung) und liefert ihren Pfad im Host; angelegt wird sie erst von
     /// [`Self::ablage_anlegen`], nachdem alle Pruefungen des Starts bestanden sind. Ein neuer Lauf nutzt einen vorlaeufigen
     /// Namen; [`Self::abschliessen`] benennt ihn auf die Session-ID um.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`Fehler::Bedienung`] zurück, wenn `resume` keine gültige Session-ID ist.
     pub fn codex_ablage(
         &mut self,
         daten_wurzel: &Path,
@@ -386,6 +441,10 @@ impl Projektion {
     }
 
     /// Legt die Sitzungsablage von codex an (Rechte 0700), erst nach allen Pruefungen des Starts.
+    ///
+    /// # Errors
+    ///
+    /// Gibt [`Fehler::Io`] zurück, wenn der Ablageordner nicht angelegt werden kann.
     pub fn ablage_anlegen(&self) -> Result<(), Fehler> {
         use std::os::unix::fs::DirBuilderExt as _;
         if let Some(ablage) = &self.codex_ablage {
@@ -544,6 +603,11 @@ fn home_verzeichnis() -> Result<PathBuf, Fehler> {
 }
 
 /// Zusaetzliche Lese-Binds aus [`EXTRA_LESEN_ENV`].
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn ein Eintrag nicht absolut oder nicht
+/// kanonisierbar ist.
 pub fn extra_lesen() -> Result<Vec<PathBuf>, Fehler> {
     // Nur in Debug-Builds (Entwicklung und Tests); im Release-Build wirkungslos.
     if !cfg!(debug_assertions) {
@@ -587,6 +651,10 @@ pub fn gateway_einblenden(sandbox: &mut LeseSandbox, gateway: Option<&GatewayEin
 /// Ordner je Projekt im Datenordner (Schluessel: SHA-256 des kanonischen Pfads, damit
 /// `/work/a-b` und `/work/a/b` nie kollidieren), nie der echte `~/.claude/projects`
 /// (dort liegen die Verlaeufe der interaktiven Sitzungen des Nutzers).
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Io`] zurück, wenn der Sitzungsordner nicht angelegt werden kann.
 pub fn claude_sitzungsablage(daten_wurzel: &Path, cwd: &Path) -> Result<PathBuf, Fehler> {
     use sha2::{Digest as _, Sha256};
     use std::os::unix::fs::DirBuilderExt as _;
@@ -705,6 +773,11 @@ pub fn huelle_bauen_mit_egress(
 
 /// Baut die Huelle fuer claude: [`claude_sandbox`], Projekt als Projektion,
 /// gepruefte Bindquellen.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn `bwrap` oder `HOME` fehlt, geschützte Pfade verletzt
+/// werden oder die Hülle nicht gebaut werden kann.
 #[allow(clippy::too_many_arguments)]
 pub fn claude_huelle(
     profil: &ClaudeProfil,

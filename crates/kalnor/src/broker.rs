@@ -72,6 +72,11 @@ const QUITTUNG_FRIST: Duration = Duration::from_secs(30);
 /// Basisordner fuer Lauf-Dateien im sicheren Runtime-Ordner, ausserhalb des Datenordners
 /// und ausserhalb von `/tmp`: `KALNOR_RUNTIME_DIR`, sonst `$XDG_RUNTIME_DIR/kalnor`,
 /// sonst `~/.cache/kalnor/run`.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn weder `KALNOR_RUNTIME_DIR`, `XDG_RUNTIME_DIR`
+/// noch `HOME` gesetzt ist.
 pub fn runtime_basis() -> Result<PathBuf, Fehler> {
     let wert = |name: &str| {
         std::env::var_os(name)
@@ -92,6 +97,11 @@ pub fn runtime_basis() -> Result<PathBuf, Fehler> {
 /// Ordner fuer Socket und Hilfsdateien des Laufs, ausserhalb des Datenordners
 /// und ausserhalb von `/tmp`: `KALNOR_RUNTIME_DIR`, sonst `$XDG_RUNTIME_DIR`,
 /// sonst `~/.cache/kalnor/run`; darunter `kalnor/<run_id>` bzw. `<run_id>`.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn die Runtime-Basis fehlt oder der Socket-Pfad
+/// das Plattformlimit überschreitet.
 pub fn lauf_ordner(run_id: &RunId) -> Result<PathBuf, Fehler> {
     let basis = runtime_basis()?;
     let ordner = basis.join(run_id.as_str());
@@ -538,14 +548,23 @@ pub struct Broker {
 
 /// Einstellungen eines Brokers.
 pub struct BrokerEinstellung<'a> {
+    /// Auftragstext des Laufs (für Browser-Anker).
     pub prompt: &'a str,
+    /// Gewählte MCP-Server, Schreibrechte und Skills.
     pub auswahl: &'a Auswahl,
+    /// Vertraulichkeitsklasse des Laufs.
     pub klasse: Vertraulichkeitsklasse,
+    /// Eindeutige Lauf-ID.
     pub run_id: RunId,
+    /// Kalnor-Datenordner.
     pub daten: PathBuf,
+    /// Lauf-Ordner für Socket und Sitzungsdateien.
     pub ordner: PathBuf,
+    /// Pfad zum aktuellen Kalnor-Binary für Kindprozesse.
     pub programm: PathBuf,
+    /// Ob Freigaben extern (z. B. über CLI/Web) beantwortet werden dürfen.
     pub freigabe_extern: bool,
+    /// Abbruchsignal des Laufs.
     pub abbruch: Abbruch,
     /// Sitzungsfreigabe fuer den Server `desktop` (`--desktop-session`).
     pub desktop: Option<DesktopSitzung>,
@@ -650,50 +669,37 @@ fn ordner_pruefen(fd: &OwnedFd, pfad: &Path) -> Result<(), Fehler> {
 }
 
 impl Broker {
-    /// Prueft die Auswahl (Einstufung, Trifecta, Klassenregel), startet die echten
-    /// Server und oeffnet den Socket. Liefert den Broker und den Empfaenger der
-    /// Ereignisse fuer den Lauf-Kern. `Ok(None)`: weder Server noch Skills.
-    pub fn starten(e: BrokerEinstellung<'_>) -> Result<Option<(Self, FreigabeEmpfaenger)>, Fehler> {
-        let Some(satz) = Werkzeugsatz::vorbereiten(e.auswahl, e.klasse, e.programm)? else {
-            return Ok(None);
-        };
-        let mut satz = satz.fuer_gateway().mit_browser_ankern(e.prompt);
-        if e.privat_vorbelastet {
-            satz.markiere_privat_gelesen();
-        }
-        let desktop = e.desktop;
-        let ziel = e.ziel;
-        if let Some(d) = &desktop {
-            satz = satz.mit_desktop_sitzung(d.clone());
-        }
-        // Zuerst den Socket-Ordner sichern, dann erst Server mit Geheimnissen starten.
-        let ordner = e.ordner;
-        let run_name = e.run_id.as_str().to_owned();
+    fn socket_ordner_vorbereiten(
+        ordner: &Path,
+        run_name: &str,
+        desktop: Option<&DesktopSitzung>,
+        ziel: Option<&ZielSitzung>,
+    ) -> Result<(OwnedFd, OwnedFd, UnixListener), Fehler> {
         let basis = ordner
             .parent()
             .ok_or_else(|| io_fehler("Pfad", "kein Elternordner"))?;
         let basis_fd = basis_oeffnen(basis)?;
-        mkdirat(&basis_fd, run_name.as_str(), Mode::from_raw_mode(0o700))
+        mkdirat(&basis_fd, run_name, Mode::from_raw_mode(0o700))
             .map_err(|f| io_fehler("Lauf-Ordner nicht anlegbar", f))?;
         let lauf_fd = openat(
             &basis_fd,
-            run_name.as_str(),
+            run_name,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
         .map_err(|f| io_fehler("Lauf-Ordner nicht offen", f))?;
         fchmod(&lauf_fd, Mode::from_raw_mode(0o700)).map_err(|f| io_fehler("chmod", f))?;
-        ordner_pruefen(&lauf_fd, &ordner)?;
+        ordner_pruefen(&lauf_fd, ordner)?;
         let aufraeumen = |basis_fd: &OwnedFd| {
-            let _ = unlinkat(basis_fd, run_name.as_str(), AtFlags::REMOVEDIR);
+            let _ = unlinkat(basis_fd, run_name, AtFlags::REMOVEDIR);
         };
-        if let Some(d) = &desktop
+        if let Some(d) = desktop
             && let Err(f) = desktop_stand_schreiben(&lauf_fd, d)
         {
             aufraeumen(&basis_fd);
             return Err(f);
         }
-        if let Some(z) = &ziel
+        if let Some(z) = ziel
             && let Err(f) = ziel_stand_schreiben(&lauf_fd, z)
         {
             desktop_dateien_entfernen(&lauf_fd);
@@ -714,11 +720,41 @@ impl Broker {
                     return Err(io_fehler("bind", f));
                 }
             };
+        Ok((basis_fd, lauf_fd, listener))
+    }
+
+    /// Prueft die Auswahl (Einstufung, Trifecta, Klassenregel), startet die echten
+    /// Server und oeffnet den Socket. Liefert den Broker und den Empfaenger der
+    /// Ereignisse fuer den Lauf-Kern. `Ok(None)`: weder Server noch Skills.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn Werkzeugauswahl oder Vertraulichkeitsprüfung
+    /// fehlschlagen, der Socket-Ordner nicht sicher angelegt oder ein MCP-Server nicht
+    /// gestartet werden kann.
+    pub fn starten(e: BrokerEinstellung<'_>) -> Result<Option<(Self, FreigabeEmpfaenger)>, Fehler> {
+        let Some(satz) = Werkzeugsatz::vorbereiten(e.auswahl, e.klasse, e.programm)? else {
+            return Ok(None);
+        };
+        let mut satz = satz.fuer_gateway().mit_browser_ankern(e.prompt);
+        if e.privat_vorbelastet {
+            satz.markiere_privat_gelesen();
+        }
+        let desktop = e.desktop;
+        let ziel = e.ziel;
+        if let Some(d) = &desktop {
+            satz = satz.mit_desktop_sitzung(d.clone());
+        }
+        // Zuerst den Socket-Ordner sichern, dann erst Server mit Geheimnissen starten.
+        let ordner = e.ordner;
+        let run_name = e.run_id.as_str().to_owned();
+        let (basis_fd, lauf_fd, listener) =
+            Self::socket_ordner_vorbereiten(&ordner, &run_name, desktop.as_ref(), ziel.as_ref())?;
         if let Err(f) = satz.starten(None, &e.abbruch) {
             let _ = unlinkat(&lauf_fd, "b.sock", AtFlags::empty());
             desktop_dateien_entfernen(&lauf_fd);
             target_dateien_entfernen(&lauf_fd);
-            aufraeumen(&basis_fd);
+            let _ = unlinkat(&basis_fd, run_name.as_str(), AtFlags::REMOVEDIR);
             let _ = satz.beenden();
             return Err(Fehler::Bedienung(format!("run: MCP-Server: {f}")));
         }
@@ -944,6 +980,11 @@ fn verbindung_schleife(
 /// `kalnor mcp-proxy --socket PFAD`: reines Byte-Relay stdio <-> Unix-Socket.
 /// Ohne Konfiguration, Auswahl oder Geheimnisse; die Rechte hat allein der Broker.
 /// Verbindet nur, wenn der Ordner des Sockets der eigenen UID gehoert und 0700 hat.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] zurück, wenn der Socket-Pfad nicht absolut ist, der
+/// Socket-Ordner falsche Rechte oder Eigentümer hat oder die Verbindung fehlschlägt.
 pub fn proxy(socket: &Path) -> Result<i32, Fehler> {
     if !socket.is_absolute() {
         return Err(Fehler::Bedienung(

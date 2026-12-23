@@ -68,6 +68,11 @@ impl Zeilenleser {
 /// `codex app-server` laeuft als Sonde `CodexAppServer` im Profil `authenticated`
 /// (`einstellungen::sonde`): bwrap-Huelle mit Netz, Home als tmpfs und nur `auth.json`,
 /// Umgebung nach der Erlaubtliste des Codex-Laufs, eine Frist fuer alles.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn der App-Server nicht gestartet, angesprochen
+/// oder innerhalb der Frist gültig beantwortet werden kann.
 pub fn abfragen(programm: &Path, frist: Duration) -> Result<Value, String> {
     abfragen_mit(programm, frist, &crate::hilfsprozess::umgebung_codex())
 }

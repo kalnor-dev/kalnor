@@ -25,9 +25,13 @@ pub const CURRENT_APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Persistierter Installations- und Datenstand unter `install-state.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstallState {
+    /// Schemaversion der lokalen Konfiguration und Daten.
     pub schema_version: u32,
+    /// Version des installierten Kalnor-Binaries.
     pub app_version: String,
+    /// Niedrigste noch kompatible Kalnor-Version.
     pub min_compatible_version: String,
+    /// Zeitpunkt der letzten Aktualisierung als Unix-Sekunden.
     pub updated_at_unix: u64,
 }
 
@@ -53,13 +57,22 @@ pub enum Kompatibilitaet {
     /// Weder Konfigurations- noch Datenordner enthalten relevante Bestandsdaten.
     Neu,
     /// Vorhandener Datenstand passt zum aktuellen Schema und `existing_app <= current_app`.
-    Kompatibel { state: InstallState },
+    Kompatibel {
+        /// Geladener Installationsstand.
+        state: InstallState,
+    },
     /// Vorhandener Datenstand stammt von einer älteren Schemaversion (`existing_schema < current_schema`).
-    Upgrade { state: InstallState },
+    Upgrade {
+        /// Geladener Installationsstand vor dem Upgrade.
+        state: InstallState,
+    },
     /// Bestandsdaten existieren, aber es liegt noch keine `install-state.json` vor.
     LegacyUnversioniert,
     /// Vorhandener Datenstand ist neuer als das aktuelle Binary (höheres Schema oder höhere SemVer).
-    InkompatibelNeuer { state: InstallState },
+    InkompatibelNeuer {
+        /// Geladener neuerer Installationsstand.
+        state: InstallState,
+    },
 }
 
 /// Vergleicht zwei SemVer-Strings (`major.minor.patch`, ignoriert optionales `-prerelease`/`+build`).
@@ -79,6 +92,11 @@ pub fn vergleiche_semver(a: &str, b: &str) -> Option<Ordering> {
 }
 
 /// Liest `install-state.json` aus `config_dir`, falls vorhanden.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Bedienung`] bei ungültigem JSON oder [`Fehler::Io`] bei Lesefehlern
+/// außer `NotFound` zurück.
 pub fn lade_install_state(config_dir: &Path) -> Result<Option<InstallState>, Fehler> {
     let pfad = config_dir.join("install-state.json");
     match fs::read_to_string(&pfad) {
@@ -94,6 +112,11 @@ pub fn lade_install_state(config_dir: &Path) -> Result<Option<InstallState>, Feh
 }
 
 /// Schreibt `install-state.json` sowie `version.txt` in `config_dir`.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Io`] bei Verzeichnis- oder Schreibfehlern oder [`Fehler::Bedienung`]
+/// bei Serialisierungsfehlern zurück.
 pub fn speichere_install_state(config_dir: &Path, state: &InstallState) -> Result<(), Fehler> {
     fs::create_dir_all(config_dir).map_err(Fehler::Io)?;
     let json = serde_json::to_string_pretty(state)
@@ -109,6 +132,11 @@ pub fn speichere_install_state(config_dir: &Path, state: &InstallState) -> Resul
 
 /// Prüft, ob in `config_dir` oder `data_dir` Bestandsdaten existieren und wie sie zur
 /// aktuellen Version (`current_app`, `current_schema`) stehen.
+///
+/// # Errors
+///
+/// Gibt Fehler aus [`lade_install_state`] oder [`Fehler::Io`] beim Prüfen der
+/// Bestandsdaten zurück.
 pub fn pruefe_kompatibilitaet(
     config_dir: &Path,
     data_dir: &Path,

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+/// Standard-URL des täglichen EZB-Referenzkurs-Feeds (`eurofxref-daily.xml`).
 pub const EZB_URL: &str = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
 /// Nur fuer Tests und Offline-Betrieb: ersetzt die Quelle (z. B. ein lokaler Fake-Server).
 pub const URL_ENV: &str = "KALNOR_EZB_URL";
@@ -29,6 +30,7 @@ const TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Kurse {
     /// Kursdatum der EZB (JJJJ-MM-TT).
     pub datum: String,
+    /// Wechselkurse je 1 EUR, indiziert nach dreistelligem ISO-Währungscode.
     pub raten: BTreeMap<String, f64>,
     /// Unix-Sekunden des erfolgreichen Abrufs.
     pub geholt_at: u64,
@@ -72,6 +74,11 @@ fn datum_gueltig(t: &str) -> bool {
 
 /// Liest das EZB-XML (`<Cube time='..'><Cube currency='USD' rate='..'/>..`). Ohne Datum, ohne
 /// brauchbaren Kurs oder mit mehr als 100 Eintraegen ist die Antwort ungueltig.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn Datum oder Kurse fehlen, ungültig formatiert sind
+/// oder mehr als 100 Kurseinträge enthalten sind.
 pub fn ezb_parsen(xml: &str) -> Result<(String, BTreeMap<String, f64>), &'static str> {
     let mut datum: Option<String> = None;
     let mut raten = BTreeMap::new();
@@ -105,6 +112,11 @@ pub fn ezb_parsen(xml: &str) -> Result<(String, BTreeMap<String, f64>), &'static
 
 /// Echter Abruf: GET, 5 s Gesamt-Timeout, keine Weiterleitung, kein Cookie-Speicher, Antwort
 /// hoechstens 256 KiB.
+///
+/// # Errors
+///
+/// Gibt einen Fehler zurück, wenn die Quelle nicht erreichbar ist, keinen Status 200
+/// liefert, die Antwort zu groß, nicht lesbar oder kein gültiges UTF-8 ist.
 pub fn holen_http(url: &str) -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .http_status_as_error(false)

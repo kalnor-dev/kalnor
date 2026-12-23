@@ -54,9 +54,12 @@ fn effektive_lazy_schwelle() -> usize {
 /// Auswahl der Skills eines Laufs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum SkillAuswahl {
+    /// Alle verfügbaren Skills einbinden.
     #[default]
     Alle,
+    /// Keine Skills einbinden.
     Keine,
+    /// Nur die explizit genannten Skills einbinden.
     Liste(Vec<String>),
 }
 
@@ -88,18 +91,24 @@ impl SkillAuswahl {
 pub const DESKTOP_SERVER: &str = "desktop";
 /// Dateien der Desktop-Sitzung im Lauf-Ordner (Stand fuer die Arbeitsflaeche, Not-Aus).
 pub const DESKTOP_STAND_DATEI: &str = "desktop-sitzung.json";
+/// Not-Aus-Dateiname für die laufende Desktop-Sitzung.
 pub const DESKTOP_STOPP_DATEI: &str = "desktop-stopp";
 
 /// Dateien der zielgebundenen Sitzungsfreigabe im Lauf-Ordner (`--target-session`).
 pub const TARGET_STAND_DATEI: &str = "target-sitzung.json";
+/// Not-Aus-Dateiname für die zielgebundene Sitzungsfreigabe.
 pub const TARGET_STOPP_DATEI: &str = "target-stopp";
 
 /// Was ein Lauf an Werkzeugen anfordert.
 #[derive(Debug, Clone, Default)]
 pub struct Auswahl {
+    /// Namen der ausgewählten MCP-Server.
     pub mcp: Vec<String>,
+    /// Teilmenge der MCP-Server, deren schreibende Werkzeuge freigegeben sind.
     pub mcp_schreiben: Vec<String>,
+    /// Bestätigt den Einsatz von Servern ohne vorliegende Einstufung.
     pub risiko_erlauben: bool,
+    /// Auswahl der einzubindenden Skills.
     pub skills: SkillAuswahl,
     /// Der Lauf hat selbst Netz (Web, fremder Inhalt): zaehlt fuer die
     /// Trifecta-Regel als `provides_untrusted` und `can_send`. Die Werkzeuge
@@ -126,6 +135,11 @@ pub struct Auswahl {
 ///    bestaetigt aus der Zaehlung genommen.
 /// 3. Alle bekannten Server zusammen (plus ein Netz des Laufs) liefern nie
 ///    zugleich private Daten, fremden Inhalt und einen Abflussweg.
+///
+/// # Errors
+///
+/// Gibt [`Fehler::Vertraulichkeit`] zurück, wenn die Klassen-, Risiko- oder
+/// Trifecta-Regel verletzt wird.
 pub fn trifecta_pruefen(
     klasse: Vertraulichkeitsklasse,
     server: &[(&str, Einstufung)],
@@ -302,14 +316,102 @@ impl std::fmt::Debug for Werkzeugsatz {
 }
 
 impl Werkzeugsatz {
+    fn server_auswahl_pruefen(
+        auswahl: &Auswahl,
+        klasse: Vertraulichkeitsklasse,
+    ) -> Result<(Option<Katalog>, Vec<ServerInfo>), Fehler> {
+        let bedienung = Fehler::Bedienung;
+        if auswahl.mcp.is_empty() {
+            return Ok((None, Vec::new()));
+        }
+        let katalog = Katalog::laden()?;
+        let (_, alle) = katalog.server()?;
+        let mut gewaehlt: Vec<ServerInfo> = Vec::new();
+        for name in &auswahl.mcp {
+            if gewaehlt.iter().any(|s| &s.name == name) {
+                continue;
+            }
+            let Some(info) = alle.iter().find(|s| &s.name == name) else {
+                return Err(bedienung(format!(
+                    "run: --mcp {name}: unbekannter Server (verfügbar: {})",
+                    alle.iter()
+                        .map(|s| s.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )));
+            };
+            if info.transport == "unknown" {
+                return Err(bedienung(format!(
+                    "run: --mcp {name}: Transport des Servers wird nicht unterstützt"
+                )));
+            }
+            Katalog::args_pruefen(info)
+                .map_err(|t| bedienung(format!("run: --mcp {name}: {t}")))?;
+            gewaehlt.push(info.clone());
+        }
+        let einstufungen: Vec<(&str, Einstufung)> = gewaehlt
+            .iter()
+            .map(|s| (s.name.as_str(), s.einstufung))
+            .collect();
+        trifecta_pruefen(
+            klasse,
+            &einstufungen,
+            auswahl.lauf_hat_netz,
+            auswahl.risiko_erlauben,
+        )?;
+        // Der Modus liefert nie private Daten: der Server muss eingestuft und nicht privat sein.
+        if auswahl.recherche
+            && gewaehlt
+                .iter()
+                .any(|s| s.einstufung.unbekannt || s.einstufung.liefert_privates)
+        {
+            return Err(Fehler::Vertraulichkeit(
+                "Recherche-Modus: der Server muss eingestuft sein und darf keine privaten \
+                 Daten liefern"
+                    .to_owned(),
+            ));
+        }
+        Ok((Some(katalog), gewaehlt))
+    }
+
+    fn skills_auswahl_laden(auswahl: &Auswahl) -> Result<Vec<Skill>, Fehler> {
+        match &auswahl.skills {
+            SkillAuswahl::Keine => Ok(Vec::new()),
+            // Standard ohne eingerichtete Registry: keine Skills, der Lauf startet trotzdem.
+            SkillAuswahl::Alle => match KatalogPfade::laden_wenn_eingerichtet()? {
+                Some(pfade) => pfade.skills(),
+                None => Ok(Vec::new()),
+            },
+            SkillAuswahl::Liste(namen) => {
+                let alle = KatalogPfade::laden()?.skills()?;
+                let mut gewaehlt = Vec::new();
+                for name in namen {
+                    let Some(skill) = alle.iter().find(|s| &s.name == name) else {
+                        return Err(Fehler::Bedienung(format!(
+                            "run: --skills {name}: unbekannter Skill"
+                        )));
+                    };
+                    gewaehlt.push(skill.clone());
+                }
+                Ok(gewaehlt)
+            }
+        }
+    }
+
     /// Prueft die Auswahl und baut den Werkzeugsatz; startet nichts.
     /// `Ok(None)`, wenn weder Server noch Skills gewaehlt sind.
+    ///
+    /// # Errors
+    ///
+    /// Gibt einen Fehler zurück, wenn Server-, Skill- oder Recherche-Einstellungen
+    /// ungültig sind, die Vertraulichkeits-/Trifecta-Prüfung fehlschlägt oder ein
+    /// Skill-Ordner nicht sicher geöffnet werden kann.
     pub fn vorbereiten(
         auswahl: &Auswahl,
         klasse: Vertraulichkeitsklasse,
         programm: PathBuf,
     ) -> Result<Option<Self>, Fehler> {
-        let bedienung = |t: String| Fehler::Bedienung(t);
+        let bedienung = Fehler::Bedienung;
         for name in &auswahl.mcp_schreiben {
             if !auswahl.mcp.contains(name) {
                 return Err(bedienung(format!(
@@ -335,79 +437,8 @@ impl Werkzeugsatz {
                 "run: --mcp-allow-risk gibt es nur zusammen mit --mcp".to_owned(),
             ));
         }
-        let (katalog, server) = if auswahl.mcp.is_empty() {
-            (None, Vec::new())
-        } else {
-            let katalog = Katalog::laden()?;
-            let (_, alle) = katalog.server()?;
-            let mut gewaehlt: Vec<ServerInfo> = Vec::new();
-            for name in &auswahl.mcp {
-                if gewaehlt.iter().any(|s| &s.name == name) {
-                    continue;
-                }
-                let Some(info) = alle.iter().find(|s| &s.name == name) else {
-                    return Err(bedienung(format!(
-                        "run: --mcp {name}: unbekannter Server (verfügbar: {})",
-                        alle.iter()
-                            .map(|s| s.name.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )));
-                };
-                if info.transport == "unknown" {
-                    return Err(bedienung(format!(
-                        "run: --mcp {name}: Transport des Servers wird nicht unterstützt"
-                    )));
-                }
-                Katalog::args_pruefen(info)
-                    .map_err(|t| bedienung(format!("run: --mcp {name}: {t}")))?;
-                gewaehlt.push(info.clone());
-            }
-            let einstufungen: Vec<(&str, Einstufung)> = gewaehlt
-                .iter()
-                .map(|s| (s.name.as_str(), s.einstufung))
-                .collect();
-            trifecta_pruefen(
-                klasse,
-                &einstufungen,
-                auswahl.lauf_hat_netz,
-                auswahl.risiko_erlauben,
-            )?;
-            // Der Modus liefert nie private Daten: der Server muss eingestuft und nicht privat sein.
-            if auswahl.recherche
-                && gewaehlt
-                    .iter()
-                    .any(|s| s.einstufung.unbekannt || s.einstufung.liefert_privates)
-            {
-                return Err(Fehler::Vertraulichkeit(
-                    "Recherche-Modus: der Server muss eingestuft sein und darf keine privaten \
-                     Daten liefern"
-                        .to_owned(),
-                ));
-            }
-            (Some(katalog), gewaehlt)
-        };
-        let skills = match &auswahl.skills {
-            SkillAuswahl::Keine => Vec::new(),
-            // Standard ohne eingerichtete Registry: keine Skills, der Lauf startet trotzdem.
-            SkillAuswahl::Alle => match KatalogPfade::laden_wenn_eingerichtet()? {
-                Some(pfade) => pfade.skills()?,
-                None => Vec::new(),
-            },
-            SkillAuswahl::Liste(namen) => {
-                let alle = KatalogPfade::laden()?.skills()?;
-                let mut gewaehlt = Vec::new();
-                for name in namen {
-                    let Some(skill) = alle.iter().find(|s| &s.name == name) else {
-                        return Err(bedienung(format!(
-                            "run: --skills {name}: unbekannter Skill"
-                        )));
-                    };
-                    gewaehlt.push(skill.clone());
-                }
-                gewaehlt
-            }
-        };
+        let (katalog, server) = Self::server_auswahl_pruefen(auswahl, klasse)?;
+        let skills = Self::skills_auswahl_laden(auswahl)?;
         let wissen = auswahl.wissen.clone().filter(|q| {
             if klasse == Vertraulichkeitsklasse::ApiExtern {
                 q.read_roots.contains_key("public")
@@ -953,6 +984,77 @@ pub use crate::skilldatei::{
 };
 
 impl Werkzeugsatz {
+    fn server_werkzeuge_registrieren(
+        &self,
+        zustand: &mut Zustand,
+        index: usize,
+        info: &ServerInfo,
+        geheim_paare: &[(String, String)],
+        werkzeuge: Vec<kalnor_mcp::Werkzeug>,
+    ) {
+        let darf_schreiben = self.schreiben.contains(&info.name);
+        for w in werkzeuge {
+            // Recherche-Modus: feste Liste, ohne Freigabe je Schritt (die Pruefung der
+            // Argumente macht `mcp_aufrufen`); sonst Lesewerkzeuge und freigegebene Schreiber.
+            let lesend = w.nur_lesen() || self.recherche;
+            if self.recherche {
+                if !crate::recherche::erlaubt(&w.name) {
+                    continue;
+                }
+            } else if !lesend && !darf_schreiben {
+                continue;
+            }
+            // Enthaelt der Name ein Geheimnis, wird das Werkzeug verworfen und
+            // ohne den Namen gemeldet.
+            if kalnor_mcp::schwaerzen(&w.name, geheim_paare) != w.name {
+                eprintln!(
+                    "Hinweis: MCP {}: ein Werkzeug mit unzulässigem Namen wurde verworfen",
+                    crate::terminal::terminal_sicher_zeile(&info.name)
+                );
+                continue;
+            }
+            let Some(name) = modell_name(&info.name, &w.name, self.gateway) else {
+                // Servertexte nie ungeschwaerzt und nur gekuerzt auf stderr.
+                let kurz: String = kalnor_mcp::schwaerzen(&w.name, geheim_paare)
+                    .chars()
+                    .take(40)
+                    .flat_map(char::escape_debug)
+                    .collect();
+                eprintln!(
+                    "Hinweis: MCP {} / {kurz}: Werkzeugname unbrauchbar, übersprungen",
+                    crate::terminal::terminal_sicher_zeile(&info.name)
+                );
+                continue;
+            };
+            if zustand.namen.contains_key(&name) {
+                continue;
+            }
+            let schema = if w.eingabe_schema.is_object() {
+                w.eingabe_schema.clone()
+            } else {
+                json!({"type": "object", "properties": {}})
+            };
+            let beschreibung = kuerzen(
+                &kalnor_mcp::schwaerzen(w.beschreibung.as_deref().unwrap_or(""), geheim_paare),
+                WERKZEUG_BESCHREIBUNG_MAX,
+            );
+            let schema = kalnor_mcp::schwaerzen_wert(&schema, geheim_paare);
+            zustand.definitionen.push(json!({
+                "type": "function",
+                "function": {"name": name, "description": beschreibung, "parameters": schema}
+            }));
+            zustand.namen.insert(
+                name,
+                Eintrag {
+                    server: index,
+                    werkzeug: w.name,
+                    freigabe: !lesend,
+                    einstufung: info.einstufung,
+                },
+            );
+        }
+    }
+
     fn server_starten(
         &self,
         katalog: &Katalog,
@@ -1012,67 +1114,7 @@ impl Werkzeugsatz {
                 geheim: geheim_paare.clone(),
             });
             let werkzeuge = werkzeuge?;
-            let darf_schreiben = self.schreiben.contains(&info.name);
-            for w in werkzeuge {
-                // Recherche-Modus: feste Liste, ohne Freigabe je Schritt (die Pruefung der
-                // Argumente macht `mcp_aufrufen`); sonst Lesewerkzeuge und freigegebene Schreiber.
-                let lesend = w.nur_lesen() || self.recherche;
-                if self.recherche {
-                    if !crate::recherche::erlaubt(&w.name) {
-                        continue;
-                    }
-                } else if !lesend && !darf_schreiben {
-                    continue;
-                }
-                // Enthaelt der Name ein Geheimnis, wird das Werkzeug verworfen und
-                // ohne den Namen gemeldet.
-                if kalnor_mcp::schwaerzen(&w.name, &geheim_paare) != w.name {
-                    eprintln!(
-                        "Hinweis: MCP {}: ein Werkzeug mit unzulässigem Namen wurde verworfen",
-                        crate::terminal::terminal_sicher_zeile(&info.name)
-                    );
-                    continue;
-                }
-                let Some(name) = modell_name(&info.name, &w.name, self.gateway) else {
-                    // Servertexte nie ungeschwaerzt und nur gekuerzt auf stderr.
-                    let kurz: String = kalnor_mcp::schwaerzen(&w.name, &geheim_paare)
-                        .chars()
-                        .take(40)
-                        .flat_map(char::escape_debug)
-                        .collect();
-                    eprintln!(
-                        "Hinweis: MCP {} / {kurz}: Werkzeugname unbrauchbar, übersprungen",
-                        crate::terminal::terminal_sicher_zeile(&info.name)
-                    );
-                    continue;
-                };
-                if zustand.namen.contains_key(&name) {
-                    continue;
-                }
-                let schema = if w.eingabe_schema.is_object() {
-                    w.eingabe_schema.clone()
-                } else {
-                    json!({"type": "object", "properties": {}})
-                };
-                let beschreibung = kuerzen(
-                    &kalnor_mcp::schwaerzen(w.beschreibung.as_deref().unwrap_or(""), &geheim_paare),
-                    WERKZEUG_BESCHREIBUNG_MAX,
-                );
-                let schema = kalnor_mcp::schwaerzen_wert(&schema, &geheim_paare);
-                zustand.definitionen.push(json!({
-                    "type": "function",
-                    "function": {"name": name, "description": beschreibung, "parameters": schema}
-                }));
-                zustand.namen.insert(
-                    name,
-                    Eintrag {
-                        server: index,
-                        werkzeug: w.name,
-                        freigabe: !lesend,
-                        einstufung: info.einstufung,
-                    },
-                );
-            }
+            self.server_werkzeuge_registrieren(&mut zustand, index, info, &geheim_paare, werkzeuge);
         }
         Ok(())
     }
