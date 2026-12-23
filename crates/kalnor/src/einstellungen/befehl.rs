@@ -66,6 +66,9 @@ fn ergebnis_text(u: &Uebernommen) -> String {
 }
 
 /// Zeigt den Plan, fragt (ausser mit `--yes`) und uebernimmt genau diesen Plan.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn die Uebernahme des Plans im Schreiber fehlschlaegt.
 pub fn plan_uebernehmen(plan: &Plan, yes: bool) -> Result<i32, Fehler> {
     print!("{}", plan.text());
     if !yes && !frage_ja() {
@@ -84,6 +87,10 @@ pub fn plan_uebernehmen(plan: &Plan, yes: bool) -> Result<i32, Fehler> {
 }
 
 /// `local add` ohne Serverliste: Plan `adopt` mit dem neuen Server, Vorschau, Bestaetigung (E4).
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn kein Terminal vorhanden ist (ohne `--yes`), die Planerstellung
+/// oder die Uebernahme fehlschlaegt.
 pub fn startliste_anlegen(server: Server, yes: bool) -> Result<i32, Fehler> {
     bestaetigung_pruefen("local add", yes, false)?;
     let plan = plan::planen_adopt(Some(server))?;
@@ -91,6 +98,10 @@ pub fn startliste_anlegen(server: Server, yes: bool) -> Result<i32, Fehler> {
 }
 
 /// `settings adopt`.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn die Bestaetigungspruefung, die Planerstellung, die
+/// JSON-Ausgabe oder die Uebernahme fehlschlaegt.
 pub fn adopt(args: &SettingsPlanArgs) -> Result<i32, Fehler> {
     bestaetigung_pruefen("settings adopt", args.yes, args.json)?;
     let plan = plan::planen_adopt(None)?;
@@ -103,6 +114,10 @@ pub fn adopt(args: &SettingsPlanArgs) -> Result<i32, Fehler> {
 
 /// `settings optimize --server NAME [--target ...]`: Empfehlung als Plan mit Vorschau. Ist nichts
 /// zu aendern oder der Server nicht bewertbar, gibt es keinen Plan und der Befehl endet mit 0.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn das Ziel ungueltig ist, kein Terminal ohne `--yes`/`--json`
+/// vorliegt oder Planerstellung, JSON-Ausgabe bzw. Uebernahme fehlschlagen.
 pub fn optimize(args: &SettingsOptimizeArgs) -> Result<i32, Fehler> {
     bestaetigung_pruefen("settings optimize", args.yes, args.json)?;
     let ziel = Ziel::parse(&args.target).ok_or_else(|| bedienung("settings optimize: --target"))?;
@@ -126,6 +141,10 @@ pub fn optimize(args: &SettingsOptimizeArgs) -> Result<i32, Fehler> {
 }
 
 /// `settings undo`.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn die Bestaetigungspruefung, die Planerstellung, die
+/// JSON-Ausgabe oder die Uebernahme fehlschlaegt.
 pub fn undo(args: &SettingsUndoArgs) -> Result<i32, Fehler> {
     bestaetigung_pruefen("settings undo", args.yes, args.json)?;
     let plan = plan::planen_undo(args.change_id.as_deref())?;
@@ -137,6 +156,10 @@ pub fn undo(args: &SettingsUndoArgs) -> Result<i32, Fehler> {
 }
 
 /// `settings apply PLAN_ID`.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der Plan nicht ladbar, abgelaufen oder per `--sha256`
+/// abweichend ist, oder wenn Uebernahme bzw. JSON-Ausgabe fehlschlagen.
 pub fn apply(args: &SettingsApplyArgs) -> Result<i32, Fehler> {
     bestaetigung_pruefen("settings apply", args.yes, args.json)?;
     let daten = konfig::daten_verzeichnis_lesend()?;
@@ -195,6 +218,10 @@ fn zeit_text(ts: &str) -> String {
 }
 
 /// `settings history [show CHANGE_ID]`.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn das Datenverzeichnis nicht lesbar ist, ein Eintrag fehlt
+/// oder die JSON-Serialisierung fehlschlaegt.
 pub fn history(args: &SettingsHistoryArgs) -> Result<i32, Fehler> {
     let daten = konfig::daten_verzeichnis_lesend()?;
     if let Some(SettingsHistoryBefehl::Show(zeigen)) = &args.befehl {

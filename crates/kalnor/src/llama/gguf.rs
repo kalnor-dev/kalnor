@@ -27,29 +27,42 @@ const MAX_NAME_ZEICHEN: usize = 200;
 /// Relevante Metadaten eines Modells.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct GgufInfo {
+    /// GGUF-Formatversion (2 oder 3).
     pub version: u32,
+    /// Bereinigte Modellarchitektur (`general.architecture`).
     #[serde(rename = "architecture")]
     pub architektur: String,
+    /// Bereinigter Modellname (`general.name`), falls vorhanden.
     pub name: Option<String>,
+    /// Anzahl der Transformer-Schichten (`block_count`).
     #[serde(rename = "layers")]
     pub schichten: u64,
+    /// Gesamtzahl der MoE-Experten (`0` bei dichten Modellen).
     #[serde(rename = "experts")]
     pub experten: u64,
+    /// Anzahl aktiver MoE-Experten je Token (`0` bei dichten Modellen).
     #[serde(rename = "experts_active")]
     pub experten_aktiv: u64,
+    /// Trainierte Kontextlaenge des Modells (`context_length`).
     #[serde(rename = "context")]
     pub kontext: u64,
+    /// Breite der Token-Embeddings (`embedding_length`).
     pub embedding: u64,
+    /// Anzahl der Attention-Koepfe (`attention.head_count`).
     #[serde(rename = "heads")]
     pub koepfe: u64,
+    /// Anzahl der KV-Attention-Koepfe (`attention.head_count_kv`).
     #[serde(rename = "kv_heads")]
     pub kv_koepfe: u64,
     /// Laenge eines Schluessel-Kopfes; 0, wenn die Datei sie nicht nennt.
     #[serde(rename = "head_dim")]
     pub kopf_dim: u64,
+    /// Name der Quantisierung laut `general.file_type`.
     pub quant: String,
+    /// Dateigroesse in Bytes.
     #[serde(rename = "file_bytes")]
     pub datei_bytes: u64,
+    /// Anzahl der im Kopf deklarierten Tensoren.
     #[serde(rename = "tensors")]
     pub tensoren: u64,
 }
@@ -191,6 +204,10 @@ fn relevant(schluessel: &str) -> bool {
 }
 
 /// Liest Kopf und Metadaten. `laenge` ist die Dateilaenge in Bytes.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn Magic/Version ungueltig sind, Budgets oder
+/// Grenzen ueberschritten werden, die Datei abgeschnitten ist oder Pflichtfelder fehlen.
 pub fn lesen<R: Read + Seek>(quelle: R, laenge: u64) -> Result<GgufInfo, String> {
     let mut l = Leser {
         r: quelle,
@@ -214,6 +231,14 @@ pub fn lesen<R: Read + Seek>(quelle: R, laenge: u64) -> Result<GgufInfo, String>
     if anzahl > MAX_KV {
         return Err(format!("Metadaten-Anzahl {anzahl} unplausibel"));
     }
+    let werte = lese_kv_eintraege(&mut l, anzahl)?;
+    baue_gguf_info(&werte, version, tensoren, laenge)
+}
+
+fn lese_kv_eintraege<R: Read + Seek>(
+    l: &mut Leser<R>,
+    anzahl: u64,
+) -> Result<HashMap<String, Wert>, String> {
     let mut werte: HashMap<String, Wert> = HashMap::new();
     let mut besucht: u64 = 0;
     for _ in 0..anzahl {
@@ -270,7 +295,7 @@ pub fn lesen<R: Read + Seek>(quelle: R, laenge: u64) -> Result<GgufInfo, String>
             }
             andere => {
                 if behalten && matches!(andere, 0..=5 | 10 | 11) {
-                    if let Some(zahl) = ganzzahl(&mut l, andere)? {
+                    if let Some(zahl) = ganzzahl(l, andere)? {
                         werte.insert(schluessel, Wert::Zahl(zahl));
                     }
                 } else {
@@ -281,6 +306,15 @@ pub fn lesen<R: Read + Seek>(quelle: R, laenge: u64) -> Result<GgufInfo, String>
             }
         }
     }
+    Ok(werte)
+}
+
+fn baue_gguf_info(
+    werte: &HashMap<String, Wert>,
+    version: u32,
+    tensoren: u64,
+    laenge: u64,
+) -> Result<GgufInfo, String> {
     let text_von = |schluessel: &str| match werte.get(schluessel) {
         Some(Wert::Text(text)) => Some(text.clone()),
         _ => None,
@@ -333,6 +367,10 @@ pub fn lesen<R: Read + Seek>(quelle: R, laenge: u64) -> Result<GgufInfo, String>
 }
 
 /// Liest den Kopf einer Datei.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die Datei nicht oeffenbar, keine regulaere Datei
+/// oder kein gueltiger GGUF-Kopf ist.
 pub fn datei_lesen(pfad: &std::path::Path) -> Result<GgufInfo, String> {
     let datei = std::fs::File::open(pfad)
         .map_err(|fehler| format!("{} nicht lesbar: {fehler}", pfad.display()))?;

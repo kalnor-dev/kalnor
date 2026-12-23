@@ -108,6 +108,10 @@ const TEXT_TAGS: &[&str] = &[
 ];
 
 /// Liest statische Textquellen (HTML/JSON/Dart/ARB/XAML/RESX) aus und prueft alle sichtbaren Texte.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn eine explizit konfigurierte Textquelle ungueltig, ein Symlink
+/// oder zu gross ist oder den Projektordner verlaesst.
 pub fn pruefen_dateien(
     root: &Path,
     profil: &UiProfil,
@@ -192,165 +196,192 @@ pub fn pruefe_texte(texte: &[SichtbarerText], profil: &UiProfil) -> Vec<Befund> 
             continue;
         }
         let klein = sauber.to_lowercase();
+        pruefe_klischees_und_leakage(eintrag, sauber, &klein, profil, &allow, &mut befunde);
+        pruefe_verbote_und_anrede(eintrag, sauber, &klein, profil, &mut befunde);
+        pruefe_button_und_emoji(eintrag, sauber, profil, &mut befunde);
+    }
 
-        if profil.copy.ban_ai_cliches {
-            for klischee in AI_KLISCHEES {
-                if hat_wortphrase(&klein, klischee) {
-                    befunde.push(Befund {
-                        schwere: Schwere::Warn,
-                        kategorie: Kategorie::Copy,
-                        regel: "ai_cliche".to_owned(),
-                        ort: eintrag.ort.clone(),
-                        meldung: format!(
-                            "Typische KI-Floskel `{klischee}` in `{}`.",
-                            kuerze(sauber, 80)
-                        ),
-                    });
-                }
+    befunde
+}
+
+fn pruefe_klischees_und_leakage(
+    eintrag: &SichtbarerText,
+    sauber: &str,
+    klein: &str,
+    profil: &UiProfil,
+    allow: &BTreeSet<String>,
+    befunde: &mut Vec<Befund>,
+) {
+    if profil.copy.ban_ai_cliches {
+        for klischee in AI_KLISCHEES {
+            if hat_wortphrase(klein, klischee) {
+                befunde.push(Befund {
+                    schwere: Schwere::Warn,
+                    kategorie: Kategorie::Copy,
+                    regel: "ai_cliche".to_owned(),
+                    ort: eintrag.ort.clone(),
+                    meldung: format!(
+                        "Typische KI-Floskel `{klischee}` in `{}`.",
+                        kuerze(sauber, 80)
+                    ),
+                });
             }
         }
+    }
 
-        if profil.copy.ban_dev_leakage {
-            for phrasen in DEV_RECHTFERTIGUNGEN {
-                if klein.contains(phrasen) {
-                    befunde.push(Befund {
-                        schwere: Schwere::Error,
-                        kategorie: Kategorie::Copy,
-                        regel: "dev_leakage".to_owned(),
-                        ort: eintrag.ort.clone(),
-                        meldung: format!(
-                            "Design-/Entscheidungsrechtfertigung `{phrasen}` gehoert nicht ins UI (`{}`).",
-                            kuerze(sauber, 80)
-                        ),
-                    });
-                }
-            }
-            if let Some(kuerzel) = finde_phasen_kuerzel(sauber, &allow) {
+    if profil.copy.ban_dev_leakage {
+        for phrasen in DEV_RECHTFERTIGUNGEN {
+            if klein.contains(phrasen) {
                 befunde.push(Befund {
                     schwere: Schwere::Error,
                     kategorie: Kategorie::Copy,
                     regel: "dev_leakage".to_owned(),
                     ort: eintrag.ort.clone(),
                     meldung: format!(
-                        "Internes Kuerzel `{kuerzel}` gehoert nicht in sichtbaren UI-Text (`{}`).",
-                        kuerze(sauber, 80)
-                    ),
-                });
-            }
-            for begriff in DEV_BEGRIFFE {
-                if !allow.contains(*begriff) && hat_wortphrase(&klein, begriff) {
-                    befunde.push(Befund {
-                        schwere: Schwere::Error,
-                        kategorie: Kategorie::Copy,
-                        regel: "dev_leakage".to_owned(),
-                        ort: eintrag.ort.clone(),
-                        meldung: format!(
-                            "Entwickler-/Technikbegriff `{begriff}` im sichtbaren UI-Text (`{}`).",
-                            kuerze(sauber, 80)
-                        ),
-                    });
-                }
-            }
-        }
-
-        for verbot in &profil.copy.forbidden_terms {
-            let v_sauber = verbot.trim();
-            if v_sauber.is_empty() {
-                continue;
-            }
-            let v_klein = v_sauber.to_lowercase();
-            if hat_wortphrase(&klein, &v_klein) {
-                befunde.push(Befund {
-                    schwere: Schwere::Error,
-                    kategorie: Kategorie::Copy,
-                    regel: "forbidden_term".to_owned(),
-                    ort: eintrag.ort.clone(),
-                    meldung: format!(
-                        "Verbotener Begriff `{v_sauber}` im UI-Text (`{}`).",
+                        "Design-/Entscheidungsrechtfertigung `{phrasen}` gehoert nicht ins UI (`{}`).",
                         kuerze(sauber, 80)
                     ),
                 });
             }
         }
-
-        match profil.address_form.as_str() {
-            "du" => {
-                for sie in SIE_FORMEN {
-                    if hat_wortphrase(&klein, sie.trim()) {
-                        befunde.push(Befund {
-                            schwere: Schwere::Warn,
-                            kategorie: Kategorie::Copy,
-                            regel: "address_form_mismatch".to_owned(),
-                            ort: eintrag.ort.clone(),
-                            meldung: format!(
-                                "Anrede-Bruch: `{}` passt nicht zum vereinbarten `du` (`{}`).",
-                                sie.trim(),
-                                kuerze(sauber, 80)
-                            ),
-                        });
-                    }
-                }
-            }
-            "sie" => {
-                for du in DU_FORMEN {
-                    if hat_wortphrase(&klein, du.trim()) {
-                        befunde.push(Befund {
-                            schwere: Schwere::Warn,
-                            kategorie: Kategorie::Copy,
-                            regel: "address_form_mismatch".to_owned(),
-                            ort: eintrag.ort.clone(),
-                            meldung: format!(
-                                "Anrede-Bruch: `{}` passt nicht zum vereinbarten `sie` (`{}`).",
-                                du.trim(),
-                                kuerze(sauber, 80)
-                            ),
-                        });
-                    }
-                }
-            }
-            _ => {}
-        }
-
-        let ist_button = eintrag.rolle == "button" || eintrag.rolle == "tab";
-        if ist_button {
-            let zeichen = sauber.chars().count();
-            let woerter = sauber.split_whitespace().count();
-            if zeichen > profil.copy.max_button_chars || woerter > profil.copy.max_button_words {
-                befunde.push(Befund {
-                    schwere: Schwere::Warn,
-                    kategorie: Kategorie::Copy,
-                    regel: "button_too_long".to_owned(),
-                    ort: eintrag.ort.clone(),
-                    meldung: format!(
-                        "Button-/Tab-Text zu lang ({zeichen} Zeichen, {woerter} Woerter; Grenze {}/{}): `{}`.",
-                        profil.copy.max_button_chars,
-                        profil.copy.max_button_words,
-                        kuerze(sauber, 80)
-                    ),
-                });
-            }
-        }
-
-        let ist_control = matches!(eintrag.rolle.as_str(), "button" | "tab" | "th" | "label");
-        if profil.copy.ban_emojis_in_controls
-            && ist_control
-            && enthaelt_control_emoji_oder_pfeil(sauber)
-        {
+        if let Some(kuerzel) = finde_phasen_kuerzel(sauber, allow) {
             befunde.push(Befund {
                 schwere: Schwere::Error,
                 kategorie: Kategorie::Copy,
-                regel: "emoji_in_control".to_owned(),
+                regel: "dev_leakage".to_owned(),
                 ort: eintrag.ort.clone(),
                 meldung: format!(
-                    "Dekoratives Emoji oder KI-Pfeil in Kontrollelement `{}` nicht erlaubt (`{}`).",
-                    eintrag.rolle,
+                    "Internes Kuerzel `{kuerzel}` gehoert nicht in sichtbaren UI-Text (`{}`).",
+                    kuerze(sauber, 80)
+                ),
+            });
+        }
+        for begriff in DEV_BEGRIFFE {
+            if !allow.contains(*begriff) && hat_wortphrase(klein, begriff) {
+                befunde.push(Befund {
+                    schwere: Schwere::Error,
+                    kategorie: Kategorie::Copy,
+                    regel: "dev_leakage".to_owned(),
+                    ort: eintrag.ort.clone(),
+                    meldung: format!(
+                        "Entwickler-/Technikbegriff `{begriff}` im sichtbaren UI-Text (`{}`).",
+                        kuerze(sauber, 80)
+                    ),
+                });
+            }
+        }
+    }
+}
+
+fn pruefe_verbote_und_anrede(
+    eintrag: &SichtbarerText,
+    sauber: &str,
+    klein: &str,
+    profil: &UiProfil,
+    befunde: &mut Vec<Befund>,
+) {
+    for verbot in &profil.copy.forbidden_terms {
+        let v_sauber = verbot.trim();
+        if v_sauber.is_empty() {
+            continue;
+        }
+        let v_klein = v_sauber.to_lowercase();
+        if hat_wortphrase(klein, &v_klein) {
+            befunde.push(Befund {
+                schwere: Schwere::Error,
+                kategorie: Kategorie::Copy,
+                regel: "forbidden_term".to_owned(),
+                ort: eintrag.ort.clone(),
+                meldung: format!(
+                    "Verbotener Begriff `{v_sauber}` im UI-Text (`{}`).",
                     kuerze(sauber, 80)
                 ),
             });
         }
     }
 
-    befunde
+    match profil.address_form.as_str() {
+        "du" => {
+            for sie in SIE_FORMEN {
+                if hat_wortphrase(klein, sie.trim()) {
+                    befunde.push(Befund {
+                        schwere: Schwere::Warn,
+                        kategorie: Kategorie::Copy,
+                        regel: "address_form_mismatch".to_owned(),
+                        ort: eintrag.ort.clone(),
+                        meldung: format!(
+                            "Anrede-Bruch: `{}` passt nicht zum vereinbarten `du` (`{}`).",
+                            sie.trim(),
+                            kuerze(sauber, 80)
+                        ),
+                    });
+                }
+            }
+        }
+        "sie" => {
+            for du in DU_FORMEN {
+                if hat_wortphrase(klein, du.trim()) {
+                    befunde.push(Befund {
+                        schwere: Schwere::Warn,
+                        kategorie: Kategorie::Copy,
+                        regel: "address_form_mismatch".to_owned(),
+                        ort: eintrag.ort.clone(),
+                        meldung: format!(
+                            "Anrede-Bruch: `{}` passt nicht zum vereinbarten `sie` (`{}`).",
+                            du.trim(),
+                            kuerze(sauber, 80)
+                        ),
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn pruefe_button_und_emoji(
+    eintrag: &SichtbarerText,
+    sauber: &str,
+    profil: &UiProfil,
+    befunde: &mut Vec<Befund>,
+) {
+    let ist_button = eintrag.rolle == "button" || eintrag.rolle == "tab";
+    if ist_button {
+        let zeichen = sauber.chars().count();
+        let woerter = sauber.split_whitespace().count();
+        if zeichen > profil.copy.max_button_chars || woerter > profil.copy.max_button_words {
+            befunde.push(Befund {
+                schwere: Schwere::Warn,
+                kategorie: Kategorie::Copy,
+                regel: "button_too_long".to_owned(),
+                ort: eintrag.ort.clone(),
+                meldung: format!(
+                    "Button-/Tab-Text zu lang ({zeichen} Zeichen, {woerter} Woerter; Grenze {}/{}): `{}`.",
+                    profil.copy.max_button_chars,
+                    profil.copy.max_button_words,
+                    kuerze(sauber, 80)
+                ),
+            });
+        }
+    }
+
+    let ist_control = matches!(eintrag.rolle.as_str(), "button" | "tab" | "th" | "label");
+    if profil.copy.ban_emojis_in_controls
+        && ist_control
+        && enthaelt_control_emoji_oder_pfeil(sauber)
+    {
+        befunde.push(Befund {
+            schwere: Schwere::Error,
+            kategorie: Kategorie::Copy,
+            regel: "emoji_in_control".to_owned(),
+            ort: eintrag.ort.clone(),
+            meldung: format!(
+                "Dekoratives Emoji oder KI-Pfeil in Kontrollelement `{}` nicht erlaubt (`{}`).",
+                eintrag.rolle,
+                kuerze(sauber, 80)
+            ),
+        });
+    }
 }
 
 fn extrahiere_json_texte(
@@ -410,92 +441,23 @@ fn extrahiere_html_texte(pfad: &str, html: &str, ausgabe: &mut Vec<SichtbarerTex
             let roh = &html[tag_start..gt];
             let getrimmt = roh.trim();
             if let Some(rest) = getrimmt.strip_prefix('/') {
-                let name = rest
-                    .split(|c: char| c.is_ascii_whitespace())
-                    .next()
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if name == "svg" {
-                    svg_tiefe = svg_tiefe.saturating_sub(1);
-                } else if svg_tiefe == 0
-                    && let Some(pos) = stapel.iter().rposition(|(tag, _, _, _)| *tag == name)
-                {
-                    let (_tag, rolle, zeile, gesammelt) = stapel.remove(pos);
-                    let sauber = bereinige_ws(&dekodiere_entitaeten(&gesammelt));
-                    if !sauber.is_empty() {
-                        ausgabe.push(SichtbarerText {
-                            rolle,
-                            ort: format!("{pfad}:{zeile}"),
-                            text: sauber,
-                        });
-                    }
-                }
+                schliesse_html_tag(pfad, rest, &mut svg_tiefe, &mut stapel, ausgabe);
                 i = gt + 1;
                 continue;
             }
-
-            let selbstschliessend = getrimmt.ends_with('/');
-            let name = getrimmt
-                .split(|c: char| c.is_ascii_whitespace() || c == '/')
-                .find(|s| !s.is_empty())
-                .unwrap_or("")
-                .to_ascii_lowercase();
             let zeile = 1 + html[..i].bytes().filter(|&b| b == b'\n').count();
-
-            if name == "script" || name == "style" || name == "noscript" {
-                let ende_tag = format!("</{name}");
-                let klein_rest = html[gt + 1..].to_ascii_lowercase();
-                if let Some(c_pos) = klein_rest.find(&ende_tag)
-                    && let Some(ende_gt) = finde_tag_ende(bytes, gt + 1 + c_pos + ende_tag.len())
-                {
-                    i = ende_gt + 1;
-                    continue;
-                }
-                i = gt + 1;
-                continue;
-            }
-            if name == "svg" {
-                if !selbstschliessend {
-                    svg_tiefe += 1;
-                }
-                i = gt + 1;
-                continue;
-            }
-
-            if svg_tiefe == 0 {
-                for (attr, attr_rolle) in [
-                    ("placeholder", "placeholder"),
-                    ("title", "title"),
-                    ("aria-label", "aria-label"),
-                ] {
-                    if let Some(val) = lese_attribut(roh, attr) {
-                        let sauber = bereinige_ws(&dekodiere_entitaeten(&val));
-                        if !sauber.is_empty() {
-                            ausgabe.push(SichtbarerText {
-                                rolle: attr_rolle.to_owned(),
-                                ort: format!("{pfad}:{zeile}"),
-                                text: sauber,
-                            });
-                        }
-                    }
-                }
-                if !selbstschliessend && TEXT_TAGS.contains(&name.as_str()) {
-                    let effektive_rolle = if name == "button"
-                        && lese_attribut(roh, "role").is_some_and(|r| r.eq_ignore_ascii_case("tab"))
-                    {
-                        "tab".to_owned()
-                    } else {
-                        match name.as_str() {
-                            "a" => "link".to_owned(),
-                            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading".to_owned(),
-                            "p" => "paragraph".to_owned(),
-                            other => other.to_owned(),
-                        }
-                    };
-                    stapel.push((name, effektive_rolle, zeile, String::new()));
-                }
-            }
-            i = gt + 1;
+            i = verarbeite_html_start_tag(
+                pfad,
+                html,
+                bytes,
+                gt,
+                roh,
+                getrimmt,
+                zeile,
+                &mut svg_tiefe,
+                &mut stapel,
+                ausgabe,
+            );
         } else {
             let text_start = i;
             while i < bytes.len() && bytes[i] != b'<' {
@@ -509,6 +471,108 @@ fn extrahiere_html_texte(pfad: &str, html: &str, ausgabe: &mut Vec<SichtbarerTex
             }
         }
     }
+}
+
+fn schliesse_html_tag(
+    pfad: &str,
+    rest: &str,
+    svg_tiefe: &mut usize,
+    stapel: &mut Vec<(String, String, usize, String)>,
+    ausgabe: &mut Vec<SichtbarerText>,
+) {
+    let name = rest
+        .split(|c: char| c.is_ascii_whitespace())
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if name == "svg" {
+        *svg_tiefe = svg_tiefe.saturating_sub(1);
+    } else if *svg_tiefe == 0
+        && let Some(pos) = stapel.iter().rposition(|(tag, _, _, _)| *tag == name)
+    {
+        let (_tag, rolle, zeile, gesammelt) = stapel.remove(pos);
+        let sauber = bereinige_ws(&dekodiere_entitaeten(&gesammelt));
+        if !sauber.is_empty() {
+            ausgabe.push(SichtbarerText {
+                rolle,
+                ort: format!("{pfad}:{zeile}"),
+                text: sauber,
+            });
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verarbeite_html_start_tag(
+    pfad: &str,
+    html: &str,
+    bytes: &[u8],
+    gt: usize,
+    roh: &str,
+    getrimmt: &str,
+    zeile: usize,
+    svg_tiefe: &mut usize,
+    stapel: &mut Vec<(String, String, usize, String)>,
+    ausgabe: &mut Vec<SichtbarerText>,
+) -> usize {
+    let selbstschliessend = getrimmt.ends_with('/');
+    let name = getrimmt
+        .split(|c: char| c.is_ascii_whitespace() || c == '/')
+        .find(|s| !s.is_empty())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    if name == "script" || name == "style" || name == "noscript" {
+        let ende_tag = format!("</{name}");
+        let klein_rest = html[gt + 1..].to_ascii_lowercase();
+        if let Some(c_pos) = klein_rest.find(&ende_tag)
+            && let Some(ende_gt) = finde_tag_ende(bytes, gt + 1 + c_pos + ende_tag.len())
+        {
+            return ende_gt + 1;
+        }
+        return gt + 1;
+    }
+    if name == "svg" {
+        if !selbstschliessend {
+            *svg_tiefe += 1;
+        }
+        return gt + 1;
+    }
+
+    if *svg_tiefe == 0 {
+        for (attr, attr_rolle) in [
+            ("placeholder", "placeholder"),
+            ("title", "title"),
+            ("aria-label", "aria-label"),
+        ] {
+            if let Some(val) = lese_attribut(roh, attr) {
+                let sauber = bereinige_ws(&dekodiere_entitaeten(&val));
+                if !sauber.is_empty() {
+                    ausgabe.push(SichtbarerText {
+                        rolle: attr_rolle.to_owned(),
+                        ort: format!("{pfad}:{zeile}"),
+                        text: sauber,
+                    });
+                }
+            }
+        }
+        if !selbstschliessend && TEXT_TAGS.contains(&name.as_str()) {
+            let effektive_rolle = if name == "button"
+                && lese_attribut(roh, "role").is_some_and(|r| r.eq_ignore_ascii_case("tab"))
+            {
+                "tab".to_owned()
+            } else {
+                match name.as_str() {
+                    "a" => "link".to_owned(),
+                    "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => "heading".to_owned(),
+                    "p" => "paragraph".to_owned(),
+                    other => other.to_owned(),
+                }
+            };
+            stapel.push((name, effektive_rolle, zeile, String::new()));
+        }
+    }
+    gt + 1
 }
 
 fn finde_tag_ende(bytes: &[u8], ab: usize) -> Option<usize> {

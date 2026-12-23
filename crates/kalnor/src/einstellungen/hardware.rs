@@ -47,13 +47,19 @@ pub enum GpuStatus {
 /// VRAM und Treiber.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Gpu {
+    /// GPU-Index aus `nvidia-smi` (nur NVIDIA).
     pub index: Option<u32>,
     /// `nvidia`, `amd`, `intel` oder `other`.
     pub vendor: &'static str,
+    /// Anzeigename der GPU, falls bekannt.
     pub name: Option<String>,
+    /// Gesamtes VRAM in MiB (nur NVIDIA).
     pub vram_total_mib: Option<u64>,
+    /// Belegtes VRAM in MiB (nur NVIDIA).
     pub vram_used_mib: Option<u64>,
+    /// Freies VRAM in MiB (nur NVIDIA).
     pub vram_free_mib: Option<u64>,
+    /// Treiberversion (nur NVIDIA).
     pub driver: Option<String>,
     /// Laeuft auf dieser GPU ein von Kalnor verwalteter llama.cpp-Server?
     pub managed_server_running: bool,
@@ -62,23 +68,31 @@ pub struct Gpu {
 /// Arbeitsspeicher.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Ram {
+    /// Gesamter Arbeitsspeicher in MiB.
     pub total_mib: u64,
+    /// Verfuegbarer Arbeitsspeicher in MiB.
     pub available_mib: u64,
 }
 
 /// Prozessor.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Cpu {
+    /// Modellname des Prozessors, falls lesbar.
     pub name: Option<String>,
+    /// Anzahl physischer Kerne.
     pub cores: u32,
+    /// Anzahl logischer Threads.
     pub threads: u32,
 }
 
 /// Freier Platz einer Modellablage. `store` ist eine Kennung, kein Pfad.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Ablage {
+    /// Stabile Kennung der Modellablage.
     pub store: &'static str,
+    /// Freier Speicherplatz in Bytes.
     pub free_bytes: u64,
+    /// Lokaler Pfad (nur fuer CLI-Textausgabe, nicht im JSON).
     #[serde(skip)]
     pub pfad: PathBuf,
 }
@@ -86,8 +100,11 @@ pub struct Ablage {
 /// VRAM-Budget fuer Modelle der gewaehlten GPU (B1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Budget {
+    /// Index der betrachteten GPU.
     pub gpu: u32,
+    /// Fuer Modelle verfuegbares VRAM nach Abzug des Puffers in MiB.
     pub vram_for_models_mib: u64,
+    /// Abgezogener Sicherheits- und Rechenpuffer in MiB.
     pub buffer_mib: u64,
     /// Immer `free`: das aktuell freie VRAM, nicht das gesamte.
     pub basis: &'static str,
@@ -98,11 +115,17 @@ pub struct Budget {
 /// Das Hardware-Lagebild (`GET /api/settings/hardware`, `kalnor settings hardware --json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HardwareBild {
+    /// Gesamtzustand der GPU-Erkennung.
     pub gpu_status: GpuStatus,
+    /// Liste aller erkannten Grafikkarten.
     pub gpus: Vec<Gpu>,
+    /// Arbeitsspeicher-Eckdaten.
     pub ram: Ram,
+    /// Prozessor-Eckdaten.
     pub cpu: Cpu,
+    /// Freier Speicherplatz je bekannter Modellablage.
     pub storage: Vec<Ablage>,
+    /// Abgeleitetes VRAM-Budget fuer die primaere GPU.
     pub budget: Option<Budget>,
 }
 

@@ -74,6 +74,9 @@ fn basis() -> Result<PathBuf, Fehler> {
 }
 
 /// Ordner der Zustandsdateien (`KALNOR_DATA/local-managed`), wird angelegt.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn das Datenverzeichnis nicht ermittelt oder angelegt werden kann.
 pub fn verzeichnis() -> Result<PathBuf, Fehler> {
     let pfad = basis()?;
     std::fs::create_dir_all(&pfad)?;
@@ -94,6 +97,9 @@ fn kat(kategorie: Kategorie, text: impl Into<String>) -> Fehler {
 }
 
 /// Das `llama-server`-Programm.
+///
+/// # Errors
+/// Gibt `Fehler::Llama(Kategorie::ServerStartfehler, ...)` zurueck, wenn `llama-server` fehlt.
 pub fn llama_programm() -> Result<PathBuf, Fehler> {
     let pfad = debug_env(PROGRAMM_ENV).map_or_else(|| PathBuf::from(PROGRAMM), PathBuf::from);
     if !pfad.is_file() {
@@ -111,18 +117,30 @@ pub fn llama_programm() -> Result<PathBuf, Fehler> {
 /// Alles, was zum Start noetig ist.
 #[derive(Debug)]
 pub struct Plan {
+    /// Konfigurierter Servername.
     pub name: String,
+    /// Lokaler TCP-Port des Servers.
     pub port: u16,
+    /// Zugewiesener NVIDIA-GPU-Index.
     pub gpu: u32,
+    /// Argumentliste fuer `llama-server` ohne Programmname.
     pub llama_argv: Vec<OsString>,
+    /// Argumentliste fuer `bubblewrap` (`bwrap`).
     pub bwrap_argv: Vec<OsString>,
+    /// Optionales Leerlauf-Zeitlimit bis zum automatischen Anhalten.
     pub idle: Option<Duration>,
+    /// Gebundener Pfad der Hauptmodell-Datei.
     pub modell_datei: PathBuf,
     /// Gebundene Modell-Dateien mit der Identitaet zum Zeitpunkt der Pruefung.
     pub bindquellen: Vec<(PathBuf, Ident)>,
 }
 
 /// Baut den Startplan; prueft Konfiguration, Modell-Dateien, geschuetzte Pfade und Optionen.
+///
+/// # Errors
+/// Gibt `Fehler::Llama` oder einen Konfigurationsfehler zurueck, wenn der Server nicht
+/// verwaltet oder ungueltig ist, `bwrap`/`llama-server` fehlen, Modell-Dateien nicht bindbar
+/// oder in geschuetzten Pfaden liegen, `--help` scheitert oder unbekannte Optionen vorliegen.
 pub fn plan_bauen(
     server: &Server,
     ende: Instant,
@@ -145,6 +163,68 @@ pub fn plan_bauen(
             format!("local: die Hülle braucht {BWRAP}, es fehlt"),
         ));
     }
+    let (modell, draft, mut lesen, bindquellen) =
+        modelle_binden_und_pruefen(&server.name, verwaltet, &programm, ende, abbruch)?;
+    let hilfe = llama_hilfe_lesen(&programm, ende, abbruch)?;
+    let dialekt = dialekt_aus_hilfe(&hilfe);
+    let llama_argv = kommandozeile(
+        verwaltet,
+        &server.name,
+        &modell,
+        draft.as_deref(),
+        port,
+        dialekt,
+    );
+    let unbekannt = unbekannte_optionen(&hilfe, &llama_argv);
+    if !unbekannt.is_empty() {
+        return Err(kat(
+            Kategorie::KonfigUngueltig,
+            format!(
+                "local: diese llama-server-Version kennt {} nicht (`llama-server --help`)",
+                unbekannt.join(", ")
+            ),
+        ));
+    }
+    lesen.dedup();
+    let bwrap_argv = bwrap_argumente(
+        &programm,
+        &lesen,
+        &gpu_geraete(),
+        verwaltet.gpu,
+        &llama_argv,
+    );
+    let einheit = debug_env(IDLE_EINHEIT_ENV)
+        .and_then(|w| w.to_string_lossy().parse::<u64>().ok())
+        .unwrap_or(60);
+    Ok(Plan {
+        name: server.name.clone(),
+        port,
+        gpu: verwaltet.gpu,
+        llama_argv,
+        bwrap_argv,
+        idle: (verwaltet.idle_stop_min > 0)
+            .then(|| Duration::from_secs(u64::from(verwaltet.idle_stop_min) * einheit)),
+        modell_datei: modell,
+        bindquellen,
+    })
+}
+
+#[allow(clippy::type_complexity)]
+fn modelle_binden_und_pruefen(
+    name: &str,
+    verwaltet: &Verwaltet,
+    programm: &Path,
+    ende: Instant,
+    abbruch: Option<&AtomicBool>,
+) -> Result<
+    (
+        PathBuf,
+        Option<PathBuf>,
+        Vec<PathBuf>,
+        Vec<(PathBuf, Ident)>,
+    ),
+    Fehler,
+> {
     let g_modell = modell_datei_kategorisiert(&verwaltet.model)
         .map_err(|(k, f)| kat(k, format!("local: {f}")))?;
     let g_draft = match &verwaltet.draft_model {
@@ -157,7 +237,7 @@ pub fn plan_bauen(
     // Aufraeumen und Klonen laufen unter der Sperre je Server.
     let mut quellen = vec![&g_modell];
     quellen.extend(g_draft.as_ref());
-    let mut gebunden = bindung::binden_alle(&server.name, &quellen, ende, abbruch)
+    let mut gebunden = bindung::binden_alle(name, &quellen, ende, abbruch)
         .map_err(|(k, f)| kat(k, format!("local: {f}")))?
         .into_iter();
     let Some((modell, modell_ident)) = gebunden.next() else {
@@ -176,20 +256,28 @@ pub fn plan_bauen(
     let mut pruefpfade: Vec<PathBuf> = vec![g_modell.pfad.clone()];
     pruefpfade.extend(g_draft.as_ref().map(|g| g.pfad.clone()));
     if !programm.starts_with("/usr") {
-        lesen.push(programm.clone());
-        pruefpfade.push(programm.clone());
+        lesen.push(programm.to_path_buf());
+        pruefpfade.push(programm.to_path_buf());
     }
     let pfade: Vec<(String, PathBuf)> = pruefpfade
         .iter()
         .map(|p| ("Bindquelle der llama.cpp-Hülle".to_owned(), p.clone()))
         .collect();
     konfig::ueberschneidung_pruefen(&pfade, &konfig::geschuetzte_pfade()?, "llama.cpp-Hülle")?;
+    Ok((modell, draft, lesen, bindquellen))
+}
+
+fn llama_hilfe_lesen(
+    programm: &Path,
+    ende: Instant,
+    abbruch: Option<&AtomicBool>,
+) -> Result<String, Fehler> {
     // Die Hilfe zaehlt gegen die Startfrist und weicht dem Abbruch: ein haengendes
     // `--help` haelt Server- und GPU-Startsperre nie laenger als Frist oder Lauf.
     let hilfe_frist = ende
         .saturating_duration_since(Instant::now())
         .min(hilfe_frist_max());
-    let hilfe = sonde::ausfuehren(Sondenart::LlamaHelp, &programm, Some(hilfe_frist), abbruch)
+    let hilfe = sonde::ausfuehren(Sondenart::LlamaHelp, programm, Some(hilfe_frist), abbruch)
         .map(|a| a.stdout + &a.stderr);
     if abbruch.is_some_and(|a| a.load(Ordering::Relaxed)) {
         return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
@@ -236,46 +324,7 @@ pub fn plan_bauen(
             "local: `llama-server --help` lieferte keine lesbare Ausgabe; Optionen nicht prüfbar, Start abgelehnt",
         ));
     }
-    let dialekt = dialekt_aus_hilfe(&hilfe);
-    let llama_argv = kommandozeile(
-        verwaltet,
-        &server.name,
-        &modell,
-        draft.as_deref(),
-        port,
-        dialekt,
-    );
-    let unbekannt = unbekannte_optionen(&hilfe, &llama_argv);
-    if !unbekannt.is_empty() {
-        return Err(kat(
-            Kategorie::KonfigUngueltig,
-            format!(
-                "local: diese llama-server-Version kennt {} nicht (`llama-server --help`)",
-                unbekannt.join(", ")
-            ),
-        ));
-    }
-    let bwrap_argv = bwrap_argumente(
-        &programm,
-        &lesen,
-        &gpu_geraete(),
-        verwaltet.gpu,
-        &llama_argv,
-    );
-    let einheit = debug_env(IDLE_EINHEIT_ENV)
-        .and_then(|w| w.to_string_lossy().parse::<u64>().ok())
-        .unwrap_or(60);
-    Ok(Plan {
-        name: server.name.clone(),
-        port,
-        gpu: verwaltet.gpu,
-        llama_argv,
-        bwrap_argv,
-        idle: (verwaltet.idle_stop_min > 0)
-            .then(|| Duration::from_secs(u64::from(verwaltet.idle_stop_min) * einheit)),
-        modell_datei: modell,
-        bindquellen,
-    })
+    Ok(hilfe)
 }
 
 // ---------- Zustand ----------
@@ -295,6 +344,7 @@ pub enum Art {
 }
 
 impl Art {
+    /// Kurzer deutscher Anzeigename des Serverzustands.
     #[must_use]
     pub fn text(&self) -> &'static str {
         match self {
@@ -309,11 +359,17 @@ impl Art {
 /// Zustand mit Angaben fuer Anzeige und JSON.
 #[derive(Debug, Clone, Serialize)]
 pub struct Zustand {
+    /// Konfigurierter Servername.
     pub name: String,
+    /// Aktueller Laufzeitzustand.
     pub state: Art,
+    /// Prozess-ID des laufenden Servers, falls vorhanden.
     pub pid: Option<u32>,
+    /// Lokaler TCP-Port des Servers.
     pub port: Option<u16>,
+    /// Konfigurierte Modellangabe.
     pub model: Option<String>,
+    /// Letzte bereinigte Zeilen der Server-Ausgabe.
     pub log_tail: Vec<String>,
 }
 
@@ -356,6 +412,9 @@ fn log_ende(name: &str) -> Vec<String> {
 }
 
 /// Zustand eines Servers (liest PID-Datei und fragt `/health`).
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der Pfad zur PID-Datei nicht ermittelt werden kann.
 pub fn status(server: &Server) -> Result<Zustand, Fehler> {
     let port = server
         .managed
@@ -537,20 +596,17 @@ fn huelle_pruefen(cg: &LaufCgroup, plan: &Plan, frist: Duration) -> Result<(), S
 }
 
 /// Einstieg der Aufsicht; kehrt erst zurueck, wenn der Server beendet ist.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn Signal-Handler, Serverkonfiguration, Startplan, GPU-Sperre,
+/// Port, cgroup, PID-Datei oder das Starten des Kindprozesses fehlschlagen.
 pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
     let stop = Arc::new(AtomicBool::new(false));
     let hup = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGHUP, hup)?;
-    let server = lokal::gespeichert()?
-        .and_then(|liste| liste.into_iter().find(|s| s.name == name))
-        .ok_or_else(|| {
-            kat(
-                Kategorie::ServerUnbekannt,
-                format!("local: Server {name} nicht in {}", lokal::DATEI),
-            )
-        })?;
+    let server = server_laden(name)?;
     let plan = plan_bauen(
         &server,
         Instant::now() + Duration::from_secs(60),
@@ -605,25 +661,7 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
             let _ = std::fs::rename(ersatz, pfad);
         }
     }
-    let log = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(log_pfad(name)?)?;
-    let programm = std::env::current_exe()?;
-    let mut kind = Command::new(programm)
-        .arg(TRAMPOLIN_MARKER)
-        .arg(cg.pfad())
-        .arg("--")
-        .arg(BWRAP)
-        .args(&plan.bwrap_argv)
-        .env_clear()
-        .env("PATH", "/usr/bin")
-        .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log)
-        .spawn()
-        .inspect_err(|_| pid_entfernen_wenn_meine(&pid_datei, eigene_pid))?;
+    let mut kind = kind_in_cgroup_starten(name, &cg, &plan, &pid_datei, eigene_pid)?;
     let kind_start = ProzessStat::lesen(kind.id())
         .map(|s| s.startzeit)
         .unwrap_or(0);
@@ -649,17 +687,60 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
 
     let verwendet = verzeichnis()?.join(format!("{name}.use"));
     let log_datei = log_pfad(name)?;
+    let code = aufsicht_schleife(name, &plan, &mut kind, &stop, &verwendet, &log_datei);
+    let _ = cg.aufraeumen(Duration::from_secs(10), true);
+    let _ = kind.wait();
+    pid_entfernen_wenn_meine(&pid_datei, eigene_pid);
+    bindung::klone_entfernen(name);
+    Ok(code)
+}
+
+fn kind_in_cgroup_starten(
+    name: &str,
+    cg: &LaufCgroup,
+    plan: &Plan,
+    pid_datei: &Path,
+    eigene_pid: u32,
+) -> Result<std::process::Child, Fehler> {
+    let log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(log_pfad(name)?)?;
+    let programm = std::env::current_exe()?;
+    Command::new(programm)
+        .arg(TRAMPOLIN_MARKER)
+        .arg(cg.pfad())
+        .arg("--")
+        .arg(BWRAP)
+        .args(&plan.bwrap_argv)
+        .env_clear()
+        .env("PATH", "/usr/bin")
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .spawn()
+        .inspect_err(|_| pid_entfernen_wenn_meine(pid_datei, eigene_pid))
+        .map_err(Into::into)
+}
+
+fn aufsicht_schleife(
+    name: &str,
+    plan: &Plan,
+    kind: &mut std::process::Child,
+    stop: &AtomicBool,
+    verwendet: &Path,
+    log_datei: &Path,
+) -> i32 {
     let mut bereit_seit: Option<Instant> = None;
     let mut zuletzt_aktiv = Instant::now();
     let mut naechste_pruefung = Instant::now();
-    let mut code = 0;
     loop {
         if stop.load(Ordering::Relaxed) {
-            break;
+            return 0;
         }
         if let Ok(Some(status)) = kind.try_wait() {
-            code = status.code().unwrap_or(1);
-            break;
+            return status.code().unwrap_or(1);
         }
         let jetzt = Instant::now();
         if jetzt >= naechste_pruefung {
@@ -673,7 +754,7 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
                 if slots_aktiv(plan.port) {
                     zuletzt_aktiv = jetzt;
                 }
-                let genutzt = std::fs::metadata(&verwendet)
+                let genutzt = std::fs::metadata(verwendet)
                     .and_then(|m| m.modified())
                     .ok()
                     .and_then(|t| t.elapsed().ok())
@@ -683,23 +764,18 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
                         "local: {name} ohne Anfrage seit {} s, wird angehalten",
                         idle.as_secs()
                     );
-                    break;
+                    return 0;
                 }
             }
-            if std::fs::metadata(&log_datei).is_ok_and(|m| m.len() > LOG_GRENZE) {
+            if std::fs::metadata(log_datei).is_ok_and(|m| m.len() > LOG_GRENZE) {
                 let _ = OpenOptions::new()
                     .write(true)
-                    .open(&log_datei)
+                    .open(log_datei)
                     .and_then(|f| f.set_len(0));
             }
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    let _ = cg.aufraeumen(Duration::from_secs(10), true);
-    let _ = kind.wait();
-    pid_entfernen_wenn_meine(&pid_datei, eigene_pid);
-    bindung::klone_entfernen(name);
-    Ok(code)
 }
 
 // ---------- Start und Stopp ----------
@@ -707,7 +783,12 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
 /// Ergebnis von [`start`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum StartErgebnis {
-    Gestartet { sekunden: f64 },
+    /// Der Server wurde neu gestartet.
+    Gestartet {
+        /// Dauer bis zur Bereitschaft in Sekunden.
+        sekunden: f64,
+    },
+    /// Der Server lief bereits und war bereit.
     SchonAktiv,
 }
 
@@ -798,12 +879,20 @@ fn sperre_warten(
 }
 
 /// Startet einen verwalteten Server und wartet bis `/health` ok meldet.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der Server nicht verwaltet ist, Port/GPU/Sperren belegt sind,
+/// die Startfrist ablaeuft, abgebrochen wird oder die Aufsicht fehlschlaegt.
 pub fn start(server: &Server, ersetzen: bool, frist: Duration) -> Result<StartErgebnis, Fehler> {
     start_mit(server, ersetzen, frist, None)
 }
 
 /// Wie [`start`]; `abbruch` bricht Sperrenwarten und Startwartezeit ab. Alle Teilschritte
 /// zaehlen gegen `frist`.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der Server nicht verwaltet ist, Port/GPU/Sperren belegt sind,
+/// die Startfrist ablaeuft, abgebrochen wird oder die Aufsicht fehlschlaegt.
 pub fn start_mit(
     server: &Server,
     ersetzen: bool,
@@ -827,119 +916,16 @@ pub fn start_mit(
         ende,
         abbruch,
     )?;
-    let zustand = status(server)?;
-    match zustand.state {
-        Art::Bereit => {
-            beruehren(&server.name);
-            return Ok(StartErgebnis::SchonAktiv);
-        }
-        Art::Verwaist => {
-            aufraeumen(&server.name)?;
-        }
-        Art::Startet => {
-            let port = zustand.port.unwrap_or(0);
-            while Instant::now() < ende {
-                if ist_abgebrochen() {
-                    return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
-                }
-                if gesund(port) {
-                    beruehren(&server.name);
-                    return Ok(StartErgebnis::SchonAktiv);
-                }
-                std::thread::sleep(Duration::from_millis(250));
-            }
-            return Err(kat(
-                Kategorie::Frist,
-                format!("local: {} startet noch, Frist abgelaufen", server.name),
-            ));
-        }
-        Art::Gestoppt => {}
+    if let Some(ergebnis) = laufenden_zustand_pruefen(server, ende, abbruch)? {
+        return Ok(ergebnis);
     }
-    // Hoechstens ein verwalteter Server je GPU.
-    for anderer in verwaltete_liste()? {
-        let gleiche_gpu = anderer
-            .managed
-            .as_ref()
-            .is_some_and(|m| m.gpu == verwaltet.gpu);
-        if anderer.name == server.name || !gleiche_gpu {
-            continue;
-        }
-        if status(&anderer)?.state != Art::Gestoppt {
-            if !ersetzen {
-                return Err(kat(
-                    Kategorie::Belegt,
-                    format!(
-                        "local: {} läuft auf derselben GPU ({}); zuerst `kalnor local stop {}` oder mit --replace starten",
-                        anderer.name, verwaltet.gpu, anderer.name
-                    ),
-                ));
-            }
-            stop(&anderer.name)?;
-        }
-    }
-    let port = port_aus_url(&server.base_url).map_err(|f| kat(Kategorie::KonfigUngueltig, f))?;
-    if gesund(port) || std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
-        return Err(kat(
-            Kategorie::Belegt,
-            format!("local: Port {port} ist belegt"),
-        ));
-    }
-    // Haelt ein fremder Prozess die GPU-Sperre, ist die GPU belegt.
-    if gpu_sperre(verwaltet.gpu, false)?.is_none() {
-        return Err(kat(
-            Kategorie::Belegt,
-            format!(
-                "local: GPU {} ist belegt (anderer Aufsichtsprozess); zuerst anhalten",
-                verwaltet.gpu
-            ),
-        ));
-    }
+    gpu_und_port_freimachen(server, verwaltet.gpu, ersetzen)?;
     if ist_abgebrochen() {
         return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
     }
     let plan = plan_bauen(server, ende, abbruch)?;
-    let aufsicht_log = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(verzeichnis()?.join(format!("{}.aufsicht.log", server.name)))?;
-    let _ = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(log_pfad(&server.name)?);
-    beruehren(&server.name);
-    let mut env_kind = Command::new(std::env::current_exe()?);
-    env_kind
-        .arg(AUFSICHT_MARKER)
-        .arg(&server.name)
-        .env_clear()
-        .stdin(Stdio::null())
-        .stdout(aufsicht_log.try_clone()?)
-        .stderr(aufsicht_log)
-        .process_group(0);
-    for name in [
-        "PATH",
-        "HOME",
-        "KALNOR_DATA",
-        "KALNOR_CONFIG",
-        "OLLAMA_MODELS",
-        PROGRAMM_ENV,
-        IDLE_EINHEIT_ENV,
-        "KALNOR_READ_FORBIDDEN",
-        AUSTAUSCH_ENV,
-        crate::einstellungen::sonde::LESEN_ENV,
-        bindung::KLON_ENV,
-        "KALNOR_BENCH_ENTLADEN_FRIST_S",
-    ] {
-        if let Some(wert) = std::env::var_os(name) {
-            env_kind.env(name, wert);
-        }
-    }
+    let mut kind = aufsicht_prozess_starten(&server.name)?;
     let pid_datei = pid_pfad(&server.name)?;
-    let mut kind = env_kind.spawn()?;
     let ergebnis = bereitschaft_abwarten(&mut kind, ende, frist, abbruch, || {
         gesund(plan.port) && PidDatei::lesen(&pid_datei).is_ok_and(|d| d.kind_pid != 0)
     });
@@ -969,6 +955,124 @@ pub fn start_mit(
             ))
         }
     }
+}
+
+fn laufenden_zustand_pruefen(
+    server: &Server,
+    ende: Instant,
+    abbruch: Option<&AtomicBool>,
+) -> Result<Option<StartErgebnis>, Fehler> {
+    let ist_abgebrochen = || abbruch.is_some_and(|a| a.load(Ordering::Relaxed));
+    let zustand = status(server)?;
+    match zustand.state {
+        Art::Bereit => {
+            beruehren(&server.name);
+            Ok(Some(StartErgebnis::SchonAktiv))
+        }
+        Art::Verwaist => {
+            aufraeumen(&server.name)?;
+            Ok(None)
+        }
+        Art::Startet => {
+            let port = zustand.port.unwrap_or(0);
+            while Instant::now() < ende {
+                if ist_abgebrochen() {
+                    return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
+                }
+                if gesund(port) {
+                    beruehren(&server.name);
+                    return Ok(Some(StartErgebnis::SchonAktiv));
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            Err(kat(
+                Kategorie::Frist,
+                format!("local: {} startet noch, Frist abgelaufen", server.name),
+            ))
+        }
+        Art::Gestoppt => Ok(None),
+    }
+}
+
+fn gpu_und_port_freimachen(server: &Server, gpu: u32, ersetzen: bool) -> Result<(), Fehler> {
+    // Hoechstens ein verwalteter Server je GPU.
+    for anderer in verwaltete_liste()? {
+        let gleiche_gpu = anderer.managed.as_ref().is_some_and(|m| m.gpu == gpu);
+        if anderer.name == server.name || !gleiche_gpu {
+            continue;
+        }
+        if status(&anderer)?.state != Art::Gestoppt {
+            if !ersetzen {
+                return Err(kat(
+                    Kategorie::Belegt,
+                    format!(
+                        "local: {} läuft auf derselben GPU ({gpu}); zuerst `kalnor local stop {}` oder mit --replace starten",
+                        anderer.name, anderer.name
+                    ),
+                ));
+            }
+            stop(&anderer.name)?;
+        }
+    }
+    let port = port_aus_url(&server.base_url).map_err(|f| kat(Kategorie::KonfigUngueltig, f))?;
+    if gesund(port) || std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
+        return Err(kat(
+            Kategorie::Belegt,
+            format!("local: Port {port} ist belegt"),
+        ));
+    }
+    // Haelt ein fremder Prozess die GPU-Sperre, ist die GPU belegt.
+    if gpu_sperre(gpu, false)?.is_none() {
+        return Err(kat(
+            Kategorie::Belegt,
+            format!("local: GPU {gpu} ist belegt (anderer Aufsichtsprozess); zuerst anhalten"),
+        ));
+    }
+    Ok(())
+}
+
+fn aufsicht_prozess_starten(server_name: &str) -> Result<std::process::Child, Fehler> {
+    let aufsicht_log = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(verzeichnis()?.join(format!("{server_name}.aufsicht.log")))?;
+    let _ = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(log_pfad(server_name)?);
+    beruehren(server_name);
+    let mut env_kind = Command::new(std::env::current_exe()?);
+    env_kind
+        .arg(AUFSICHT_MARKER)
+        .arg(server_name)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(aufsicht_log.try_clone()?)
+        .stderr(aufsicht_log)
+        .process_group(0);
+    for name in [
+        "PATH",
+        "HOME",
+        "KALNOR_DATA",
+        "KALNOR_CONFIG",
+        "OLLAMA_MODELS",
+        PROGRAMM_ENV,
+        IDLE_EINHEIT_ENV,
+        "KALNOR_READ_FORBIDDEN",
+        AUSTAUSCH_ENV,
+        crate::einstellungen::sonde::LESEN_ENV,
+        bindung::KLON_ENV,
+        "KALNOR_BENCH_ENTLADEN_FRIST_S",
+    ] {
+        if let Some(wert) = std::env::var_os(name) {
+            env_kind.env(name, wert);
+        }
+    }
+    env_kind.spawn().map_err(Into::into)
 }
 
 /// Wartet, bis die Aufsicht den Server meldet (`bereit`), und prueft Abbruch und Frist auch
@@ -1079,6 +1183,10 @@ fn aufraeumen(name: &str) -> Result<(), Fehler> {
 }
 
 /// Haelt einen Server an; `false`, wenn nichts lief.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn PID-Pfad, Signalisierung oder das abschliessende Aufraeumen
+/// fehlschlagen.
 pub fn stop(name: &str) -> Result<bool, Fehler> {
     let pfad = pid_pfad(name)?;
     let Ok(daten) = PidDatei::lesen(&pfad) else {
@@ -1166,6 +1274,10 @@ pub const KATEGORIE_MARKE: &str = "kalnor-llama-kategorie: ";
 /// Fortschritt und Volltext des Fehlers gehen auf stderr (CLI, Kettenschritt-Datei). Ins Ledger
 /// (`run_finished.detail`) kommt nur `llama:<category>`; Abbruch und Zeitlimit enden als
 /// `Abgebrochen` bzw. `Zeitueberschritten`.
+///
+/// # Errors
+/// Gibt [`ProviderFehler::Abgebrochen`], [`ProviderFehler::Zeitueberschritten`] oder
+/// [`ProviderFehler::LokalStart`] mit `llama:<category>` zurueck, wenn der Autostart scheitert.
 pub fn vor_lauf(
     server: &Server,
     abbruch: &Abbruch,
@@ -1228,6 +1340,9 @@ fn autostart(server: &Server, frist: Duration, abbruch: &AtomicBool) -> Result<(
 }
 
 /// Legt einen Server nach Name aus der Konfiguration an.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn die Serverliste nicht ladbar ist oder `name` fehlt.
 pub fn server_laden(name: &str) -> Result<Server, Fehler> {
     lokal::gespeichert()?
         .and_then(|liste| liste.into_iter().find(|s| s.name == name))
@@ -1240,6 +1355,9 @@ pub fn server_laden(name: &str) -> Result<Server, Fehler> {
 }
 
 /// Wie [`server_laden`], aber nur verwaltete.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der Server fehlt oder keinen `managed`-Block hat.
 pub fn verwalteten_laden(name: &str) -> Result<(Server, Verwaltet), Fehler> {
     let server = server_laden(name)?;
     let verwaltet = server.managed.clone().ok_or_else(|| {

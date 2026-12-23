@@ -25,18 +25,21 @@ const ANTWORT_GRENZE: u64 = 8 * 1024 * 1024;
 
 /// Gesamtfrist einer Messung.
 pub const GESAMTFRIST: Duration = Duration::from_secs(15 * 60);
-/// Hoechstens so viele Server und Laeufe je Auftrag.
+/// Hoechstens so viele Server je Auftrag.
 pub const MAX_SERVER: usize = 4;
+/// Hoechstens so viele Messlaeufe je Server.
 pub const MAX_LAEUFE: u32 = 5;
 
 /// Abbruch und Gesamtfrist einer Messung.
 #[derive(Clone)]
 pub struct Steuerung {
+    /// Gemeinsames Abbruch-Flag fuer den laufenden Messauftrag.
     pub abbruch: Arc<AtomicBool>,
     ende: Instant,
 }
 
 impl Steuerung {
+    /// Erzeugt eine neue Steuerung mit Abbruch-Flag und relativer Gesamtfrist.
     #[must_use]
     pub fn neu(abbruch: Arc<AtomicBool>, frist: Duration) -> Self {
         Self {
@@ -67,41 +70,61 @@ impl Steuerung {
 pub struct Auftrag {
     /// Leer: alle Server, die das Modell bedienen koennen.
     pub servers: Vec<String>,
+    /// Zu messender Modellname oder Ollama-Bezeichner.
     pub model: String,
+    /// Gewuenschte Promptlaenge in Tokens.
     pub prompt_tokens: u32,
+    /// Gewuenschte Ausgabelaenge in Tokens.
     pub gen_tokens: u32,
+    /// Anzahl der Wiederholungen je Server.
     pub runs: u32,
 }
 
 /// Ein Messlauf.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Messung {
+    /// Anzahl der verarbeiteten Prompt-Tokens.
     pub prompt_n: u64,
+    /// Prompt-Verarbeitungsrate in Tokens pro Sekunde.
     pub prompt_tps: Option<f64>,
+    /// Anzahl der erzeugten Ausgabe-Tokens.
     pub gen_n: u64,
+    /// Ausgaberate in Tokens pro Sekunde.
     pub gen_tps: Option<f64>,
     /// Ladezeit in ms, soweit der Server sie meldet (Ollama `load_duration`).
     pub load_ms: Option<f64>,
+    /// Gemessene Wanduhrzeit des Laufs in Millisekunden.
     pub wall_ms: f64,
     /// `server` (Zeiten des Servers) oder `wanduhr`.
     pub quelle: String,
+    /// Ob dieser Lauf als Kaltstart eingestuft wurde.
     pub kalt: bool,
 }
 
 /// Ergebnis je Server.
 #[derive(Debug, Clone, Serialize)]
 pub struct Ergebnis {
+    /// Name des gemessenen Servers.
     pub server: String,
+    /// Serverart (z.B. `llamacpp`, `ollama`).
     pub kind: String,
+    /// Gemessener Modellname.
     pub model: String,
+    /// Serialisierte Servereinstellungen (oder `null`).
     pub settings: Value,
+    /// Einzelne Messlaeufe.
     pub runs: Vec<Messung>,
+    /// Median der Prompt-Tokens/s (vorzugsweise aus warmen Laeufen).
     pub median_prompt_tps: Option<f64>,
+    /// Median der Ausgabe-Tokens/s (vorzugsweise aus warmen Laeufen).
     pub median_gen_tps: Option<f64>,
     /// Ladezeit des Kaltstarts in ms (Start des verwalteten Servers oder Ollama-`load_duration`).
     pub ladezeit_ms: Option<f64>,
+    /// Belegtes VRAM vor der Messung in MiB.
     pub vram_vorher_mib: Option<u64>,
+    /// Belegtes VRAM nach der Messung in MiB.
     pub vram_nachher_mib: Option<u64>,
+    /// Optionaler Hinweis bei Ueberspringen, Abbruch oder Fehlern.
     pub hinweis: Option<String>,
     /// Fehler beim Aufraeumen (selbst gestarteten Server anhalten, Ollama entladen).
     pub bereinigung: Option<String>,
@@ -205,6 +228,11 @@ fn http_post(
         text.len()
     )
     .map_err(|f| f.to_string())?;
+    let roh = lese_http_antwort(&strom, ende)?;
+    parse_http_json_antwort(&roh)
+}
+
+fn lese_http_antwort(strom: &TcpStream, ende: Instant) -> Result<Vec<u8>, String> {
     // Lesen mit Deadline: die Restzeit gilt je read als Timeout.
     let mut roh = Vec::new();
     let mut puffer = [0u8; 16384];
@@ -216,8 +244,8 @@ fn http_post(
         strom
             .set_read_timeout(Some(rest_zeit))
             .map_err(|f| f.to_string())?;
-        match (&strom).read(&mut puffer) {
-            Ok(0) => break,
+        match (&*strom).read(&mut puffer) {
+            Ok(0) => return Ok(roh),
             Ok(n) => {
                 roh.extend_from_slice(&puffer[..n]);
                 if roh.len() as u64 > ANTWORT_GRENZE {
@@ -236,6 +264,9 @@ fn http_post(
             Err(f) => return Err(f.to_string()),
         }
     }
+}
+
+fn parse_http_json_antwort(roh: &[u8]) -> Result<Value, String> {
     let trenner = roh
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -526,46 +557,20 @@ fn messen_server(
     let origin = server.origin();
     let verwaltet = server.managed.is_some();
     let mut bereinigung: Vec<String> = Vec::new();
-    let mut selbst_gestartet = false;
-    let mut ollama_selbst_geladen = false;
-    let mut start_ms: Option<f64> = None;
-    if verwaltet {
-        if !verwaltet_passt(server, &modell) {
-            ergebnis.hinweis = Some(format!(
-                "übersprungen: Server {} ist für {} konfiguriert, nicht für {modell}",
-                server.name,
-                server.managed.as_ref().map_or("", |m| m.model.as_str())
-            ));
+    let (selbst_gestartet, ollama_selbst_geladen, start_ms) = match server_vorbereiten(
+        server,
+        &origin,
+        &modell,
+        verwaltet,
+        steuerung,
+        &mut bereinigung,
+    ) {
+        Ok(s) => s,
+        Err(hinweis) => {
+            ergebnis.hinweis = Some(hinweis);
             return ergebnis;
         }
-        match lauf::status(server) {
-            Ok(z) if z.state == Art::Bereit => {}
-            _ => {
-                let t0 = Instant::now();
-                if let Err(f) = lauf::start_mit(
-                    server,
-                    true,
-                    lauf::START_FRIST.min(steuerung.rest()),
-                    Some(&steuerung.abbruch),
-                ) {
-                    ergebnis.hinweis = Some(format!("Start fehlgeschlagen: {f}"));
-                    return ergebnis;
-                }
-                start_ms = Some(t0.elapsed().as_secs_f64() * 1000.0);
-                selbst_gestartet = true;
-            }
-        }
-    } else if server.kind == "ollama" {
-        match ollama_geladen(&origin, &modell) {
-            Ok(geladen) => ollama_selbst_geladen = !geladen,
-            Err(f) => {
-                // Zustand unbekannt: nichts entladen, aber melden.
-                bereinigung.push(format!(
-                    "Ollama-Zustand unbekannt, Modell wird nicht automatisch entladen ({f})"
-                ));
-            }
-        }
-    }
+    };
     ergebnis.vram_vorher_mib = hardware::vram_belegung(hw_gpu).map(|v| v.0);
     let basis = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -576,31 +581,14 @@ fn messen_server(
             break;
         }
         let prompt = prompt_bauen(auftrag.prompt_tokens, &format!("{basis}-{i}"));
-        let t0 = Instant::now();
-        let antwort = if server.kind == "ollama" {
-            post_json(
-                &format!("{origin}/api/generate"),
-                &json!({"model": modell, "prompt": prompt, "stream": false, "think": false,
-                        "options": {"num_predict": auftrag.gen_tokens, "temperature": 0}}),
-                steuerung,
-            )
-            .map(|w| messung_aus_ollama(&w, t0.elapsed()))
-        } else {
-            let name = server
-                .managed
-                .as_ref()
-                .map_or(modell.as_str(), |m| m.alias_oder(&server.name))
-                .to_owned();
-            post_json(
-                &format!("{}/chat/completions", server.v1_url()),
-                &json!({"model": name, "messages": [{"role": "user", "content": prompt}],
-                        "max_tokens": auftrag.gen_tokens, "temperature": 0,
-                        "cache_prompt": false, "stream": false}),
-                steuerung,
-            )
-            .map(|w| messung_aus_llama(&w, t0.elapsed()))
-        };
-        match antwort {
+        match messlauf_ausfuehren(
+            server,
+            &origin,
+            &modell,
+            &prompt,
+            auftrag.gen_tokens,
+            steuerung,
+        ) {
             Ok(mut m) => {
                 if i == 0 && (selbst_gestartet || m.load_ms.is_some_and(|ms| ms > 1000.0)) {
                     m.kalt = true;
@@ -641,7 +629,91 @@ fn messen_server(
     ergebnis
 }
 
+fn server_vorbereiten(
+    server: &Server,
+    origin: &str,
+    modell: &str,
+    verwaltet: bool,
+    steuerung: &Steuerung,
+    bereinigung: &mut Vec<String>,
+) -> Result<(bool, bool, Option<f64>), String> {
+    if verwaltet {
+        if !verwaltet_passt(server, modell) {
+            return Err(format!(
+                "übersprungen: Server {} ist für {} konfiguriert, nicht für {modell}",
+                server.name,
+                server.managed.as_ref().map_or("", |m| m.model.as_str())
+            ));
+        }
+        match lauf::status(server) {
+            Ok(z) if z.state == Art::Bereit => Ok((false, false, None)),
+            _ => {
+                let t0 = Instant::now();
+                lauf::start_mit(
+                    server,
+                    true,
+                    lauf::START_FRIST.min(steuerung.rest()),
+                    Some(&steuerung.abbruch),
+                )
+                .map_err(|f| format!("Start fehlgeschlagen: {f}"))?;
+                Ok((true, false, Some(t0.elapsed().as_secs_f64() * 1000.0)))
+            }
+        }
+    } else if server.kind == "ollama" {
+        match ollama_geladen(origin, modell) {
+            Ok(geladen) => Ok((false, !geladen, None)),
+            Err(f) => {
+                // Zustand unbekannt: nichts entladen, aber melden.
+                bereinigung.push(format!(
+                    "Ollama-Zustand unbekannt, Modell wird nicht automatisch entladen ({f})"
+                ));
+                Ok((false, false, None))
+            }
+        }
+    } else {
+        Ok((false, false, None))
+    }
+}
+
+fn messlauf_ausfuehren(
+    server: &Server,
+    origin: &str,
+    modell: &str,
+    prompt: &str,
+    gen_tokens: u32,
+    steuerung: &Steuerung,
+) -> Result<Messung, String> {
+    let t0 = Instant::now();
+    if server.kind == "ollama" {
+        post_json(
+            &format!("{origin}/api/generate"),
+            &json!({"model": modell, "prompt": prompt, "stream": false, "think": false,
+                    "options": {"num_predict": gen_tokens, "temperature": 0}}),
+            steuerung,
+        )
+        .map(|w| messung_aus_ollama(&w, t0.elapsed()))
+    } else {
+        let name = server
+            .managed
+            .as_ref()
+            .map_or(modell, |m| m.alias_oder(&server.name))
+            .to_owned();
+        post_json(
+            &format!("{}/chat/completions", server.v1_url()),
+            &json!({"model": name, "messages": [{"role": "user", "content": prompt}],
+                    "max_tokens": gen_tokens, "temperature": 0,
+                    "cache_prompt": false, "stream": false}),
+            steuerung,
+        )
+        .map(|w| messung_aus_llama(&w, t0.elapsed()))
+    }
+}
+
 /// Fuehrt die Messung aus und haengt die Ergebnisse an `local-bench.jsonl`.
+///
+/// # Errors
+/// Gibt `Fehler::Llama` zurueck, wenn Modellname oder Zahlengrenzen ungueltig sind, die
+/// Serverliste nicht ladbar ist oder kein passender Server gefunden wird.
 pub fn messen(
     auftrag: &Auftrag,
     steuerung: &Steuerung,

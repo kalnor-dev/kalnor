@@ -34,48 +34,72 @@ const STANDARD_IGNORE: &[&str] = &[
     "vendor",
 ];
 
+/// Schweregrad eines UI-Pruefbefunds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Schwere {
+    /// Blockierender Fehler.
     Error,
+    /// Nicht-blockierende Warnung.
     Warn,
 }
 
+/// Fachliche Kategorie eines UI-Pruefbefunds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kategorie {
+    /// Stil-, Farb-, Schrift- oder Verlaufsregel.
     Style,
+    /// Sichtbarer UI-Text, Jargon oder Anrede.
     Copy,
+    /// Geometrie, Ausrichtung oder Seitenbreite.
     Layout,
+    /// Seitenuebergreifende oder native Konsistenz.
     Consistency,
+    /// Farbkontrast.
     Contrast,
 }
 
+/// Einzelner Befund aus statischer oder Browser-gestuetzter UI-Pruefung.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Befund {
+    /// Schweregrad (`error` oder `warn`).
     pub schwere: Schwere,
+    /// Fachliche Kategorie des Befunds.
     pub kategorie: Kategorie,
+    /// Stabiler Regelbezeichner.
     pub regel: String,
+    /// Fundort (Datei:Zeile, Route:Viewport oder Adapter).
     pub ort: String,
+    /// Menschenlesbare Beschreibung des Befunds.
     pub meldung: String,
 }
 
+/// Extrahierter sichtbarer UI-Text samt Rolle und Fundort.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SichtbarerText {
+    /// Semantische Rolle (z.B. `button`, `tab`, `label`, `heading`).
     pub rolle: String,
+    /// Fundort (Datei:Zeile, JSON-Pointer oder Route:Viewport).
     pub ort: String,
+    /// Bereinigter sichtbarer Text.
     pub text: String,
 }
 
+/// Erkannter oder konfigurierter UI-Technologie-Adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UiAdapter {
+    /// Web-Oberflaeche (HTML/CSS/JS, optional Browser-Audit).
     Web,
+    /// Flutter-Anwendung (Dart/ARB).
     Flutter,
+    /// WPF-Desktopanwendung (XAML/RESX).
     Wpf,
 }
 
 impl UiAdapter {
+    /// Stabiler Kleinbuchstabenname des Adapters.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -86,16 +110,25 @@ impl UiAdapter {
     }
 }
 
+/// Validiertes Projektprofil fuer `kalnor ui-check`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiProfil {
+    /// Schemaversion des Profils.
     pub version: u64,
+    /// Adapterwahl (`auto`, `web`, `flutter` oder `wpf`).
     #[serde(default = "standard_adapter")]
     pub adapter: String,
+    /// Anwendungsdomaene (`tool-dense`, `business-clean`, `game-diegetic`).
     pub domain: String,
+    /// Sprache der Oberflaeche (z.B. `de`).
     pub language: String,
+    /// Vereinbarte Anredeform (`du` oder `sie`).
     pub address_form: String,
+    /// Design- und Stilregeln.
     pub design: DesignRegeln,
+    /// Regeln fuer sichtbare UI-Texte.
     pub copy: CopyRegeln,
+    /// Optionale Browser-/CDP-Pruefkonfiguration.
     #[serde(default)]
     pub browser: Option<BrowserKonfig>,
 }
@@ -104,20 +137,32 @@ fn standard_adapter() -> String {
     "auto".to_owned()
 }
 
+/// Design-, Layout- und Kontrastregeln eines UI-Profils.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesignRegeln {
+    /// Projektrelative Token-Dateien, in denen rohe Farbwerte erlaubt sind.
     pub token_files: Vec<String>,
+    /// Explizite Liste zu pruefender Stil-/UI-Dateien (leer = Auto-Erkennung).
     pub style_files: Vec<String>,
+    /// Nicht erlaubte Standard-Schriftarten.
     pub banned_fonts: Vec<String>,
+    /// Generische KI-Farbverlaeufe melden.
     pub ban_generic_gradients: bool,
+    /// Inline-`style`-Attribute in HTML verbieten.
     pub ban_inline_styles: bool,
+    /// Zulaessige Hoehenabweichung gleichartiger Bedienelemente in Pixeln.
     pub control_height_tolerance_px: u32,
+    /// Zulaessige Ausrichtungsabweichung in Pixeln.
     pub alignment_tolerance_px: u32,
+    /// Mindestkontrast in Prozent (z.B. `450` fuer 4.5:1).
     pub min_contrast_percent: u32,
+    /// Layoutmodus fuer die Desktop-Breitenpruefung.
     #[serde(default = "standard_layout_mode")]
     pub layout_mode: String,
+    /// Mindestnutzung der Desktop-Viewportbreite in Prozent.
     #[serde(default = "standard_min_desktop_width_usage_percent")]
     pub min_desktop_width_usage_percent: u32,
+    /// Maximale Zeichenzahl pro Fliesstextzeile.
     #[serde(default = "standard_max_prose_chars_per_line")]
     pub max_prose_chars_per_line: u32,
 }
@@ -134,63 +179,99 @@ fn standard_max_prose_chars_per_line() -> u32 {
     90
 }
 
+/// Regeln fuer sichtbare Texte in `kalnor ui-check`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CopyRegeln {
+    /// Explizite Liste zu pruefender Textquellen (leer = Auto-Erkennung).
     pub source_files: Vec<String>,
+    /// Maximale Zeichenlaenge fuer Button- und Tab-Beschriftungen.
     pub max_button_chars: usize,
+    /// Maximale Wortanzahl fuer Button- und Tab-Beschriftungen.
     pub max_button_words: usize,
+    /// Emojis und dekorative Pfeile in Kontrollelementen verbieten.
     pub ban_emojis_in_controls: bool,
+    /// Typische KI-Floskeln melden.
     pub ban_ai_cliches: bool,
+    /// Entwickler-Jargon und interne Kuerzel melden.
     pub ban_dev_leakage: bool,
+    /// Ausdruecklich erlaubte Fachbegriffe oder Kuerzel.
     pub allow_terms: Vec<String>,
+    /// Projektweit verbotene Begriffe.
     pub forbidden_terms: Vec<String>,
 }
 
+/// Konfiguration fuer das optionale Headless-Browser-Audit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BrowserKonfig {
+    /// Loopback-Basis-URL der laufenden Web-Oberflaeche.
     #[serde(default)]
     pub url: Option<String>,
+    /// Zu pruefende Viewport-Groessen.
     #[serde(default)]
     pub viewports: Option<Vec<ViewportSpec>>,
+    /// Zu pruefende Routen und optionale Klick-/Warteselektoren.
     #[serde(default)]
     pub routes: Option<Vec<RouteSpec>>,
+    /// Optionaler Ausgabeordner fuer Screenshots.
     #[serde(default)]
     pub screenshots_dir: Option<String>,
+    /// Optionaler Zielpfad fuer den extrahierten Copy-Dump.
     #[serde(default)]
     pub copy_dump_path: Option<String>,
 }
 
+/// Beschreibung einer zu pruefenden Viewport-Groesse.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ViewportSpec {
+    /// Anzeigename des Viewports (z.B. `desktop`).
     pub name: String,
+    /// Viewport-Breite in Pixeln.
     pub width: u32,
+    /// Viewport-Hoehe in Pixeln.
     pub height: u32,
 }
 
+/// Beschreibung einer zu pruefenden Browser-Route.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RouteSpec {
+    /// Kurzer Bezeichner fuer Bericht und Screenshot-Dateinamen.
     pub name: String,
+    /// Relativer URL-Pfad auf der Loopback-Instanz.
     pub path: String,
+    /// Optionaler CSS-Selektor, der vor der Messung geklickt wird.
     #[serde(default)]
     pub click_selector: Option<String>,
+    /// Optionaler CSS-Selektor, auf dessen Sichtbarkeit gewartet wird.
     #[serde(default)]
     pub wait_selector: Option<String>,
 }
 
+/// Zusammenfassender Bericht eines `kalnor ui-check`-Laufs.
 #[derive(Debug, Clone, Serialize)]
 pub struct Bericht {
+    /// Verwendeter UI-Adapter.
     pub adapter: String,
+    /// Verwendete Profildomaene.
     pub domain: String,
+    /// Anzahl der Befunde mit Schwere `Error`.
     pub errors: usize,
+    /// Anzahl der Befunde mit Schwere `Warn`.
     pub warnings: usize,
+    /// Anzahl gepruefter Browser-Ansichten (Routen * Viewports).
     pub pages_checked: usize,
+    /// Anzahl gepruefter sichtbarer UI-Texte.
     pub texts_checked: usize,
+    /// Pfade erzeugter Screenshots.
     pub screenshots: Vec<String>,
+    /// Deduplizierte und sortierte Befundliste.
     pub findings: Vec<Befund>,
 }
 
 impl UiProfil {
     /// Baut ein typgeprueftes Preset fuer die gaengigen Anwendungsdomaenen.
+    ///
+    /// # Errors
+    /// Gibt `Fehler::Bedienung` zurueck, wenn `domain` kein bekanntes Preset ist.
     pub fn standard(domain: &str) -> Result<Self, Fehler> {
         let clean_domain = match domain.trim() {
             "tool-dense" | "business-clean" | "game-diegetic" => domain.trim().to_owned(),
@@ -267,6 +348,10 @@ fn validierer() -> Result<&'static jsonschema::Validator, String> {
 
 /// Laedt und validiert `.kalnor/ui-profile.json` oder faellt auf das Preset zurueck,
 /// wenn keine explizite `--profile`-Datei gefordert wurde.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn die Profildatei fehlt, ein Symlink ist, das Groessenlimit
+/// ueberschreitet, ausserhalb von `root` liegt, ungueltiges JSON enthaelt oder das Schema verletzt.
 pub fn lade_profil(
     root: &Path,
     pfad_opt: Option<&Path>,
@@ -337,6 +422,9 @@ pub fn lade_profil(
 
 /// Bestimmt den UI-Adapter aus explizitem Profilfeld (`web`, `flutter`, `wpf`)
 /// oder automatisch anhand von Projektmarkern (`pubspec.yaml`, `.csproj`+WPF/XAML).
+///
+/// # Errors
+/// Gibt `Fehler::Bedienung` zurueck, wenn das Profil einen unbekannten Adapter nennt.
 pub fn erkenne_adapter(root: &Path, profil: &UiProfil) -> Result<UiAdapter, Fehler> {
     match profil.adapter.trim().to_ascii_lowercase().as_str() {
         "web" => return Ok(UiAdapter::Web),
@@ -490,6 +578,10 @@ fn native_tests_ausfuehren(root: &Path, adapter: UiAdapter, befunde: &mut Vec<Be
 }
 
 /// Prueft das gesamte Projekt (statischer Style-, statischer Copy- und optional Browser-Sensor).
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn der Wurzelordner nicht aufloesbar ist, Profil/Adapter
+/// ungueltig sind, einer der Sensoren fehlschlaegt oder der Copy-Dump nicht geschrieben werden kann.
 pub fn pruefe_projekt(args: &UiCheckArgs) -> Result<Bericht, Fehler> {
     let root = fs::canonicalize(&args.root).map_err(|e| {
         Fehler::Bedienung(format!(
@@ -570,6 +662,9 @@ pub fn pruefe_projekt(args: &UiCheckArgs) -> Result<Bericht, Fehler> {
 }
 
 /// CLI-Einstiegspunkt fuer `kalnor ui-check`.
+///
+/// # Errors
+/// Gibt einen Fehler zurueck, wenn die Projektpruefung oder die JSON-Serialisierung fehlschlaegt.
 pub fn ausfuehren(args: UiCheckArgs) -> Result<i32, Fehler> {
     let json_modus = args.json;
     let bericht = pruefe_projekt(&args)?;

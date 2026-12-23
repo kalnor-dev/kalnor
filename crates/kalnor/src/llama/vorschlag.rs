@@ -19,12 +19,15 @@ const KONTEXTE: [u32; 5] = [65536, 32768, 16384, 8192, 4096];
 pub struct Vorschlag {
     /// `"auto"` oder die Zahl der Schichten auf der GPU.
     pub gpu_layers: serde_json::Value,
+    /// Anzahl der MoE-Schichten mit Experten im RAM.
     pub cpu_moe: u32,
+    /// Empfohlene Kontextlaenge in Tokens.
     pub ctx: u32,
     /// Wie gut das Modell mit diesen Werten passt.
     pub fit: Passung,
     /// Geschaetzter Bedarf im RAM (ausgelagerte Teile).
     pub ram_mib: u64,
+    /// Nachvollziehbare Begruendungszeilen der Empfehlung.
     #[serde(rename = "reasons")]
     pub begruendung: Vec<String>,
 }

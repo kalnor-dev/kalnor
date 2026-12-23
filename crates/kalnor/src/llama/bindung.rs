@@ -72,6 +72,10 @@ fn nutzer() -> (u32, Vec<u32>) {
 /// Ist die Datei samt allen Elternordnern fuer den Nutzer unveraenderlich? Die Kette wird
 /// per `openat` mit `O_PATH|O_NOFOLLOW` ab `/` durchlaufen (kein Pfad-Lookup, keine
 /// Symlinks); das Ende muss die geprueften dev/ino haben.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn der Pfad nicht absolut/kanonisch ist, eine
+/// Komponente nicht oeffenbar ist oder die Datei waehrend der Pruefung ersetzt wurde.
 pub fn unveraenderlich_fuer_nutzer(pfad: &Path, erwartet: &Ident) -> Result<bool, String> {
     let (uid, gruppen) = nutzer();
     let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
@@ -185,6 +189,10 @@ fn mit_sperre<T>(
 
 /// Aufraeumen und Binden aller Quellen eines Serverstarts, atomar gegenueber parallelen
 /// Starts desselben Servers. Liefert je Quelle Pfad und Identitaet.
+///
+/// # Errors
+/// Gibt [`BindFehler`] zurueck, wenn die Klonsperre belegt oder abgebrochen ist, das
+/// Verzeichnis nicht verfuegbar ist oder eine Quelle nicht gebunden bzw. geklont werden kann.
 pub fn binden_alle(
     server: &str,
     quellen: &[&Geprueft],

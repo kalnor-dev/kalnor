@@ -42,24 +42,43 @@ pub const FRIST_ENV: &str = "KALNOR_SCHREIBER_FRIST_MS";
 /// Feste Fehlerkategorien (englisch, E18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kat {
+    /// Die Konfigurationsdatei wurde seit der Vorschau veraendert.
     ConfigChanged,
+    /// Eine andere Schreiboperation haelt bereits die Sperre.
     LockBusy,
+    /// Die angefragte Plankennung ist unbekannt.
     PlanUnknown,
+    /// Der Plan ist abgelaufen.
     PlanExpired,
+    /// Die Plan-Pruefsumme stimmt nicht mit dem gespeicherten Plan ueberein.
     PlanMismatch,
+    /// Die Konfigurationsdatei ist inhaltlich ungueltig.
     ConfigInvalid,
+    /// Die Konfigurationsdatei ist ein Symlink.
     ConfigSymlink,
+    /// Der Konfigurationsordner erfuellt die Sicherheitsanforderungen nicht.
     ConfigUnsafe,
+    /// Eine Aenderung verletzt eine Invariante oder Fachregel.
     RuleViolation,
+    /// Die Sicherung vor dem Schreiben ist fehlgeschlagen.
     BackupFailed,
+    /// Das Schreiben oder Aufraeumen der Transaktion ist fehlgeschlagen.
     WriteFailed,
+    /// Die Serverliste muss erst per `adopt`-Plan angelegt werden.
     StartlistNeeded,
+    /// Die Serverliste ist per Umgebungsvariable ueberschrieben.
     ConfigOverridden,
+    /// Die zugehoerige Sicherung wurde bereits entfernt.
     BackupPruned,
+    /// Die geplante Aenderung wuerde nichts veraendern.
     NothingToChange,
+    /// Die angefragte Aenderungskennung ist nicht im Verlauf.
     ChangeUnknown,
+    /// Ein Server mit diesem Namen existiert bereits.
     ServerExists,
+    /// Der angefragte Server ist nicht eingetragen.
     ServerUnknown,
+    /// Die Eingabe ist ungueltig.
     InputInvalid,
 }
 
@@ -158,6 +177,7 @@ impl Kat {
 /// Fehler des Schreibers: feste Kategorie, Volltext nur fuer CLI und Audit.
 #[derive(Debug)]
 pub struct SchreibFehler {
+    /// Stabile Fehlerkategorie.
     pub kat: Kat,
     /// Volltext (kann Pfade nennen); nie in Web-Antworten.
     pub detail: String,
@@ -224,29 +244,40 @@ fn herkunft() -> &'static str {
 pub enum Absicht<'a> {
     /// Ein abgelegter Plan (nach Vorschau). `plan_sha256` bindet die Anfrage an die Anzeige.
     Plan {
+        /// Kennung des abgelegten Plans.
         plan_id: String,
+        /// Optional erwartete SHA-256-Pruefsumme des Plans.
         plan_sha256: Option<String>,
     },
     /// Einen Server hinzufuegen; er entsteht unter der Sperre aus dem gespeicherten Stand.
     #[allow(clippy::type_complexity)]
     ServerHinzu {
+        /// Konstruktor, der den Server aus dem aktuellen Stand erzeugt.
         bauen: Box<dyn FnOnce(&[Server]) -> Result<Server, Fehler> + 'a>,
+        /// Ob ein gleichnamiger Server ersetzt werden darf.
         ersetzen: bool,
     },
     /// Einen Server austragen.
-    ServerWeg { name: String },
+    ServerWeg {
+        /// Name des zu entfernenden Servers.
+        name: String,
+    },
 }
 
 /// Ergebnis eines erfolgreichen Schreibens (auch bei fehlgeschlagener Nachbereitung).
 #[derive(Debug)]
 pub struct Uebernommen {
+    /// Zugewiesene Aenderungskennung (`c-...`), leer bei `keine_aenderung`.
     pub change_id: String,
+    /// Art der Aenderung (`adopt`, `optimize`, `undo`, `direct`).
     pub kind: String,
     /// Betroffene Felder als `server` oder `server.feld.pfad`; ohne Werte.
     pub felder: Vec<String>,
     /// Die Aenderung ist uebernommen, der Verlaufseintrag kommt beim naechsten Zugriff.
     pub followup_failed: bool,
+    /// Ob ein bestehender Server durch `ServerHinzu` ersetzt wurde.
     pub ersetzt: bool,
+    /// Der hinzugefuegte oder ersetzte Server bei `ServerHinzu`.
     pub server: Option<Server>,
     /// Das Ergebnis haette die Datei nicht veraendert: nichts geschrieben, kein Verlauf,
     /// `change_id` leer.
@@ -467,7 +498,9 @@ pub(crate) fn sperren(konfig_ordner: &Path) -> Result<Sperre, SchreibFehler> {
 
 /// Gelesener Stand der Datei.
 pub struct Stand {
+    /// Rohe Dateibytes, `None`, wenn die Datei fehlt.
     pub bytes: Option<Vec<u8>>,
+    /// SHA-256-Pruefsumme der rohen Bytes, `None`, wenn die Datei fehlt.
     pub sha: Option<String>,
     /// `Ok(None)`: Datei fehlt. `Err`: Datei vorhanden, aber ungueltig (Volltext).
     pub server: Result<Option<Vec<Server>>, String>,
@@ -837,6 +870,11 @@ fn einzeln(stand: &Stand, absicht: Absicht<'_>) -> Result<Bau, SchreibFehler> {
 }
 
 /// Einziger Einstieg zum Aendern von `local-servers.json` (Abschnitt 4.2).
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] zurueck, wenn der Zielordner unsicher ist, die Sperre belegt ist,
+/// Plan/Stand nicht zusammenpassen, eine Regel verletzt wird oder Sicherung/Transaktion/Schreiben
+/// fehlschlagen.
 #[allow(clippy::too_many_lines)]
 pub fn aendern(absicht: Absicht<'_>) -> Result<Uebernommen, SchreibFehler> {
     let (daten, konfig_ordner) = ordner()?;
@@ -1054,6 +1092,10 @@ fn sicherung_lesen(daten: &Path, name: Option<&str>) -> Result<Vec<Server>, Schr
 
 /// Felder vorher und nachher einer Aenderung aus den Sicherungen (`GET /api/settings/history/{id}`).
 /// Modelle erscheinen nur als Dateiname.
+///
+/// # Errors
+/// Gibt [`SchreibFehler`] zurueck, wenn die Aenderung unbekannt ist, eine Sicherungsdatei fehlt
+/// oder nicht lesbar/gueltig ist.
 pub fn verlauf_zeigen(daten: &Path, change_id: &str) -> Result<Value, SchreibFehler> {
     let zeile = verlauf_lesen(daten)
         .into_iter()

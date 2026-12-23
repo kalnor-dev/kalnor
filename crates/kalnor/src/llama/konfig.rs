@@ -14,8 +14,10 @@ pub const CACHE_TYPEN: [&str; 9] = [
 /// Anzahl der Schichten auf der GPU: `auto` oder eine Zahl.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum GpuSchichten {
+    /// Automatische Aufteilung durch `llama-server` (`-ngl auto` bzw. `999`).
     #[default]
     Auto,
+    /// Feste Anzahl an Schichten auf der GPU.
     Zahl(u32),
 }
 
@@ -84,22 +86,31 @@ pub struct Verwaltet {
     /// Modellname, den der Server meldet; Standard: der Servername.
     #[serde(default)]
     pub alias: Option<String>,
+    /// Kontextlaenge in Tokens.
     #[serde(default = "ctx_standard")]
     pub ctx: u32,
+    /// Anzahl der Schichten auf der GPU (`auto` oder Zahl).
     #[serde(default)]
     pub gpu_layers: GpuSchichten,
+    /// Anzahl der MoE-Schichten mit Experten im RAM.
     #[serde(default)]
     pub cpu_moe: u32,
+    /// Ob Flash-Attention aktiviert ist.
     #[serde(default = "wahr")]
     pub flash_attn: bool,
+    /// Quantisierungstyp des K-Caches (z.B. `f16`, `q8_0`).
     #[serde(default)]
     pub cache_type_k: Option<String>,
+    /// Quantisierungstyp des V-Caches (z.B. `f16`, `q8_0`).
     #[serde(default)]
     pub cache_type_v: Option<String>,
+    /// Optionale Thread-Anzahl fuer CPU-Berechnung.
     #[serde(default)]
     pub threads: Option<u32>,
+    /// Optionales Entwurfsmodell fuer spekulatives Dekodieren.
     #[serde(default)]
     pub draft_model: Option<String>,
+    /// Maximale Entwurfstiefe pro Schritt.
     #[serde(default = "draft_max_standard")]
     pub draft_max: u32,
     /// Minuten ohne Anfrage bis zum Anhalten; 0 schaltet das Anhalten ab.
@@ -108,6 +119,7 @@ pub struct Verwaltet {
     /// GPU-Index; je GPU laeuft hoechstens ein verwalteter Server.
     #[serde(default)]
     pub gpu: u32,
+    /// Zusaetzliche, per Erlaubtliste gepruefte Argumente fuer `llama-server`.
     #[serde(default)]
     pub extra_args: Vec<String>,
 }
@@ -141,6 +153,10 @@ impl Verwaltet {
     }
 
     /// Prueft alle Felder.
+    ///
+    /// # Errors
+    /// Gibt eine Fehlerbeschreibung zurueck, wenn Modellpfad, Alias, Wertebereich, Cache-Typ,
+    /// Flash-Attention-Kombination oder `extra_args` ungueltig sind.
     pub fn pruefen(&self) -> Result<(), String> {
         modell_angabe_pruefen(&self.model, "model")?;
         if let Some(draft) = &self.draft_model {
@@ -203,6 +219,10 @@ fn bereich(feld: &str, wert: u64, min: u64, max: u64) -> Result<(), String> {
 }
 
 /// `ollama:NAME:TAG` oder absoluter `.gguf`-Pfad (Form; Existenz erst beim Start).
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die Angabe leer, zu lang, mit Steuerzeichen,
+/// kein gueltiger Ollama-Name oder kein absoluter `.gguf`-Pfad ohne `..` ist.
 pub fn modell_angabe_pruefen(angabe: &str, feld: &str) -> Result<(), String> {
     if angabe.is_empty() || angabe.len() > 1024 || angabe.chars().any(char::is_control) {
         return Err(format!("{feld} ungültig"));
@@ -321,6 +341,10 @@ pub fn erlaubte_optionen() -> Vec<&'static str> {
 }
 
 /// Prueft `extra_args` gegen die Erlaubtliste.
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn mehr als 32 Eintraege uebergeben werden, eine
+/// Option nicht erlaubt ist oder ein Optionswert fehlt bzw. ausserhalb seines Bereichs liegt.
 pub fn extra_args_pruefen(args: &[String]) -> Result<(), String> {
     if args.len() > 32 {
         return Err("extra_args: höchstens 32 Einträge".to_owned());
@@ -485,6 +509,10 @@ pub fn kommandozeile(
 }
 
 /// Port aus der Basis-URL eines verwalteten Servers (nur `http://127.0.0.1` oder `localhost`).
+///
+/// # Errors
+/// Gibt eine Fehlerbeschreibung zurueck, wenn die URL nicht `http://` auf Loopback ist oder
+/// keinen gueltigen Port in `1024..=65535` enthaelt.
 pub fn port_aus_url(url: &str) -> Result<u16, String> {
     let rest = url
         .strip_prefix("http://")
