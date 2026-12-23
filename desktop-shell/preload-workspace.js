@@ -78,6 +78,40 @@ window.addEventListener("DOMContentLoaded", () => {
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
+  // Sandboxed Electron preload scripts may only require("electron").
+  const normalizeWorkspaceLang = (raw) => typeof raw === "string" &&
+    (raw.trim().toLowerCase() === "de" || raw.trim().toLowerCase().startsWith("de-") || raw.trim().toLowerCase().startsWith("de_"))
+    ? "de" : "en";
+  const WORKSPACE_TEXT = {
+    en: {
+      open_prompt_first: "Open a prompt field first.",
+      select_visible_text: "Select visible text in the browser on the right.",
+      annotation_prefix: "Browser note",
+      annotation_comment: "Comment",
+      capture_failed: "Could not capture the browser view."
+    },
+    de: {
+      open_prompt_first: "Öffne zuerst ein Auftragsfeld.",
+      select_visible_text: "Markiere sichtbaren Text im rechten Browser.",
+      annotation_prefix: "Browser-Anmerkung",
+      annotation_comment: "Kommentar",
+      capture_failed: "Die Browseransicht konnte nicht übernommen werden."
+    }
+  };
+  const workspaceText = (key) => WORKSPACE_TEXT[normalizeWorkspaceLang(document.documentElement?.lang)][key];
+  const sendWorkspaceLang = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    ipcRenderer.send("workspace:lang-changed", normalizeWorkspaceLang(root.lang));
+  };
+  document.addEventListener("kalnor:lang-changed", sendWorkspaceLang);
+  if (document.documentElement) {
+    new MutationObserver(sendWorkspaceLang).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["lang"]
+    });
+  }
+  sendWorkspaceLang();
   const button = document.getElementById("desktop-browser-knopf");
   if (!button) return;
   const open = await ipcRenderer.invoke("workspace:browser", "status");
@@ -98,7 +132,7 @@ window.addEventListener("DOMContentLoaded", async () => {
     const field = ["folge-prompt", "c-prompt"].map(id => document.getElementById(id))
       .find(el => el && !el.disabled && el.getClientRects().length);
     if (!field) {
-      status.textContent = "Öffne zuerst ein Auftragsfeld.";
+      status.textContent = workspaceText("open_prompt_first");
       return;
     }
     const original = field.value;
@@ -107,11 +141,11 @@ window.addEventListener("DOMContentLoaded", async () => {
       const material = await ipcRenderer.invoke("workspace:browser", action, point);
       if (field.value !== original || window.location.href !== location || !field.getClientRects().length) return;
       if (!material) {
-        status.textContent = "Markiere sichtbaren Text im rechten Browser.";
+        status.textContent = workspaceText("select_visible_text");
         return;
       }
       if (action === "anchor") {
-        const text = "\n[Browser-Anmerkung] " + JSON.stringify(material) + "\nKommentar: ";
+        const text = `\n[${workspaceText("annotation_prefix")}] ${JSON.stringify(material)}\n${workspaceText("annotation_comment")}: `;
         field.setRangeText(text, field.selectionStart, field.selectionStart, "end");
         field.dispatchEvent(new Event("input", { bubbles: true }));
       } else {
@@ -124,7 +158,7 @@ window.addEventListener("DOMContentLoaded", async () => {
       status.textContent = "";
       field.focus();
     } catch {
-      status.textContent = "Die Browseransicht konnte nicht übernommen werden.";
+      status.textContent = workspaceText("capture_failed");
     }
   }
   ipcRenderer.on("workspace:browser-selection", (_event, action, point) => insert(action, point));

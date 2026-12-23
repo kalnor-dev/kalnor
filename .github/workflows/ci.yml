@@ -158,7 +158,7 @@ jobs:
           npm audit
       - name: Unit tests (no Electron)
         working-directory: desktop-shell
-        run: node --test appearance.test.js tray.test.js
+        run: node --test appearance.test.js tray.test.js i18n.test.js
       - name: Electron security & connection tests
         working-directory: desktop-shell
         run: |

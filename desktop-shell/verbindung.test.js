@@ -44,13 +44,15 @@ window.geraet = async (auswahl, kontext = window) => {
   } catch (e) { return e.name; }
 };
 window.auswahl = { audio:true };
-document.querySelector("button").onclick = async () => { window.befund = await geraet(window.auswahl, window.rahmen ? frames[0] : window); };
+document.querySelector("button").onclick = async () => { window.klicks = (window.klicks || 0) + 1; window.befund = await geraet(window.auswahl, window.rahmen ? frames[0] : window); };
 </script>`;
 
 async function pruefeMikrofon(wc, basis, warten) {
   const { BaseWindow, BrowserWindow } = require("electron");
   const lese = js => wc.executeJavaScript(js);
   const verweigert = "NotAllowedError";
+  await warten("Arbeitsfläche sichtbar", () => lese("window.innerWidth > 0 && window.innerHeight > 0"));
+  await lese("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
   assert.equal(await lese("geraet({audio:true})"), verweigert);
   await lese('document.querySelector("button").click()');
   assert.equal(await warten("Programmklick", () => lese("window.befund")), verweigert);
@@ -65,10 +67,16 @@ async function pruefeMikrofon(wc, basis, warten) {
       wc.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
     } else {
       const punkt = await lese('(() => { const r = document.querySelector("button").getBoundingClientRect(); return {x:Math.floor(r.x + r.width/2), y:Math.floor(r.y + r.height/2)}; })()');
+      wc.sendInputEvent({ type: "mouseMove", ...punkt });
       wc.sendInputEvent({ type: "mouseDown", ...punkt, button: "left", clickCount: 1 });
       wc.sendInputEvent({ type: "mouseUp", ...punkt, button: "left", clickCount: 1 });
     }
-    return warten("Virtuelles Aufnahmegerät", () => lese("window.befund"));
+    try {
+      return await warten("Virtuelles Aufnahmegerät", () => lese("window.befund"));
+    } catch (error) {
+      const diag = await lese("({ w: window.innerWidth, h: window.innerHeight, focus: document.hasFocus(), klicks: window.klicks || 0, befund: window.befund })");
+      throw new Error(`${error.message} ${JSON.stringify(diag)}`);
+    }
   }
   assert.equal(await klicke({ video: true }), verweigert, "Kamera im Hauptfenster");
   assert.equal(await lese("geraet({audio:true})"), verweigert, "Abgelehnte Anforderung hinterlässt keine Freigabe");
@@ -141,7 +149,7 @@ async function verbindungPruefen() {
     const chrome = await warten("Lokale Bedienoberfläche", () => webContents.getAllWebContents().find(w => w.getURL() === chromeUrl && !w.isLoading()));
     const sichtbar = () => chrome.executeJavaScript(`(() => {
       const form = document.getElementById("verbindung-form");
-      return Boolean(form?.getClientRects().length && document.body.innerText.includes("Mit Kalnor verbinden"));
+      return Boolean(form?.getClientRects().length && document.body.innerText.includes("Connect to Kalnor"));
     })()`);
     const zustand = () => chrome.executeJavaScript("window.kalnorShell.getState()");
     const hinweis = () => chrome.executeJavaScript('document.getElementById("verbindung-hinweis").innerText');
@@ -157,7 +165,7 @@ async function verbindungPruefen() {
     await warten("Verbindungsdialog bei fehlendem Binary", sichtbar);
     assert.equal((await zustand()).kalnorConnected, false);
     await senden(fremdUrl + `/login?token=${token.gueltig}`);
-    await warten("Sichtbare Rückmeldung zur falschen Adresse", async () => (await hinweis()).includes("vollständige Anmelde-Adresse"));
+    await warten("Sichtbare Rückmeldung zur falschen Adresse", async () => (await hinweis()).includes("full login address"));
     assert.deepEqual(fremdeAnfragen, []);
     assert.deepEqual(anfragen, []);
     for (const wert of [token.abgelaufen, token.umleitung]) {
@@ -166,7 +174,7 @@ async function verbindungPruefen() {
       await warten("Loginversuch am richtigen Port", () => anfragen.includes(anfrage));
       await warten("Dialog nach fehlgeschlagenem Login", async () => {
         const status = await zustand();
-        return !status.kalnorConnected && (await hinweis()).includes("Anmeldung fehlgeschlagen") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
+        return !status.kalnorConnected && (await hinweis()).includes("Login failed") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
       });
       assert.deepEqual(fremdeAnfragen, []);
       assert.equal(angemeldeteAufrufe, 0);
@@ -174,7 +182,7 @@ async function verbindungPruefen() {
     await senden(basis + `/login?token=${token.widerrufen}`);
     await warten("Sitzung zwischen Vorprüfung und Ansicht widerrufen", () => vorWiderruf >= 2);
     await warten("Erneute Anmeldung nach HTTP 401 der Arbeitsfläche", async () => {
-      return !(await zustand()).kalnorConnected && (await hinweis()).includes("Anmeldung fehlgeschlagen") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
+      return !(await zustand()).kalnorConnected && (await hinweis()).includes("Login failed") && await sichtbar() && await chrome.executeJavaScript('!document.getElementById("verbindung-submit").disabled');
     });
     await senden(basis + `/login?token=${token.gueltig}`);
     await warten("Authentifizierte Startseite", async () => angemeldeteAufrufe >= 2 && (await zustand()).kalnorConnected);
@@ -182,13 +190,29 @@ async function verbindungPruefen() {
     assert.ok(webContents.getAllWebContents().some(w => w.getURL() === basis + "/" && w.getTitle() === "Arbeitsfläche der Fixture"));
     assert.deepEqual(fremdeAnfragen, []);
     const workspace = webContents.getAllWebContents().find(w => w.getURL() === basis + "/");
+    const preloadErrors = [];
+    const consoleErrors = [];
+    workspace.on("preload-error", (_ev, preloadPath, err) => preloadErrors.push(`${preloadPath}: ${err.message || err}`));
+    workspace.on("console-message", (evOrDetails, legacyLevel, legacyMessage) => {
+      if (evOrDetails && typeof evOrDetails === "object" && "level" in evOrDetails && "message" in evOrDetails) {
+        if (evOrDetails.level === "error") consoleErrors.push(evOrDetails.message);
+      } else if (legacyLevel === 3) {
+        consoleErrors.push(String(legacyMessage));
+      }
+    });
     await pruefeMikrofon(workspace, basis, warten);
-    const browserEintrag = trayMenu.items.find(eintrag => eintrag.label === "Im Browser öffnen");
+    await workspace.executeJavaScript('document.documentElement.lang = "de"');
+    await warten("Tray auf Deutsch synchronisiert", () => trayMenu.items.some(eintrag => eintrag.label === "Im Browser öffnen"));
+    await workspace.executeJavaScript('document.documentElement.lang = "en"');
+    await warten("Tray auf Englisch zurücksynchronisiert", () => trayMenu.items.some(eintrag => eintrag.label === "Open in Browser"));
+    assert.deepEqual(preloadErrors, [], "preload errors in workspace");
+    assert.deepEqual(consoleErrors, [], "console errors in workspace");
+    const browserEintrag = trayMenu.items.find(eintrag => eintrag.label === "Open in Browser");
     assert.ok(browserEintrag);
     browserEintrag.click();
     await warten("Tray öffnet Browser-Anmeldung", async () => (await zustand()).loginMode === "browser" && await sichtbar());
     await senden(fremdUrl + `/login?token=${token.browser}`);
-    await warten("Fremdes Browserziel abgelehnt", async () => (await hinweis()).includes("vollständige Anmelde-Adresse"));
+    await warten("Fremdes Browserziel abgelehnt", async () => (await hinweis()).includes("full login address"));
     assert.deepEqual(browserZiele, []);
     const browserLink = basis + `/login?token=${token.browser}`;
     await senden(browserLink);

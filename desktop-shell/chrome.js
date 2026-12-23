@@ -3,7 +3,34 @@
 const $ = (id) => document.getElementById(id);
 
 let currentState = null;
+let currentLang = "en";
+let appliedLang = "";
 let draggingSplit = false;
+
+function tr(key, params) {
+  return window.KalnorDesktopI18n ? window.KalnorDesktopI18n.t(currentLang, key, params) : key;
+}
+
+function applyChromeI18n(lang) {
+  const i18n = window.KalnorDesktopI18n;
+  const next = i18n ? i18n.normalizeLang(lang) : "en";
+  currentLang = next;
+  if (appliedLang === next) return;
+  appliedLang = next;
+  document.documentElement.lang = next;
+  document.querySelectorAll("[data-i18n]").forEach((node) => {
+    node.textContent = tr(node.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((node) => {
+    node.title = tr(node.dataset.i18nTitle);
+  });
+  document.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
+    node.setAttribute("aria-label", tr(node.dataset.i18nAriaLabel));
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+    node.placeholder = tr(node.dataset.i18nPlaceholder);
+  });
+}
 
 let nativeAppearanceRule = null;
 
@@ -64,20 +91,20 @@ function renderTabs(state) {
 
     const title = document.createElement("span");
     title.className = "tab-title";
-    title.textContent = tab.title || tab.url || "Neuer Tab";
+    title.textContent = tab.title || tab.url || tr("tabs.default_title");
     chip.appendChild(title);
 
     if (tab.isMuted) {
       const muted = document.createElement("span");
       muted.className = "tab-mute";
-      muted.textContent = "(stumm)";
+      muted.textContent = tr("tabs.muted_badge");
       chip.appendChild(muted);
     }
 
     const close = document.createElement("button");
     close.className = "tab-close";
     close.type = "button";
-    close.title = "Tab schließen";
+    close.title = tr("action.close_tab");
     close.textContent = "×";
     close.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -99,20 +126,21 @@ function renderTabs(state) {
 function render(state) {
   if (!state) return;
   currentState = state;
+  applyChromeI18n(state.lang);
   applyAppearance(state.appearance);
 
   const dialog = $("verbindung");
   const newlyVisible = dialog.hidden && Boolean(state.loginMode);
   dialog.hidden = !state.loginMode;
   document.body.classList.toggle("verbindung-aktiv", Boolean(state.loginMode));
-  $("verbindung-submit").textContent = state.loginMode === "browser" ? "Im Browser öffnen" : "Verbinden";
+  $("verbindung-submit").textContent = state.loginMode === "browser" ? tr("action.open_in_browser") : tr("action.connect");
   $("verbindung-zurueck").hidden = !state.kalnorConnected;
   $("verbindung-hinweis").textContent = state.loginHint || "";
   if (newlyVisible) $("verbindung-url").focus();
 
   const dot = $("status-dot");
   dot.dataset.connected = state.kalnorConnected ? "1" : "0";
-  const statusLabel = state.statusText || (state.kalnorConnected ? "Verbunden" : "Getrennt");
+  const statusLabel = state.statusText || (state.kalnorConnected ? tr("status.connected") : tr("status.disconnected"));
   $("status-text").textContent = statusLabel;
   $("status-text").title = statusLabel;
   $("reconnect-btn").hidden = Boolean(state.kalnorConnected);
@@ -131,15 +159,15 @@ function render(state) {
   }
 
   const muteBtn = $("mute-btn");
-  muteBtn.textContent = active && active.isMuted ? "Ton an" : "Stumm";
+  muteBtn.textContent = active && active.isMuted ? tr("action.unmute") : tr("action.mute");
 
   const dlBtn = $("downloads-btn");
-  dlBtn.textContent = state.downloadCount > 0 ? `Downloads (${state.downloadCount})` : "Downloads";
+  dlBtn.textContent = state.downloadCount > 0 ? tr("action.downloads_count", { count: state.downloadCount }) : tr("action.downloads");
 
   const banner = $("agent-banner");
   banner.hidden = !state.agentActive;
   if (state.agentActive) {
-    $("agent-label").textContent = state.agentLabel || "Agent steuert Browser …";
+    $("agent-label").textContent = state.agentLabel || tr("agent.controlling");
   }
 }
 

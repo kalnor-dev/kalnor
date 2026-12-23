@@ -12,6 +12,7 @@ const { pathToFileURL } = require("node:url");
 const { net } = require("electron");
 const { parseLoginUrl, redeemLogin, openWorkspaceRoot } = require("./verbindung");
 const { installTray } = require("./tray");
+const { detectLang, normalizeLang, t } = require("./i18n");
 
 const TOP_BAR_HEIGHT = 44;
 const NAV_BAR_HEIGHT = 38;
@@ -38,10 +39,22 @@ let splitRatio = DEFAULT_SPLIT_RATIO;
 let kalnorConnected = false;
 let workspaceAppearance = null;
 let diktatKlick = null;
-let statusText = "Starte Kalnor …";
+let currentLang = detectLang(process.env);
+let statusKey = "status.starting";
+let statusParams = null;
+let loginHintKey = "";
 let downloadCount = 0;
 let agentActive = false;
 let agentLabel = "";
+
+function tr(key, params) {
+  return key ? t(currentLang, key, params) : "";
+}
+
+function setStatus(key, params = null) {
+  statusKey = key;
+  statusParams = params;
+}
 let agentRunId = "";
 let agentCssKey = null;
 let agentCssTabId = null;
@@ -273,10 +286,11 @@ function getShellState() {
     ? Math.max(260, Math.min(contentBounds.width - 260, Math.round(contentBounds.width * splitRatio)))
     : contentBounds.width;
   return {
+    lang: currentLang,
     kalnorConnected,
     loginMode,
-    loginHint,
-    statusText,
+    loginHint: tr(loginHintKey),
+    statusText: tr(statusKey, statusParams),
     browserOpen,
     splitRatio,
     leftWidth,
@@ -478,7 +492,7 @@ function createBrowserTab(initialUrl = "about:blank", activate = true) {
   const tab = {
     id,
     view,
-    title: "Neuer Tab",
+    title: tr("tabs.default_title"),
     url: initialUrl === "about:blank" ? "" : initialUrl,
     isMuted: false
   };
@@ -493,8 +507,8 @@ function createBrowserTab(initialUrl = "about:blank", activate = true) {
       kalnorView.webContents.send("workspace:browser-selection", action, { tab: id, url, x: params.x, y: params.y });
     };
     Menu.buildFromTemplate([
-      { label: "Im Auftrag anmerken", click: () => request("anchor") },
-      { label: "Ausschnitt an Auftrag anhängen", click: () => request("screenshot") },
+      { label: tr("action.annotate_in_task"), click: () => request("anchor") },
+      { label: tr("action.attach_screenshot"), click: () => request("screenshot") },
       { type: "separator" },
       { role: "copy", enabled: Boolean(params.selectionText) }
     ]).popup({ window: mainWindow });
@@ -683,7 +697,7 @@ async function startControlServer() {
       try {
         const body = await readJsonBody(req);
         agentActive = Boolean(body.active);
-        agentLabel = typeof body.label === "string" ? body.label.slice(0, 120) : "Agent steuert Browser …";
+        agentLabel = typeof body.label === "string" ? body.label.slice(0, 120) : tr("agent.controlling");
         agentRunId = typeof body.run_id === "string" ? body.run_id.slice(0, 80) : "";
         if (agentActive && !browserOpen) {
           browserOpen = true;
@@ -751,7 +765,7 @@ function cleanupOnExit() {
 /** Local CLI logins retain the native backend and its existing workspace profile. */
 async function connectKalnor() {
   if (submitting) return;
-  statusText = "Verbinde mit Kalnor …";
+  setStatus("status.connecting");
   kalnorConnected = false;
   workspaceAppearance = null;
   layoutViews();
@@ -763,16 +777,16 @@ async function connectKalnor() {
       previewPort = login.port + 1;
       await kalnorView.webContents.loadURL(login.url);
       kalnorConnected = true;
-      statusText = `Verbunden (${login.port})`;
+      setStatus("status.connected_port", { port: login.port });
       if (loginMode !== "browser") loginMode = "";
     });
   } catch (error) {
     // Never reflect CLI output or Electron errors containing a one-time URL.
     if (error.code === "ENOENT") {
       loginMode ||= "desktop";
-      statusText = "Kalnor-Dienst verbinden";
+      setStatus("status.connect_service");
     } else {
-      statusText = "Der lokale Kalnor-Webdienst ist nicht erreichbar.";
+      setStatus("status.unreachable");
     }
   }
   layoutViews();
@@ -790,7 +804,7 @@ async function manualLogin(event, raw) {
   if (!isTrustedChrome(event) || !loginMode || submitting) return;
   const login = parseLoginUrl(raw, true);
   if (!login) {
-    loginHint = "Gib die vollständige Anmelde-Adresse aus kalnor web login ein.";
+    loginHintKey = "connect.hint_invalid_url";
     broadcastState();
     return;
   }
@@ -799,19 +813,19 @@ async function manualLogin(event, raw) {
     if (loginMode === "browser") {
       await shell.openExternal(login.url);
       loginMode = kalnorConnected ? "" : "desktop";
-      loginHint = "Die Anmeldung ist im Standardbrowser geöffnet.";
+      loginHintKey = "connect.hint_opened_browser";
     } else {
       const isolated = session.fromPartition("kalnor-verbindung", { cache: false });
       await isolated.clearStorageData();
-      await redeemLogin(net, isolated, login);
+      await redeemLogin(net, isolated, login, currentLang);
       createWorkspaceView(isolated);
       usingTunnel = true;
       kalnorOrigin = login.origin;
       previewPort = login.port + 1;
-      await openWorkspaceRoot(kalnorView.webContents, login.origin);
+      await openWorkspaceRoot(kalnorView.webContents, login.origin, currentLang);
       kalnorConnected = true;
-      statusText = `Verbunden (${login.port})`;
-      loginHint = loginMode = "";
+      setStatus("status.connected_port", { port: login.port });
+      loginHintKey = loginMode = "";
     }
   } catch {
     if (loginMode === "desktop" && usingTunnel && !kalnorConnected) {
@@ -820,7 +834,7 @@ async function manualLogin(event, raw) {
       usingTunnel = false;
       kalnorOrigin = "";
     }
-    loginHint = "Anmeldung fehlgeschlagen. Prüfe den Tunnel und erzeuge eine neue Anmelde-Adresse.";
+    loginHintKey = "connect.hint_failed";
   } finally {
     submitting = false;
     layoutViews();
@@ -840,7 +854,7 @@ async function openWorkspaceInBrowser() {
   await desktopTray.showWorkspace();
   if (submitting) return;
   loginMode = "browser";
-  loginHint = "Erzeuge für deinen Standardbrowser eine eigene Anmelde-Adresse.";
+  loginHintKey = "connect.hint_browser_new";
   layoutViews();
 }
 
@@ -937,10 +951,19 @@ function registerIpc() {
     event.returnValue = null;
   });
   ipcMain.on("workspace:appearance-changed", receiveWorkspaceAppearance);
+  ipcMain.on("workspace:lang-changed", (event, rawLang) => {
+    const frame = event.senderFrame;
+    if (!kalnorView || event.sender !== kalnorView.webContents || !frame || frame !== event.sender.mainFrame) return;
+    const next = normalizeLang(rawLang);
+    if (next === currentLang) return;
+    currentLang = next;
+    desktopTray?.setLang(currentLang);
+    broadcastShellState();
+  });
   ipcMain.handle("shell:connect-login", manualLogin);
   ipcMain.handle("shell:cancel-login", event => {
     if (!isTrustedChrome(event) || submitting || !kalnorConnected) return;
-    loginMode = loginHint = "";
+    loginMode = loginHintKey = "";
     layoutViews();
   });
   ipcMain.handle("shell:get-state", () => getShellState());
@@ -1076,7 +1099,7 @@ function createWorkspaceView(isolated) {
   contents.on("did-fail-load", (_ev, code, _description, _url, isMainFrame) => {
     if (!isMainFrame || contents !== kalnorView?.webContents || code === -3) return; // Abbruch durch Redirect ignorieren
     kalnorConnected = false;
-    statusText = "Die Arbeitsfläche konnte nicht geladen werden.";
+    setStatus("status.load_failed");
     if (isolated) loginMode = "desktop";
     layoutViews();
   });
@@ -1186,7 +1209,7 @@ if (!app.requestSingleInstanceLock({ trayOnly })) {
       Menu.setApplicationMenu(null);
     }
     desktopTray = installTray({
-      app, Tray, Menu, platform: process.platform, getWindow: () => mainWindow,
+      app, Tray, Menu, platform: process.platform, lang: currentLang, getWindow: () => mainWindow,
       async createWorkspace() {
         if (!controlServer) {
           await startControlServer();
@@ -1195,12 +1218,12 @@ if (!app.requestSingleInstanceLock({ trayOnly })) {
         await createAppWindow();
       },
       openBrowser: openWorkspaceInBrowser,
-      reportError: () => dialog.showErrorBox("Kalnor", "Die Arbeitsfläche konnte nicht geöffnet werden. Prüfe, ob der lokale Kalnor-Webdienst erreichbar ist.")
+      reportError: () => dialog.showErrorBox("Kalnor", tr("error.workspace_open_failed"))
     });
     registerIpc();
     if (openOnReady) showWorkspace();
   }).catch((err) => {
-    process.stderr.write(`Kalnor Desktop Fehler: ${err.message}\n`);
+    process.stderr.write(`${tr("error.startup_prefix")}: ${err.message}\n`);
     cleanupOnExit();
     app.exit(1);
   });
