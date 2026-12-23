@@ -1,4 +1,4 @@
-FROM rust:1.95-trixie AS builder
+FROM rust:1.95-trixie@sha256:f49565f188ee00bc2a18dd418183f2c5f23ef7d6e691890517ed341a598f67c3 AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake espeak-ng sox clang libclang-dev libpipewire-0.3-dev dpkg-dev fish desktop-file-utils \
     && rm -rf /var/lib/apt/lists/*
@@ -19,7 +19,7 @@ RUN espeak-ng -v de -s 150 -w /tmp/stimme.wav 'Guten Morgen. Wie geht es dir? Me
 ENV CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target
 ENTRYPOINT ["fish", "/rezept/paket.fish"]
 
-FROM debian:trixie-slim AS acceptance
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS acceptance
 RUN apt-get update && apt-get install -y --no-install-recommends \
     fish xvfb xauth xdotool desktop-file-utils dbus-x11 libglib2.0-bin procps python3 python3-dbus haskell-status-notifier-item-utils \
     && useradd --create-home --shell /bin/sh testnutzer

@@ -21,16 +21,16 @@ all = { level = "deny", priority = -1 }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query", "form", "ws"] }
 tokio = { version = "1.54.1", features = ["rt", "net", "macros", "time", "process", "signal"] }
 ureq = "3.5.1"
+kalnor-geheimnis = { path = "crates/geheimnis" }
 kalnor-protokoll = { path = "crates/protokoll" }
-kalnor-arbeitskopie = { path = "crates/arbeitskopie" }
 kalnor-sandbox = { path = "crates/sandbox" }
+kalnor-arbeitskopie = { path = "crates/arbeitskopie" }
+kalnor-mcp = { path = "crates/mcp" }
+kalnor-desktop = { path = "crates/desktop", default-features = false }
 kalnor-ledger = { path = "crates/ledger" }
 kalnor-lebenszyklus = { path = "crates/lebenszyklus" }
 kalnor-runner = { path = "crates/runner" }
 kalnor-provider = { path = "crates/provider" }
-kalnor-geheimnis = { path = "crates/geheimnis" }
-kalnor-mcp = { path = "crates/mcp" }
-kalnor-desktop = { path = "crates/desktop", default-features = false }
 base64 = "0.23.1"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
