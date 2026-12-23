@@ -1,7 +1,7 @@
 // Strg+K Command-Palette + globale FTS5-Volltextsuche (GET /api/search).
 // Reine Logik + CSP-sicherer Dialog-Controller (DOM-Texte nur ueber textContent).
 
-import { byId, clear, cloneIcon, el, formatRelativeTime } from "./dom.js";
+import { byId, clear, cloneIcon, el, formatRelativeTime, tr } from "./dom.js";
 
 const SEARCH_DEBOUNCE_MS = 180;
 const SEARCH_LIMIT = 12;
@@ -54,34 +54,38 @@ export function buildPaletteItems({ query, searchResults, projects, commands }) 
         .filter((part) => typeof part === "string" && part.trim())
         .join(" · ");
       items.push({
-        group: "Gespräche",
+        group: tr("palette.group.conversations", "Conversations"),
         kind: "run",
         id: "run:" + hit.run_id,
         runId: hit.run_id,
         icon: "message",
-        title: (hit.task_preview && hit.task_preview.trim()) || ("Lauf " + hit.run_id),
+        title: (hit.task_preview && hit.task_preview.trim()) || tr("inbox.run_fallback", "Run {id}", { id: hit.run_id }),
         subtitle: (hit.snippet && hit.snippet.trim()) || meta,
         meta: meta,
-        badge: hit.matched_field === "assistant" ? "Antwort" : hit.matched_field === "task" ? "Auftrag" : "",
+        badge: hit.matched_field === "assistant"
+          ? tr("palette.badge.reply", "Reply")
+          : hit.matched_field === "task"
+            ? tr("palette.badge.prompt", "Prompt")
+            : "",
       });
     });
   }
 
   const projectItems = (Array.isArray(projects) ? projects : []).map((p) => ({
-    group: "Projekte",
+    group: tr("palette.group.projects", "Projects"),
     kind: "project",
     id: "project:" + p.id,
     projectId: p.id,
     project: p,
     icon: p.icon || "folder",
-    title: p.name || "Projekt",
-    subtitle: p.folder_display || p.folder || "Ohne Ordner",
-    keywords: "projekt wechseln ordner " + (p.name || "") + " " + (p.folder_display || p.folder || ""),
+    title: p.name || tr("palette.project_default", "Project"),
+    subtitle: p.folder_display || p.folder || tr("palette.no_folder", "No folder"),
+    keywords: "project projekt switch wechseln folder ordner " + (p.name || "") + " " + (p.folder_display || p.folder || ""),
   }));
   const matchedProjects = filterPaletteCommands(projectItems, q);
   matchedProjects.forEach((item) => items.push(item));
 
-  const commandItems = filterPaletteCommands(commands, q).map((c) => Object.assign({ group: "Befehle", kind: "command" }, c));
+  const commandItems = filterPaletteCommands(commands, q).map((c) => Object.assign({ group: tr("palette.group.commands", "Commands"), kind: "command" }, c));
   commandItems.forEach((item) => items.push(item));
 
   return items;
@@ -127,65 +131,65 @@ export function createPaletteController(bridge) {
       {
         id: "cmd:new-run",
         icon: "plus",
-        title: "Neuer Lauf",
-        subtitle: "Neuen Auftrag oder eine Kette starten",
-        keywords: "neu auftrag start kette",
+        title: tr("palette.cmd.new_run", "New run"),
+        subtitle: tr("palette.cmd.new_run_sub", "Start a new prompt or chain"),
+        keywords: "new neu prompt auftrag start chain kette",
         run: () => bridge.newRun(),
       },
       {
         id: "cmd:terminal",
         icon: "terminal",
-        title: "Terminal öffnen",
-        subtitle: "Eingebettetes Terminal im Arbeitsbereich anzeigen",
+        title: tr("palette.cmd.terminal", "Open terminal"),
+        subtitle: tr("palette.cmd.terminal_sub", "Show embedded terminal in workspace"),
         keywords: "shell konsole bash fish terminal",
         run: () => bridge.openTerminal(),
       },
       {
         id: "cmd:knowledge",
         icon: "wissen",
-        title: "Wissen öffnen",
-        subtitle: "Notizen durchsuchen und verwalten",
-        keywords: "notizen kalnor wissen",
+        title: tr("palette.cmd.knowledge", "Open knowledge"),
+        subtitle: tr("palette.cmd.knowledge_sub", "Search and manage notes"),
+        keywords: "notes notizen kalnor knowledge wissen",
         run: () => bridge.navigate("#/wissen"),
       },
       {
         id: "cmd:costs",
         icon: "chart",
-        title: "Kosten und Kontingente",
-        subtitle: "Verbrauch, Token und Auswertung ansehen",
-        keywords: "kosten verbrauch kontingent geld usd",
+        title: tr("palette.cmd.costs", "Costs & quotas"),
+        subtitle: tr("palette.cmd.costs_sub", "View usage, tokens, and breakdown"),
+        keywords: "costs kosten usage verbrauch quota kontingent money geld usd",
         run: () => bridge.navigate("#/verbrauch"),
       },
       {
         id: "cmd:settings",
         icon: "gear",
-        title: "Einstellungen öffnen",
-        subtitle: "Backends, Werkzeuge, Standards und Darstellung",
-        keywords: "einstellungen konfig modell backend",
+        title: tr("palette.cmd.settings", "Open settings"),
+        subtitle: tr("palette.cmd.settings_sub", "Backends, tools, standards, and display"),
+        keywords: "settings einstellungen config konfig model modell backend",
         run: () => bridge.navigate("#/einstellungen"),
       },
       {
         id: "cmd:theme-light",
         icon: "eye",
-        title: "Design: Hell",
-        subtitle: "Auf das helle Werkbuch-Design wechseln",
+        title: tr("palette.cmd.theme_light", "Theme: Light"),
+        subtitle: tr("palette.cmd.theme_light_sub", "Switch to the light theme"),
         keywords: "theme design hell light werkbuch",
         run: () => bridge.setTheme("light"),
       },
       {
         id: "cmd:theme-dark",
         icon: "eye",
-        title: "Design: Dunkel",
-        subtitle: "Auf das dunkle Design wechseln",
+        title: tr("palette.cmd.theme_dark", "Theme: Dark"),
+        subtitle: tr("palette.cmd.theme_dark_sub", "Switch to the dark theme"),
         keywords: "theme design dunkel dark anthrazit slate",
         run: () => bridge.setTheme("dark"),
       },
       {
         id: "cmd:theme-system",
         icon: "eye",
-        title: "Design: System",
-        subtitle: "Systemeinstellung für Hell/Dunkel verwenden",
-        keywords: "theme design system automatisch",
+        title: tr("palette.cmd.theme_system", "Theme: System"),
+        subtitle: tr("palette.cmd.theme_system_sub", "Follow system light/dark setting"),
+        keywords: "theme design system auto automatisch",
         run: () => bridge.setTheme("system"),
       },
     ];
@@ -210,24 +214,24 @@ export function createPaletteController(bridge) {
     }
 
     if (loading && query) {
-      statusEl.textContent = "Durchsuche Gespräche …";
+      statusEl.textContent = tr("palette.searching", "Searching conversations …");
     } else if (searchError) {
-      statusEl.textContent = "Suche fehlgeschlagen: " + searchError;
+      statusEl.textContent = tr("palette.search_failed", "Search failed: {error}", { error: searchError });
     } else if (query) {
       const hitCount = searchResults.length;
       statusEl.textContent =
         hitCount === 0
-          ? "Keine Gesprächstreffer für „" + query + "“"
+          ? tr("palette.no_hits", "No conversation hits for \"{query}\"", { query })
           : hitCount === 1
-            ? "1 Gesprächstreffer"
-            : hitCount + " Gesprächstreffer";
+            ? tr("palette.one_hit", "1 conversation hit")
+            : tr("palette.many_hits", "{count} conversation hits", { count: hitCount });
     } else {
-      statusEl.textContent = "Volltextsuche über alle Gespräche, Projekte und Befehle";
+      statusEl.textContent = tr("palette.hint", "Full-text search across all conversations, projects, and commands");
     }
 
     clear(listEl);
     if (currentItems.length === 0) {
-      listEl.appendChild(el("li", "palette-leer", "Keine passenden Einträge gefunden."));
+      listEl.appendChild(el("li", "palette-leer", tr("palette.empty", "No matching entries found.")));
       return;
     }
 
@@ -340,7 +344,7 @@ export function createPaletteController(bridge) {
       }
       loading = false;
       searchResults = [];
-      searchError = err && err.message ? err.message : "Anfrage fehlgeschlagen";
+      searchError = err && err.message ? err.message : tr("palette.request_failed", "Request failed");
       render();
     }
   }

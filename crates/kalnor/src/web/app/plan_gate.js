@@ -1,7 +1,7 @@
 // Interaktives Plan-Gate (waiting_plan_approval -> POST /api/chains/{id}/proceed)
 // sowie pause_after_plan im Ketten-Startformular.
 
-import { byId, clear, el } from "./dom.js";
+import { byId, clear, el, tr } from "./dom.js";
 
 const MAX_NOTE_CHARS = 4000;
 
@@ -19,7 +19,7 @@ export function buildProceedPayload(noteText) {
 
 function renderPlanDocument(container, doc) {
   if (!doc || typeof doc !== "object") {
-    container.appendChild(el("p", "feld-info", "Der Plan liegt vor und wartet auf deine Freigabe."));
+    container.appendChild(el("p", "feld-info", tr("plan_gate.waiting", "The plan is ready and waiting for your approval.")));
     return;
   }
   if (doc.titel) {
@@ -31,7 +31,7 @@ function renderPlanDocument(container, doc) {
   const annahmen = Array.isArray(doc.annahmen) ? doc.annahmen : [];
   if (annahmen.length > 0) {
     const ul = el("ul", "plan-gate-liste");
-    annahmen.forEach((a) => ul.appendChild(el("li", "", "Annahme: " + String(a))));
+    annahmen.forEach((a) => ul.appendChild(el("li", "", tr("plan_gate.assumption", "Assumption: {text}", { text: String(a) }))));
     container.appendChild(ul);
   }
   const tickets = Array.isArray(doc.tickets) ? doc.tickets : [];
@@ -46,7 +46,7 @@ function renderPlanDocument(container, doc) {
       const paths = t.execution && Array.isArray(t.execution.write_paths) ? t.execution.write_paths : [];
       if (paths.length > 0) {
         const p = el("p", "plan-gate-pfade");
-        p.appendChild(document.createTextNode("Dateien: "));
+        p.appendChild(document.createTextNode(tr("plan_gate.files_prefix", "Files: ")));
         p.appendChild(el("span", "mono", paths.join(", ")));
         card.appendChild(p);
       }
@@ -109,10 +109,10 @@ export function createPlanGateController(bridge) {
     }
     if (warnEl) {
       if (dead) {
-        warnEl.textContent = "Der Kettenprozess läuft nicht mehr. Eine Freigabe ist nicht mehr möglich.";
+        warnEl.textContent = tr("plan_gate.process_gone", "The chain process is no longer running. Approval is no longer possible.");
         warnEl.hidden = false;
       } else if (approved) {
-        warnEl.textContent = "Plan wurde bereits freigegeben — Umsetzung startet …";
+        warnEl.textContent = tr("plan_gate.already_approved", "Plan already approved — execution starting …");
         warnEl.hidden = false;
       } else {
         warnEl.textContent = "";
@@ -124,7 +124,9 @@ export function createPlanGateController(bridge) {
     }
     if (proceedBtn) {
       proceedBtn.disabled = busy || dead || approved;
-      proceedBtn.textContent = busy ? "Wird freigegeben …" : "Plan freigeben & umsetzen";
+      proceedBtn.textContent = busy
+        ? tr("plan_gate.approving", "Approving …")
+        : tr("plan_gate.approve_button", "Approve & execute plan");
     }
     if (cancelBtn) {
       cancelBtn.disabled = busy || dead || approved;
@@ -141,7 +143,7 @@ export function createPlanGateController(bridge) {
     }
     if (proceedBtn) {
       proceedBtn.disabled = true;
-      proceedBtn.textContent = "Wird freigegeben …";
+      proceedBtn.textContent = tr("plan_gate.approving", "Approving …");
     }
     try {
       const payload = buildProceedPayload(noteInput ? noteInput.value : "");
@@ -149,17 +151,17 @@ export function createPlanGateController(bridge) {
       if (noteInput) {
         noteInput.value = "";
       }
-      bridge.toast("Plan freigegeben. Umsetzung startet.");
+      bridge.toast(tr("plan_gate.approved_toast", "Plan approved. Execution starting."));
       bridge.refreshChain();
       bridge.refreshInbox();
     } catch (err) {
       if (errEl) {
-        errEl.textContent = err && err.message ? err.message : "Freigabe fehlgeschlagen.";
+        errEl.textContent = err && err.message ? err.message : tr("plan_gate.approve_failed", "Approval failed.");
       }
     } finally {
       busy = false;
       if (proceedBtn) {
-        proceedBtn.textContent = "Plan freigeben & umsetzen";
+        proceedBtn.textContent = tr("plan_gate.approve_button", "Approve & execute plan");
       }
       bridge.refreshChain();
     }

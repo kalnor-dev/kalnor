@@ -2492,7 +2492,7 @@ async fn index(State(state): State<AppState>) -> Response {
     };
     // All interpolated identifiers have already crossed the canonical allowlist validator.
     let root = format!(
-        "<html lang=\"de\" data-theme=\"{}\" data-palette-light=\"{}\" data-palette-dark=\"{}\" data-appearance-configured=\"{configured}\">",
+        "<html lang=\"en\" data-theme=\"{}\" data-palette-light=\"{}\" data-palette-dark=\"{}\" data-appearance-configured=\"{configured}\">",
         appearance.theme, appearance.palette_light, appearance.palette_dark
     );
     let start = INDEX_HTML.find("<html ").unwrap_or(0);

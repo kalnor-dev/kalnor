@@ -21,7 +21,11 @@ function leeren(knoten) {
 }
 
 function vorlage(id) {
-  return $(id).content.firstElementChild.cloneNode(true);
+  const klon = $(id).content.firstElementChild.cloneNode(true);
+  if (typeof window !== "undefined" && window.KalnorI18n && typeof window.KalnorI18n.applyDom === "function") {
+    window.KalnorI18n.applyDom(klon);
+  }
+  return klon;
 }
 
 function feld(wurzel, name) {
@@ -46,7 +50,7 @@ function tr(key, fallback, params) {
 function aktuelleLocale() {
   return typeof window !== "undefined" && window.KalnorI18n && typeof window.KalnorI18n.locale === "function"
     ? window.KalnorI18n.locale()
-    : "de-DE";
+    : "en-US";
 }
 
 (function (global) {
@@ -103,10 +107,10 @@ function aktuelleLocale() {
   }
 
   function t(key, params) {
-    const dict = catalogs[current] || catalogs.de || null;
+    const dict = catalogs[current] || catalogs.en || null;
     let text = dict && Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : null;
-    if (text === null && catalogs.de && Object.prototype.hasOwnProperty.call(catalogs.de, key)) {
-      text = catalogs.de[key];
+    if (text === null && catalogs.en && Object.prototype.hasOwnProperty.call(catalogs.en, key)) {
+      text = catalogs.en[key];
     }
     if (typeof text !== "string") return key;
     if (params && typeof params === "object") {
@@ -117,32 +121,40 @@ function aktuelleLocale() {
     return text;
   }
 
+  function applyNode(node) {
+    if (!node || typeof node.getAttribute !== "function") return;
+    const textKey = node.getAttribute("data-i18n");
+    if (textKey) {
+      const val = t(textKey);
+      if (val !== textKey) node.textContent = val;
+    }
+    const phKey = node.getAttribute("data-i18n-placeholder");
+    if (phKey) {
+      const val = t(phKey);
+      if (val !== phKey) node.placeholder = val;
+    }
+    const titleKey = node.getAttribute("data-i18n-title");
+    if (titleKey) {
+      const val = t(titleKey);
+      if (val !== titleKey) node.title = val;
+    }
+    const ariaKey = node.getAttribute("data-i18n-aria-label");
+    if (ariaKey) {
+      const val = t(ariaKey);
+      if (val !== ariaKey) node.ariaLabel = val;
+    }
+  }
+
   function applyDom(root) {
     const scope = root || global.document;
     if (!scope) return;
-    if (global.document && global.document.documentElement) {
+    if (!root && global.document && global.document.documentElement) {
       global.document.documentElement.lang = current;
     }
-    scope.querySelectorAll("[data-i18n]").forEach((node) => {
-      const key = node.getAttribute("data-i18n");
-      const val = t(key);
-      if (val !== key) node.textContent = val;
-    });
-    scope.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
-      const key = node.getAttribute("data-i18n-placeholder");
-      const val = t(key);
-      if (val !== key) node.placeholder = val;
-    });
-    scope.querySelectorAll("[data-i18n-title]").forEach((node) => {
-      const key = node.getAttribute("data-i18n-title");
-      const val = t(key);
-      if (val !== key) node.title = val;
-    });
-    scope.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
-      const key = node.getAttribute("data-i18n-aria-label");
-      const val = t(key);
-      if (val !== key) node.ariaLabel = val;
-    });
+    if (root && root.nodeType === 1) {
+      applyNode(root);
+    }
+    scope.querySelectorAll("[data-i18n], [data-i18n-placeholder], [data-i18n-title], [data-i18n-aria-label]").forEach(applyNode);
     const neuTitel = scope.getElementById ? scope.getElementById("neu-titel") : null;
     if (neuTitel) {
       const val = t("dialog.new_run");
@@ -153,8 +165,8 @@ function aktuelleLocale() {
   async function setLang(code) {
     const meta = findMeta(code);
     if (!meta) return false;
-    await loadCatalog("de");
-    if (meta.code !== "de") {
+    await loadCatalog("en");
+    if (meta.code !== "en") {
       await loadCatalog(meta.code);
     }
     current = meta.code;
@@ -170,11 +182,16 @@ function aktuelleLocale() {
 
   async function init() {
     current = readStoredLang();
-    await loadCatalog("de");
-    if (current !== "de") {
+    await loadCatalog("en");
+    if (current !== "en") {
       await loadCatalog(current);
     }
     applyDom(global.document);
+    if (global.document && typeof global.CustomEvent === "function") {
+      global.document.dispatchEvent(
+        new global.CustomEvent("kalnor:lang-changed", { detail: { lang: current } })
+      );
+    }
     return current;
   }
 
@@ -5891,7 +5908,7 @@ function kommaliste(text, maxLen) {
 function baueUiProfilJson(opts) {
   const o = opts && typeof opts === "object" ? opts : {};
   const domain = ["tool-dense", "business-clean", "game-diegetic"].indexOf(o.domain) !== -1 ? o.domain : "tool-dense";
-  const language = o.language === "en" ? "en" : "de";
+  const language = o.language === "de" ? "de" : "en";
   const address = ["du", "sie", "none"].indexOf(o.address_form) !== -1 ? o.address_form : "du";
   const layoutMode = ["workspace-full", "reading-centered", "auto"].indexOf(o.layout_mode) !== -1
     ? o.layout_mode
@@ -5931,7 +5948,7 @@ function baueUiProfilJson(opts) {
 
 const EIN_UI_PROFIL = {
   offen: false,
-  language: "de",
+  language: "en",
   layout_mode: "",
   max_button_chars: "36",
   banned_fonts_text: "Inter, Roboto, Arial, Helvetica",
@@ -7491,7 +7508,7 @@ function sortierVergleich(spalte, richtung) {
     if (x === null || y === null) {
       return x === y ? 0 : (x === null ? 1 : -1);
     }
-    const r = spalte.text ? String(x).localeCompare(String(y), "de", { sensitivity: "base" }) : x - y;
+    const r = spalte.text ? String(x).localeCompare(String(y), aktuelleLocale(), { sensitivity: "base" }) : x - y;
     return r * richtung;
   };
 }
@@ -14507,7 +14524,7 @@ function wissenGruppe(titel, anzahl, notiz, offen, umschalten, bauen) {
 }
 
 function wissenNachStand(a, b) {
-  return String(b.updated).localeCompare(String(a.updated)) || a.title.localeCompare(b.title, "de");
+  return String(b.updated).localeCompare(String(a.updated)) || a.title.localeCompare(b.title, aktuelleLocale());
 }
 
 function wissenUebersichtBauen(ziel) {
@@ -14521,7 +14538,7 @@ function wissenUebersichtBauen(ziel) {
     }
     nachProjekt.get(k).push(n);
   });
-  const namen = Array.from(nachProjekt.keys()).filter(Boolean).sort((a, b) => a.localeCompare(b, "de"));
+  const namen = Array.from(nachProjekt.keys()).filter(Boolean).sort((a, b) => a.localeCompare(b, aktuelleLocale()));
   if (nachProjekt.has("")) {
     namen.push("");
   }
@@ -15180,7 +15197,7 @@ function wissenProjekte() {
       s.add(n.project);
     }
   });
-  return Array.from(s).sort((a, b) => a.localeCompare(b, "de"));
+  return Array.from(s).sort((a, b) => a.localeCompare(b, aktuelleLocale()));
 }
 
 function wissenProjektName(roh) {
@@ -28467,7 +28484,7 @@ const guideCache = Object.create(null);
 async function ladeHandbuch() {
   const box = $("glossar-handbuch");
   if (!box) return;
-  const lang = typeof window !== "undefined" && window.KalnorI18n ? window.KalnorI18n.lang() : "de";
+  const lang = typeof window !== "undefined" && window.KalnorI18n ? window.KalnorI18n.lang() : "en";
   if (guideCache[lang]) {
     leeren(box);
     mdBauen(box, guideCache[lang], (sprache, inhalt, index) => baueCodeblock(sprache, inhalt, null, index));

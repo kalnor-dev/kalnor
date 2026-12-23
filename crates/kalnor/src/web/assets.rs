@@ -153,7 +153,27 @@ mod tests {
 
     #[test]
     fn i18n_kataloge_haben_identische_schluessel_und_gueltige_werte() {
-        use std::collections::BTreeMap;
+        use std::collections::{BTreeMap, BTreeSet};
+
+        fn platzhalter(text: &str) -> BTreeSet<&str> {
+            let mut set = BTreeSet::new();
+            let mut rest = text;
+            while let Some(start) = rest.find('{') {
+                rest = &rest[start + 1..];
+                if let Some(end) = rest.find('}') {
+                    let name = &rest[..end];
+                    if !name.is_empty()
+                        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    {
+                        set.insert(name);
+                    }
+                    rest = &rest[end + 1..];
+                } else {
+                    break;
+                }
+            }
+            set
+        }
 
         let de_raw = finde_asset(I18N_DATEIEN, "de.json").expect("de.json");
         let en_raw = finde_asset(I18N_DATEIEN, "en.json").expect("en.json");
@@ -162,7 +182,14 @@ mod tests {
 
         for (k, v) in &de {
             assert!(!v.trim().is_empty(), "de.json hat leeren Wert fuer {k}");
-            assert!(en.contains_key(k), "Schluessel {k} fehlt in en.json");
+            let en_v = en
+                .get(k)
+                .unwrap_or_else(|| panic!("Schluessel {k} fehlt in en.json"));
+            assert_eq!(
+                platzhalter(v),
+                platzhalter(en_v),
+                "Platzhalter unterscheiden sich fuer {k}"
+            );
             for verboten in ["Ledger", "Rohdaten", "Workcopy", "State-Hash"] {
                 assert!(
                     !v.contains(verboten),
@@ -176,6 +203,10 @@ mod tests {
         }
 
         let html = include_str!("index.html");
+        assert!(
+            html.contains("<html lang=\"en\""),
+            "index.html muss standardmaessig lang=\"en\" setzen"
+        );
         for attr in [
             "data-i18n=\"",
             "data-i18n-placeholder=\"",
@@ -192,6 +223,35 @@ mod tests {
                     "index.html nutzt unbekannten i18n-Schluessel {key}"
                 );
                 rest = &rest[ende + 1..];
+            }
+        }
+
+        let mut js_sources: Vec<(&str, &str)> = vec![("app.js", include_str!("app.js"))];
+        js_sources.extend_from_slice(APP_JS_DATEIEN);
+        for (name, src) in js_sources {
+            for call in ["tr(\"", "KalnorI18n.t(\""] {
+                let mut rest = src;
+                while let Some(pos) = rest.find(call) {
+                    if pos > 0 {
+                        let prev = rest.as_bytes()[pos - 1];
+                        if prev.is_ascii_alphanumeric() || prev == b'_' {
+                            rest = &rest[pos + call.len()..];
+                            continue;
+                        }
+                    }
+                    rest = &rest[pos + call.len()..];
+                    let Some(ende) = rest.find('"') else {
+                        break;
+                    };
+                    let key = &rest[..ende];
+                    if !key.is_empty() && !key.ends_with('.') {
+                        assert!(
+                            de.contains_key(key) && en.contains_key(key),
+                            "{name} nutzt unbekannten i18n-Schluessel {key}"
+                        );
+                    }
+                    rest = &rest[ende + 1..];
+                }
             }
         }
     }

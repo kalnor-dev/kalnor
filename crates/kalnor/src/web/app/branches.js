@@ -1,7 +1,7 @@
 // Gespraechs-Verzweigung: Edit & Fork (POST /api/runs/{id}/fork) + < 1/2 > Zweig-Umschalter.
 // Strikte CSP: DOM-Knoten ueber createElement und Texte ausschliesslich ueber textContent.
 
-import { clear, el } from "./dom.js";
+import { clear, el, tr } from "./dom.js";
 
 export function groupBranchesByParent(branches) {
   const map = new Map();
@@ -95,25 +95,28 @@ export function createBranchController(bridge) {
     if (switcher) {
       const nav = el("span", "zweig-schalter");
       nav.role = "group";
-      nav.ariaLabel = "Gesprächszweige";
+      nav.ariaLabel = tr("branches.aria", "Conversation branches");
 
       const prevBtn = el("button", "knopf ghost klein-knopf zweig-pfeil", "<");
       prevBtn.type = "button";
       prevBtn.disabled = !switcher.prevRunId || running;
-      prevBtn.ariaLabel = "Vorheriger Zweig";
-      prevBtn.title = "Vorheriger Zweig";
+      prevBtn.ariaLabel = tr("branches.prev", "Previous branch");
+      prevBtn.title = tr("branches.prev", "Previous branch");
       if (switcher.prevRunId) {
         prevBtn.addEventListener("click", () => bridge.selectBranch(switcher.prevRunId));
       }
 
       const counter = el("span", "zweig-zaehler zahl", switcher.current + "/" + switcher.total);
-      counter.title = "Zweig " + switcher.current + " von " + switcher.total;
+      counter.title = tr("branches.counter_title", "Branch {current} of {total}", {
+        current: switcher.current,
+        total: switcher.total,
+      });
 
       const nextBtn = el("button", "knopf ghost klein-knopf zweig-pfeil", ">");
       nextBtn.type = "button";
       nextBtn.disabled = !switcher.nextRunId || running;
-      nextBtn.ariaLabel = "Nächster Zweig";
-      nextBtn.title = "Nächster Zweig";
+      nextBtn.ariaLabel = tr("branches.next", "Next branch");
+      nextBtn.title = tr("branches.next", "Next branch");
       if (switcher.nextRunId) {
         nextBtn.addEventListener("click", () => bridge.selectBranch(switcher.nextRunId));
       }
@@ -124,10 +127,10 @@ export function createBranchController(bridge) {
       bar.appendChild(nav);
     }
 
-    const editBtn = el("button", "knopf ghost klein-knopf auftrag-edit-knopf", "Bearbeiten");
+    const editBtn = el("button", "knopf ghost klein-knopf auftrag-edit-knopf", tr("branches.edit", "Edit"));
     editBtn.type = "button";
     editBtn.disabled = running;
-    editBtn.title = "Nachricht bearbeiten und als neuen Zweig senden";
+    editBtn.title = tr("branches.edit_title", "Edit message and send as a new branch");
     editBtn.addEventListener("click", () => {
       openEditor(runId, auftragNode, originalPrompt);
     });
@@ -163,21 +166,21 @@ export function createBranchController(bridge) {
     openEditorRunId = runId;
 
     const form = el("form", "auftrag-fork-editor");
-    const label = el("label", "sr-only", "Bearbeiteter Auftrag für neuen Zweig");
+    const label = el("label", "sr-only", tr("branches.editor_label", "Edited prompt for new branch"));
     label.htmlFor = "fork-input-" + runId;
     const area = el("textarea", "eingabe auftrag-fork-feld");
     area.id = "fork-input-" + runId;
     area.rows = 3;
     area.value = String(originalPrompt || "");
-    area.placeholder = "Geänderten Auftrag eingeben …";
+    area.placeholder = tr("branches.editor_placeholder", "Enter edited prompt …");
 
     const err = el("p", "feld-fehler");
     err.role = "alert";
 
     const actions = el("div", "auftrag-fork-aktionen");
-    const sendBtn = el("button", "knopf primaer klein-knopf", "Als Zweig senden");
+    const sendBtn = el("button", "knopf primaer klein-knopf", tr("branches.send", "Send as branch"));
     sendBtn.type = "submit";
-    const cancelBtn = el("button", "knopf ghost klein-knopf", "Abbrechen");
+    const cancelBtn = el("button", "knopf ghost klein-knopf", tr("common.cancel", "Cancel"));
     cancelBtn.type = "button";
     cancelBtn.addEventListener("click", () => closeEditor(auftragNode));
 
@@ -193,23 +196,23 @@ export function createBranchController(bridge) {
       ev.preventDefault();
       const payload = buildForkPayload({ prompt: area.value, fromHere: false });
       if (!payload) {
-        err.textContent = "Bitte einen Auftrag eingeben.";
+        err.textContent = tr("branches.empty_error", "Please enter a prompt.");
         area.focus();
         return;
       }
       sendBtn.disabled = true;
       cancelBtn.disabled = true;
-      sendBtn.textContent = "Startet …";
+      sendBtn.textContent = tr("branches.starting", "Starting …");
       err.textContent = "";
       try {
         const res = await bridge.post("/api/runs/" + encodeURIComponent(runId) + "/fork", payload);
         closeEditor(auftragNode);
         bridge.onForkCreated(res);
       } catch (error) {
-        err.textContent = error && error.message ? error.message : "Verzweigen fehlgeschlagen.";
+        err.textContent = error && error.message ? error.message : tr("branches.fork_failed", "Branching failed.");
         sendBtn.disabled = false;
         cancelBtn.disabled = false;
-        sendBtn.textContent = "Als Zweig senden";
+        sendBtn.textContent = tr("branches.send", "Send as branch");
       }
     });
 

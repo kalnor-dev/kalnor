@@ -7873,7 +7873,7 @@ fn startansicht_hat_composer_mit_chips_und_gemeinsamer_tastenregel() {
     assert!(html.contains("for=\"neu-reasoning\">Denktiefe<"));
     // Einstellung fuer die alte Belegung
     assert!(html.contains("id=\"ein-senden-strg\""));
-    assert!(html.contains("Senden mit Strg+Enter (alte Belegung)"));
+    assert!(html.contains("Send with Ctrl+Enter (legacy layout)"));
     assert!(js.contains("sendenStrg"));
 
     // Eine Tastenregel fuer alle drei Felder
@@ -16115,7 +16115,7 @@ fn gui_usability_paket_a_regressionen() {
 
     // 8. Begriffe, Kuerzelmenue, Fokusring, Ghost-Buttons
     assert!(
-        html.contains("<h2 id=\"neu-titel\" data-i18n=\"dialog.new_run\">Gespräch einrichten</h2>")
+        html.contains("<h2 id=\"neu-titel\" data-i18n=\"dialog.new_run\">Set up conversation</h2>")
     );
     assert!(html.contains("<kbd>Enter</kbd> (Liste)"));
     assert!(html.contains("<kbd>Enter</kbd> (Eingabe)"));

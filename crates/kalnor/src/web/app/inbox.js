@@ -1,14 +1,18 @@
 // Unified Multi-Run-Inbox (GET /api/inbox): speist #braucht-knopf und #braucht-menue
 // gegliedert nach Freigabe, Plan pruefen, Offene Aenderungen und Fehler.
 
-import { byId, clear, el, formatRelativeTime } from "./dom.js";
+import { byId, clear, el, formatRelativeTime, tr } from "./dom.js";
 
 export const INBOX_GROUPS = [
-  { kind: "waiting_input", label: "Freigabe", shortLabel: "Freigabe" },
-  { kind: "waiting_plan_approval", label: "Plan prüfen", shortLabel: "Plan prüfen" },
-  { kind: "pending_apply", label: "Offene Änderungen", shortLabel: "Änderungen" },
-  { kind: "failed", label: "Fehler", shortLabel: "Fehler" },
+  { kind: "waiting_input", label: "Approval", shortLabel: "Approval" },
+  { kind: "waiting_plan_approval", label: "Review plan", shortLabel: "Review plan" },
+  { kind: "pending_apply", label: "Pending changes", shortLabel: "Changes" },
+  { kind: "failed", label: "Errors", shortLabel: "Errors" },
 ];
+
+function groupLabel(group) {
+  return tr("inbox.group." + group.kind, group.label);
+}
 
 export function groupInboxItems(items) {
   const list = Array.isArray(items) ? items : [];
@@ -25,7 +29,7 @@ export function groupInboxItems(items) {
   });
   return INBOX_GROUPS.map((g) => ({
     kind: g.kind,
-    label: g.label,
+    label: groupLabel(g),
     items: buckets.get(g.kind) || [],
   })).filter((g) => g.items.length > 0);
 }
@@ -78,7 +82,7 @@ export function createInboxController(bridge) {
         row.type = "button";
 
         const top = el("span", "inbox-zeile-kopf");
-        top.appendChild(el("span", "braucht-titel", item.title || ("Lauf " + item.run_id)));
+        top.appendChild(el("span", "braucht-titel", item.title || tr("inbox.run_fallback", "Run {id}", { id: item.run_id })));
         if (item.project) {
           top.appendChild(el("span", "inbox-projekt", item.project));
         }

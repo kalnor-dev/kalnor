@@ -1,8 +1,10 @@
+import { tr } from "./dom.js";
+
 /* Lokales Diktat. Es existiert höchstens eine Aufnahme/Transkription. Nur der
    nach wie vor sichtbare Ausgangsentwurf bekommt Text, nie ein anderer Auftrag. */
 function wav(pcm, anzahl) {
   if (!Number.isInteger(anzahl) || anzahl < 1 || anzahl > 960000 || pcm.byteLength < anzahl * 2) {
-    throw new Error("Die Aufnahme enthält keine verwertbaren Audiodaten.");
+    throw new Error(tr("speech.no_audio", "The recording contains no usable audio data."));
   }
   const bytes = new ArrayBuffer(44 + anzahl * 2);
   const view = new DataView(bytes);
@@ -39,10 +41,10 @@ function einfuegen(feld, text) {
 
 function geraetefehler(err) {
   switch (err?.name) {
-    case "NotAllowedError": return "Mikrofonzugriff wurde nicht erlaubt.";
-    case "NotFoundError": return "Kein Mikrofon gefunden.";
-    case "NotReadableError": return "Das Mikrofon ist nicht verfügbar.";
-    default: return "Die Mikrofonaufnahme konnte nicht gestartet werden.";
+    case "NotAllowedError": return tr("speech.mic_denied", "Microphone access was denied.");
+    case "NotFoundError": return tr("speech.mic_not_found", "No microphone found.");
+    case "NotReadableError": return tr("speech.mic_unavailable", "The microphone is unavailable.");
+    default: return tr("speech.mic_start_failed", "Could not start microphone recording.");
   }
 }
 
@@ -69,7 +71,9 @@ export function spracheEinrichten(api, kontext) {
     const aufnahme = phase === "aufnahme";
     s.knopf.setAttribute("aria-pressed", String(aufnahme));
     s.knopf.dataset.phase = phase;
-    const label = aufnahme ? "Aufnahme stoppen und transkribieren" : "Spracheingabe starten";
+    const label = aufnahme
+      ? tr("speech.stop_label", "Stop recording and transcribe")
+      : tr("speech.start_label", "Start voice input");
     s.knopf.title = label;
     s.knopf.setAttribute("aria-label", label);
     s.knopf.disabled = phase === "erlaubnis" || phase === "verarbeiten";
@@ -88,12 +92,12 @@ export function spracheEinrichten(api, kontext) {
   }
   function stoppen(s) {
     if (aktiv !== s || s.phase !== "aufnahme") return;
-    zustand(s, "verarbeiten", "Wird transkribiert …");
+    zustand(s, "verarbeiten", tr("speech.transcribing", "Transcribing …"));
     clearTimeout(s.frist);
     s.knoten.port.postMessage("stop");
     s.stream.getTracks().forEach((track) => track.stop());
     s.frist = setTimeout(() => {
-      if (aktiv === s) beenden("Die Audiodaten konnten nicht gelesen werden.");
+      if (aktiv === s) beenden(tr("speech.audio_read_failed", "Could not read audio data."));
     }, 3500);
   }
   async function verarbeiten(s, daten) {
@@ -102,9 +106,9 @@ export function spracheEinrichten(api, kontext) {
       return;
     }
     geraetZu(s);
-    zustand(s, "verarbeiten", "Wird transkribiert …");
+    zustand(s, "verarbeiten", tr("speech.transcribing", "Transcribing …"));
     s.frist = setTimeout(() => {
-      if (aktiv === s) beenden("Die Transkription hat zu lange gedauert.");
+      if (aktiv === s) beenden(tr("speech.timeout", "Transcription took too long."));
     }, 125000);
     try {
       const antwort = await api("/api/speech/transcribe", {
@@ -116,9 +120,9 @@ export function spracheEinrichten(api, kontext) {
         einfuegen(s.feld, text);
         s.feld.focus();
       }
-      if (aktiv === s) beenden(text ? "" : "Es wurde keine Sprache erkannt.");
+      if (aktiv === s) beenden(text ? "" : tr("speech.no_speech", "No speech was detected."));
     } catch (err) {
-      if (aktiv === s) beenden(err.message || "Transkription fehlgeschlagen.");
+      if (aktiv === s) beenden(err.message || tr("speech.failed", "Transcription failed."));
     }
   }
   async function starten(feld, knopf, abbrechen, status) {
@@ -128,10 +132,10 @@ export function spracheEinrichten(api, kontext) {
     const s = { feld, knopf, abbrechen, status, schluessel: kontext(feld.id), anfrage: new AbortController() };
     aktiv = s;
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext || !window.AudioWorkletNode) {
-      beenden("Dieser Browser unterstützt hier keine Mikrofonaufnahme.");
+      beenden(tr("speech.unsupported", "This browser does not support microphone recording here."));
       return;
     }
-    zustand(s, "erlaubnis", "Mikrofonzugriff wird angefragt …");
+    zustand(s, "erlaubnis", tr("speech.requesting", "Requesting microphone access …"));
     s.wache = setInterval(() => { if (!gueltig(s) && aktiv === s) beenden(); }, 250);
     try {
       s.ton = new AudioContext();
@@ -149,12 +153,12 @@ export function spracheEinrichten(api, kontext) {
       const quelle = s.ton.createMediaStreamSource(s.stream);
       s.knoten = new AudioWorkletNode(s.ton, "kalnor-sprache", { channelCount: 1, channelCountMode: "explicit" });
       s.knoten.port.onmessage = ({ data }) => verarbeiten(s, data);
-      s.knoten.onprocessorerror = () => { if (aktiv === s) beenden("Die Audiodaten konnten nicht gelesen werden."); };
+      s.knoten.onprocessorerror = () => { if (aktiv === s) beenden(tr("speech.audio_read_failed", "Could not read audio data.")); };
       s.stream.getAudioTracks()[0].addEventListener("ended", () => {
         if (aktiv === s && s.phase === "aufnahme") stoppen(s);
       });
       quelle.connect(s.knoten).connect(s.ton.destination);
-      zustand(s, "aufnahme", "Aufnahme läuft · maximal 60 Sekunden");
+      zustand(s, "aufnahme", tr("speech.recording", "Recording · max 60 seconds"));
       s.frist = setTimeout(() => stoppen(s), 60000);
     } catch (err) {
       if (aktiv === s) beenden(geraetefehler(err));
