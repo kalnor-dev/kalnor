@@ -26,3 +26,9 @@ When reporting, please include:
 - Potential impact (e.g., sandbox escape, secret disclosure, CSRF/XSS, privilege escalation)
 
 We will acknowledge receipt and work on a fix before public disclosure.
+
+## Known Limitations (Tracked for v0.1.0)
+
+- **Egress proxy allowlist is not yet namespace-enforced:** CLI agent shells currently run with `--share-net` and rely on `HTTP(S)_PROXY` / `ALL_PROXY` environment variables. Processes that ignore proxy variables can bypass the allowlist and reach host loopback services. Enforced `--unshare-net` proxy forwarding is planned before `v0.1.0`.
+- **Desktop automation defaults to blocklist mode:** Permitted editor or file-manager windows may host embedded terminals with the same application ID. Switching to allowlist-by-default and detecting terminal roles via accessibility trees is planned before `v0.1.0`.
+- **Packaged desktop installers:** Electron fuses (`RunAsNode`, `--inspect`, ASAR integrity validation) and code signing/notarization are not yet enabled for binary installers and will be completed before public binary releases.

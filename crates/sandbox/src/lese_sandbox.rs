@@ -568,13 +568,15 @@ impl LeseSandbox {
         for p in &self.lesen_schreiben {
             bind(&mut a, "--bind", p);
         }
-        for (quelle, ziel) in &self.abbildungen {
-            a.push("--bind".into());
+        // Emit read-only mounts before writable ones so a parent directory can be
+        // read-only (e.g. git common_dir) while narrowly carving out writable subdirs.
+        for (quelle, ziel) in &self.abbildungen_ro {
+            a.push("--ro-bind".into());
             a.push(quelle.into());
             a.push(ziel.into());
         }
-        for (quelle, ziel) in &self.abbildungen_ro {
-            a.push("--ro-bind".into());
+        for (quelle, ziel) in &self.abbildungen {
+            a.push("--bind".into());
             a.push(quelle.into());
             a.push(ziel.into());
         }

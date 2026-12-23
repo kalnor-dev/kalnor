@@ -21,6 +21,7 @@ zstd.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 kalnor-ledger.workspace = true
 kalnor-lebenszyklus.workspace = true
+kalnor-sandbox.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]

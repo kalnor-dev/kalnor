@@ -971,7 +971,19 @@ fn git_worktree_in_bwrap_schreibt_commit_auf_branch_und_laesst_basis_unberuehrt(
     let mut sb = sandbox(&u, true, false);
     sb.verboten = vec![u._t.path().join("daten")];
     sb.arbeitsverzeichnis_quelle = Some(wt_baum.clone());
-    sb.abbildungen = vec![(repo.join(".git"), PathBuf::from("/tmp/kalnor-git-common"))];
+    sb.abbildungen_ro = vec![(repo.join(".git"), PathBuf::from("/tmp/kalnor-git-common"))];
+    let common_target = Path::new("/tmp/kalnor-git-common");
+    for rel in [
+        format!("worktrees/{wt_name}"),
+        "objects".to_owned(),
+        "refs/heads/kalnor".to_owned(),
+        "logs/refs/heads/kalnor".to_owned(),
+    ] {
+        let host = repo.join(".git").join(&rel);
+        if host.is_dir() {
+            sb.abbildungen.push((host, common_target.join(rel)));
+        }
+    }
     sb.arbeitsverzeichnis_ro = vec![(bwrap_gitfile, repo.join(".git"))];
 
     let aus = sh(
@@ -979,12 +991,24 @@ fn git_worktree_in_bwrap_schreibt_commit_auf_branch_und_laesst_basis_unberuehrt(
         "git status --porcelain && echo neu > feature.txt && \
          git add feature.txt && \
          git -c user.name=Bot -c user.email=bot@example.com commit -m 'worktree commit' && \
-         git rev-parse --abbrev-ref HEAD",
+         git rev-parse --abbrev-ref HEAD && \
+         if (echo '# pwn' >> /tmp/kalnor-git-common/config) 2>/dev/null; then echo FAIL_CONFIG; else echo OK_CONFIG_RO; fi && \
+         if (echo '#!/bin/sh' > /tmp/kalnor-git-common/hooks/pre-commit) 2>/dev/null; then echo FAIL_HOOK; else echo OK_HOOK_RO; fi && \
+         if (echo deadbeef > /tmp/kalnor-git-common/refs/heads/main) 2>/dev/null; then echo FAIL_MAIN; else echo OK_MAIN_RO; fi",
     );
     assert!(aus.contains("kalnor/test"), "{aus}");
+    assert!(aus.contains("OK_CONFIG_RO"), "{aus}");
+    assert!(aus.contains("OK_HOOK_RO"), "{aus}");
+    assert!(aus.contains("OK_MAIN_RO"), "{aus}");
 
     // Basis-Arbeitsverzeichnis ist unberuehrt auf main; Branch kalnor/test hat den Commit.
     assert!(!repo.join("feature.txt").exists());
+    assert!(!repo.join(".git/hooks/pre-commit").exists());
+    assert!(
+        !fs::read_to_string(repo.join(".git/config"))
+            .unwrap()
+            .contains("# pwn")
+    );
     let main_log = git(&repo, &["log", "--oneline", "main"]);
     assert_eq!(String::from_utf8_lossy(&main_log.stdout).lines().count(), 1);
     let wt_log = git(&repo, &["log", "--oneline", "kalnor/test"]);

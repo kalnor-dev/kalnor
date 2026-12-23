@@ -117,17 +117,37 @@ pub fn lese_env_datei(pfad: &Path) -> std::collections::BTreeMap<String, String>
             }
             let (name, wert) = zeile.split_once('=')?;
             let wert = wert.trim();
-            let wert = if wert.len() >= 2
-                && ((wert.starts_with('"') && wert.ends_with('"'))
-                    || (wert.starts_with('\'') && wert.ends_with('\'')))
-            {
-                &wert[1..wert.len() - 1]
+            let wert = if wert.len() >= 2 && wert.starts_with('"') && wert.ends_with('"') {
+                unescape_env_double_quoted(&wert[1..wert.len() - 1])
+            } else if wert.len() >= 2 && wert.starts_with('\'') && wert.ends_with('\'') {
+                wert[1..wert.len() - 1].to_owned()
             } else {
-                wert
+                wert.to_owned()
             };
-            Some((name.trim().to_owned(), wert.to_owned()))
+            Some((name.trim().to_owned(), wert))
         })
         .collect()
+}
+
+fn unescape_env_double_quoted(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('\\') => out.push('\\'),
+                Some('"') => out.push('"'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Pure Variante von [`anbieter_schluessel`] fuer isolierte Tests:
@@ -1488,5 +1508,42 @@ mod tests {
         std::fs::hard_link(secrets.join("keys.env"), repo.join("leak.env")).unwrap();
         let err = pruefen(repo).expect_err("Hardlink auf secrets/ muss abgelehnt werden");
         assert!(err.to_string().contains("Hardlinks"), "{err}");
+    }
+
+    #[test]
+    fn lese_env_datei_ent_escapt_doppelte_anfuehrungszeichen_und_lehnt_symlinks_ab() {
+        let t = tempfile::tempdir().unwrap();
+        let env_path = t.path().join("keys.env");
+        std::fs::write(
+            &env_path,
+            concat!(
+                "PLAIN=abc123\n",
+                "QUOTED=\"a \\\"b\\\" c\\\\d \\\\# $VAR\"\n",
+                "SINGLE='lit \\\" \\\\ value'\n",
+                "export EXPORTED=\"hello world\"\n",
+            ),
+        )
+        .unwrap();
+        let parsed = super::lese_env_datei(&env_path);
+        assert_eq!(parsed.get("PLAIN").map(String::as_str), Some("abc123"));
+        assert_eq!(
+            parsed.get("QUOTED").map(String::as_str),
+            Some("a \"b\" c\\d \\# $VAR")
+        );
+        assert_eq!(
+            parsed.get("SINGLE").map(String::as_str),
+            Some("lit \\\" \\\\ value")
+        );
+        assert_eq!(
+            parsed.get("EXPORTED").map(String::as_str),
+            Some("hello world")
+        );
+
+        #[cfg(unix)]
+        {
+            let link = t.path().join("link.env");
+            std::os::unix::fs::symlink(&env_path, &link).unwrap();
+            assert!(super::lese_env_datei(&link).is_empty());
+        }
     }
 }

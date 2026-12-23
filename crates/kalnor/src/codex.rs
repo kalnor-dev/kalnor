@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use kalnor_ledger::EventStore;
 use kalnor_protokoll::{Ereignis, Payload, RunId, Wert};
 use kalnor_runner::{CodexHuelle, CodexProfil, codex_args};
-use kalnor_sandbox::LeseSandbox;
+use kalnor_sandbox::{Haertung, LeseSandbox, SECCOMP_FD};
 use serde_json::Value;
 
 use crate::fehler::Fehler;
@@ -259,8 +259,13 @@ pub fn huelle_bauen(
     codex_programm: &Path,
     codex_argumente: &[OsString],
 ) -> Result<CodexHuelle, Fehler> {
+    let haertung = Haertung {
+        neue_sitzung: true,
+        seccomp_fd: Some(SECCOMP_FD),
+        ..Haertung::default()
+    };
     let argumente = sandbox
-        .bwrap_argumente(codex_programm, codex_argumente)
+        .bwrap_argumente_mit(haertung, codex_programm, codex_argumente)
         .map_err(|fehler| Fehler::Bedienung(format!("run: Lese-Sandbox: {fehler}")))?;
     Ok(CodexHuelle {
         programm: PathBuf::from(BWRAP),
@@ -626,6 +631,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(huelle.programm, Path::new("/usr/bin/bwrap"));
+        let args_txt = texte(&huelle.argumente);
+        let sep = args_txt.iter().position(|a| a == "--").unwrap();
+        assert!(
+            args_txt[..sep].iter().any(|a| a == "--new-session"),
+            "CLI shell must isolate terminal session: {args_txt:?}"
+        );
+        assert!(
+            args_txt[..sep]
+                .windows(2)
+                .any(|w| w[0] == "--seccomp" && w[1] == "3"),
+            "CLI shell must apply seccomp filter on fd 3: {args_txt:?}"
+        );
         let a = texte(&huelle.argumente);
         let trenner = a.iter().position(|w| w == "--").unwrap();
         let mut erwartet_hinten = vec!["/opt/codex/bin/codex".to_owned()];

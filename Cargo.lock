@@ -1771,6 +1771,7 @@ dependencies = [
  "kalnor-lebenszyklus",
  "kalnor-ledger",
  "kalnor-protokoll",
+ "kalnor-sandbox",
  "rustix",
  "serde",
  "serde_json",

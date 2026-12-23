@@ -163,10 +163,32 @@ fn jetzt_nanos() -> i64 {
         .unwrap_or(0)
 }
 
-fn git_ausfuehren(dir: &Path, args: &[&str]) -> Result<std::process::Output, GitWorktreeFehler> {
-    Command::new("git")
+/// Builds a hardened host `git` command that refuses system config, hooks, fsmonitor,
+/// SSH/editor/pager execution, ext transport, and external diff helpers.
+fn git_befehl(dir: &Path) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.env("GIT_CONFIG_NOSYSTEM", "1")
+        .arg("-c")
+        .arg("core.hooksPath=/dev/null")
+        .arg("-c")
+        .arg("core.fsmonitor=false")
+        .arg("-c")
+        .arg("core.sshCommand=/bin/false")
+        .arg("-c")
+        .arg("core.editor=/bin/false")
+        .arg("-c")
+        .arg("core.pager=cat")
+        .arg("-c")
+        .arg("protocol.ext.allow=never")
+        .arg("-c")
+        .arg("diff.external=")
         .arg("-C")
-        .arg(dir)
+        .arg(dir);
+    cmd
+}
+
+fn git_ausfuehren(dir: &Path, args: &[&str]) -> Result<std::process::Output, GitWorktreeFehler> {
+    git_befehl(dir)
         .args(args)
         .output()
         .map_err(GitWorktreeFehler::Io)
@@ -770,9 +792,7 @@ impl GitWorktree {
         if self.baum.join(".venv").exists() {
             return None;
         }
-        let ignoriert = Command::new("git")
-            .arg("-C")
-            .arg(&self.baum)
+        let ignoriert = git_befehl(&self.baum)
             .args(["check-ignore", "-q", ".venv"])
             .status()
             .is_ok_and(|s| s.success());
@@ -953,6 +973,12 @@ impl GitWorktree {
     #[must_use]
     pub fn branch(&self) -> &str {
         &self.meta.branch
+    }
+
+    /// Name of the worktree directory under `<common_dir>/worktrees/`.
+    #[must_use]
+    pub fn worktree_name(&self) -> &str {
+        &self.meta.worktree_name
     }
 
     #[must_use]
@@ -1169,18 +1195,49 @@ mod tests {
         );
         assert!(!wurzel.exists());
         assert!(!branch_existiert(&repo, branch));
+    }
 
-        // Git kann erst nach erfolgtem Checkout einen Fehler melden.
+    #[test]
+    fn host_git_fuehrt_keine_hooks_oder_fsmonitor_aus() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (t, repo, daten) = temp_repo();
+        let sentinel = t.path().join("escaped");
         let hooks = repo.join(".git/hooks");
         fs::create_dir_all(&hooks).unwrap();
+        let hook_script = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", sentinel.display());
+        for name in ["post-checkout", "pre-commit", "post-merge"] {
+            let p = hooks.join(name);
+            fs::write(&p, &hook_script).unwrap();
+            fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let fsmonitor = t.path().join("fsmonitor.sh");
+        fs::write(
+            &fsmonitor,
+            format!("#!/bin/sh\ntouch '{}'\n", sentinel.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&fsmonitor, fs::Permissions::from_mode(0o755)).unwrap();
         git(
             &repo,
             &["config", "core.hooksPath", hooks.to_str().unwrap()],
         );
-        std::os::unix::fs::symlink("/bin/false", hooks.join("post-checkout")).unwrap();
-        assert!(GitWorktree::anlegen(&daten, id, &repo, Some(branch), "run_a").is_err());
-        assert_eq!(fs::read(wurzel.join("baum/README.md")).unwrap(), b"basis\n");
-        assert!(branch_existiert(&repo, branch));
+        git(
+            &repo,
+            &["config", "core.fsmonitor", fsmonitor.to_str().unwrap()],
+        );
+
+        let id = "sess_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let wt = GitWorktree::anlegen(&daten, id, &repo, Some("kalnor/safe"), "run_safe").unwrap();
+        fs::write(wt.baum().join("ok.txt"), "safe\n").unwrap();
+        let st = wt.status().unwrap();
+        assert_eq!(st.dirty_files, 1);
+        let merged = wt.mergen(true, false).unwrap();
+        assert!(merged.merged);
+        assert!(
+            !sentinel.exists(),
+            "host git must never execute repo hooks or core.fsmonitor"
+        );
     }
 
     #[test]

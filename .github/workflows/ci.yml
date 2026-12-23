@@ -56,7 +56,7 @@ jobs:
           --test einstellungen_schreiben --test einstellungen_optimieren
           --test kette_route --test kette_bericht --test harness_haertung
           --test dots_repomap_route --test partial_apply_cli --test web_entscheidungen
-          --test effort
+          --test effort --test web
 
   # Tests the 10 portable library crates and Windows isolation scope (Phase 0-3).
   # Expanding to the `kalnor` binary crate is tracked in docs/plattform-paritaet.md Phase 4.
@@ -152,13 +152,19 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: desktop-shell/package-lock.json
-      - name: Install & production audit
+      - name: Install & full audit (incl. Electron devDependencies)
         working-directory: desktop-shell
         run: |
           npm ci
-          npm audit --omit=dev
+          npm audit
       - name: Unit tests (no Electron)
         working-directory: desktop-shell
         run: node --test appearance.test.js tray.test.js
+      - name: Electron security & connection tests
+        working-directory: desktop-shell
+        run: |
+          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          xvfb-run -a env ELECTRON_BIN=./node_modules/electron/dist/electron node --test security.test.js verbindung.test.js
       - name: Packaging script tests
         run: node --test scripts/package.test.mjs
