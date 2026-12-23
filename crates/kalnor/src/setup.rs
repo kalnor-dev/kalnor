@@ -20,19 +20,19 @@ use crate::install_state::{
     pruefe_kompatibilitaet, speichere_install_state, standard_konfig_und_daten_dir,
 };
 
-/// Argumente für `kalnor setup`.
+/// Arguments for `kalnor setup`.
 #[derive(Debug, Clone, Args, Default)]
 pub struct SetupArgs {
-    /// Übernimmt vorhandene Konfiguration und App-Daten und aktualisiert `install-state.json`.
+    /// Keep existing configuration and app data and update `install-state.json`.
     #[arg(long)]
     pub keep: bool,
-    /// Sichert vorhandene Konfiguration/App-Daten als Backup und startet frisch (Wissens-Repo bleibt unberührt).
+    /// Back up existing configuration/app data and start fresh (knowledge repo stays untouched).
     #[arg(long)]
     pub reset: bool,
-    /// Prüft nur den vorhandenen Datenstand und die Versionskompatibilität ohne Änderungen.
+    /// Only check existing data and version compatibility without making changes.
     #[arg(long)]
     pub check_only: bool,
-    /// Erlaubt `--keep` auch bei Downgrade / neuerer Datenversion.
+    /// Allow `--keep` even on downgrade / newer data version.
     #[arg(long)]
     pub force_downgrade: bool,
 }

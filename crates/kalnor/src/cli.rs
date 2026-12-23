@@ -7,76 +7,76 @@ use clap::{Args, Parser, Subcommand};
 pub use crate::setup::SetupArgs;
 pub use crate::uninstall::UninstallArgs;
 
-/// Exitcodes, dokumentiert in `--help`.
+/// Exit codes documented in `--help`.
 const EXITCODES: &str = "\
-Exitcodes:
-  0  Erfolg; bei `run`: der Lauf endete `succeeded`. Bei `selftest`: alle Prüfpunkte bestanden.
-  1  Fehler; bei `run`: der Lauf endete nicht `succeeded`. Auch Speicher- oder Prozessfehler. Bei `selftest`: nicht bestanden.
-  2  Bedienfehler: ungültige oder fehlende Argumente.
-  3  Durch die Vertraulichkeitsprüfung abgelehnt (z. B. `--class local` mit claude).
-  4  `apply`: unbestätigte Konflikte.
-  5  `apply`/`discard`: Arbeitskopie gesperrt; `settings apply`, `local add`/`remove`: Schreibsperre belegt.
-  6  `apply --state`, `settings apply`: Stand hat sich geändert.
+Exit codes:
+  0  Success; for `run`: the run finished `succeeded`. For `selftest`: all checks passed.
+  1  Error; for `run`: the run did not finish `succeeded`. Also storage or process errors. For `selftest`: failed.
+  2  Usage error: invalid or missing arguments.
+  3  Rejected by confidentiality check (e.g. `--class local` with claude).
+  4  `apply`: unconfirmed conflicts.
+  5  `apply`/`discard`: workcopy locked; `settings apply`, `local add`/`remove`: write lock held.
+  6  `apply --state`, `settings apply`: state changed.
 ";
 
 const HILFE_EINSTIEG: &str = "\
 {about-with-newline}\
-Nutzung: {usage}
+Usage: {usage}
 
-Schnelleinstieg:
-  Chat und Modelle     kalnor chat            kalnor models
-  Läufe und Verlauf    kalnor run --help      kalnor status
-  Änderungen prüfen    kalnor changes --help  kalnor files --help
-  Konfiguration        kalnor settings        kalnor quota
+Quick start:
+  Chat and models      kalnor chat            kalnor models
+  Runs and history     kalnor run --help      kalnor status
+  Review changes       kalnor changes --help  kalnor files --help
+  Configuration        kalnor settings        kalnor quota
 
-Ohne Argumente öffnet Kalnor den Terminal-Chat.
-Optionen zu einem Befehl zeigt `kalnor BEFEHL --help`.
+Running `kalnor` without arguments opens the terminal chat.
+Use `kalnor COMMAND --help` to view options for a command.
 
-Befehle:
+Commands:
 {subcommands}
 
-Optionen:
+Options:
 {options}
 
 {after-help}";
 
-/// Hilfe der obersten Ebene: Befehle und Optionen.
+/// Top-level help template: commands and options.
 pub(crate) const HILFE_OBEN: &str = "\
 {before-help}{about-with-newline}\
-Nutzung: {usage}\n\
+Usage: {usage}\n\
 \n\
-Befehle:\n{subcommands}\n\
+Commands:\n{subcommands}\n\
 \n\
-Optionen:\n{options}\n\
+Options:\n{options}\n\
 \n\
 {after-help}";
 
-/// Hilfe eines Unterbefehls mit Positionsargumenten.
+/// Subcommand help template with positional arguments.
 pub(crate) const HILFE_BLATT: &str = "\
 {before-help}{about-with-newline}\
-Nutzung: {usage}\n\
+Usage: {usage}\n\
 \n\
-Argumente:\n{positionals}\n\
+Arguments:\n{positionals}\n\
 \n\
-Optionen:\n{options}\n\
+Options:\n{options}\n\
 \n\
 {after-help}";
 
-/// Hilfe eines Unterbefehls ohne Positionsargumente.
+/// Subcommand help template without positional arguments.
 pub(crate) const HILFE_OPTIONEN: &str = "\
 {before-help}{about-with-newline}\
-Nutzung: {usage}\n\
+Usage: {usage}\n\
 \n\
-Optionen:\n{options}\n\
+Options:\n{options}\n\
 \n\
 {after-help}";
 
-/// kalnor: dünner, deterministischer Kern. Ein Binary, Linux zuerst.
+/// kalnor: thin, deterministic core. Single binary, Linux first.
 #[derive(Debug, Parser)]
 #[command(
     name = "kalnor",
     version,
-    about = "Kalnor · KI-Unterhaltungen, Auftragsketten und lokale Werkzeuge",
+    about = "Kalnor · AI conversations, task chains, and local tools",
     help_template = HILFE_EINSTIEG,
     disable_help_subcommand = true,
     disable_help_flag = true,
@@ -85,116 +85,116 @@ Optionen:\n{options}\n\
     after_help = EXITCODES
 )]
 pub struct Cli {
-    /// Zeigt die Hilfe.
+    /// Show help information.
     #[arg(short = 'h', long, global = true, action = clap::ArgAction::Help)]
     pub help: Option<bool>,
-    /// Zeigt die Version.
+    /// Show version information.
     #[arg(short = 'V', long, action = clap::ArgAction::Version)]
     pub version: Option<bool>,
     #[command(subcommand)]
     pub befehl: Befehl,
 }
 
-/// Unterbefehle der CLI.
+/// Top-level CLI subcommands.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum Befehl {
-    /// Zeigt MCP-Server und Skills aus der Registry.
+    /// List MCP servers and skills from the registry.
     #[command(name = "catalog")]
     Katalog(KatalogArgs),
-    /// Startet einen Lauf über claude, codex, agy oder den Provider-Adapter.
+    /// Start a run via claude, codex, agy, or the provider adapter.
     Run(RunArgs),
-    /// Startet die lokale Arbeitsfläche (nur 127.0.0.1).
+    /// Start the local web workspace (127.0.0.1 only).
     Web(WebArgs),
-    /// Auftragsketten: Planen, Umsetzen, Prüfen und Review in mehreren Modellen.
+    /// Task chains: plan, implement, verify, and review across multiple models.
     Chain(ChainArgs),
-    /// Zeigt Läufe oder den Verlauf eines Laufs.
+    /// Show runs or the history of a single run.
     Status(StatusArgs),
-    /// Zeigt die Ereignisse eines Laufs.
+    /// Show the events of a run.
     Events(EventsArgs),
-    /// Durchsucht alle Läufe im Ledger per Volltextsuche (Aufträge, Antworten, Werkzeuge, Fehler).
+    /// Full-text search across all ledger runs (prompts, replies, tools, errors).
     Search(SearchArgs),
-    /// Beendet den Supervisor eines Laufs per SIGTERM.
+    /// Stop the supervisor of a run via SIGTERM.
     Kill(KillArgs),
-    /// Räumt Waisen toter Supervisoren auf.
+    /// Clean up orphans from terminated supervisors.
     Recover(RecoverArgs),
-    /// Löst einen Lauf im Zustand unknown auf.
+    /// Resolve a run in the unknown state.
     Resolve(ResolveArgs),
-    /// Baut einen Bericht aus der Projektion.
+    /// Build a report from the projection.
     Report(ReportArgs),
-    /// Zeigt Kontingente und Guthaben aller Backends.
+    /// Show quotas and balances across all backends.
     Quota(QuotaArgs),
-    /// Verwaltet und durchsucht die Wissensquelle (`index`, `check`, `search`, `read`).
-    #[command(name = "wissen")]
+    /// Manage and search the knowledge base (`index`, `check`, `search`, `read`).
+    #[command(name = "knowledge", alias = "wissen")]
     Wissen(WissenArgs),
-    /// Sichert die Kalnor-Datenbanken konsistent (VACUUM INTO) oder prüft eine Sicherung.
+    /// Create a consistent backup of Kalnor databases (VACUUM INTO) or verify a backup.
     Backup(BackupArgs),
-    /// Agenten-Hooks fuer Claude Code, Codex und Antigravity (`session-start`, `secrets-guard`, `archive-guard`, `flush`, `agy-adapter`).
+    /// Agent hooks for Claude Code, Codex, and Antigravity (`session-start`, `secrets-guard`, `archive-guard`, `flush`, `agy-adapter`).
     #[command(name = "hook")]
     Hook(HookArgs),
-    /// Verwaltet die KI-Umgebung (`sync`, `rules`, `skills`, `hooks`, `check`, `inventory`, `git-identity`, `bootstrap`).
+    /// Manage the AI environment (`sync`, `rules`, `skills`, `hooks`, `check`, `inventory`, `git-identity`, `bootstrap`).
     #[command(name = "env")]
     Env(EnvArgs),
-    /// Verwaltet das Verbrauchsarchiv (Altdaten des früheren Dashboards).
+    /// Manage the usage archive (legacy dashboard data).
     Usage(UsageArgs),
-    /// Zeigt die Anbieter-Registry und prüft sie (nur lesend, ohne Netz).
+    /// Inspect and validate the provider registry (read-only, offline).
     Provider(ProviderArgs),
-    /// Zeigt, was eingerichtet ist und was fehlt (Backends, Schlüssel, Abos, lokale Server).
+    /// Show what is configured and what is missing (backends, keys, subscriptions, local servers).
     Settings(SettingsArgs),
-    /// Zeigt und verwaltet lokale OpenAI-kompatible Server (Ollama, Strata, LM Studio, llama.cpp).
+    /// Show and manage local OpenAI-compatible servers (Ollama, Strata, LM Studio, llama.cpp).
     Local(LocalArgs),
-    /// Statuszeile für Claude Code: liest das JSON von stdin, merkt sich die Kontingente.
+    /// Status line for Claude Code: reads JSON from stdin and records quotas.
     Statusline,
-    /// Startet eine interaktive Unterhaltung im Terminal (ohne Befehl ebenfalls).
+    /// Start an interactive terminal conversation (also the default without a command).
     Chat(ChatArgs),
-    /// Listet Modelle, Standardmodelle und den Startstatus der Backends.
+    /// List models, defaults, and backend startup status.
     Models(ModelsArgs),
-    /// Zeigt die Änderungen der Arbeitskopie einer Unterhaltung.
+    /// Show workcopy changes for a conversation.
     #[command(name = "changes")]
     Aenderungen(AenderungenArgs),
-    /// Übernimmt die Änderungen der Arbeitskopie in den echten Ordner.
+    /// Apply workcopy changes to the real project folder.
     #[command(name = "apply")]
     Uebernehmen(UebernehmenArgs),
-    /// Verwirft die Änderungen der Arbeitskopie.
+    /// Discard workcopy changes.
     #[command(name = "discard")]
     Verwerfen(VerwerfenArgs),
-    /// Verwaltet isolierte Git-Worktrees und Aufgaben-Branches (`status`, `merge`, `discard`).
+    /// Manage isolated Git worktrees and task branches (`status`, `merge`, `discard`).
     #[command(name = "worktree")]
     Worktree(WorktreeArgs),
-    /// Listet die Ergebnisdateien einer Unterhaltung (offen, übernommen, verworfen).
+    /// List output files for a conversation (pending, applied, discarded).
     #[command(name = "files")]
     Files(FilesArgs),
-    /// Exportiert Ergebnisse: alle Dateien als ZIP, die Antwort als Markdown, Codeblöcke als Dateien.
+    /// Export results: all files as ZIP, reply as Markdown, or code blocks as files.
     #[command(name = "export")]
     Export(ExportArgs),
-    /// Öffnet den Projektordner der Unterhaltung mit xdg-open.
+    /// Open the conversation's project folder with xdg-open.
     #[command(name = "open")]
     Open(OpenArgs),
-    /// Entscheidet eine Freigabe, auf die ein Lauf wartet (schreibendes MCP-Werkzeug).
+    /// Decide a pending approval requested by a run (write-capable MCP tool).
     #[command(name = "approve")]
     Approve(ApproveArgs),
-    /// Byte-Relay stdio zu Unix-Socket für claude und codex; ohne eigene Rechte, nicht für den Handbetrieb.
+    /// Byte relay between stdio and a Unix socket for claude and codex (internal use only).
     #[command(name = "mcp-proxy")]
     McpProxy(McpProxyArgs),
-    /// Führt die Abnahme-Prüfpunkte von Phase 1a aus.
+    /// Run Phase 1a acceptance self-tests.
     #[command(name = "selftest")]
     Selbsttest(SelbsttestArgs),
-    /// Prüft UI-Konsistenz, Design-Tokens, AI-Slop und Entwickler-Jargon in UI-Texten.
+    /// Check UI consistency, design tokens, AI slop, and developer jargon in UI texts.
     #[command(name = "ui-check")]
     UiCheck(UiCheckArgs),
-    /// Zeigt, erklärt und prüft konfigurierbare Entwicklungsstandards (Clean Code, SemVer, Commits).
+    /// Show, explain, and check configurable engineering standards (Clean Code, SemVer, commits).
     #[command(name = "standards")]
     Standards(StandardsArgs),
-    /// Verwaltet geplante lokale Automationen (`list`, `add`, `remove`, `run-due`, `systemd-unit`).
+    /// Manage scheduled local automations (`list`, `add`, `remove`, `run-due`, `systemd-unit`).
     #[command(name = "schedule")]
     Schedule(ScheduleArgs),
-    /// Verwaltet persistente Aufgaben als Git-freundlichen Task-DAG unter `.kalnor/tasks/` (`init`, `add`, `ready`, `claim`, `done`, `list`, `show`).
+    /// Manage persistent tasks as a Git-friendly task DAG under `.kalnor/tasks/` (`init`, `add`, `ready`, `claim`, `done`, `list`, `show`).
     #[command(name = "tasks")]
     Tasks(TasksArgs),
-    /// Prüft vorhandene lokale Daten/Konfiguration und Versionskompatibilität (`--keep`, `--reset`, `--check-only`).
+    /// Check existing local data/config and version compatibility (`--keep`, `--reset`, `--check-only`).
     #[command(name = "setup", disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Setup(SetupArgs),
-    /// Entfernt lokale Kalnor-Dienste, Caches und optional App-Daten/Konfiguration.
+    /// Remove local Kalnor services, caches, and optionally app data/configuration.
     #[command(name = "uninstall", disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Uninstall(UninstallArgs),
 }

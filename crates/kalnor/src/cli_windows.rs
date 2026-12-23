@@ -8,16 +8,16 @@ pub use crate::usage_args::{UsageArgs, UsageBefehl};
 pub use crate::wissen_args::{WissenArgs, WissenBefehl};
 
 pub(crate) const HILFE_OBEN: &str =
-    "{about-with-newline}Nutzung: {usage}\n\nBefehle:\n{subcommands}\n\nOptionen:\n{options}";
+    "{about-with-newline}Usage: {usage}\n\nCommands:\n{subcommands}\n\nOptions:\n{options}";
 pub(crate) const HILFE_BLATT: &str =
-    "Nutzung: {usage}\n\nArgumente:\n{positionals}\n\nOptionen:\n{options}";
-pub(crate) const HILFE_OPTIONEN: &str = "Nutzung: {usage}\n\nOptionen:\n{options}";
+    "Usage: {usage}\n\nArguments:\n{positionals}\n\nOptions:\n{options}";
+pub(crate) const HILFE_OPTIONEN: &str = "Usage: {usage}\n\nOptions:\n{options}";
 
 #[derive(Debug, Parser)]
 #[command(
     name = "kalnor",
     version,
-    about = "Kalnor unter Windows: Wissensquellen, Agenten-Umgebung und Hooks.",
+    about = "Kalnor on Windows: knowledge sources, agent environment, and hooks.",
     help_template = HILFE_OBEN,
     disable_help_subcommand = true,
     disable_help_flag = true
@@ -31,21 +31,22 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 pub enum Befehl {
-    /// Liest, durchsucht und prüft freigegebene Wissensquellen.
+    /// Read, search, and validate approved knowledge sources.
+    #[command(name = "knowledge", alias = "wissen")]
     Wissen(WissenArgs),
-    /// Verwaltet MCP-Server, Skills und Inventar.
+    /// Manage MCP servers, skills, and inventory.
     Env(EnvArgs),
-    /// Prüft vorhandene SQLite-Sicherungen auf einem lokalen NTFS-Laufwerk.
+    /// Verify existing SQLite backups on a local NTFS drive.
     Backup(BackupArgs),
-    /// Prueft eine historische Usage-Archivdatei.
+    /// Validate a historical usage archive file.
     Usage(UsageArgs),
-    /// Zeigt Claude Codes Modell und Rate-Limits aus stdin.
+    /// Display Claude Code model and rate limits from stdin.
     Statusline,
-    /// Prüft vorhandene lokale Daten/Konfiguration und Versionskompatibilität (`--keep`, `--reset`, `--check-only`).
+    /// Check existing local data/config and version compatibility (`--keep`, `--reset`, `--check-only`).
     Setup(SetupArgs),
-    /// Entfernt lokale Kalnor-Caches und optional App-Daten/Konfiguration.
+    /// Remove local Kalnor caches and optionally app data/configuration.
     Uninstall(UninstallArgs),
-    /// Fuehrt unter Windows verfuegbare Agenten-Hooks aus.
+    /// Run Windows-compatible agent hooks.
     #[command(subcommand)]
     Hook(HookBefehl),
     #[command(hide = true)]
@@ -64,8 +65,8 @@ pub struct ArbeitskopieArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum HookBefehl {
-    /// Gibt kompakten Kontext zu freigegebenen Wissensquellen aus.
+    /// Emit compact context about approved knowledge sources.
     SessionStart,
-    /// Blockiert, solange die Windows-Guards nicht verfuegbar sind.
+    /// Block while Windows guards are unavailable.
     PreToolUse,
 }

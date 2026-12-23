@@ -4,7 +4,7 @@ use clap::{Args, Subcommand};
 
 use crate::cli::{HILFE_BLATT, HILFE_OBEN, HILFE_OPTIONEN};
 
-/// Argumente von `kalnor usage`.
+/// Arguments for `kalnor usage`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct UsageArgs {
@@ -12,94 +12,94 @@ pub struct UsageArgs {
     pub befehl: UsageBefehl,
 }
 
-/// Aktionen von `kalnor usage`.
+/// Actions for `kalnor usage`.
 #[derive(Debug, Subcommand)]
 pub enum UsageBefehl {
-    /// Prueft eine Archivdatei ohne Zugriff auf den Verbrauchsindex.
+    /// Validate an archive file without touching the usage index.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Check(UsageImportArgs),
-    /// Importiert eine Archivdatei (format_version 2) in den Verbrauchsindex; ersetzt die Zeilen derselben Maschine.
+    /// Import an archive file (format_version 2) into the usage index; replaces rows for the same machine.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     #[cfg_attr(windows, command(hide = true))]
     Import(UsageImportArgs),
-    /// Listet die importierten Maschinen mit Zeitraum, Zeilen und Importzeit.
+    /// List imported machines with date range, row count, and import timestamp.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     #[cfg_attr(windows, command(hide = true))]
     Archive(UsageArchiveArgs),
-    /// Entfernt die Archivzeilen einer Maschine (nur mit --yes).
+    /// Remove archive rows for a machine (requires --yes).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     #[cfg_attr(windows, command(hide = true))]
     Forget(UsageForgetArgs),
-    /// Synchronisiert lokale Verbrauchsdaten mit einem optionalen Sync-Ordner oder Git-Repo.
+    /// Sync local usage data with an optional sync folder or Git repository.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     #[cfg_attr(windows, command(hide = true))]
     Sync(UsageSyncArgs),
-    /// Uebernimmt historische Usage-Events aus einer (Backup-)ledger.sqlite ins Verbrauchsarchiv.
+    /// Import historical usage events from a (backup) ledger.sqlite into the usage archive.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     #[cfg_attr(windows, command(hide = true))]
     ImportLedger(UsageImportLedgerArgs),
 }
 
-/// Argumente von `kalnor usage import`.
+/// Arguments for `kalnor usage import`.
 #[derive(Debug, Args)]
 pub struct UsageImportArgs {
-    /// Archivdatei (JSON, höchstens 64 MiB).
+    /// Archive file (JSON, at most 64 MiB).
     #[arg(value_name = "FILE")]
     pub datei: PathBuf,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage archive`.
+/// Arguments for `kalnor usage archive`.
 #[derive(Debug, Args)]
 pub struct UsageArchiveArgs {
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage forget`.
+/// Arguments for `kalnor usage forget`.
 #[derive(Debug, Args)]
 pub struct UsageForgetArgs {
-    /// Name der Maschine, wie in `usage archive`.
+    /// Machine name as shown in `usage archive`.
     #[arg(value_name = "MACHINE")]
     pub maschine: String,
-    /// Bestätigt das Entfernen.
+    /// Confirm removal.
     #[arg(long)]
     pub yes: bool,
 }
 
-/// Argumente von `kalnor usage sync`.
+/// Arguments for `kalnor usage sync`.
 #[derive(Debug, Args)]
 pub struct UsageSyncArgs {
-    /// Abweichender Pfad zum Sync-Ordner/Repo.
+    /// Alternate path to the sync folder or repository.
     #[arg(long, value_name = "DIR")]
     pub path: Option<PathBuf>,
-    /// Abweichende Maschinenkennung.
+    /// Alternate machine identifier.
     #[arg(long, value_name = "ID")]
     pub machine: Option<String>,
-    /// Historische `ledger.sqlite`, die mit exportiert wird.
+    /// Historical `ledger.sqlite` to include in the export.
     #[arg(long, value_name = "FILE")]
     pub from_ledger: Option<PathBuf>,
-    /// Git-Pull/-Commit/-Push auch bei `git_sync: true` überspringen.
+    /// Skip git pull/commit/push even when `git_sync: true`.
     #[arg(long)]
     pub no_git: bool,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage import-ledger`.
+/// Arguments for `kalnor usage import-ledger`.
 #[derive(Debug, Args)]
 pub struct UsageImportLedgerArgs {
-    /// Pfad zur historischen `ledger.sqlite`.
+    /// Path to historical `ledger.sqlite`.
     #[arg(value_name = "FILE")]
     pub datei: PathBuf,
-    /// Maschinenname im Verbrauchsarchiv.
+    /// Machine name in the usage archive.
     #[arg(long, value_name = "ID")]
     pub machine: Option<String>,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }

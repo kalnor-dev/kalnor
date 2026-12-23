@@ -3,7 +3,7 @@ use clap::{Args, Subcommand};
 use crate::cli::HILFE_OPTIONEN;
 use crate::cli::{HILFE_BLATT, HILFE_OBEN};
 
-/// Argumente von `kalnor wissen`.
+/// Arguments for `kalnor knowledge` (alias: `wissen`).
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct WissenArgs {
@@ -11,49 +11,49 @@ pub struct WissenArgs {
     pub befehl: WissenBefehl,
 }
 
-/// Unterbefehle von `kalnor wissen`.
+/// Subcommands for `kalnor knowledge`.
 #[derive(Debug, Subcommand)]
 pub enum WissenBefehl {
-    /// Generiert `INDEX.md` aus dem Frontmatter aller freigegebenen Notizen.
+    /// Generate `INDEX.md` from frontmatter of all approved notes.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Index {
-        /// Maschinenlesbare JSON-Ausgabe.
+        /// Machine-readable JSON output.
         #[arg(long)]
         json: bool,
     },
-    /// Prüft Frontmatter, Wiki-Links, Fristen (`stale_after`), offene Konflikte, Geheimnisse und BOM.
+    /// Validate frontmatter, wiki links, `stale_after` dates, open conflicts, secrets, and BOM.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Check {
-        /// Zählt auch Drafts als Befund im Exitcode.
+        /// Include drafts as findings in the exit code.
         #[arg(long = "include-drafts")]
         include_drafts: bool,
-        /// Maschinenlesbare JSON-Ausgabe.
+        /// Machine-readable JSON output.
         #[arg(long)]
         json: bool,
     },
-    /// Durchsucht alle freigegebenen Notizen (gefiltert durch den Geheimnisfilter).
+    /// Search all approved notes (filtered through the secret scanner).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Search {
-        /// Suchbegriffe (alle Wörter müssen vorkommen).
+        /// Search terms (all words must match).
         #[arg(value_name = "QUERY")]
         query: String,
-        /// Optional auf einen Scope einschränken (`private`, `work`, `public`).
+        /// Restrict to a scope (`private`, `work`, `public`).
         #[arg(long, value_name = "SCOPE")]
         scope: Option<String>,
-        /// Maximale Trefferzahl (1..=100, Standard 20).
+        /// Maximum number of matches (1..=100, default 20).
         #[arg(long, default_value_t = 20, value_name = "N")]
         limit: usize,
-        /// Maschinenlesbare JSON-Ausgabe.
+        /// Machine-readable JSON output.
         #[arg(long)]
         json: bool,
     },
-    /// Liest eine einzelne Notiz anhand ihrer Kennung (`<scope>/.../<name>.md`).
+    /// Read a single note by its identifier (`<scope>/.../<name>.md`).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Read {
-        /// Kennung der Notiz (`<scope>/.../<name>.md`).
+        /// Note identifier (`<scope>/.../<name>.md`).
         #[arg(value_name = "ID")]
         id: String,
-        /// Maschinenlesbare JSON-Ausgabe.
+        /// Machine-readable JSON output.
         #[arg(long)]
         json: bool,
     },
