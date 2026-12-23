@@ -70,7 +70,16 @@ impl fmt::Display for CodexFehler {
     }
 }
 
-impl std::error::Error for CodexFehler {}
+impl std::error::Error for CodexFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            CodexFehler::Zustand(fehler) => Some(fehler),
+            CodexFehler::Lebenszyklus(fehler) => Some(fehler),
+            CodexFehler::Supervisor(fehler) => Some(fehler),
+            _ => None,
+        }
+    }
+}
 
 impl From<ZustandsFehler> for CodexFehler {
     fn from(fehler: ZustandsFehler) -> Self {

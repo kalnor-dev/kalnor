@@ -321,7 +321,7 @@ fn baum_rekursiv(el: AXUIElementRef, kid: &KnotenId, tiefe: usize, budget: &mut 
 }
 
 fn element_aufloesen(gebunden_pid: u32, id: &str) -> Ergebnis<(AxElement, Knoten)> {
-    let kid = KnotenId::lesen(id).map_err(fehler)?;
+    let kid = KnotenId::lesen(id).map_err(|e| fehler(e.to_string()))?;
     if kid.anker != u64::from(gebunden_pid) {
         return Err(fehler("Kennung gehoert nicht zur gebundenen App"));
     }
@@ -483,7 +483,7 @@ impl Backend for MacOsBackend {
         self.gebunden_pid = None;
     }
 
-    fn id_pruefen(&self, id: &str) -> Result<(), String> {
+    fn id_pruefen(&self, id: &str) -> Result<(), crate::knoten_id::NodeIdError> {
         KnotenId::lesen(id).map(|_| ())
     }
 
@@ -526,7 +526,7 @@ impl Backend for MacOsBackend {
         let mut budget = g.knoten;
         if let Some(w) = wurzel {
             let (el, _) = element_aufloesen(pid, w)?;
-            let kid = KnotenId::lesen(w).map_err(fehler)?;
+            let kid = KnotenId::lesen(w).map_err(|e| fehler(e.to_string()))?;
             return Ok(baum_rekursiv(el.raw(), &kid, g.tiefe, &mut budget));
         }
         let pid_i32 = i32::try_from(pid).map_err(|_| fehler("ungueltige PID"))?;

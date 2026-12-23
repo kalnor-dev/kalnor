@@ -654,11 +654,12 @@ where
     W: WerkzeugAusfuehrer + Send + 'static,
 {
     // Eine gesetzte Ueberschreibung `KALNOR_PROVIDER_BASE_URL` gilt nur mit Loopback (E7).
-    crate::profil::basis_url_ueberschreibung_pruefen().map_err(ProviderFehler::Bedienung)?;
+    crate::profil::basis_url_ueberschreibung_pruefen()
+        .map_err(|e| ProviderFehler::Bedienung(e.to_string()))?;
     // Sicherheitsgrenze: Klasse local geht nur an Loopback; vor jedem Lauf.
     if spez.profil.klasse == kalnor_sandbox::Vertraulichkeitsklasse::LocalOnly {
         crate::profil::loopback_url_pruefen(&spez.profil.base_url)
-            .map_err(ProviderFehler::NichtLoopback)?;
+            .map_err(|e| ProviderFehler::NichtLoopback(e.to_string()))?;
     } else {
         // S1 auch vor dem Start: kein Lauf gegen eine Adresse, an die kein Schluessel darf.
         crate::profil::externe_url_pruefen(

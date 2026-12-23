@@ -1415,7 +1415,7 @@ fn provider_basis_url_ueberschreibung_ausserhalb_loopback_wird_abgelehnt() {
             let stderr = String::from_utf8_lossy(&ausgang.stderr).into_owned();
             assert_eq!(ausgang.status.code(), Some(2), "{backend} {url}: {stderr}");
             assert!(
-                stderr.contains("KALNOR_PROVIDER_BASE_URL muss eine Loopback-Adresse sein"),
+                stderr.contains("KALNOR_PROVIDER_BASE_URL must be a loopback address"),
                 "{backend} {url}: {stderr}"
             );
             assert!(!stderr.contains("192.0.2.1") && !stderr.contains("kalnor-test-geheim"));
@@ -1449,7 +1449,7 @@ fn lokal_server_ausserhalb_loopback_wird_vor_dem_start_abgelehnt() {
         let ausgang = ausfuehren_mit_frist(befehl, FRIST);
         let stderr = String::from_utf8_lossy(&ausgang.stderr).into_owned();
         assert_eq!(ausgang.status.code(), Some(2), "{argumente:?}: {stderr}");
-        assert!(stderr.contains("Loopback"), "{argumente:?}: {stderr}");
+        assert!(stderr.contains("loopback"), "{argumente:?}: {stderr}");
     }
     // Umgebungsvariable gilt ebenso.
     let mut befehl = gemeinsam::kalnor_befehl();

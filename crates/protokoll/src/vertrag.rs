@@ -43,10 +43,10 @@ pub enum VertragsFehler {
 impl fmt::Display for VertragsFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            VertragsFehler::UnbekannterVertrag(name) => write!(f, "unbekannter Vertrag: {name}"),
-            VertragsFehler::Aufbau(text) => write!(f, "Vertrag liess sich nicht bauen: {text}"),
-            VertragsFehler::Schema(text) => write!(f, "Schema verletzt: {text}"),
-            VertragsFehler::Semantisch(text) => write!(f, "semantisch: {text}"),
+            VertragsFehler::UnbekannterVertrag(name) => write!(f, "unknown contract: {name}"),
+            VertragsFehler::Aufbau(text) => write!(f, "could not build contract: {text}"),
+            VertragsFehler::Schema(text) => write!(f, "schema violated: {text}"),
+            VertragsFehler::Semantisch(text) => write!(f, "semantic rule violated: {text}"),
         }
     }
 }

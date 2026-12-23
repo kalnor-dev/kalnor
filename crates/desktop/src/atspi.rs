@@ -173,14 +173,14 @@ impl Atspi {
         .map_err(|e| zf("DBus", e))?;
         let mut treffer: Vec<(String, String, u32)> = Vec::new();
         for (bus, pfad) in apps {
-            let pid: Result<u32, _> = tokio::time::timeout(
+            let pid: Option<u32> = tokio::time::timeout(
                 FRIST,
                 dbus.call("GetConnectionUnixProcessID", &(bus.as_str(),)),
             )
             .await
-            .map_err(|_| ())
-            .and_then(|r| r.map_err(|_| ()));
-            let Ok(pid) = pid else { continue };
+            .ok()
+            .and_then(Result::ok);
+            let Some(pid) = pid else { continue };
             if pids.contains(&pid) {
                 treffer.push((bus, pfad.to_string(), pid));
             }

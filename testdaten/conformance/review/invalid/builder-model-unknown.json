@@ -1,6 +1,6 @@
 {
   "reason": "independence cannot be proven with an unknown builder model",
-  "expect_error": "semantisch: Unabhaengigkeit",
+  "expect_error": "semantic rule violated: Unabhaengigkeit",
   "document": {
     "schema_version": 0,
     "review_id": "rv-1",

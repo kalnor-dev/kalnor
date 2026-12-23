@@ -27,7 +27,14 @@ impl fmt::Display for KonfigurationsFehler {
     }
 }
 
-impl std::error::Error for KonfigurationsFehler {}
+impl std::error::Error for KonfigurationsFehler {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            KonfigurationsFehler::Io(fehler) => Some(fehler),
+            KonfigurationsFehler::Json(_) => None,
+        }
+    }
+}
 
 impl From<std::io::Error> for KonfigurationsFehler {
     fn from(fehler: std::io::Error) -> Self {

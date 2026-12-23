@@ -77,10 +77,11 @@ pub use groesse::{BESUCHS_GRENZE, GroessenFehler, OBEN_GRENZE, groesse_pruefen};
 pub use kontext::STANDARD_KONTEXT_FENSTER_TOKENS;
 pub use profil::{
     AnbieterProfil, AuthArt, BASE_URL_VARIABLE, FehlerRegeln, LOKAL_BASE_URL_STANDARD,
-    LOKAL_BASE_URL_VARIABLE, LOKAL_MODELL_STANDARD, NAME_LOKAL, Protokoll, QuotaFehlerRegel,
-    ReasoningRegel, TokenGrenzFeld, ToolMessageForm, UsageArt, Zugriff, anfrage_endpunkt,
-    basis_url_aufloesen, basis_url_ueberschreibung_pruefen, basis_url_ueberschreibung_pruefen_wert,
-    chat_endpunkt, externe_url_pruefen, loopback_url_pruefen, standard_modell_fuer,
+    LOKAL_BASE_URL_VARIABLE, LOKAL_MODELL_STANDARD, NAME_LOKAL, ProfileError, Protokoll,
+    QuotaFehlerRegel, ReasoningRegel, TokenGrenzFeld, ToolMessageForm, UsageArt, Zugriff,
+    anfrage_endpunkt, basis_url_aufloesen, basis_url_ueberschreibung_pruefen,
+    basis_url_ueberschreibung_pruefen_wert, chat_endpunkt, externe_url_pruefen,
+    loopback_url_pruefen, standard_modell_fuer,
 };
 #[cfg(target_os = "linux")]
 pub use schleife::{

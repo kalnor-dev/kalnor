@@ -1,6 +1,6 @@
 {
   "reason": "valid hex but not the sha256 of the canonical content (effort changed after hashing)",
-  "expect_error": "semantisch: sha",
+  "expect_error": "semantic rule violated: sha",
   "document": {
     "schema_version": 0,
     "id": "claude-abo-impl",

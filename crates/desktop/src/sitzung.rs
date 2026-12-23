@@ -112,7 +112,7 @@ pub trait Backend {
 
     /// Ist `id` eine zulaessige Elementkennung dieses Backends? Standard: AT-SPI-Objektpfad
     /// (Linux); Windows und macOS pruefen die Form von `knoten_id`.
-    fn id_pruefen(&self, id: &str) -> Result<(), String> {
+    fn id_pruefen(&self, id: &str) -> Result<(), crate::knoten_id::NodeIdError> {
         id_pruefen(id)
     }
 
@@ -797,7 +797,9 @@ impl<B: Backend> Sitzung<B> {
         self.modus_pruefen(Modus::Hintergrund)?;
         self.tor(now).await?;
         if let Some(w) = wurzel {
-            self.backend.id_pruefen(w).map_err(fehler)?;
+            self.backend
+                .id_pruefen(w)
+                .map_err(|e| fehler(e.to_string()))?;
         }
         let tiefe = tiefe.unwrap_or(STANDARD_TIEFE).clamp(1, MAX_TIEFE);
         self.audit(json!({"werkzeug": "desktop_baum", "wurzel": wurzel, "tiefe": tiefe}))?;
@@ -839,7 +841,9 @@ impl<B: Backend> Sitzung<B> {
     ) -> Ergebnis<Antwort> {
         self.modus_pruefen(Modus::Hintergrund)?;
         self.tor(now).await?;
-        self.backend.id_pruefen(id).map_err(fehler)?;
+        self.backend
+            .id_pruefen(id)
+            .map_err(|e| fehler(e.to_string()))?;
         let k = self.backend.a11y_knoten(id).await?;
         Self::a11y_zugriff(&k)?;
         if k.zustaende.iter().any(|z| z == "disabled") {
@@ -885,7 +889,9 @@ impl<B: Backend> Sitzung<B> {
             )));
         }
         self.tor(now).await?;
-        self.backend.id_pruefen(id).map_err(fehler)?;
+        self.backend
+            .id_pruefen(id)
+            .map_err(|e| fehler(e.to_string()))?;
         let k = self.backend.a11y_knoten(id).await?;
         Self::a11y_zugriff(&k)?;
         if !k.bearbeitbar {
@@ -910,7 +916,9 @@ impl<B: Backend> Sitzung<B> {
             return Err(fehler("wert: endliche Zahl noetig"));
         }
         self.tor(now).await?;
-        self.backend.id_pruefen(id).map_err(fehler)?;
+        self.backend
+            .id_pruefen(id)
+            .map_err(|e| fehler(e.to_string()))?;
         let k = self.backend.a11y_knoten(id).await?;
         Self::a11y_zugriff(&k)?;
         if !k.wert_setzbar {

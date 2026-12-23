@@ -1,6 +1,6 @@
 {
   "reason": "new_revision skips a number",
-  "expect_error": "semantisch",
+  "expect_error": "semantic rule violated",
   "document": {
     "schema_version": 0,
     "entity": "profile",

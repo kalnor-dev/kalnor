@@ -166,7 +166,7 @@ fn http_post(
     if let Some(grund) = abbruch() {
         return Err(grund.to_owned());
     }
-    loopback_url_pruefen(url)?;
+    loopback_url_pruefen(url).map_err(|e| e.to_string())?;
     let rest = url
         .strip_prefix("http://")
         .ok_or_else(|| "nur http auf Loopback".to_owned())?;
@@ -432,7 +432,7 @@ fn verwaltet_passt(server: &Server, modell: &str) -> bool {
 /// "Zustand unbekannt" (Err), nie "entladen".
 fn ollama_geladen(origin: &str, modell: &str) -> Result<bool, String> {
     let url = format!("{origin}/api/ps");
-    loopback_url_pruefen(&url)?;
+    loopback_url_pruefen(&url).map_err(|e| e.to_string())?;
     let mut antwort = agent()
         .get(&url)
         .call()

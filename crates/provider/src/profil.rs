@@ -1,6 +1,77 @@
 //! Anbieterprofil: alle Anbieterunterschiede als Daten, nicht hart verdrahtet.
 
+use std::fmt;
+
+use kalnor_geheimnis::net::AuthorityError;
 use kalnor_sandbox::Vertraulichkeitsklasse;
+
+/// Typed error returned by provider profile and URL validation helpers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProfileError {
+    /// Unknown access level (`none`, `read`, `write`, `exec`).
+    InvalidAccess(String),
+    /// `KALNOR_PROVIDER_BASE_URL` is not a loopback address.
+    InvalidBaseUrlOverride,
+    /// Invalid URL authority or scheme when validating a loopback target.
+    InvalidLoopbackUrl {
+        /// Human-readable reason (without echoing secret values).
+        reason: String,
+        /// Underlying authority parse error.
+        source: AuthorityError,
+    },
+    /// Valid URL authority, but host is not loopback.
+    NotLoopback(String),
+    /// External URL is not absolute (`scheme://host`).
+    MissingScheme,
+    /// External URL contains userinfo (`@`).
+    ContainsUserinfo,
+    /// External URL uses a scheme other than `http` or `https`.
+    UnsupportedScheme,
+    /// Private LAN URL uses `http` with credentials (requires `https`, S1).
+    LanRequiresHttps,
+    /// Public URL uses `http` instead of `https` (S1).
+    ExternalRequiresHttps,
+}
+
+impl fmt::Display for ProfileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ProfileError::InvalidAccess(val) => {
+                write!(
+                    f,
+                    "invalid access: {val} (allowed: none, read, write, exec)"
+                )
+            }
+            ProfileError::InvalidBaseUrlOverride => write!(
+                f,
+                "{BASE_URL_VARIABLE} must be a loopback address (127.0.0.0/8, ::1, localhost); variable is not applied"
+            ),
+            ProfileError::InvalidLoopbackUrl { reason, .. } => f.write_str(reason),
+            ProfileError::NotLoopback(url) => write!(
+                f,
+                "address {url} is not loopback; local class only allows 127.0.0.0/8, ::1, and localhost"
+            ),
+            ProfileError::MissingScheme => f.write_str("is not an absolute URL"),
+            ProfileError::ContainsUserinfo => f.write_str("must not contain credentials"),
+            ProfileError::UnsupportedScheme => f.write_str("must be http or https"),
+            ProfileError::LanRequiresHttps => f.write_str(
+                "may only be reached on the LAN via https or with auth.kind none over http (S1)",
+            ),
+            ProfileError::ExternalRequiresHttps => f.write_str(
+                "requires https (http only for loopback and private address literals, S1)",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ProfileError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ProfileError::InvalidLoopbackUrl { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
 
 /// Generische Basis-URL-Ueberschreibung; gedacht fuer Integrationstests und `kalnor selftest`.
 /// Gilt in jedem Build nur mit Loopback-Adresse ([`basis_url_ueberschreibung_pruefen`]).
@@ -28,16 +99,17 @@ pub enum Zugriff {
 }
 
 impl Zugriff {
-    /// Parst den CLI-Wert; Standard ist `lesen`.
-    pub fn parsen(wert: Option<&str>) -> Result<Zugriff, String> {
+    /// Parses the CLI access level; default is `read`.
+    ///
+    /// # Errors
+    /// Returns [`ProfileError::InvalidAccess`] for unknown values.
+    pub fn parsen(wert: Option<&str>) -> Result<Zugriff, ProfileError> {
         match wert {
             None | Some("read") => Ok(Zugriff::Lesen),
             Some("none") => Ok(Zugriff::Kein),
             Some("write") => Ok(Zugriff::Schreiben),
             Some("exec") => Ok(Zugriff::Ausfuehren),
-            Some(anderer) => Err(format!(
-                "ungültiger Zugriff: {anderer} (erlaubt: none, read, write, exec)"
-            )),
+            Some(anderer) => Err(ProfileError::InvalidAccess(anderer.to_owned())),
         }
     }
 
@@ -376,12 +448,13 @@ impl AnbieterProfil {
     }
 }
 
-/// Basis-URL eines eingebetteten Registry-Anbieters: `KALNOR_PROVIDER_BASE_URL` (nur Loopback,
-/// [`basis_url_ueberschreibung_pruefen`]) hat Vorrang, dann `<ID>_BASE_URL` (`DEEPSEEK_BASE_URL`,
-/// `KIMI_BASE_URL`), sonst die `base_url` des Eintrags (`standard`). Der Aufrufer ruft das nur
-/// fuer eingebettete Eintraege auf (K-C). Eine Loopback-fremde `KALNOR_PROVIDER_BASE_URL` ist
-/// ein Fehler, nie ein Rueckfall.
-pub fn basis_url_aufloesen(anbieter: &str, standard: &str) -> Result<String, String> {
+/// Resolves the base URL of a built-in registry provider: `KALNOR_PROVIDER_BASE_URL`
+/// (loopback only, [`basis_url_ueberschreibung_pruefen`]) takes precedence, then
+/// `<ID>_BASE_URL`, then `standard`.
+///
+/// # Errors
+/// Returns [`ProfileError::InvalidBaseUrlOverride`] if `KALNOR_PROVIDER_BASE_URL` is not loopback.
+pub fn basis_url_aufloesen(anbieter: &str, standard: &str) -> Result<String, ProfileError> {
     basis_url_ueberschreibung_pruefen()?;
     let variable = format!("{}_BASE_URL", anbieter.to_uppercase());
     let url = std::env::var(BASE_URL_VARIABLE)
@@ -396,23 +469,24 @@ pub fn basis_url_aufloesen(anbieter: &str, standard: &str) -> Result<String, Str
     Ok(url)
 }
 
-/// Prueft die generische Ueberschreibung `KALNOR_PROVIDER_BASE_URL` (E7): gesetzt und nicht
-/// leer heisst Loopback-Adresse (127.0.0.0/8, `::1`, `localhost`), sonst Fehler; nie ein stiller
-/// Rueckfall auf den Standard. Ein Schluessel geht damit nie an einen fremden Host, der ueber
-/// diese Variable eingeschleust wurde. Die anbieterspezifischen Variablen (`DEEPSEEK_BASE_URL`,
-/// `KIMI_BASE_URL`) bleiben dokumentierte Funktion und sind hiervon nicht betroffen. Der
-/// Fehlertext nennt die Adresse nicht (sie kann Zugangsdaten tragen).
-pub fn basis_url_ueberschreibung_pruefen() -> Result<(), String> {
+/// Validates `KALNOR_PROVIDER_BASE_URL` (E7): when set and non-empty it must be loopback.
+/// Error text never echoes the URL value.
+///
+/// # Errors
+/// Returns [`ProfileError::InvalidBaseUrlOverride`] if the variable is not a loopback address.
+pub fn basis_url_ueberschreibung_pruefen() -> Result<(), ProfileError> {
     basis_url_ueberschreibung_pruefen_wert(std::env::var(BASE_URL_VARIABLE).ok().as_deref())
 }
 
-/// Wie [`basis_url_ueberschreibung_pruefen`] mit dem Wert als Eingabe.
-pub fn basis_url_ueberschreibung_pruefen_wert(wert: Option<&str>) -> Result<(), String> {
+/// Like [`basis_url_ueberschreibung_pruefen`] with an explicit value.
+///
+/// # Errors
+/// Returns [`ProfileError::InvalidBaseUrlOverride`] if `wert` is non-empty and not loopback.
+pub fn basis_url_ueberschreibung_pruefen_wert(wert: Option<&str>) -> Result<(), ProfileError> {
     match wert.filter(|w| !w.is_empty()) {
-        Some(url) if loopback_url_pruefen(url).is_err() => Err(format!(
-            "{BASE_URL_VARIABLE} muss eine Loopback-Adresse sein (127.0.0.0/8, ::1, localhost); \
-             die Variable wird nicht angewendet"
-        )),
+        Some(url) if loopback_url_pruefen(url).is_err() => {
+            Err(ProfileError::InvalidBaseUrlOverride)
+        }
         _ => Ok(()),
     }
 }
@@ -431,25 +505,28 @@ fn lokal_basis_url() -> String {
         .unwrap_or_else(|| LOKAL_BASE_URL_STANDARD.to_owned())
 }
 
-/// Prueft, dass eine URL nur an Loopback geht (127.0.0.0/8, ::1, localhost).
-/// Sicherheitsgrenze der Klasse `local`: alles andere wird abgelehnt, auch
-/// URLs mit Zugangsdaten (`http://127.0.0.1@example.com/`).
-pub fn loopback_url_pruefen(url: &str) -> Result<(), String> {
-    use kalnor_geheimnis::net::{AuthorityError, is_loopback_host, parse_authority};
-    let auth = parse_authority(url).map_err(|err| match err {
-        AuthorityError::MissingScheme | AuthorityError::InvalidScheme => {
-            format!("Adresse {url} ist nicht http(s)")
-        }
-        AuthorityError::ContainsUserinfo => format!("Adresse {url} enthält Zugangsdaten"),
-        AuthorityError::InvalidPort => format!("Adresse {url} hat einen ungültigen Port"),
-        _ => format!("Adresse {url} ist ungültig"),
+/// Ensures a URL targets loopback only (127.0.0.0/8, ::1, localhost).
+/// Trust boundary for the `local` class; rejects credentials in URLs.
+///
+/// # Errors
+/// Returns [`ProfileError::InvalidLoopbackUrl`] or [`ProfileError::NotLoopback`].
+pub fn loopback_url_pruefen(url: &str) -> Result<(), ProfileError> {
+    use kalnor_geheimnis::net::{is_loopback_host, parse_authority};
+    let auth = parse_authority(url).map_err(|source| {
+        let reason = match source {
+            AuthorityError::MissingScheme | AuthorityError::InvalidScheme => {
+                format!("address {url} is not http(s)")
+            }
+            AuthorityError::ContainsUserinfo => format!("address {url} contains credentials"),
+            AuthorityError::InvalidPort => format!("address {url} has an invalid port"),
+            _ => format!("address {url} is invalid"),
+        };
+        ProfileError::InvalidLoopbackUrl { reason, source }
     })?;
     if is_loopback_host(&auth.host) {
         Ok(())
     } else {
-        Err(format!(
-            "Adresse {url} ist nicht Loopback; die Klasse local erlaubt nur 127.0.0.0/8, ::1 und localhost"
-        ))
+        Err(ProfileError::NotLoopback(url.to_owned()))
     }
 }
 
@@ -466,36 +543,32 @@ fn privates_literal(url: &str) -> bool {
         .is_ok_and(kalnor_geheimnis::net::is_lan_literal_ip)
 }
 
-/// S1 fuer Ziele der Klasse `external`: `https` Pflicht; `http` nur an Loopback (auch mit
-/// Schluessel, der Verkehr verlaesst den Rechner nicht) und, ohne Schluessel
-/// (`mit_schluessel: false`), an private Adressliterale. Keine Zugangsdaten in der Adresse.
-/// Der Fehlertext nennt die Adresse nie. Gilt im Lader und vor jedem Lauf und jeder Anfrage.
-pub fn externe_url_pruefen(url: &str, mit_schluessel: bool) -> Result<(), String> {
-    let (schema, rest) = url
-        .split_once("://")
-        .ok_or_else(|| "ist keine absolute URL".to_owned())?;
+/// S1 transport policy for `external` targets: `https` required; `http` only for loopback
+/// or (without credentials) private address literals. Never echoes the URL in error text.
+///
+/// # Errors
+/// Returns a [`ProfileError`] variant if the URL violates the S1 policy.
+pub fn externe_url_pruefen(url: &str, mit_schluessel: bool) -> Result<(), ProfileError> {
+    let (schema, rest) = url.split_once("://").ok_or(ProfileError::MissingScheme)?;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     if authority.contains('@') {
-        return Err("darf keine Zugangsdaten enthalten".to_owned());
+        return Err(ProfileError::ContainsUserinfo);
     }
     match schema {
         "https" => return Ok(()),
         "http" => {}
-        _ => return Err("muss http oder https sein".to_owned()),
+        _ => return Err(ProfileError::UnsupportedScheme),
     }
     if loopback_url_pruefen(url).is_ok() {
         return Ok(());
     }
     if privates_literal(url) {
         if mit_schluessel {
-            return Err(
-                "darf im LAN nur mit https oder mit auth.kind none über http angesprochen werden (S1)"
-                    .to_owned(),
-            );
+            return Err(ProfileError::LanRequiresHttps);
         }
         return Ok(());
     }
-    Err("braucht https (http nur für Loopback und private Adressliterale, S1)".to_owned())
+    Err(ProfileError::ExternalRequiresHttps)
 }
 
 /// Baut die Basis-URL fuer den `/chat/completions`-Endpunkt.
@@ -553,7 +626,7 @@ mod url_tests {
                 externe_url_pruefen(url, false).is_ok(),
                 "{url} ohne Schluessel"
             );
-            let f = externe_url_pruefen(url, true).unwrap_err();
+            let f = externe_url_pruefen(url, true).unwrap_err().to_string();
             assert!(f.contains("S1"), "{url}: {f}");
             assert!(!f.contains(url), "Meldung nennt die Adresse: {f}");
         }

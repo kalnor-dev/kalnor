@@ -1,6 +1,6 @@
 {
   "reason": "chosen null although candidate a was not filtered out",
-  "expect_error": "semantisch: routing",
+  "expect_error": "semantic rule violated: routing",
   "document": {
     "schema_version": 0,
     "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
