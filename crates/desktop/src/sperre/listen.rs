@@ -238,6 +238,24 @@ pub const VORGABE_WINDOWS: &[Gruppe] = &[
         ],
         praefix: &["microsoft.copilot", "openai.chatgpt", "anthropic.claude"],
     },
+    Gruppe {
+        name: "ide",
+        titel: "IDEs mit Terminal",
+        exakt: &[
+            "idea64.exe",
+            "pycharm64.exe",
+            "clion64.exe",
+            "rustrover64.exe",
+            "webstorm64.exe",
+            "goland64.exe",
+            "rider64.exe",
+            "phpstorm64.exe",
+            "rubymine64.exe",
+            "datagrip64.exe",
+            "devenv.exe",
+        ],
+        praefix: &["jetbrains-"],
+    },
 ];
 
 pub const FEST_MACOS: &[Gruppe] = &[
@@ -411,5 +429,11 @@ pub const VORGABE_MACOS: &[Gruppe] = &[
         titel: "Finder (Dateimanager und Desktop)",
         exakt: &["com.apple.finder"],
         praefix: &[],
+    },
+    Gruppe {
+        name: "ide",
+        titel: "IDEs mit Terminal",
+        exakt: &["com.apple.dt.xcode"],
+        praefix: &["com.jetbrains."],
     },
 ];

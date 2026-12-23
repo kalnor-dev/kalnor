@@ -29,7 +29,8 @@ use objc2::msg_send;
 use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
 
 use crate::a11y::{
-    App, Grenzen, Knoten, MAX_KINDER, MAX_TEXT, ROLLE_PASSWORT, bereinigt, ist_passwort,
+    App, Grenzen, Knoten, MAX_KINDER, MAX_TEXT, ROLLE_PASSWORT, bereinigt, gesperrt_grund,
+    ist_gesperrter_knoten,
 };
 use crate::fehler::{Ergebnis, fehler};
 use crate::fenster::Fenster;
@@ -236,7 +237,7 @@ fn rollen_und_name(el: AXUIElementRef) -> (u32, String, String) {
 
 fn knoten_eigenschaften(el: AXUIElementRef, kid: &KnotenId) -> Knoten {
     let (rolle_nr, rolle, name) = rollen_und_name(el);
-    let geheim = ist_passwort(rolle_nr, &rolle, &name);
+    let geheim = ist_gesperrter_knoten(rolle_nr, &rolle, &name);
 
     let mut zustaende = Vec::new();
     if ax_bool(el, kAXEnabledAttribute) == Some(false) {
@@ -304,7 +305,7 @@ fn knoten_eigenschaften(el: AXUIElementRef, kid: &KnotenId) -> Knoten {
 
 fn baum_rekursiv(el: AXUIElementRef, kid: &KnotenId, tiefe: usize, budget: &mut usize) -> Knoten {
     let mut k = knoten_eigenschaften(el, kid);
-    if ist_passwort(k.rolle_nr, &k.rolle, &k.name) || tiefe == 0 || *budget == 0 {
+    if ist_gesperrter_knoten(k.rolle_nr, &k.rolle, &k.name) || tiefe == 0 || *budget == 0 {
         return k;
     }
     for (idx, kind) in sichtbare_kinder(el).into_iter().enumerate() {
@@ -330,8 +331,8 @@ fn element_aufloesen(gebunden_pid: u32, id: &str) -> Ergebnis<(AxElement, Knoten
         .ok_or_else(|| fehler("App ist ueber AXUIElement nicht erreichbar"))?;
     for &schritt in &kid.weg {
         let (rolle_nr, rolle, name) = rollen_und_name(akt.raw());
-        if ist_passwort(rolle_nr, &rolle, &name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(rolle_nr, &rolle, &name) {
+            return Err(fehler(grund));
         }
         let kinder = sichtbare_kinder(akt.raw());
         akt = kinder.into_iter().nth(schritt as usize).ok_or_else(|| {
@@ -546,8 +547,8 @@ impl Backend for MacOsBackend {
     async fn a11y_aktion(&mut self, id: &str, index: usize) -> Ergebnis<bool> {
         let pid = self.pid()?;
         let (el, k) = element_aufloesen(pid, id)?;
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         let aktionen = ax_aktionen(el.raw());
         let Some((_, ax_name)) = aktionen.get(index) else {
@@ -563,8 +564,8 @@ impl Backend for MacOsBackend {
     async fn a11y_text_setzen(&mut self, id: &str, text: &str) -> Ergebnis<bool> {
         let pid = self.pid()?;
         let (el, k) = element_aufloesen(pid, id)?;
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         if !ax_setzbar(el.raw(), kAXValueAttribute) {
             return Err(fehler("Element ist nicht bearbeitbar"));
@@ -581,8 +582,8 @@ impl Backend for MacOsBackend {
     async fn a11y_wert_setzen(&mut self, id: &str, wert: f64) -> Ergebnis<()> {
         let pid = self.pid()?;
         let (el, k) = element_aufloesen(pid, id)?;
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         if !ax_setzbar(el.raw(), kAXValueAttribute) {
             return Err(fehler("Element hat keinen setzbaren Wert"));

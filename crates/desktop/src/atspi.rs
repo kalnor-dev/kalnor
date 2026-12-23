@@ -13,7 +13,7 @@ use zbus::Connection;
 use zbus::OwnedObjectPath;
 use zbus::proxy::{Builder, CacheProperties, Proxy};
 
-use crate::a11y::{App, Grenzen, Knoten, MAX_KINDER, MAX_TEXT, ist_passwort};
+use crate::a11y::{App, Grenzen, Knoten, MAX_KINDER, MAX_TEXT, ist_gesperrter_knoten};
 use crate::fehler::{Ergebnis, fehler};
 use crate::fenster::Fenster;
 
@@ -320,7 +320,7 @@ fn lesen<'a>(
                 .and_then(Result::ok)
                 .unwrap_or_default();
         let hat = |s: &str| schnittstellen.iter().any(|x| x == s);
-        let geheim = ist_passwort(rolle_nr, &rolle, &name);
+        let geheim = ist_gesperrter_knoten(rolle_nr, &rolle, &name);
         let mut k = Knoten {
             id: pfad.to_owned(),
             rolle_nr,
@@ -337,7 +337,7 @@ fn lesen<'a>(
         if !alle.contains(&"enabled") && !alle.contains(&"sensitive") {
             k.zustaende.push("disabled".to_owned());
         }
-        if hat(ACTION) {
+        if !geheim && hat(ACTION) {
             let p = a.proxy(bus, pfad, ACTION).await?;
             let l: Vec<(String, String, String)> =
                 tokio::time::timeout(FRIST, p.call("GetActions", &()))
@@ -378,7 +378,7 @@ fn lesen<'a>(
             }
         }
         let sichtbar = wurzel || alle.contains(&"showing");
-        if tiefe > 0 && sichtbar && Instant::now() < ende {
+        if !geheim && tiefe > 0 && sichtbar && Instant::now() < ende {
             let kinder: Vec<(String, OwnedObjectPath)> =
                 tokio::time::timeout(FRIST, acc.call("GetChildren", &()))
                     .await

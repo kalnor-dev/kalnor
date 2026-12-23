@@ -1,9 +1,10 @@
 //! Hintergrund-Weg ueber die Barrierefreiheits-Schnittstelle des Systems: Datentypen und reine
-//! Logik (Passwortfelder, Kuerzen, Aktionsnamen), fuer alle Systeme gleich. Die echte Anbindung
-//! steht je System in `atspi.rs` (Linux), `windows/` (UI Automation) und `macos/` (AXUIElement), die
-//! Pruefungen in `sitzung.rs`. Kein Fokuswechsel, kein Portal. Backends ausserhalb von AT-SPI setzen
-//! `rolle_nr = ROLLE_PASSWORT` und liefern keinen Wert, wenn das System ein Passwortfeld meldet
-//! (UIA `IsPassword`, AX-Unterrolle `AXSecureTextField`).
+//! Logik (Passwortfelder, eingebettete Terminals, Kuerzen, Aktionsnamen), fuer alle Systeme gleich.
+//! Die echte Anbindung steht je System in `atspi.rs` (Linux), `windows/` (UI Automation) und
+//! `macos/` (AXUIElement), die Pruefungen in `sitzung.rs`. Kein Fokuswechsel, kein Portal. Backends
+//! ausserhalb von AT-SPI setzen `rolle_nr = ROLLE_PASSWORT` und liefern keinen Wert, wenn das System
+//! ein Passwortfeld meldet (UIA `IsPassword`, AX-Unterrolle `AXSecureTextField`). Eingebettete
+//! Terminals werden ueber `ROLLE_TERMINAL` oder einen Rollennamen mit `terminal` blockiert.
 
 use serde_json::{Value, json};
 
@@ -17,6 +18,9 @@ pub const MAX_SETZ_TEXT: usize = 2000;
 
 /// AT-SPI-Rolle `ATSPI_ROLE_PASSWORD_TEXT`.
 pub const ROLLE_PASSWORT: u32 = 40;
+
+/// AT-SPI-Rolle `ATSPI_ROLE_TERMINAL`.
+pub const ROLLE_TERMINAL: u32 = 59;
 
 /// Ein Knoten des Barrierefreiheitsbaums (roh, vom Backend).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -70,6 +74,35 @@ pub fn ist_passwort(rolle_nr: u32, rolle: &str, name: &str) -> bool {
     }
     let n = name.to_lowercase();
     NAMEN_GEHEIM.iter().any(|w| n.contains(w))
+}
+
+/// Returns `true` when the accessibility role denotes an embedded terminal widget.
+///
+/// Intentionally inspects only `rolle_nr` and `rolle` (never `name`) so controls like
+/// `"Close Terminal"` with role `"push button"` remain usable.
+#[must_use]
+pub fn ist_terminal(rolle_nr: u32, rolle: &str) -> bool {
+    rolle_nr == ROLLE_TERMINAL || rolle.trim().to_ascii_lowercase().contains("terminal")
+}
+
+/// Returns `true` when an accessibility node must never be read, traversed, or acted upon
+/// (password fields and embedded terminal widgets).
+#[must_use]
+pub fn ist_gesperrter_knoten(rolle_nr: u32, rolle: &str, name: &str) -> bool {
+    ist_passwort(rolle_nr, rolle, name) || ist_terminal(rolle_nr, rolle)
+}
+
+/// Returns the blocking reason string if an accessibility node is blocked (password field or
+/// embedded terminal widget), or `None` when access is permitted.
+#[must_use]
+pub fn gesperrt_grund(rolle_nr: u32, rolle: &str, name: &str) -> Option<&'static str> {
+    if ist_passwort(rolle_nr, rolle, name) {
+        Some("Passwortfeld: nie gelesen oder beschrieben")
+    } else if ist_terminal(rolle_nr, rolle) {
+        Some("Terminal: nie gelesen oder beschrieben")
+    } else {
+        None
+    }
 }
 
 /// Text fuer das Modell: ohne Steuerzeichen, gekuerzt.
@@ -138,25 +171,23 @@ pub fn baum_json(k: &Knoten, tiefe: usize) -> (Value, usize) {
 
 fn knoten_json(k: &Knoten, tiefe: usize, zaehler: &mut usize) -> Value {
     *zaehler += 1;
-    let geheim = ist_passwort(k.rolle_nr, &k.rolle, &k.name);
+    let grund = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name);
+    let gesperrt = grund.is_some();
     let mut o = serde_json::Map::new();
     o.insert("id".into(), json!(k.id));
     o.insert("rolle".into(), json!(bereinigt(&k.rolle, 40)));
     if !k.name.is_empty() {
         o.insert("name".into(), json!(bereinigt(&k.name, MAX_TEXT)));
     }
-    if geheim {
-        o.insert(
-            "gesperrt".into(),
-            json!("Passwortfeld: nie gelesen oder beschrieben"),
-        );
+    if let Some(g) = grund {
+        o.insert("gesperrt".into(), json!(g));
     } else if let Some(w) = &k.wert {
         o.insert("wert".into(), json!(bereinigt(w, MAX_TEXT)));
     }
     if !k.zustaende.is_empty() {
         o.insert("zustaende".into(), json!(k.zustaende));
     }
-    if !k.aktionen.is_empty() {
+    if !gesperrt && !k.aktionen.is_empty() {
         o.insert(
             "aktionen".into(),
             json!(
@@ -167,13 +198,13 @@ fn knoten_json(k: &Knoten, tiefe: usize, zaehler: &mut usize) -> Value {
             ),
         );
     }
-    if k.bearbeitbar && !geheim {
+    if k.bearbeitbar && !gesperrt {
         o.insert("text_setzbar".into(), json!(true));
     }
-    if k.wert_setzbar && !geheim {
+    if k.wert_setzbar && !gesperrt {
         o.insert("wert_setzbar".into(), json!(true));
     }
-    if !k.kinder.is_empty() {
+    if !gesperrt && !k.kinder.is_empty() {
         if tiefe == 0 {
             o.insert("kinder_gekuerzt".into(), json!(k.kinder.len()));
         } else {
@@ -255,5 +286,40 @@ mod tests {
         assert!(text.contains("\"name\":\"x y\""));
         let (v, _) = baum_json(&wurzel, 0);
         assert!(v.to_string().contains("kinder_gekuerzt"));
+    }
+
+    #[test]
+    fn terminal_nach_rolle_und_nummer() {
+        assert!(ist_terminal(ROLLE_TERMINAL, "irgendwas"));
+        assert!(ist_terminal(59, ""));
+        assert!(ist_terminal(0, "terminal"));
+        assert!(ist_terminal(0, "AXTerminal"));
+        assert!(ist_terminal(0, " Terminal "));
+        assert!(!ist_terminal(0, "push button"));
+        assert!(!ist_gesperrter_knoten(0, "push button", "Close Terminal"));
+        assert_eq!(
+            gesperrt_grund(ROLLE_TERMINAL, "unknown", ""),
+            Some("Terminal: nie gelesen oder beschrieben")
+        );
+    }
+
+    #[test]
+    fn baum_json_sperrt_terminal_und_kinder() {
+        let mut term = k("/org/a11y/atspi/accessible/3", "terminal", "Konsole");
+        term.wert = Some("secret output".into());
+        term.bearbeitbar = true;
+        term.aktionen = vec!["focus".into()];
+        let mut kind = k("/org/a11y/atspi/accessible/4", "text", "Prompt");
+        kind.wert = Some("$ env".into());
+        term.kinder = vec![kind];
+        let (v, n) = baum_json(&term, 3);
+        let text = v.to_string();
+        assert_eq!(n, 1);
+        assert!(text.contains("Terminal: nie gelesen oder beschrieben"));
+        assert!(!text.contains("secret output"));
+        assert!(!text.contains("aktionen"));
+        assert!(!text.contains("text_setzbar"));
+        assert!(!text.contains("kinder"));
+        assert!(!text.contains("$ env"));
     }
 }

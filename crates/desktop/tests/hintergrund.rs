@@ -155,6 +155,12 @@ fn baum() -> (Knoten, HashMap<String, Knoten>) {
     let mut aus = kn(7, "push button", "Aus");
     aus.aktionen = vec!["Press".into()];
     aus.zustaende = vec!["disabled".into()];
+    let mut term = kn(8, "terminal", "Konsole");
+    term.rolle_nr = kalnor_desktop::a11y::ROLLE_TERMINAL;
+    term.wert = Some("secret-term-output".into());
+    term.bearbeitbar = true;
+    term.wert_setzbar = true;
+    term.aktionen = vec!["SetFocus".into()];
     let mut wurzel = kn(1, "frame", "Rechner");
     wurzel.kinder = vec![
         taste.clone(),
@@ -163,9 +169,10 @@ fn baum() -> (Knoten, HashMap<String, Knoten>) {
         feld.clone(),
         regler.clone(),
         aus.clone(),
+        term.clone(),
     ];
     let mut karte = HashMap::new();
-    for k in [wurzel.clone(), taste, anzeige, pw, feld, regler, aus] {
+    for k in [wurzel.clone(), taste, anzeige, pw, feld, regler, aus, term] {
         karte.insert(k.id.clone(), k);
     }
     (wurzel, karte)
@@ -313,6 +320,38 @@ async fn passwortfelder_werden_nie_beschrieben_oder_bedient() {
         a.m.log().len(),
         vorher,
         "Backend wurde trotz Sperre aufgerufen"
+    );
+}
+
+#[tokio::test]
+async fn eingebettete_terminals_werden_nie_gelesen_oder_bedient() {
+    let mut a = laufend(None).await;
+    let t = text(a.s.baum(None, None, a.t0).await.unwrap());
+    assert!(!t.contains("secret-term-output"), "Terminal im Baum: {t}");
+    assert!(t.contains("Terminal: nie gelesen oder beschrieben"), "{t}");
+    let vorher = a.m.log().len();
+    let e =
+        a.s.text_setzen(&id(8), "rm -rf /", a.t0)
+            .await
+            .unwrap_err()
+            .to_string();
+    assert!(e.contains("Terminal"), "{e}");
+    let e =
+        a.s.aktion(&id(8), None, a.t0)
+            .await
+            .unwrap_err()
+            .to_string();
+    assert!(e.contains("Terminal"), "{e}");
+    let e =
+        a.s.wert_setzen(&id(8), 1.0, a.t0)
+            .await
+            .unwrap_err()
+            .to_string();
+    assert!(e.contains("Terminal"), "{e}");
+    assert_eq!(
+        a.m.log().len(),
+        vorher,
+        "Backend wurde trotz Terminal-Sperre aufgerufen"
     );
 }
 

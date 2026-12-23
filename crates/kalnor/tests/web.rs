@@ -15592,7 +15592,7 @@ fn desktop_einstellungen_post_modus_listen_und_laufende_apps() {
     };
     assert_eq!(
         namen(&leer, "preset"),
-        ["browser", "mail", "messenger", "finanz", "ki"]
+        ["browser", "mail", "messenger", "finanz", "ki", "ide"]
     );
     assert!(namen(&leer, "fixed").contains(&"shell".to_owned()));
     let fest_ids: Vec<&str> = leer["fixed"]

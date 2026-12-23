@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 use crate::a11y::{
     App as A11yApp, Grenzen, Knoten, MAX_KNOTEN, MAX_SETZ_TEXT, MAX_TIEFE, STANDARD_TIEFE,
-    aktion_waehlen, baum_json, bereinigt, id_pruefen, ist_passwort,
+    aktion_waehlen, baum_json, bereinigt, gesperrt_grund, id_pruefen,
 };
 use crate::bild::{PNG_MAX, zu_png};
 use crate::eingabe::{
@@ -780,10 +780,10 @@ impl<B: Backend> Sitzung<B> {
         )))
     }
 
-    /// Zugriff auf ein Element: nie auf Passwortfelder.
+    /// Zugriff auf ein Element: nie auf Passwortfelder oder Terminals.
     fn a11y_zugriff(k: &Knoten) -> Ergebnis<()> {
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         Ok(())
     }

@@ -49,7 +49,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, BSTR, Interface, PWSTR};
 
 use crate::a11y::{
-    App, Grenzen, Knoten, MAX_KINDER, MAX_TEXT, ROLLE_PASSWORT, bereinigt, ist_passwort,
+    App, Grenzen, Knoten, MAX_KINDER, MAX_TEXT, ROLLE_PASSWORT, bereinigt, gesperrt_grund,
+    ist_gesperrter_knoten,
 };
 use crate::fehler::{Ergebnis, fehler};
 use crate::fenster::Fenster;
@@ -403,7 +404,7 @@ fn element_rollen_info(el: &IUIAutomationElement) -> (u32, String, String) {
 
 fn knoten_eigenschaften(el: &IUIAutomationElement, kid: &KnotenId) -> Knoten {
     let (rolle_nr, rolle, name) = element_rollen_info(el);
-    let geheim = ist_passwort(rolle_nr, &rolle, &name);
+    let geheim = ist_gesperrter_knoten(rolle_nr, &rolle, &name);
 
     let mut zustaende = Vec::new();
     // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
@@ -530,7 +531,7 @@ fn baum_rekursiv(
     erlaubte_pids: &BTreeSet<u32>,
 ) -> Knoten {
     let mut k = knoten_eigenschaften(el, kid);
-    if ist_passwort(k.rolle_nr, &k.rolle, &k.name) || tiefe == 0 || *budget == 0 {
+    if ist_gesperrter_knoten(k.rolle_nr, &k.rolle, &k.name) || tiefe == 0 || *budget == 0 {
         return k;
     }
     let kinder = sichtbare_kinder(walker, el, erlaubte_pids);
@@ -596,8 +597,8 @@ fn element_aufloesen(
         .map_err(|e| fehler(format!("UI Automation ElementFromHandle: {e}")))?;
     for &schritt in &kid.weg {
         let (rolle_nr, rolle, name) = element_rollen_info(&akt);
-        if ist_passwort(rolle_nr, &rolle, &name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(rolle_nr, &rolle, &name) {
+            return Err(fehler(grund));
         }
         let kinder = sichtbare_kinder(walker, &akt, &walk_pids);
         akt = kinder.into_iter().nth(schritt as usize).ok_or_else(|| {
@@ -754,8 +755,8 @@ impl Backend for WindowsBackend {
         let pids = pids.clone();
         let (uia, walker) = uia_starten()?;
         let (el, k) = element_aufloesen(&uia, &walker, id, haupt_anker, &pids)?;
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         let Some(name) = k.aktionen.get(index).map(String::as_str) else {
             return Err(fehler("Aktionsindex ungueltig"));
@@ -807,8 +808,8 @@ impl Backend for WindowsBackend {
         let pids = pids.clone();
         let (uia, walker) = uia_starten()?;
         let (el, k) = element_aufloesen(&uia, &walker, id, haupt_anker, &pids)?;
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         let vp = pattern::<IUIAutomationValuePattern>(&el, UIA_ValuePatternId)
             .ok_or_else(|| fehler("Element unterstuetzt kein ValuePattern"))?;
@@ -828,8 +829,8 @@ impl Backend for WindowsBackend {
         let pids = pids.clone();
         let (uia, walker) = uia_starten()?;
         let (el, k) = element_aufloesen(&uia, &walker, id, haupt_anker, &pids)?;
-        if ist_passwort(k.rolle_nr, &k.rolle, &k.name) {
-            return Err(fehler("Passwortfeld: nie gelesen oder beschrieben"));
+        if let Some(grund) = gesperrt_grund(k.rolle_nr, &k.rolle, &k.name) {
+            return Err(fehler(grund));
         }
         if let Some(rv) = pattern::<IUIAutomationRangeValuePattern>(&el, UIA_RangeValuePatternId) {
             // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
