@@ -13,12 +13,16 @@ use crate::fehler::Fehler;
 /// Einstufung eines Servers nach der Trifecta-Regel.
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Einstufung {
+    /// Ob keine explizite Einstufung vorlag (dann gelten alle drei Risiken als gesetzt).
     #[serde(skip)]
     pub unbekannt: bool,
+    /// Ob der Server private oder vertrauliche Daten liefern kann.
     #[serde(rename = "provides_private")]
     pub liefert_privates: bool,
+    /// Ob der Server nicht vertrauenswuerdige Fremddaten liefern kann.
     #[serde(rename = "provides_untrusted")]
     pub liefert_fremdes: bool,
+    /// Ob der Server Daten nach aussen senden oder Seiteneffekte ausloesen kann.
     #[serde(rename = "can_send")]
     pub kann_senden: bool,
 }
@@ -118,9 +122,12 @@ struct Pruefung {
 /// Ein Skill mit Name, Beschreibung und Ordner.
 #[derive(Serialize, Clone, Debug)]
 pub struct Skill {
+    /// Name des Skills aus dem Frontmatter.
     pub name: String,
+    /// Kurzbeschreibung aus dem Frontmatter.
     #[serde(rename = "description")]
     pub beschreibung: String,
+    /// Pfad zum Verzeichnis dieses Skills.
     #[serde(skip)]
     pub ordner: PathBuf,
 }
@@ -181,19 +188,26 @@ fn enthaelt(wert: Option<&Value>, gesucht: &str) -> bool {
 /// Pfade und Konfiguration des Katalogs, ohne die Registry zu lesen.
 #[derive(Debug)]
 pub struct KatalogPfade {
+    /// Home-Verzeichnis des aktuellen Nutzers.
     pub home: PathBuf,
+    /// Geladener Inhalt von `catalog.v1.json` (oder `Value::Null`).
     pub konfig: Value,
+    /// Aufgeloester Pfad zur `environment.json`-Registry.
     pub registry_pfad: PathBuf,
     /// Woher der Registry-Pfad stammt.
     pub registry_quelle: RegistryQuelle,
+    /// Verzeichnis der `environment.json` (`env/` oder `ai/`).
     pub ai: PathBuf,
+    /// Elternverzeichnis des Umgebungsordners (typisch das Repo).
     pub repo: PathBuf,
 }
 
 /// Quelle des Registry-Pfads: `catalog.v1.json` (`konfig`), `~/.config/aios/repo` (`aios`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RegistryQuelle {
+    /// Aus `catalog.v1.json`, `sources.json:env_dir` oder dem Konfigurationsordner.
     Konfig,
+    /// Aus dem Uebergangsverweis `~/.config/aios/repo`.
     Aios,
 }
 
@@ -246,6 +260,11 @@ fn normalisiere_registry_pfad(pfad: PathBuf) -> PathBuf {
 impl KatalogPfade {
     /// Wie [`Self::laden`], aber ohne eingerichtete Registry `Ok(None)` (ungueltige oder
     /// unlesbare Konfiguration bleibt ein Fehler).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn `HOME` fehlt oder die Katalogkonfiguration unlesbar bzw.
+    /// ungueltig ist.
     pub fn laden_wenn_eingerichtet() -> Result<Option<Self>, Fehler> {
         match Self::laden() {
             Ok(pfade) => Ok(Some(pfade)),
@@ -256,6 +275,11 @@ impl KatalogPfade {
 
     /// Liest `catalog.v1.json` (fehlt sie, gelten `~/.config/aios/repo`, `env_dir` und
     /// `<konfig_dir>/environment.json`; ohne Quelle Fehler).
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn `HOME` fehlt, `catalog.v1.json` unlesbar oder ungueltig ist
+    /// oder keine Registry-Quelle gefunden wird.
     pub fn laden() -> Result<Self, Fehler> {
         let home = std::env::var_os("HOME")
             .filter(|s| !s.is_empty())
@@ -372,6 +396,10 @@ impl KatalogPfade {
     }
 
     /// Alle Skills (Name und Beschreibung, mit Ordner).
+    ///
+    /// # Errors
+    ///
+    /// Gibt Fehler von [`skills_laden`] weiter.
     pub fn skills(&self) -> Result<Vec<Skill>, Fehler> {
         skills_laden(&self.skill_ordner())
     }
@@ -380,23 +408,36 @@ impl KatalogPfade {
 /// Ein Registry-Eintrag fuer Kalnor samt Einstufung.
 #[derive(Clone, Debug)]
 pub struct ServerInfo {
+    /// Eindeutiger Name des MCP-Servers.
     pub name: String,
+    /// Transportart (`stdio` oder `http`).
     pub transport: String,
+    /// Optionale kurze Beschreibung/Hinweiszeile aus der Registry.
     pub hinweis: Option<String>,
+    /// Sicherheits-Einstufung nach der Trifecta-Regel.
     pub einstufung: Einstufung,
+    /// Roher JSON-Eintrag aus `environment.json`.
     pub eintrag: Value,
 }
 
 /// Registry und Einstufungen.
 #[derive(Debug)]
 pub struct Katalog {
+    /// Aufgeloesete Konfigurations- und Registry-Pfade.
     pub pfade: KatalogPfade,
+    /// Geparster Inhalt von `environment.json`.
     pub registry: Value,
+    /// Aktives Maschinenprofil (Standard: `"desktop"`).
     pub profil: String,
 }
 
 impl Katalog {
     /// Laedt Konfiguration und Registry.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn die Katalogpfade nicht geladen werden koennen oder
+    /// `environment.json` fehlt bzw. ungueltig ist.
     pub fn laden() -> Result<Self, Fehler> {
         let pfade = KatalogPfade::laden()?;
         let registry = json_datei(
@@ -418,6 +459,10 @@ impl Katalog {
 
     /// Alle Registry-Namen und die fuer Kalnor geltenden Server (Eintrag mit
     /// `agents` native und eingestelltem Profil), nach Name sortiert.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn das Feld `mcp` in der Registry fehlt oder kein Array/Objekt ist.
     pub fn server(&self) -> Result<(BTreeSet<String>, Vec<ServerInfo>), Fehler> {
         let mcp = self
             .registry
@@ -524,6 +569,10 @@ impl Katalog {
     /// Prueft, dass `command` und `args` eines stdio-Servers keinen `${NAME}`-
     /// Platzhalter enthalten: Argumente stehen in der Prozessliste (`/proc/<pid>/cmdline`)
     /// und waeren fuer jeden Prozess lesbar. Geheimnisse gehoeren nur in `env`.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn `command` oder `args` eines stdio-Servers `${` enthaelt.
     pub fn args_pruefen(info: &ServerInfo) -> Result<(), String> {
         if info.transport != "stdio" {
             return Ok(());
@@ -577,6 +626,11 @@ impl Katalog {
     /// seinen Variablen. Mit `beitritt` (Kalnor-Programm, cgroup-Pfad) tritt der
     /// Prozess ueber das Trampolin der Lauf-cgroup bei. Fehlertexte enthalten nie
     /// Werte aus den Geheimnissen, nur Variablennamen.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn Platzhalter in `command`/`args` stehen, Pflichtfelder oder
+    /// Geheimnisvariablen fehlen, der Transport nicht unterstuetzt wird oder der Start fehlschlaegt.
     pub fn client_oeffnen(
         &self,
         info: &ServerInfo,
@@ -682,6 +736,10 @@ impl Katalog {
 
 /// Katalog als JSON fuer die Arbeitsflaeche (ohne Server zu starten); die
 /// Beschreibung (`note`) ist auf 200 Zeichen gekuerzt.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Katalog, Serverliste, Skills oder JSON-Konvertierung fehlschlagen.
 pub fn uebersicht() -> Result<Value, Fehler> {
     let katalog = Katalog::laden()?;
     let (_, infos) = katalog.server()?;
@@ -707,6 +765,11 @@ pub fn uebersicht() -> Result<Value, Fehler> {
 }
 
 /// Zeigt den Katalog; geheime Laufzeitwerte sind niemals Teil der Ausgabe.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Katalog, Serverliste, Skills, Abgleich oder JSON-Ausgabe
+/// fehlschlagen.
 pub fn ausfuehren(json: bool, pruefen: bool, abgleich: bool) -> Result<i32, Fehler> {
     let katalog = Katalog::laden()?;
     let (namen, infos) = katalog.server()?;
@@ -926,6 +989,11 @@ fn pruefe_server(
     }
 }
 
+/// Laedt alle gueltigen Skills (`SKILL.md`) aus den angegebenen Verzeichnissen (ohne Symlinks).
+///
+/// # Errors
+///
+/// Gibt derzeit keinen Fehler zurueck; unlesbare oder unsichere Skill-Ordner werden uebersprungen.
 pub fn skills_laden(ordner: &[PathBuf]) -> Result<Vec<Skill>, Fehler> {
     let mut skills = BTreeMap::new();
     for ordner in ordner {

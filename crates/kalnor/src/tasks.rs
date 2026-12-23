@@ -60,9 +60,13 @@ const SPERR_FRIST: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
+    /// Offen und noch nicht uebernommen.
     Open,
+    /// Aktiv von einem Bearbeiter (`owner`) uebernommen.
     InProgress,
+    /// Abgeschlossen.
     Done,
+    /// Explizit blockiert.
     Blocked,
 }
 
@@ -79,6 +83,10 @@ impl TaskStatus {
     }
 
     /// Parst einen Statusnamen.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err(TaskFehler::Bedienung)` zurueck, wenn `text` kein bekannter Status ist.
     pub fn parsen(text: &str) -> Result<Self, TaskFehler> {
         match text.trim() {
             "open" => Ok(TaskStatus::Open),
@@ -101,27 +109,44 @@ impl fmt::Display for TaskStatus {
 /// Ein persistierter Task mit Frontmatter-Metadaten und Markdown-Body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
+    /// Eindeutige Task-ID (`at-<6hex>`).
     pub id: String,
+    /// Einzeiliger Aufgabentitel.
     pub title: String,
+    /// Aktueller Bearbeitungsstatus.
     pub status: TaskStatus,
+    /// IDs vorausgesetzter Tasks.
     pub depends_on: Vec<String>,
+    /// Optionaler Bearbeiter oder Agentenname.
     pub owner: Option<String>,
+    /// Prioritaet (`0..=MAX_PRIORITY`, kleiner ist dringender).
     pub priority: u8,
+    /// Geplante Schreibpfade (relativ zum Repo).
     pub write_paths: Vec<String>,
+    /// Erstellungszeitstempel (ISO-8601).
     pub created_at: String,
+    /// Zeitstempel der letzten Aenderung (ISO-8601).
     pub updated_at: String,
+    /// Markdown-Beschreibungstext des Tasks.
     pub body: String,
 }
 
 /// Eingabe zum Anlegen eines neuen Tasks.
 #[derive(Debug, Clone)]
 pub struct NeuerTask {
+    /// Einzeiliger Aufgabentitel.
     pub title: String,
+    /// Markdown-Beschreibungstext des Tasks.
     pub body: String,
+    /// IDs vorausgesetzter Tasks.
     pub depends_on: Vec<String>,
+    /// Optionaler Bearbeiter oder Agentenname.
     pub owner: Option<String>,
+    /// Prioritaet (`0..=MAX_PRIORITY`).
     pub priority: u8,
+    /// Geplante Schreibpfade (relativ zum Repo).
     pub write_paths: Vec<String>,
+    /// Initialer Bearbeitungsstatus.
     pub status: TaskStatus,
 }
 
@@ -161,6 +186,10 @@ impl fmt::Display for TaskFehler {
 impl std::error::Error for TaskFehler {}
 
 /// Fuehrt `kalnor tasks <subcommand>` aus und liefert den Exitcode.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn das aktuelle Arbeitsverzeichnis nicht ermittelt werden kann.
 pub fn ausfuehren(args: TasksArgs) -> Result<i32, Fehler> {
     let cwd = match args.cwd {
         Some(pfad) => pfad,
@@ -349,6 +378,11 @@ fn drucke_json<T: Serialize>(wert: &T) {
 }
 
 /// Initialisiert `<cwd>/.kalnor/tasks/` (idempotent, lehnt Symlinks ab).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `cwd` oder Unterpfade Symlinks/Nicht-Verzeichnisse sind oder
+/// Dateisystemoperationen fehlschlagen.
 pub fn init(cwd: &Path) -> Result<PathBuf, TaskFehler> {
     let basis = pruefe_cwd(cwd)?;
     let kalnor_dir = basis.join(".kalnor");
@@ -389,6 +423,11 @@ pub fn init(cwd: &Path) -> Result<PathBuf, TaskFehler> {
 }
 
 /// Legt einen neuen Task mit merge-konfliktfreier Hash-ID (`at-<6hex>`) an.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Eingaben ungueltig sind, Limits ueberschritten werden, eine
+/// Abhaengigkeit fehlt oder ein Zyklus bzw. E/A-Fehler auftritt.
 pub fn add(cwd: &Path, eingabe: NeuerTask) -> Result<Task, TaskFehler> {
     let tasks_dir = init(cwd)?;
     let _sperre = Sperre::exklusiv(&tasks_dir)?;
@@ -477,6 +516,10 @@ pub fn add(cwd: &Path, eingabe: NeuerTask) -> Result<Task, TaskFehler> {
 
 /// Liefert deterministisch alle `open`-Tasks, deren `depends_on` vollstaendig `done` sind.
 /// Erkennt Abhaengigkeitszyklen und meldet sie als klaren Fehler.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der Task-Store fehlt/unlesbar ist oder ein Zyklus erkannt wird.
 pub fn ready(cwd: &Path) -> Result<Vec<Task>, TaskFehler> {
     let tasks_dir = oeffne_tasks_dir(cwd)?;
     let tasks = lade_alle_tasks_gesperrt(&tasks_dir)?;
@@ -502,6 +545,11 @@ pub fn ready(cwd: &Path) -> Result<Vec<Task>, TaskFehler> {
 
 /// Uebernimmt einen Task atomar fuer `owner`. Bei Doppel-Claim, ungueltigem Status
 /// oder offenen Abhaengigkeiten entsteht `TaskFehler::Konflikt` (Exit 1).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn ID oder `owner` ungueltig sind, der Task fehlt, bereits
+/// vergeben oder durch Abhaengigkeiten blockiert ist oder ein E/A-Fehler auftritt.
 pub fn claim(cwd: &Path, id: &str, owner: &str) -> Result<Task, TaskFehler> {
     pruefe_task_id(id)?;
     let owner_sauber = bereinige_einzeiler(owner, 80, "owner")?;
@@ -552,6 +600,11 @@ pub fn claim(cwd: &Path, id: &str, owner: &str) -> Result<Task, TaskFehler> {
 }
 
 /// Markiert einen Task als `done` (optional mit Abschlussnotiz im Body).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die ID ungueltig ist, der Task fehlt, das Body-Limit
+/// ueberschritten wird oder das Lesen/Schreiben fehlschlaegt.
 pub fn done(cwd: &Path, id: &str, notiz: Option<&str>) -> Result<Task, TaskFehler> {
     pruefe_task_id(id)?;
     let tasks_dir = oeffne_tasks_dir(cwd)?;
@@ -585,6 +638,10 @@ pub fn done(cwd: &Path, id: &str, notiz: Option<&str>) -> Result<Task, TaskFehle
 }
 
 /// Listet alle Tasks (optional nach Status und/oder Owner gefiltert), deterministisch sortiert.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der Task-Store fehlt oder einzelne Task-Dateien unlesbar sind.
 pub fn list(
     cwd: &Path,
     status: Option<TaskStatus>,
@@ -603,6 +660,11 @@ pub fn list(
 }
 
 /// Liest einen einzelnen Task anhand seiner ID.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die ID ungueltig ist, der Task fehlt oder die Datei nicht
+/// geparst werden kann.
 pub fn show(cwd: &Path, id: &str) -> Result<Task, TaskFehler> {
     pruefe_task_id(id)?;
     let tasks_dir = oeffne_tasks_dir(cwd)?;
@@ -616,6 +678,10 @@ pub fn show(cwd: &Path, id: &str) -> Result<Task, TaskFehler> {
 }
 
 /// Prueft den Aufgaben-DAG auf Abhaengigkeitszyklen (3-Farben-DFS, deterministisch).
+///
+/// # Errors
+///
+/// Gibt `Err(TaskFehler::Zyklus)` zurueck, wenn mindestens ein Zyklus vorliegt.
 pub fn pruefe_zyklen(tasks: &[Task]) -> Result<(), TaskFehler> {
     let mut nach_id: BTreeMap<&str, &Task> = BTreeMap::new();
     for task in tasks {
@@ -679,6 +745,10 @@ fn sortiere_deterministisch(tasks: &mut [Task]) {
 }
 
 /// Prueft, dass eine Task-ID exakt `at-<6hex>` (Kleinbuchstaben) entspricht.
+///
+/// # Errors
+///
+/// Gibt `Err(TaskFehler::Sicherheit)` zurueck, wenn `id` nicht dem erwarteten Format entspricht.
 pub fn pruefe_task_id(id: &str) -> Result<(), TaskFehler> {
     let bytes = id.as_bytes();
     if bytes.len() != 9
@@ -977,7 +1047,80 @@ fn yaml_string_liste(liste: &[String]) -> String {
     format!("[{}]", elemente.join(", "))
 }
 
+#[derive(Default)]
+struct FrontmatterEntwurf {
+    id: Option<String>,
+    title: Option<String>,
+    status: Option<TaskStatus>,
+    priority: Option<u8>,
+    owner: Option<String>,
+    depends_on: Vec<String>,
+    write_paths: Vec<String>,
+    created_at: Option<String>,
+    updated_at: Option<String>,
+    aktive_liste: Option<&'static str>,
+}
+
+fn parse_frontmatter_feld(
+    entwurf: &mut FrontmatterEntwurf,
+    erwartete_id: &str,
+    schluessel: &str,
+    wert_roh: &str,
+) -> Result<(), TaskFehler> {
+    match schluessel {
+        "id" => entwurf.id = Some(parse_yaml_skalar(wert_roh)?),
+        "title" => entwurf.title = Some(parse_yaml_skalar(wert_roh)?),
+        "status" => {
+            let s = parse_yaml_skalar(wert_roh)?;
+            entwurf.status =
+                Some(TaskStatus::parsen(&s).map_err(|e| TaskFehler::Format(e.to_string()))?);
+        }
+        "priority" => {
+            let p: u8 = wert_roh
+                .parse()
+                .map_err(|_| TaskFehler::Format(format!("{erwartete_id}: ungültige priority")))?;
+            if p > MAX_PRIORITY {
+                return Err(TaskFehler::Format(format!(
+                    "{erwartete_id}: priority außerhalb 0..={MAX_PRIORITY}"
+                )));
+            }
+            entwurf.priority = Some(p);
+        }
+        "owner" => {
+            let o = parse_yaml_skalar(wert_roh)?;
+            entwurf.owner = (!o.is_empty()).then_some(o);
+        }
+        "depends_on" => {
+            if wert_roh.is_empty() {
+                entwurf.aktive_liste = Some("depends_on");
+            } else {
+                entwurf.depends_on = parse_yaml_inline_liste(wert_roh)?;
+            }
+        }
+        "write_paths" => {
+            if wert_roh.is_empty() {
+                entwurf.aktive_liste = Some("write_paths");
+            } else {
+                entwurf.write_paths = parse_yaml_inline_liste(wert_roh)?;
+            }
+        }
+        "created_at" => entwurf.created_at = Some(parse_yaml_skalar(wert_roh)?),
+        "updated_at" => entwurf.updated_at = Some(parse_yaml_skalar(wert_roh)?),
+        unbekannt => {
+            return Err(TaskFehler::Format(format!(
+                "{erwartete_id}: unbekanntes Frontmatter-Feld {unbekannt:?}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Parst eine Markdown-Task-Datei mit YAML-Frontmatter streng.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Frontmatter-Trenner fehlen, Felder unbekannt oder ungueltig
+/// sind, die ID nicht zu `erwartete_id` passt oder Pfade/Abhaengigkeiten unsicher sind.
 pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskFehler> {
     let norm = text.replace("\r\n", "\n");
     let rest = norm
@@ -995,17 +1138,7 @@ pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskF
         },
     };
 
-    let mut id: Option<String> = None;
-    let mut title: Option<String> = None;
-    let mut status: Option<TaskStatus> = None;
-    let mut priority: Option<u8> = None;
-    let mut owner: Option<String> = None;
-    let mut depends_on: Vec<String> = Vec::new();
-    let mut write_paths: Vec<String> = Vec::new();
-    let mut created_at: Option<String> = None;
-    let mut updated_at: Option<String> = None;
-    let mut aktive_liste: Option<&str> = None;
-
+    let mut entwurf = FrontmatterEntwurf::default();
     for zeile in kopf.lines() {
         let trim = zeile.trim();
         if trim.is_empty() || trim.starts_with('#') {
@@ -1013,9 +1146,9 @@ pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskF
         }
         if let Some(item_roh) = trim.strip_prefix("- ") {
             let wert = parse_yaml_skalar(item_roh.trim())?;
-            match aktive_liste {
-                Some("depends_on") => depends_on.push(wert),
-                Some("write_paths") => write_paths.push(wert),
+            match entwurf.aktive_liste {
+                Some("depends_on") => entwurf.depends_on.push(wert),
+                Some("write_paths") => entwurf.write_paths.push(wert),
                 _ => {
                     return Err(TaskFehler::Format(format!(
                         "{erwartete_id}: unerwarteter Listeneintrag im Frontmatter"
@@ -1024,77 +1157,40 @@ pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskF
             }
             continue;
         }
-        aktive_liste = None;
+        entwurf.aktive_liste = None;
         let (schluessel, wert_roh) = trim.split_once(':').ok_or_else(|| {
             TaskFehler::Format(format!(
                 "{erwartete_id}: ungültige Frontmatter-Zeile: {trim:?}"
             ))
         })?;
-        let schluessel = schluessel.trim();
-        let wert_roh = wert_roh.trim();
-        match schluessel {
-            "id" => id = Some(parse_yaml_skalar(wert_roh)?),
-            "title" => title = Some(parse_yaml_skalar(wert_roh)?),
-            "status" => {
-                let s = parse_yaml_skalar(wert_roh)?;
-                status =
-                    Some(TaskStatus::parsen(&s).map_err(|e| TaskFehler::Format(e.to_string()))?);
-            }
-            "priority" => {
-                let p: u8 = wert_roh.parse().map_err(|_| {
-                    TaskFehler::Format(format!("{erwartete_id}: ungültige priority"))
-                })?;
-                if p > MAX_PRIORITY {
-                    return Err(TaskFehler::Format(format!(
-                        "{erwartete_id}: priority außerhalb 0..={MAX_PRIORITY}"
-                    )));
-                }
-                priority = Some(p);
-            }
-            "owner" => {
-                let o = parse_yaml_skalar(wert_roh)?;
-                owner = (!o.is_empty()).then_some(o);
-            }
-            "depends_on" => {
-                if wert_roh.is_empty() {
-                    aktive_liste = Some("depends_on");
-                } else {
-                    depends_on = parse_yaml_inline_liste(wert_roh)?;
-                }
-            }
-            "write_paths" => {
-                if wert_roh.is_empty() {
-                    aktive_liste = Some("write_paths");
-                } else {
-                    write_paths = parse_yaml_inline_liste(wert_roh)?;
-                }
-            }
-            "created_at" => created_at = Some(parse_yaml_skalar(wert_roh)?),
-            "updated_at" => updated_at = Some(parse_yaml_skalar(wert_roh)?),
-            unbekannt => {
-                return Err(TaskFehler::Format(format!(
-                    "{erwartete_id}: unbekanntes Frontmatter-Feld {unbekannt:?}"
-                )));
-            }
-        }
+        parse_frontmatter_feld(
+            &mut entwurf,
+            erwartete_id,
+            schluessel.trim(),
+            wert_roh.trim(),
+        )?;
     }
 
-    let id = id.ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld id fehlt")))?;
+    let id = entwurf
+        .id
+        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld id fehlt")))?;
     pruefe_task_id(&id)?;
     if id != erwartete_id {
         return Err(TaskFehler::Format(format!(
             "Task-ID {id} passt nicht zum Dateinamen {erwartete_id}.md"
         )));
     }
-    let title =
-        title.ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld title fehlt")))?;
-    let status =
-        status.ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld status fehlt")))?;
-    for dep in &depends_on {
+    let title = entwurf
+        .title
+        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld title fehlt")))?;
+    let status = entwurf
+        .status
+        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld status fehlt")))?;
+    for dep in &entwurf.depends_on {
         pruefe_task_id(dep)?;
     }
-    let mut gepruefte_pfade = Vec::with_capacity(write_paths.len());
-    for pfad in &write_paths {
+    let mut gepruefte_pfade = Vec::with_capacity(entwurf.write_paths.len());
+    for pfad in &entwurf.write_paths {
         gepruefte_pfade.push(pruefe_schreibpfad(pfad)?);
     }
 
@@ -1102,12 +1198,12 @@ pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskF
         id,
         title,
         status,
-        depends_on,
-        owner,
-        priority: priority.unwrap_or(STANDARD_PRIORITY),
+        depends_on: entwurf.depends_on,
+        owner: entwurf.owner,
+        priority: entwurf.priority.unwrap_or(STANDARD_PRIORITY),
         write_paths: gepruefte_pfade,
-        created_at: created_at.unwrap_or_default(),
-        updated_at: updated_at.unwrap_or_default(),
+        created_at: entwurf.created_at.unwrap_or_default(),
+        updated_at: entwurf.updated_at.unwrap_or_default(),
         body: body_roh.trim_matches('\n').to_owned(),
     })
 }

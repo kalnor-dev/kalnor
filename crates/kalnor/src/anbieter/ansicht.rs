@@ -63,15 +63,23 @@ pub(super) fn basis_variable(id: &str) -> String {
 /// Alles, was `list`, `show` und `check` brauchen. Die Router-Politik kann fehlschlagen;
 /// dann sind `in_ladders` und der Hinweis `not_in_ladders` unbekannt.
 pub struct Ansicht {
+    /// Geladene Anbieter-Registry (eingebettet plus ggf. Konfigurationsdatei).
     pub registry: Registry,
+    /// Geladene Preistabelle, falls `prices.v3.json` lesbar war.
     pub preise: Option<PreisTabelle>,
+    /// Geladene Router-Politik oder Ladefehlertext.
     pub politik: Result<Politik, String>,
+    /// Erfasste relevante Umgebungsvariablen (nur Namen, nie Werte).
     pub umfeld: Umfeld,
 }
 
 impl Ansicht {
     /// Laedt Registry (mit Override), Preise, Router-Politik und Umfeld. Offline, ohne
     /// Schreiben. Eine ungueltige Registry ist ein Fehler ohne Rueckfall.
+    ///
+    /// # Errors
+    ///
+    /// Gibt `Err` zurueck, wenn die Anbieter-Registry nicht geladen oder validiert werden kann.
     pub fn laden() -> Result<Ansicht, String> {
         Ok(Ansicht::mit(Registry::aus_konfig()?))
     }

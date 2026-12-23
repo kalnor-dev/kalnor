@@ -467,7 +467,307 @@ fn befehl_fuer(agent: &str, server: &Value, url: &str, home: &Path) -> Option<Ve
     None
 }
 
+#[derive(Default)]
+struct SyncZaehler {
+    angelegt: usize,
+    uebersprungen: usize,
+    fehler: usize,
+}
+
+fn unbekannte_agenten(mcp_list: &[Value]) -> BTreeSet<String> {
+    let mut unbekannt = BTreeSet::new();
+    for server in mcp_list {
+        if let Some(agents) = server.get("agents").and_then(Value::as_array) {
+            for a in agents.iter().filter_map(Value::as_str) {
+                if !AGENTEN.contains(&a) && a != "native" {
+                    unbekannt.insert(a.to_owned());
+                }
+            }
+        }
+    }
+    unbekannt
+}
+
+fn fehlende_codex_approvals(
+    home: &Path,
+    mcp_list: &[Value],
+    mein_profil: &str,
+) -> Result<Vec<String>, Fehler> {
+    let mut fehlende = Vec::new();
+    #[cfg(not(windows))]
+    let ctext = fs::read_to_string(home.join(".codex/config.toml")).ok();
+    #[cfg(windows)]
+    let ctext = if agent_da("codex", home) {
+        lies_optionale_datei(&super::codex_konfig(home))?
+    } else {
+        None
+    };
+    if let Some(ctext) = ctext {
+        for server in mcp_list {
+            let Some(name) = server.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            let gilt = server
+                .get("profile")
+                .and_then(Value::as_array)
+                .is_some_and(|arr| arr.iter().any(|p| p.as_str() == Some(mein_profil)));
+            if !gilt {
+                continue;
+            }
+            if let Some(tools) = server
+                .get("tool_approvals")
+                .and_then(|ta| ta.get("codex"))
+                .and_then(Value::as_object)
+            {
+                for tool in tools.keys() {
+                    let marke = format!("[mcp_servers.{name}.tools.{tool}]");
+                    if !ctext.contains(&marke) {
+                        fehlende.push(format!("{name}.{tool}"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(fehlende)
+}
+
+fn registriere_server_cli(
+    agent: &str,
+    name: &str,
+    server: &Value,
+    url: &str,
+    home: &Path,
+    dry_run: bool,
+    zaehler: &mut SyncZaehler,
+    #[cfg(windows)] bestand: &mut BTreeMap<String, BTreeSet<String>>,
+) {
+    let Some(cmd) = befehl_fuer(agent, server, url, home) else {
+        return;
+    };
+    if dry_run {
+        let sicher: Vec<String> = cmd.iter().map(|c| maskiere_webhook_tokens(c)).collect();
+        println!("  wuerde anlegen: {}", sicher.join(" "));
+        zaehler.angelegt += 1;
+        return;
+    }
+    let Some(prog) = which_programm(&cmd[0]) else {
+        return;
+    };
+    let args_ref: Vec<&str> = cmd[1..].iter().map(String::as_str).collect();
+    match run_mit_timeout(&prog, &args_ref, Duration::from_secs(90), &[]) {
+        Ok((0, _, _)) => {
+            #[cfg(windows)]
+            match cli_bestand(agent, &mcp_datei(agent, home), home) {
+                Ok(namen) if namen.contains(name) => {
+                    bestand.insert(agent.to_owned(), namen);
+                }
+                _ => {
+                    eprintln!(
+                        "  FEHLER {agent}/{name}: Eintrag nach der Registrierung nicht nachweisbar"
+                    );
+                    zaehler.fehler += 1;
+                    return;
+                }
+            }
+            zaehler.angelegt += 1;
+            println!("  angelegt: {name} in {agent}");
+            if let Some(h) = server.get("hinweis").and_then(Value::as_str) {
+                println!("      {}", maskiere_webhook_tokens(h));
+            }
+        }
+        #[cfg(windows)]
+        Ok((code, _, _)) => {
+            eprintln!("  FEHLER {agent}/{name}: Client-CLI meldet Exitcode {code}");
+            zaehler.fehler += 1;
+        }
+        #[cfg(not(windows))]
+        Ok((_, out, err)) => {
+            let msg = if err.trim().is_empty() {
+                out.trim()
+            } else {
+                err.trim()
+            };
+            let sicher = maskiere_webhook_tokens(msg);
+            let kurz: String = sicher.chars().take(200).collect();
+            eprintln!("  FEHLER {agent}/{name}: {kurz}");
+            zaehler.fehler += 1;
+        }
+        Err(err) => {
+            let sicher = maskiere_webhook_tokens(&err);
+            eprintln!("  {agent}/{name}: {sicher}");
+            zaehler.fehler += 1;
+        }
+    }
+}
+
+struct SyncKontext<'a> {
+    home: &'a Path,
+    repo_basis: &'a Map<String, Value>,
+    mein_profil: &'a str,
+    dry_run: bool,
+    #[cfg(not(windows))]
+    bestand: &'a BTreeMap<&'static str, BTreeSet<String>>,
+    #[cfg(windows)]
+    bestand: &'a mut BTreeMap<String, BTreeSet<String>>,
+    #[cfg(windows)]
+    werte: &'a BTreeMap<String, String>,
+}
+
+fn sync_server_fuer_agent(
+    agent: &str,
+    name: &str,
+    server: &Value,
+    url: &str,
+    #[cfg(not(windows))] ctx: &SyncKontext<'_>,
+    #[cfg(windows)] ctx: &mut SyncKontext<'_>,
+    zaehler: &mut SyncZaehler,
+) {
+    if !AGENTEN.contains(&agent) || !agent_da(agent, ctx.home) {
+        return;
+    }
+    #[cfg(windows)]
+    if let std::collections::btree_map::Entry::Vacant(platz) = ctx.bestand.entry(agent.to_owned()) {
+        match cli_bestand(agent, &mcp_datei(agent, ctx.home), ctx.home) {
+            Ok(namen) => {
+                platz.insert(namen);
+            }
+            Err(err) => {
+                let sicher = geheimnisse_maskieren(&err, ctx.werte, server);
+                eprintln!("  FEHLER {agent}: {sicher}");
+                zaehler.fehler += 1;
+                return;
+            }
+        }
+    }
+    if ctx.bestand.get(agent).is_some_and(|s| s.contains(name)) {
+        if name == webhook::NAME {
+            eprintln!(
+                "Hinweis {agent}/{name}: vorhandene Registrierung auf lokalen 'kalnor env mcp-webhook' pruefen. Alte HTTP-Eintraege separat ersetzen."
+            );
+        }
+        zaehler.uebersprungen += 1;
+        return;
+    }
+    if DATEI_AGENTEN.contains(&agent) {
+        let eintrag = datei_eintrag(server, url, ctx.home);
+        let ziel = mit_tilde(&mcp_datei(agent, ctx.home), ctx.home);
+        if ctx.dry_run {
+            let sicher = maskiere_webhook_tokens(&eintrag.to_string());
+            println!("  wuerde in {ziel} anlegen: {name} = {sicher}");
+            zaehler.angelegt += 1;
+            return;
+        }
+        if let Err(err) = datei_schreiben_in(agent, name, &eintrag, ctx.home) {
+            let sicher = maskiere_webhook_tokens(&err);
+            eprintln!("  FEHLER {agent}/{name}: {sicher}");
+            zaehler.fehler += 1;
+            return;
+        }
+        #[cfg(windows)]
+        ctx.bestand
+            .entry(agent.to_owned())
+            .or_default()
+            .insert(name.to_owned());
+        zaehler.angelegt += 1;
+        println!("  angelegt: {name} in {agent}");
+        if let Some(h) = server.get("hinweis").and_then(Value::as_str) {
+            println!("      {}", maskiere_webhook_tokens(h));
+        }
+        return;
+    }
+
+    registriere_server_cli(
+        agent,
+        name,
+        server,
+        url,
+        ctx.home,
+        ctx.dry_run,
+        zaehler,
+        #[cfg(windows)]
+        ctx.bestand,
+    );
+}
+
+fn sync_server_eintrag(
+    server_raw: &Value,
+    #[cfg(not(windows))] ctx: &SyncKontext<'_>,
+    #[cfg(windows)] ctx: &mut SyncKontext<'_>,
+    zaehler: &mut SyncZaehler,
+) {
+    let name = server_raw
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("?");
+    #[cfg(windows)]
+    if !name
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        || !name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
+    {
+        eprintln!("Fehler: ungueltiger MCP-Servername");
+        zaehler.fehler += 1;
+        return;
+    }
+    if server_raw.get("enabled").and_then(Value::as_bool) == Some(false) {
+        return;
+    }
+    let gilt_profil = server_raw
+        .get("profile")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| arr.iter().any(|p| p.as_str() == Some(ctx.mein_profil)));
+    if !gilt_profil {
+        return;
+    }
+    match plattform_gilt(server_raw) {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(_) => {
+            eprintln!("Fehler: Ungueltiger Plattformfilter: {name}");
+            zaehler.fehler += 1;
+            return;
+        }
+    }
+    let server = match resolve_server(server_raw, ctx.repo_basis, ctx.mein_profil) {
+        Ok(s) => s,
+        Err(_) => {
+            eprintln!("Fehler: Server konnte nicht aufgeloest werden: {name}");
+            zaehler.fehler += 1;
+            return;
+        }
+    };
+    let server = match client_transport(server, ctx.home) {
+        Ok(s) => s,
+        Err(grund) => {
+            eprintln!("Fehler: {name}: {grund}");
+            zaehler.fehler += 1;
+            return;
+        }
+    };
+    let url = server.get("url").and_then(Value::as_str).unwrap_or("");
+
+    let agents = server
+        .get("agents")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    for agent in agents.iter().filter_map(Value::as_str) {
+        #[cfg(not(windows))]
+        sync_server_fuer_agent(agent, name, &server, url, ctx, zaehler);
+        #[cfg(windows)]
+        sync_server_fuer_agent(agent, name, &server, url, ctx, zaehler);
+    }
+}
+
 /// CLI-Einstieg fuer `kalnor env sync`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Home-/Umgebungsordner fehlen, `environment.json` unlesbar
+/// oder ungueltig ist oder das Maschinenprofil noch nicht eingerichtet wurde.
 pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32, Fehler> {
     let home = home_dir()?;
     let env_dir = finde_env_dir(env_dir_override)?;
@@ -514,236 +814,38 @@ pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32,
         .get("mcp")
         .and_then(Value::as_array)
         .ok_or_else(|| Fehler::Bedienung("environment.json braucht eine MCP-Liste".to_owned()))?;
-    let mut unbekannt = BTreeSet::new();
-    for server in mcp_list {
-        if let Some(agents) = server.get("agents").and_then(Value::as_array) {
-            for a in agents.iter().filter_map(Value::as_str) {
-                if !AGENTEN.contains(&a) && a != "native" {
-                    unbekannt.insert(a.to_owned());
-                }
-            }
-        }
-    }
+    let unbekannt = unbekannte_agenten(mcp_list);
 
-    let mut angelegt = 0usize;
-    let mut uebersprungen = 0usize;
-    let mut fehler_anzahl = 0usize;
-
-    for server_raw in mcp_list {
-        let name = server_raw
-            .get("name")
-            .and_then(Value::as_str)
-            .unwrap_or("?");
-        #[cfg(windows)]
-        if !name
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphanumeric)
-            || !name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
-        {
-            eprintln!("Fehler: ungueltiger MCP-Servername");
-            fehler_anzahl += 1;
-            continue;
-        }
-        if server_raw.get("enabled").and_then(Value::as_bool) == Some(false) {
-            continue;
-        }
-        let gilt_profil = server_raw
-            .get("profile")
-            .and_then(Value::as_array)
-            .is_some_and(|arr| arr.iter().any(|p| p.as_str() == Some(mein_profil.as_str())));
-        if !gilt_profil {
-            continue;
-        }
-        match plattform_gilt(server_raw) {
-            Ok(true) => {}
-            Ok(false) => continue,
-            Err(_) => {
-                eprintln!("Fehler: Ungueltiger Plattformfilter: {name}");
-                fehler_anzahl += 1;
-                continue;
-            }
-        }
-        let server = match resolve_server(server_raw, repo_basis, &mein_profil) {
-            Ok(s) => s,
-            Err(_) => {
-                eprintln!("Fehler: Server konnte nicht aufgeloest werden: {name}");
-                fehler_anzahl += 1;
-                continue;
-            }
-        };
-        let server = match client_transport(server, &home) {
-            Ok(s) => s,
-            Err(grund) => {
-                eprintln!("Fehler: {name}: {grund}");
-                fehler_anzahl += 1;
-                continue;
-            }
-        };
-        let url = server.get("url").and_then(Value::as_str).unwrap_or("");
-
-        let agents = server
-            .get("agents")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or(&[]);
-        for agent in agents.iter().filter_map(Value::as_str) {
-            if !AGENTEN.contains(&agent) || !agent_da(agent, &home) {
-                continue;
-            }
-            #[cfg(windows)]
-            if let std::collections::btree_map::Entry::Vacant(platz) =
-                bestand.entry(agent.to_owned())
-            {
-                match cli_bestand(agent, &mcp_datei(agent, &home), &home) {
-                    Ok(namen) => {
-                        platz.insert(namen);
-                    }
-                    Err(err) => {
-                        let sicher = geheimnisse_maskieren(&err, &werte, &server);
-                        eprintln!("  FEHLER {agent}: {sicher}");
-                        fehler_anzahl += 1;
-                        continue;
-                    }
-                }
-            }
-            if bestand.get(agent).is_some_and(|s| s.contains(name)) {
-                if name == webhook::NAME {
-                    eprintln!(
-                        "Hinweis {agent}/{name}: vorhandene Registrierung auf lokalen 'kalnor env mcp-webhook' pruefen. Alte HTTP-Eintraege separat ersetzen."
-                    );
-                }
-                uebersprungen += 1;
-                continue;
-            }
-            if DATEI_AGENTEN.contains(&agent) {
-                let eintrag = datei_eintrag(&server, url, &home);
-                let ziel = mit_tilde(&mcp_datei(agent, &home), &home);
-                if dry_run {
-                    let sicher = maskiere_webhook_tokens(&eintrag.to_string());
-                    println!("  wuerde in {ziel} anlegen: {name} = {sicher}");
-                    angelegt += 1;
-                    continue;
-                }
-                if let Err(err) = datei_schreiben_in(agent, name, &eintrag, &home) {
-                    let sicher = maskiere_webhook_tokens(&err);
-                    eprintln!("  FEHLER {agent}/{name}: {sicher}");
-                    fehler_anzahl += 1;
-                    continue;
-                }
-                #[cfg(windows)]
-                bestand
-                    .entry(agent.to_owned())
-                    .or_default()
-                    .insert(name.to_owned());
-                angelegt += 1;
-                println!("  angelegt: {name} in {agent}");
-                if let Some(h) = server.get("hinweis").and_then(Value::as_str) {
-                    println!("      {}", maskiere_webhook_tokens(h));
-                }
-                continue;
-            }
-
-            let Some(cmd) = befehl_fuer(agent, &server, url, &home) else {
-                continue;
-            };
-            if dry_run {
-                let sicher: Vec<String> = cmd.iter().map(|c| maskiere_webhook_tokens(c)).collect();
-                println!("  wuerde anlegen: {}", sicher.join(" "));
-                angelegt += 1;
-                continue;
-            }
-            let Some(prog) = which_programm(&cmd[0]) else {
-                continue;
-            };
-            let args_ref: Vec<&str> = cmd[1..].iter().map(String::as_str).collect();
-            match run_mit_timeout(&prog, &args_ref, Duration::from_secs(90), &[]) {
-                Ok((0, _, _)) => {
-                    #[cfg(windows)]
-                    match cli_bestand(agent, &mcp_datei(agent, &home), &home) {
-                        Ok(namen) if namen.contains(name) => {
-                            bestand.insert(agent.to_owned(), namen);
-                        }
-                        _ => {
-                            eprintln!(
-                                "  FEHLER {agent}/{name}: Eintrag nach der Registrierung nicht nachweisbar"
-                            );
-                            fehler_anzahl += 1;
-                            continue;
-                        }
-                    }
-                    angelegt += 1;
-                    println!("  angelegt: {name} in {agent}");
-                    if let Some(h) = server.get("hinweis").and_then(Value::as_str) {
-                        println!("      {}", maskiere_webhook_tokens(h));
-                    }
-                }
-                #[cfg(windows)]
-                Ok((code, _, _)) => {
-                    eprintln!("  FEHLER {agent}/{name}: Client-CLI meldet Exitcode {code}");
-                    fehler_anzahl += 1;
-                }
-                #[cfg(not(windows))]
-                Ok((_, out, err)) => {
-                    let msg = if err.trim().is_empty() {
-                        out.trim()
-                    } else {
-                        err.trim()
-                    };
-                    let sicher = maskiere_webhook_tokens(msg);
-                    let kurz: String = sicher.chars().take(200).collect();
-                    eprintln!("  FEHLER {agent}/{name}: {kurz}");
-                    fehler_anzahl += 1;
-                }
-                Err(err) => {
-                    let sicher = maskiere_webhook_tokens(&err);
-                    eprintln!("  {agent}/{name}: {sicher}");
-                    fehler_anzahl += 1;
-                }
-            }
-        }
-    }
-
-    let mut fehlende_approvals = Vec::new();
     #[cfg(not(windows))]
-    let ctext = fs::read_to_string(home.join(".codex/config.toml")).ok();
-    #[cfg(windows)]
-    let ctext = if agent_da("codex", &home) {
-        lies_optionale_datei(&super::codex_konfig(&home))?
-    } else {
-        None
+    let ctx = SyncKontext {
+        home: &home,
+        repo_basis,
+        mein_profil: &mein_profil,
+        dry_run,
+        bestand: &bestand,
     };
-    if let Some(ctext) = ctext {
-        for server in mcp_list {
-            let Some(name) = server.get("name").and_then(Value::as_str) else {
-                continue;
-            };
-            let gilt = server
-                .get("profile")
-                .and_then(Value::as_array)
-                .is_some_and(|arr| arr.iter().any(|p| p.as_str() == Some(mein_profil.as_str())));
-            if !gilt {
-                continue;
-            }
-            if let Some(tools) = server
-                .get("tool_approvals")
-                .and_then(|ta| ta.get("codex"))
-                .and_then(Value::as_object)
-            {
-                for tool in tools.keys() {
-                    let marke = format!("[mcp_servers.{name}.tools.{tool}]");
-                    if !ctext.contains(&marke) {
-                        fehlende_approvals.push(format!("{name}.{tool}"));
-                    }
-                }
-            }
-        }
+    #[cfg(windows)]
+    let mut ctx = SyncKontext {
+        home: &home,
+        repo_basis,
+        mein_profil: &mein_profil,
+        dry_run,
+        bestand: &mut bestand,
+        werte: &werte,
+    };
+    let mut zaehler = SyncZaehler::default();
+    for server_raw in mcp_list {
+        #[cfg(not(windows))]
+        sync_server_eintrag(server_raw, &ctx, &mut zaehler);
+        #[cfg(windows)]
+        sync_server_eintrag(server_raw, &mut ctx, &mut zaehler);
     }
+
+    let fehlende_approvals = fehlende_codex_approvals(&home, mcp_list, &mein_profil)?;
 
     println!(
-        "Umgebung: Profil {mein_profil}, {angelegt} angelegt, {uebersprungen} bereits vorhanden"
+        "Umgebung: Profil {mein_profil}, {} angelegt, {} bereits vorhanden",
+        zaehler.angelegt, zaehler.uebersprungen
     );
     if !fehlende_approvals.is_empty() {
         eprintln!(
@@ -758,7 +860,7 @@ pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32,
             liste.join(", ")
         );
     }
-    Ok(i32::from(fehler_anzahl > 0))
+    Ok(i32::from(zaehler.fehler > 0))
 }
 
 #[cfg(test)]

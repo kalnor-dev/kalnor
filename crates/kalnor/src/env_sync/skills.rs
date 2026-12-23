@@ -111,10 +111,15 @@ fn sammle_skills(dir: &Path, ziel: &mut BTreeMap<String, PathBuf>) {
 /// Ergebnis eines `kalnor env skills`-Laufs.
 #[derive(Debug, Default)]
 pub struct SkillsErgebnis {
+    /// Anzahl der gemeinsam fuer alle Agenten verlinkten Skills.
     pub shared: usize,
+    /// Anzahl der ausschliesslich fuer Claude verlinkten Skills.
     pub only_claude: usize,
+    /// Anzahl der neu angelegten Symlinks.
     pub created: usize,
+    /// Anzahl der entfernten veralteten Symlinks.
     pub pruned: usize,
+    /// Hinweise zu uebersprungenen Zielen oder fehlgeschlagenen Links.
     pub notes: Vec<String>,
 }
 
@@ -208,6 +213,11 @@ pub fn verlinken_in(env_dir: &Path, home: &Path) -> SkillsErgebnis {
 }
 
 /// CLI-Einstieg fuer `kalnor env skills`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn das Home-Verzeichnis oder das `env`-Verzeichnis nicht bestimmt
+/// werden kann.
 pub fn ausfuehren(env_dir_override: Option<&Path>) -> Result<i32, Fehler> {
     let home = home_dir()?;
     let env_dir = finde_env_dir(env_dir_override)?;

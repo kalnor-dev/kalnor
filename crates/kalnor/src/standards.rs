@@ -37,8 +37,10 @@ const fn wahr() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitStil {
+    /// Conventional-Commits-Format (`typ(scope): beschreibung`).
     #[default]
     Conventional,
+    /// Keine Formatvorgabe fuer Commit-Betreffs.
     Off,
 }
 
@@ -46,9 +48,12 @@ pub enum CommitStil {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Versionierung {
+    /// Semantic Versioning (`MAJOR.MINOR.PATCH`).
     #[default]
     Semver,
+    /// Calendar Versioning (`JJJJ.MM[.PATCH]`).
     Calver,
+    /// Keine Versionspruefung.
     Off,
 }
 
@@ -56,9 +61,11 @@ pub enum Versionierung {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChangelogFormat {
+    /// Keep-a-Changelog-Abschnitte (`## [Version]` / `## [Unreleased]`).
     #[default]
     #[serde(rename = "keep_a_changelog")]
     KeepAChangelog,
+    /// Keine Vorgabe fuer das Changelog-Format.
     Off,
 }
 
@@ -66,21 +73,28 @@ pub enum ChangelogFormat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BranchingModell {
+    /// Entwicklung auf benannten Task-Branches mit Merge nach gruener Pruefung.
     #[default]
     TaskBranch,
+    /// Zusammenfuehrung nur ueber Pull Request.
     PrRequired,
+    /// Direkte Commits auf dem Hauptzweig.
     TrunkBased,
+    /// Keine Branch-Vorgabe.
     Off,
 }
 
 /// Standard-UI-Preset fuer Projekte ohne `.kalnor/ui-profile.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum UiStandardPreset {
+    /// Kompaktes Werkzeug-Layout mit voller Desktop-Breite.
     #[default]
     #[serde(rename = "tool-dense")]
     ToolDense,
+    /// Sachliches Layout fuer Formulare und Geschaeftsanwendungen.
     #[serde(rename = "business-clean")]
     BusinessClean,
+    /// Diegetisches Layout fuer Spiele.
     #[serde(rename = "game-diegetic")]
     GameDiegetic,
 }
@@ -89,9 +103,12 @@ pub enum UiStandardPreset {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AnredeStandard {
+    /// Informelle Du-Form.
     #[default]
     Du,
+    /// Formelle Sie-Form.
     Sie,
+    /// Neutrale Formulierung ohne direkte Anrede.
     None,
 }
 
@@ -99,26 +116,37 @@ pub enum AnredeStandard {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Standards {
+    /// Schemaversion (derzeit immer `1`).
     #[serde(default = "standard_version")]
     pub version: u32,
+    /// Ob Clean-Code- und KISS-Richtlinien aktiv sind.
     #[serde(default = "wahr")]
     pub clean_code: bool,
+    /// Gewaehlter Stil fuer Commit-Nachrichten.
     #[serde(default)]
     pub commit_style: CommitStil,
+    /// Gewaehltes Versionierungsschema.
     #[serde(default)]
     pub versioning: Versionierung,
+    /// Gewaehltes Changelog-Format.
     #[serde(default)]
     pub changelog: ChangelogFormat,
+    /// Gewaehltes Git-Branch-Modell.
     #[serde(default)]
     pub branching: BranchingModell,
+    /// Ob die Sicherheits- und Datenschutz-Baseline gilt.
     #[serde(default = "wahr")]
     pub security_baseline: bool,
+    /// Ob Fehler-, Grenz- und Missbrauchstests verpflichtend sind.
     #[serde(default = "wahr")]
     pub test_discipline: bool,
+    /// Ob ADRs unter `docs/adr/` erwartet werden.
     #[serde(default)]
     pub adr: bool,
+    /// Standard-UI-Preset ohne projektlokales UI-Profil.
     #[serde(default)]
     pub ui_default_preset: UiStandardPreset,
+    /// Standard-Anredeform ohne projektlokales UI-Profil.
     #[serde(default)]
     pub ui_default_address: AnredeStandard,
 }
@@ -145,24 +173,38 @@ impl Default for Standards {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjektStandards {
+    /// Optionale Schemaversion (muss `1` sein).
     pub version: Option<u32>,
+    /// Optionale Ueberschreibung fuer `clean_code`.
     pub clean_code: Option<bool>,
+    /// Optionale Ueberschreibung fuer `commit_style`.
     pub commit_style: Option<CommitStil>,
+    /// Optionale Ueberschreibung fuer `versioning`.
     pub versioning: Option<Versionierung>,
+    /// Optionale Ueberschreibung fuer `changelog`.
     pub changelog: Option<ChangelogFormat>,
+    /// Optionale Ueberschreibung fuer `branching`.
     pub branching: Option<BranchingModell>,
+    /// Optionale Ueberschreibung fuer `security_baseline`.
     pub security_baseline: Option<bool>,
+    /// Optionale Ueberschreibung fuer `test_discipline`.
     pub test_discipline: Option<bool>,
+    /// Optionale Ueberschreibung fuer `adr`.
     pub adr: Option<bool>,
+    /// Optionale Ueberschreibung fuer `ui_default_preset`.
     pub ui_default_preset: Option<UiStandardPreset>,
+    /// Optionale Ueberschreibung fuer `ui_default_address`.
     pub ui_default_address: Option<AnredeStandard>,
 }
 
 /// Effektive Standards eines Laufs inklusive Herkunft.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GeladeneStandards {
+    /// Zusammengefuehrte wirksame Standards.
     pub standards: Standards,
+    /// Ob eine globale Konfigurationsdatei geladen wurde.
     pub quelle_global: bool,
+    /// Ob eine projektlokale `.kalnor/standards.json` geladen wurde.
     pub quelle_projekt: bool,
 }
 
@@ -170,27 +212,39 @@ pub struct GeladeneStandards {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Schwere {
+    /// Fehlerhafter Befund.
     Error,
+    /// Warnender Hinweis.
     Warn,
 }
 
 /// Ein einzelner Pruefbefund von `kalnor standards check`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Befund {
+    /// Schweregrad des Befunds.
     pub severity: Schwere,
+    /// Name der ausgeloesten Regel.
     pub rule: String,
+    /// Ort des Befunds (z. B. Dateiname, Branch oder Commit).
     pub location: String,
+    /// Lesbare Beschreibung des Befunds.
     pub message: String,
 }
 
 /// Gesamtbericht von `kalnor standards check`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PruefBericht {
+    /// Gepruefte wirksame Standards.
     pub standards: Standards,
+    /// Ob globale Standards geladen wurden.
     pub quelle_global: bool,
+    /// Ob projektlokale Standards geladen wurden.
     pub quelle_projekt: bool,
+    /// Anzahl der Befunde mit Schwere `Error`.
     pub errors: usize,
+    /// Anzahl der Befunde mit Schwere `Warn`.
     pub warnings: usize,
+    /// Alle ermittelten Befunde.
     pub findings: Vec<Befund>,
 }
 
@@ -210,6 +264,11 @@ fn validierer() -> Result<&'static jsonschema::Validator, String> {
 }
 
 /// Prueft einen Wert gegen `schemas/standards.schema.json`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn das Schema nicht geladen/gebaut werden kann oder `wert`
+/// das Schema verletzt.
 pub fn schema_pruefen(wert: &Value) -> Result<(), String> {
     let val = validierer()?;
     if let Err(fehler) = val.validate(wert) {
@@ -255,6 +314,11 @@ fn sichere_json_datei(pfad: &Path, bezeichnung: &str) -> Result<Value, String> {
 }
 
 /// Laedt die globalen Entwicklungsstandards; fehlt die Datei, greifen die Defaults.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Datei ein Symlink, zu gross, unlesbar oder ungueltig ist
+/// oder das Schema/die Versionsnummer verletzt.
 pub fn laden_global() -> Result<(Standards, bool), String> {
     let Some(pfad) = global_datei() else {
         return Ok((Standards::default(), false));
@@ -277,6 +341,11 @@ pub fn laden_global() -> Result<(Standards, bool), String> {
 }
 
 /// Laedt effektive Standards fuer ein Projekt (Global + optional `<cwd>/.kalnor/standards.json`).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn globale oder projektlokale Standards unlesbar, ungueltig,
+/// ein Symlink oder nicht schemakonform sind.
 pub fn laden_fuer_projekt(cwd: &Path) -> Result<GeladeneStandards, String> {
     let (mut standards, quelle_global) = laden_global()?;
     let projekt_pfad = cwd.join(PROJEKT_DATEI);
@@ -337,6 +406,11 @@ pub fn laden_fuer_projekt(cwd: &Path) -> Result<GeladeneStandards, String> {
 }
 
 /// Speichert die globalen Standards atomar (`0600`, ohne Symlink-Ziel).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn kein Konfigurationsordner bestimmbar ist, Version/Schema
+/// ungueltig sind, das Ziel ein Symlink ist oder das Schreiben fehlschlaegt.
 pub fn speichern_global(s: &Standards) -> Result<(), String> {
     let pfad = global_datei().ok_or_else(|| "Konfigurationsordner nicht bestimmbar".to_owned())?;
     speichern_in(&pfad, s)
@@ -376,11 +450,9 @@ fn speichern_in(pfad: &Path, s: &Standards) -> Result<(), String> {
         .map_err(|f| format!("{GLOBAL_DATEI} konnte nicht gespeichert werden: {f}"))
 }
 
-/// Vollstaendiger Hilfekatalog fuer Web-UI und CLI (`kalnor standards help`).
-#[must_use]
-pub fn katalog() -> Value {
-    json!([
-        {
+fn katalog_code_und_qualitaet() -> Vec<Value> {
+    vec![
+        json!({
             "key": "clean_code",
             "gruppe": "Code & Qualität",
             "typ": "bool",
@@ -388,8 +460,8 @@ pub fn katalog() -> Value {
             "kurz": "Kleine, klar benannte Funktionen ohne Duplikate und ohne schnelle Workarounds.",
             "erklaerung": "Verlangt einfache, direkt verständliche Lösungen: wiederkehrende Logik bündeln, tiefe Verschachtelung vermeiden, bei Fehlern die Ursache beheben und keine Code-Teile auf Vorrat anlegen. So bleibt das Projekt wartbar, auch wenn später ein anderes Modell daran weiterarbeitet.",
             "beispiel": "Gemeinsamen Parser in eine Hilfsfunktion auslagern statt denselben Block dreimal zu kopieren; echte Fehlerursache fixen statt ein Symptom zu überdecken."
-        },
-        {
+        }),
+        json!({
             "key": "security_baseline",
             "gruppe": "Code & Qualität",
             "typ": "bool",
@@ -397,8 +469,8 @@ pub fn katalog() -> Value {
             "kurz": "Eingaben an Systemgrenzen prüfen und nie Geheimnisse in Code oder Logs legen.",
             "erklaerung": "Verpflichtet Agenten auf saubere Validierung an API-, Datei- und Shell-Grenzen: Eingaben sind Daten und werden nie als Befehle ausgeführt, Geheimnisse bleiben außerhalb des Repos, und Krypto wird nie selbst erfunden. Ideal immer aktiv lassen — schützt auch interne Tools vor Fehlern und Datenlecks.",
             "beispiel": "Pfade auf Traversal prüfen, SQL/Shell-Argumente parametrisieren, Tokens nur aus `~/.config/kalnor/secrets/` lesen."
-        },
-        {
+        }),
+        json!({
             "key": "test_discipline",
             "gruppe": "Code & Qualität",
             "typ": "bool",
@@ -406,8 +478,8 @@ pub fn katalog() -> Value {
             "kurz": "Neben Erfolgsfällen auch Fehler-, Grenz- und Missbrauchsfälle mit künstlichen Testdaten prüfen.",
             "erklaerung": "Reine Schönwetter-Tests übersehen oft Off-by-one-Fehler, ungültige Eingaben oder Abbrüche. Mit dieser Regel prüft der Agent Werte direkt unter, auf und über Grenzen sowie klare Ablehnungsfälle — immer mit isolierten Testdaten statt echten Kontodaten.",
             "beispiel": "Leere Eingabe, Maximalwert + 1, ungültiges Unicode/JSON und fehlende Rechte genauso testen wie den Normalfall."
-        },
-        {
+        }),
+        json!({
             "key": "adr",
             "gruppe": "Code & Qualität",
             "typ": "bool",
@@ -415,8 +487,51 @@ pub fn katalog() -> Value {
             "kurz": "Hält größere Architektur-Entscheidungen kurz und datiert unter `docs/adr/` fest.",
             "erklaerung": "Ein Architecture Decision Record erklärt in wenigen Zeilen das Problem, die gewählte Lösung und warum Alternativen verworfen wurden. Sinnvoll für größere oder langlebige Projekte; bei kleinen Einmal-Skripten eher Ballast.",
             "beispiel": "`docs/adr/0001-sqlite-ledger.md`: Entscheidung für append-only SQLite statt verteilter Datenbank samt Konsequenzen."
-        },
-        {
+        }),
+    ]
+}
+
+fn katalog_branching() -> Value {
+    json!({
+        "key": "branching",
+        "gruppe": "Git & Versionierung",
+        "typ": "select",
+        "titel": "Branch-Modell",
+        "kurz": "Steuert, ob Änderungen auf Task-Branches, per Pull Request oder direkt entwickelt werden.",
+        "erklaerung": "Saubere Task-Branches halten `main` jederzeit baubar, auch wenn eine Sitzung abbricht oder Experimente verworfen werden. `PR Pflicht` passt besonders für Team-Repos mit zweitem Review.",
+        "beispiel": "`feat/login-reset` oder `fix/table-overflow` statt unfertiger Commits auf `main`.",
+        "optionen": [
+            {
+                "value": "task_branch",
+                "label": "Task-Branch (Standard)",
+                "kurz": "Arbeit auf `feat|fix|docs|refactor|test|chore/<kurzname>`; Merge nach `main` erst nach grünen Tests.",
+                "beispiel": "git checkout -b fix/row-alignment"
+            },
+            {
+                "value": "pr_required",
+                "label": "Pull Request Pflicht (Team)",
+                "kurz": "Wie Task-Branch, aber nie Direkt-Merge auf `main` — Zusammenführung über Pull Request.",
+                "beispiel": "Task-Branch pushen und PR zur Freigabe öffnen"
+            },
+            {
+                "value": "trunk_based",
+                "label": "Trunk-Based (Direkt auf Hauptzweig)",
+                "kurz": "Kleine, sofort grüne Commits direkt auf dem Hauptzweig (z. B. reine Wissens- oder Einzel-Notizen).",
+                "beispiel": "Direkter Commit mit unmittelbarer Validierung"
+            },
+            {
+                "value": "off",
+                "label": "Aus",
+                "kurz": "Keine Vorgabe zu Branches.",
+                "beispiel": "Beliebige lokale Zweigstruktur"
+            }
+        ]
+    })
+}
+
+fn katalog_git_und_versionierung() -> Vec<Value> {
+    vec![
+        json!({
             "key": "commit_style",
             "gruppe": "Git & Versionierung",
             "typ": "select",
@@ -438,8 +553,8 @@ pub fn katalog() -> Value {
                     "beispiel": "Tabellen-Alignment im Dashboard korrigiert"
                 }
             ]
-        },
-        {
+        }),
+        json!({
             "key": "versioning",
             "gruppe": "Git & Versionierung",
             "typ": "select",
@@ -467,8 +582,8 @@ pub fn katalog() -> Value {
                     "beispiel": "Interne Prototypen ohne Versionsnummer"
                 }
             ]
-        },
-        {
+        }),
+        json!({
             "key": "changelog",
             "gruppe": "Git & Versionierung",
             "typ": "select",
@@ -490,43 +605,14 @@ pub fn katalog() -> Value {
                     "beispiel": "Kleines Tool ohne Release-Notes"
                 }
             ]
-        },
-        {
-            "key": "branching",
-            "gruppe": "Git & Versionierung",
-            "typ": "select",
-            "titel": "Branch-Modell",
-            "kurz": "Steuert, ob Änderungen auf Task-Branches, per Pull Request oder direkt entwickelt werden.",
-            "erklaerung": "Saubere Task-Branches halten `main` jederzeit baubar, auch wenn eine Sitzung abbricht oder Experimente verworfen werden. `PR Pflicht` passt besonders für Team-Repos mit zweitem Review.",
-            "beispiel": "`feat/login-reset` oder `fix/table-overflow` statt unfertiger Commits auf `main`.",
-            "optionen": [
-                {
-                    "value": "task_branch",
-                    "label": "Task-Branch (Standard)",
-                    "kurz": "Arbeit auf `feat|fix|docs|refactor|test|chore/<kurzname>`; Merge nach `main` erst nach grünen Tests.",
-                    "beispiel": "git checkout -b fix/row-alignment"
-                },
-                {
-                    "value": "pr_required",
-                    "label": "Pull Request Pflicht (Team)",
-                    "kurz": "Wie Task-Branch, aber nie Direkt-Merge auf `main` — Zusammenführung über Pull Request.",
-                    "beispiel": "Task-Branch pushen und PR zur Freigabe öffnen"
-                },
-                {
-                    "value": "trunk_based",
-                    "label": "Trunk-Based (Direkt auf Hauptzweig)",
-                    "kurz": "Kleine, sofort grüne Commits direkt auf dem Hauptzweig (z. B. reine Wissens- oder Einzel-Notizen).",
-                    "beispiel": "Direkter Commit mit unmittelbarer Validierung"
-                },
-                {
-                    "value": "off",
-                    "label": "Aus",
-                    "kurz": "Keine Vorgabe zu Branches.",
-                    "beispiel": "Beliebige lokale Zweigstruktur"
-                }
-            ]
-        },
-        {
+        }),
+        katalog_branching(),
+    ]
+}
+
+fn katalog_ui() -> Vec<Value> {
+    vec![
+        json!({
             "key": "ui_default_preset",
             "gruppe": "UI-Vorgabe (ohne Projektprofil)",
             "typ": "select",
@@ -554,8 +640,8 @@ pub fn katalog() -> Value {
                     "beispiel": "Inventar, Karte, Quest-Log im Spiel"
                 }
             ]
-        },
-        {
+        }),
+        json!({
             "key": "ui_default_address",
             "gruppe": "UI-Vorgabe (ohne Projektprofil)",
             "typ": "select",
@@ -583,8 +669,17 @@ pub fn katalog() -> Value {
                     "beispiel": "Ordner wählen, um zu starten."
                 }
             ]
-        }
-    ])
+        }),
+    ]
+}
+
+/// Vollstaendiger Hilfekatalog fuer Web-UI und CLI (`kalnor standards help`).
+#[must_use]
+pub fn katalog() -> Value {
+    let mut eintraege = katalog_code_und_qualitaet();
+    eintraege.extend(katalog_git_und_versionierung());
+    eintraege.extend(katalog_ui());
+    Value::Array(eintraege)
 }
 
 fn ist_regulaere_datei(pfad: &Path) -> bool {
@@ -846,6 +941,11 @@ fn als_guide_text_mit_ui_defaults(s: &Standards, ui_defaults_einbinden: bool) ->
 }
 
 /// Prueft einen einzelnen Conventional-Commit-Betreff.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der Betreff leer oder zu lang ist, mit `.` endet oder
+/// Format, Scope bzw. Commit-Typ nicht den Conventional-Commits-Regeln entsprechen.
 pub fn commit_betreff_pruefen(betreff: &str) -> Result<(), String> {
     let text = betreff.trim();
     if text.is_empty() {
@@ -1062,26 +1162,8 @@ fn git_ausgabe(root: &Path, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Fuehrt den deterministischen Standard-Check fuer ein Projekt aus.
-pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehler> {
-    if !root.is_dir() {
-        return Err(Fehler::Bedienung(format!(
-            "standards check: --root ist kein Verzeichnis: {}",
-            root.display()
-        )));
-    }
-    if commits == 0 || commits > 100 {
-        return Err(Fehler::Bedienung(
-            "standards check: --commits muss zwischen 1 und 100 liegen".to_owned(),
-        ));
-    }
-    let geladen =
-        laden_fuer_projekt(root).map_err(|f| Fehler::Bedienung(format!("standards check: {f}")))?;
-    let s = &geladen.standards;
-    let mut findings = Vec::new();
-    let ist_git = root.join(".git").exists();
-
-    if ist_git && s.commit_style == CommitStil::Conventional {
+fn pruefe_git_regeln(root: &Path, s: &Standards, commits: usize, findings: &mut Vec<Befund>) {
+    if s.commit_style == CommitStil::Conventional {
         let anzahl = commits.to_string();
         if let Some(aus) = git_ausgabe(
             root,
@@ -1102,7 +1184,41 @@ pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehle
             }
         }
     }
+    if matches!(
+        s.branching,
+        BranchingModell::TaskBranch | BranchingModell::PrRequired
+    ) && let Some(zweig) = git_ausgabe(root, &["symbolic-ref", "--short", "HEAD"])
+    {
+        let zweig = zweig.trim();
+        let schmutzig =
+            git_ausgabe(root, &["status", "--porcelain"]).is_some_and(|st| !st.trim().is_empty());
+        if (zweig == "main" || zweig == "master") && schmutzig {
+            findings.push(Befund {
+                severity: Schwere::Warn,
+                rule: "dirty_main_branch".to_owned(),
+                location: format!("branch:{zweig}"),
+                message: format!(
+                    "Uncommittete Änderungen direkt auf `{zweig}` (vorgesehen ist ein Task-Branch)."
+                ),
+            });
+        } else if zweig != "main"
+            && zweig != "master"
+            && zweig != "development"
+            && !ast_name_gueltig(zweig)
+        {
+            findings.push(Befund {
+                severity: Schwere::Warn,
+                rule: "branch_naming".to_owned(),
+                location: format!("branch:{zweig}"),
+                message: format!(
+                    "Branch `{zweig}` folgt nicht dem Muster `feat|fix|docs|refactor|test|chore/<kurzname>`."
+                ),
+            });
+        }
+    }
+}
 
+fn pruefe_versionen_und_changelog(root: &Path, s: &Standards, findings: &mut Vec<Befund>) {
     let versionen = lese_projekt_versionen(root);
     if s.versioning != Versionierung::Off {
         for (datei, wert) in &versionen {
@@ -1167,41 +1283,36 @@ pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehle
             }
         }
     }
+}
 
-    if ist_git
-        && matches!(
-            s.branching,
-            BranchingModell::TaskBranch | BranchingModell::PrRequired
-        )
-        && let Some(zweig) = git_ausgabe(root, &["symbolic-ref", "--short", "HEAD"])
-    {
-        let zweig = zweig.trim();
-        let schmutzig =
-            git_ausgabe(root, &["status", "--porcelain"]).is_some_and(|st| !st.trim().is_empty());
-        if (zweig == "main" || zweig == "master") && schmutzig {
-            findings.push(Befund {
-                severity: Schwere::Warn,
-                rule: "dirty_main_branch".to_owned(),
-                location: format!("branch:{zweig}"),
-                message: format!(
-                    "Uncommittete Änderungen direkt auf `{zweig}` (vorgesehen ist ein Task-Branch)."
-                ),
-            });
-        } else if zweig != "main"
-            && zweig != "master"
-            && zweig != "development"
-            && !ast_name_gueltig(zweig)
-        {
-            findings.push(Befund {
-                severity: Schwere::Warn,
-                rule: "branch_naming".to_owned(),
-                location: format!("branch:{zweig}"),
-                message: format!(
-                    "Branch `{zweig}` folgt nicht dem Muster `feat|fix|docs|refactor|test|chore/<kurzname>`."
-                ),
-            });
-        }
+/// Fuehrt den deterministischen Standard-Check fuer ein Projekt aus.
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `root` kein Verzeichnis ist, `commits`
+/// ausserhalb von `1..=100` liegt oder die Standards nicht geladen werden koennen.
+pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehler> {
+    if !root.is_dir() {
+        return Err(Fehler::Bedienung(format!(
+            "standards check: --root ist kein Verzeichnis: {}",
+            root.display()
+        )));
     }
+    if commits == 0 || commits > 100 {
+        return Err(Fehler::Bedienung(
+            "standards check: --commits muss zwischen 1 und 100 liegen".to_owned(),
+        ));
+    }
+    let geladen =
+        laden_fuer_projekt(root).map_err(|f| Fehler::Bedienung(format!("standards check: {f}")))?;
+    let s = &geladen.standards;
+    let mut findings = Vec::new();
+    let ist_git = root.join(".git").exists();
+
+    if ist_git {
+        pruefe_git_regeln(root, s, commits, &mut findings);
+    }
+    pruefe_versionen_und_changelog(root, s, &mut findings);
 
     if s.adr && !root.join("docs/adr").is_dir() {
         findings.push(Befund {
@@ -1229,6 +1340,10 @@ pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehle
 }
 
 /// CLI-Einstiegspunkt `kalnor standards`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der ausgewaehlte Unterbefehl oder die JSON-Ausgabe fehlschlaegt.
 pub fn ausfuehren(args: StandardsArgs) -> Result<i32, Fehler> {
     match args.befehl {
         StandardsBefehl::Show(a) => {

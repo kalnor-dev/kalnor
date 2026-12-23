@@ -278,37 +278,30 @@ fn ssh_alias(home: &Path) -> Result<String, String> {
     Ok("SSH-Alias angelegt".to_owned())
 }
 
-fn maschinenregeln(git: &Path, env_dir: &Path, home: &Path) -> Result<Vec<String>, String> {
-    let mut meldungen = Vec::new();
-    let global_get = |k: &str| -> String {
-        run_mit_timeout(
-            git,
-            &["config", "--global", "--get", k],
-            Duration::from_secs(5),
-            &[],
-        )
-        .ok()
-        .filter(|(c, _, _)| *c == 0)
-        .map(|(_, o, _)| o.trim().to_owned())
-        .unwrap_or_default()
-    };
-    let global_set = |args: &[&str]| -> Result<(), String> {
-        let mut full = vec!["config", "--global"];
-        full.extend_from_slice(args);
-        match run_mit_timeout(git, &full, Duration::from_secs(5), &[]) {
-            Ok((0, _, _)) => Ok(()),
-            Ok((c, _, err)) => Err(format!("git config fehlgeschlagen (Exit {c}): {err}")),
-            Err(e) => Err(e),
-        }
-    };
+fn global_git_get(git: &Path, schluessel: &str) -> String {
+    run_mit_timeout(
+        git,
+        &["config", "--global", "--get", schluessel],
+        Duration::from_secs(5),
+        &[],
+    )
+    .ok()
+    .filter(|(c, _, _)| *c == 0)
+    .map(|(_, o, _)| o.trim().to_owned())
+    .unwrap_or_default()
+}
 
-    for (schluessel, wert) in [("user.name", NAME), ("user.email", MAIL)] {
-        if global_get(schluessel) != wert {
-            global_set(&[schluessel, wert])?;
-            meldungen.push(format!("{schluessel} als Standard gesetzt"));
-        }
+fn global_git_set(git: &Path, args: &[&str]) -> Result<(), String> {
+    let mut full = vec!["config", "--global"];
+    full.extend_from_slice(args);
+    match run_mit_timeout(git, &full, Duration::from_secs(5), &[]) {
+        Ok((0, _, _)) => Ok(()),
+        Ok((c, _, err)) => Err(format!("git config fehlgeschlagen (Exit {c}): {err}")),
+        Err(e) => Err(e),
     }
+}
 
+fn identitaetsdateien_schreiben(home: &Path, meldungen: &mut Vec<String>) -> Result<(), String> {
     let ident = home.join(".gitconfig-personal");
     if ident.is_file() {
         meldungen.push("Identitaetsdatei vorhanden".to_owned());
@@ -339,6 +332,18 @@ fn maschinenregeln(git: &Path, env_dir: &Path, home: &Path) -> Result<Vec<String
             firma.display()
         ));
     }
+    Ok(())
+}
+
+fn maschinenregeln(git: &Path, env_dir: &Path, home: &Path) -> Result<Vec<String>, String> {
+    let mut meldungen = Vec::new();
+    for (schluessel, wert) in [("user.name", NAME), ("user.email", MAIL)] {
+        if global_git_get(git, schluessel) != wert {
+            global_git_set(git, &[schluessel, wert])?;
+            meldungen.push(format!("{schluessel} als Standard gesetzt"));
+        }
+    }
+    identitaetsdateien_schreiben(home, &mut meldungen)?;
 
     let ist_raw = run_mit_timeout(
         git,
@@ -387,11 +392,11 @@ fn maschinenregeln(git: &Path, env_dir: &Path, home: &Path) -> Result<Vec<String
     let mut entfernt = BTreeSet::new();
     for (bed, _) in &ist {
         if entfernt.insert(bed.clone()) {
-            global_set(&["--unset-all", &format!("includeIf.{bed}.path")])?;
+            global_git_set(git, &["--unset-all", &format!("includeIf.{bed}.path")])?;
         }
     }
     for (bed, datei) in &soll {
-        global_set(&[&format!("includeIf.{bed}.path"), datei])?;
+        global_git_set(git, &[&format!("includeIf.{bed}.path"), datei])?;
     }
     meldungen.push(format!(
         "Identitaetsregeln geschrieben ({}, vorher {})",
@@ -402,6 +407,11 @@ fn maschinenregeln(git: &Path, env_dir: &Path, home: &Path) -> Result<Vec<String
 }
 
 /// CLI-Einstieg fuer `kalnor env git-identity`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Home-/Umgebungsordner oder `git` fehlen, `repo` kein
+/// Git-Repository ist oder SSH-/Git-Konfigurationsschritte fehlschlagen.
 pub fn ausfuehren(
     check_only: bool,
     repo_override: Option<&Path>,

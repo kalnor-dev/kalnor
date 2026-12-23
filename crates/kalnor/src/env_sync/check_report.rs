@@ -4,20 +4,29 @@ use serde::Serialize;
 
 use crate::fehler::Fehler;
 
+/// Bewertungsstatus eines einzelnen Pruefpunkts der Umgebungspruefung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CheckStatus {
+    /// Pruefpunkt ist erfuellt.
     Ok,
+    /// Optionaler oder nicht-kritischer Hinweis.
     Hinw,
+    /// Pflichtbestandteil fehlt oder ist fehlerhaft.
     Fehlt,
+    /// Plattformabhaengige Pruefung ist noch offen.
     #[cfg(windows)]
     Offen,
 }
 
+/// Einzelner Eintrag im Bericht von `kalnor env check`.
 #[derive(Debug, Clone, Serialize)]
 pub struct CheckPunkt {
+    /// Bewertungsstatus des Pruefpunkts.
     pub status: CheckStatus,
+    /// Kurzer Name des Pruefpunkts.
     pub name: String,
+    /// Ergaenzende Detailmeldung.
     pub detail: String,
 }
 

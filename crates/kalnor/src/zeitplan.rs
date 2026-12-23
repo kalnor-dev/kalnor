@@ -108,7 +108,9 @@ const VERBOTENE_KOMPONENTEN: [&str; 9] = [
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZeitplanDatei {
+    /// Schemaversion (derzeit `SCHEMA_VERSION`).
     pub version: u32,
+    /// Liste aller gespeicherten geplanten Jobs.
     pub jobs: Vec<ZeitplanJob>,
 }
 
@@ -125,24 +127,38 @@ impl Default for ZeitplanDatei {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ZeitplanJob {
+    /// Eindeutige Job-ID (Slug).
     pub id: String,
+    /// Menschenlesbarer Name des Jobs.
     pub name: String,
+    /// Kanonisches Arbeitsverzeichnis des Jobs.
     pub cwd: PathBuf,
+    /// Geheimnisgefilterter Auftragstext.
     pub prompt: String,
+    /// Ausfuehrungsintervall in Minuten (`5..=43200`).
     pub interval_minutes: u64,
+    /// Zugriffsstufe (`none`, `read`, `write` oder `exec`).
     pub access: String,
+    /// Optionales Backend aus der Registry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend: Option<String>,
+    /// Optionale Modellvorgabe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Gegenwert-Budget pro Lauf in Mikro-USD.
     pub budget_equiv_usd_micros: u64,
+    /// Ob der Job aktiv ist und ausgefuehrt werden soll.
     pub enabled: bool,
+    /// Zeitpunkt des letzten Starts in Unix-Sekunden.
     #[serde(default)]
     pub last_run_at: Option<u64>,
+    /// Run-ID des letzten Laufs, falls bekannt.
     #[serde(default)]
     pub last_run_id: Option<String>,
+    /// Status des letzten Laufs (z. B. `ok` oder `error`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_status: Option<String>,
+    /// Gekuerzte Fehlermeldung des letzten fehlgeschlagenen Laufs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error: Option<String>,
 }
@@ -150,27 +166,43 @@ pub struct ZeitplanJob {
 /// Eingabe zum Anlegen eines neuen geplanten Jobs.
 #[derive(Debug, Clone)]
 pub struct NeuerJob {
+    /// Eindeutige Job-ID (Slug).
     pub id: String,
+    /// Menschenlesbarer Name des Jobs.
     pub name: String,
+    /// Arbeitsverzeichnis des Jobs.
     pub cwd: PathBuf,
+    /// Auftragstext fuer `kalnor run --prompt-stdin`.
     pub prompt: String,
+    /// Ausfuehrungsintervall in Minuten (`5..=43200`).
     pub interval_minutes: u64,
+    /// Zugriffsstufe (`none`, `read`, `write` oder `exec`).
     pub access: String,
+    /// Optionales Backend aus der Registry.
     pub backend: Option<String>,
+    /// Optionale Modellvorgabe.
     pub model: Option<String>,
+    /// Gegenwert-Budget pro Lauf in Mikro-USD.
     pub budget_equiv_usd_micros: u64,
+    /// Ob der Job sofort aktiviert angelegt wird.
     pub enabled: bool,
 }
 
 /// Ergebnis eines einzelnen Jobs in `run-due`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobLaufErgebnis {
+    /// Job-ID.
     pub id: String,
+    /// Job-Name.
     pub name: String,
+    /// Ob es sich um einen Trockenlauf ohne Start handelte.
     pub dry_run: bool,
+    /// Ob der Job erfolgreich abgeschlossen oder vorgemerkt wurde.
     pub ok: bool,
+    /// Run-ID des ausgefuehrten (oder letzten) Laufs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    /// Geheimnisgefilterte Fehlerursache bei `ok == false`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fehler: Option<String>,
 }
@@ -178,9 +210,13 @@ pub struct JobLaufErgebnis {
 /// Generierte systemd User-Units fuer `kalnor schedule`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SystemdUnits {
+    /// Dateiname der `.service`-Unit.
     pub service_name: String,
+    /// Inhalt der `.service`-Unit.
     pub service: String,
+    /// Dateiname der `.timer`-Unit.
     pub timer_name: String,
+    /// Inhalt der `.timer`-Unit.
     pub timer: String,
 }
 
@@ -196,6 +232,10 @@ impl Drop for ZeitplanSperre {
 }
 
 /// Einstieg fuer `kalnor schedule <subcommand>`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der ausgewaehlte Unterbefehl fehlschlaegt.
 pub fn ausfuehren(args: ScheduleArgs) -> Result<i32, Fehler> {
     match args.befehl {
         ScheduleBefehl::List(a) => befehl_list(a),
@@ -502,6 +542,10 @@ pub fn micros_als_usd(micros: u64) -> String {
 }
 
 /// Prueft eine Job-ID (Slug: `^[a-z0-9][a-z0-9_-]{0,63}$`).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `id` leer, zu lang oder nicht slug-konform ist.
 pub fn id_pruefen(id: &str) -> Result<String, Fehler> {
     if id.is_empty() || id.len() > ID_MAX_ZEICHEN {
         return Err(Fehler::Bedienung(format!(
@@ -526,6 +570,11 @@ pub fn id_pruefen(id: &str) -> Result<String, Fehler> {
 }
 
 /// Prueft und bereinigt den menschenlesbaren Namen (ohne Steuerzeichen, geheimnisgefiltert).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `name` Steuerzeichen enthaelt, leer oder
+/// zu lang ist (auch nach Geheimnisfilterung).
 pub fn name_pruefen(name: &str) -> Result<String, Fehler> {
     if name.chars().any(char::is_control) {
         return Err(Fehler::Bedienung(
@@ -548,6 +597,11 @@ pub fn name_pruefen(name: &str) -> Result<String, Fehler> {
 }
 
 /// Prueft den Prompt auf NUL, Laengenlimit und schwaerzt Geheimnisse.
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `prompt` NUL enthaelt, leer oder zu lang
+/// ist (auch nach Geheimnisfilterung).
 pub fn prompt_pruefen(prompt: &str) -> Result<String, Fehler> {
     if prompt.contains('\0') {
         return Err(Fehler::Bedienung(
@@ -575,6 +629,11 @@ pub fn prompt_pruefen(prompt: &str) -> Result<String, Fehler> {
 }
 
 /// Prueft das Intervall (5..=43200 Minuten).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `minuten` ausserhalb von
+/// `INTERVAL_MIN_MINUTEN..=INTERVAL_MAX_MINUTEN` liegt.
 pub fn interval_pruefen(minuten: u64) -> Result<u64, Fehler> {
     if !(INTERVAL_MIN_MINUTEN..=INTERVAL_MAX_MINUTEN).contains(&minuten) {
         return Err(Fehler::Bedienung(format!(
@@ -585,6 +644,10 @@ pub fn interval_pruefen(minuten: u64) -> Result<u64, Fehler> {
 }
 
 /// Prueft die Zugriffsstufe (`none`, `read`, `write`, `exec`).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `access` keine bekannte Zugriffsstufe ist.
 pub fn access_pruefen(access: &str) -> Result<String, Fehler> {
     Stufe::parsen(access)
         .map(|s| s.name().to_owned())
@@ -596,6 +659,10 @@ pub fn access_pruefen(access: &str) -> Result<String, Fehler> {
 }
 
 /// Prueft das optionale Backend ueber die Registry.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `backend` leer ist, NUL enthaelt oder unbekannt ist.
 pub fn backend_pruefen(backend: Option<&str>) -> Result<Option<String>, Fehler> {
     let Some(roh) = backend else {
         return Ok(None);
@@ -610,6 +677,11 @@ pub fn backend_pruefen(backend: Option<&str>) -> Result<Option<String>, Fehler> 
 }
 
 /// Prueft das optionale Modell (ohne Steuerzeichen, max. 128 Zeichen).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `model` Steuerzeichen enthaelt, leer oder
+/// laenger als `MODELL_MAX_ZEICHEN` ist.
 pub fn model_pruefen(model: Option<&str>) -> Result<Option<String>, Fehler> {
     let Some(roh) = model else {
         return Ok(None);
@@ -629,6 +701,11 @@ pub fn model_pruefen(model: Option<&str>) -> Result<Option<String>, Fehler> {
 }
 
 /// Prueft das Budget in Mikro-USD (Ganzzahl, > 0 und <= Obergrenze).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn `micros` null oder groesser als
+/// `MAX_BUDGET_EQUIV_USD_MICROS` ist.
 pub fn budget_pruefen(micros: u64) -> Result<u64, Fehler> {
     if micros == 0 || micros > MAX_BUDGET_EQUIV_USD_MICROS {
         return Err(Fehler::Bedienung(format!(
@@ -658,6 +735,11 @@ fn kanonisch_teilweise(pfad: &Path) -> PathBuf {
 
 /// Prueft ein Arbeitsverzeichnis (`cwd`): muss absolut, ohne `..`, ein bestehender Ordner
 /// und ausserhalb aller geschuetzten Pfade, Systemordner und versteckten `$HOME`-Ordner sein.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `cwd` leer, relativ, nicht vorhanden, kein Verzeichnis oder
+/// innerhalb eines geschuetzten Pfads liegt.
 pub fn cwd_pruefen_mit(
     cwd: &Path,
     geschuetzt: &[(String, PathBuf)],
@@ -753,6 +835,11 @@ pub fn cwd_pruefen_mit(
 
 /// Liest `schedules.v1.json` defensiv (`O_NOFOLLOW`, `O_NONBLOCK`, Groessen- und Besitzpruefung).
 /// Fehlt die Datei, wird eine leere Liste mit Version 1 geliefert.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Datei ein Symlink, fremdbesessen, zu offen berechtigt, zu
+/// gross oder ungueltiges JSON ist oder Version/IDs unzulaessig sind.
 pub fn laden_aus(konfig_dir: &Path) -> Result<ZeitplanDatei, Fehler> {
     let pfad = konfig_dir.join(DATEI_NAME);
     match fs::symlink_metadata(&pfad) {
@@ -835,6 +922,11 @@ pub fn laden_aus(konfig_dir: &Path) -> Result<ZeitplanDatei, Fehler> {
 
 /// Ersetzt die gesamte Zeitplandatei unter derselben Sperre wie die CLI.
 /// Aenderungen am bestehenden Stand muessen bereits vor dem Laden sperren.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Sperre belegt ist, Ordner/Zieldatei unsicher sind oder das
+/// atomare Schreiben fehlschlaegt.
 pub fn speichern_in(konfig_dir: &Path, daten: &ZeitplanDatei) -> Result<(), Fehler> {
     speichern_gesperrt(konfig_dir, daten, &sperre_nehmen(konfig_dir)?)
 }
@@ -870,6 +962,11 @@ fn speichern_gesperrt(
 }
 
 /// Legt einen validierten Job in `schedules.v1.json` an (atomar `0600`).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn ein Feld ungueltig ist, die Sperre belegt ist, `MAX_JOBS`
+/// erreicht ist, die ID schon existiert oder Lesen/Schreiben fehlschlaegt.
 pub fn job_hinzufuegen_in(
     konfig_dir: &Path,
     geschuetzt: &[(String, PathBuf)],
@@ -920,6 +1017,11 @@ pub fn job_hinzufuegen_in(
 }
 
 /// Entfernt einen Job anhand seiner ID aus `schedules.v1.json`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die ID ungueltig ist, die Sperre belegt ist, der Job fehlt
+/// oder Lesen/Schreiben fehlschlaegt.
 pub fn job_entfernen_in(konfig_dir: &Path, id: &str) -> Result<ZeitplanJob, Fehler> {
     let id = id_pruefen(id)?;
     let sperre = sperre_nehmen(konfig_dir)?;
@@ -950,6 +1052,11 @@ pub fn ist_faellig(job: &ZeitplanJob, jetzt_s: u64) -> bool {
 }
 
 /// Nimmt die nicht-blockierende `flock`-Sperre auf `<konfig_dir>/schedules.lock` (`0600`).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Ordner oder Lockfile unsicher sind, die Sperre bereits belegt
+/// ist oder das Oeffnen/Sperren fehlschlaegt.
 pub fn sperre_nehmen(konfig_dir: &Path) -> Result<ZeitplanSperre, Fehler> {
     if let Ok(meta) = fs::symlink_metadata(konfig_dir)
         && (meta.file_type().is_symlink() || !meta.is_dir())
@@ -1015,6 +1122,49 @@ fn extrahiere_run_id(stderr_text: &str) -> Option<String> {
     None
 }
 
+fn warte_auf_job_kind(
+    mut kind: std::process::Child,
+) -> (Result<std::process::ExitStatus, String>, String) {
+    let stdout_leser = kind.stdout.take().map(|out| {
+        std::thread::spawn(move || {
+            let mut puffer = Vec::new();
+            let _ = out.take(KIND_AUSGABE_MAX_BYTES).read_to_end(&mut puffer);
+            puffer
+        })
+    });
+    let stderr_leser = kind.stderr.take().map(|err| {
+        std::thread::spawn(move || {
+            let mut puffer = Vec::new();
+            let _ = err.take(KIND_AUSGABE_MAX_BYTES).read_to_end(&mut puffer);
+            puffer
+        })
+    });
+
+    let start = Instant::now();
+    let status = loop {
+        match kind.try_wait() {
+            Ok(Some(st)) => break Ok(st),
+            Ok(None) if start.elapsed() < KIND_LAUF_FRIST => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => {
+                let _ = kind.kill();
+                let _ = kind.wait();
+                break Err("Zeitlimit (1800 s) überschritten".to_owned());
+            }
+            Err(fehler) => {
+                let _ = kind.kill();
+                let _ = kind.wait();
+                break Err(format!("Warten auf Kindprozess fehlgeschlagen: {fehler}"));
+            }
+        }
+    };
+
+    let _stdout = stdout_leser.and_then(|h| h.join().ok()).unwrap_or_default();
+    let stderr_bytes = stderr_leser.and_then(|h| h.join().ok()).unwrap_or_default();
+    (status, String::from_utf8_lossy(&stderr_bytes).into_owned())
+}
+
 fn job_kind_ausfuehren(
     programm: &Path,
     konfig_dir: &Path,
@@ -1071,44 +1221,7 @@ fn job_kind_ausfuehren(
         });
     }
 
-    let stdout_leser = kind.stdout.take().map(|out| {
-        std::thread::spawn(move || {
-            let mut puffer = Vec::new();
-            let _ = out.take(KIND_AUSGABE_MAX_BYTES).read_to_end(&mut puffer);
-            puffer
-        })
-    });
-    let stderr_leser = kind.stderr.take().map(|err| {
-        std::thread::spawn(move || {
-            let mut puffer = Vec::new();
-            let _ = err.take(KIND_AUSGABE_MAX_BYTES).read_to_end(&mut puffer);
-            puffer
-        })
-    });
-
-    let start = Instant::now();
-    let status = loop {
-        match kind.try_wait() {
-            Ok(Some(st)) => break Ok(st),
-            Ok(None) if start.elapsed() < KIND_LAUF_FRIST => {
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Ok(None) => {
-                let _ = kind.kill();
-                let _ = kind.wait();
-                break Err("Zeitlimit (1800 s) überschritten".to_owned());
-            }
-            Err(fehler) => {
-                let _ = kind.kill();
-                let _ = kind.wait();
-                break Err(format!("Warten auf Kindprozess fehlgeschlagen: {fehler}"));
-            }
-        }
-    };
-
-    let _stdout = stdout_leser.and_then(|h| h.join().ok()).unwrap_or_default();
-    let stderr_bytes = stderr_leser.and_then(|h| h.join().ok()).unwrap_or_default();
-    let stderr_text = String::from_utf8_lossy(&stderr_bytes);
+    let (status, stderr_text) = warte_auf_job_kind(kind);
     let run_id = extrahiere_run_id(&stderr_text);
 
     match status {
@@ -1153,6 +1266,11 @@ fn job_kind_ausfuehren(
 }
 
 /// Fuehrt alle faelligen aktivierten Jobs aus (oder listet sie bei `dry_run = true` ohne Start).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Zeitplandatei nicht geladen/gesperrt oder der
+/// aktualisierte Zustand nicht gespeichert werden kann.
 pub fn run_due_in(
     konfig_dir: &Path,
     daten_dir: &Path,
@@ -1264,6 +1382,11 @@ fn systemd_exec_pfad_escapen(programm: &Path) -> Result<String, Fehler> {
 }
 
 /// Erzeugt gehaertete systemd User-Units (`kalnor-schedule.service` & `kalnor-schedule.timer`).
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `timer_minuten` ausserhalb der erlaubten Grenzen liegt oder
+/// `programm` nicht sicher fuer systemd escaped werden kann.
 pub fn systemd_units_bauen(programm: &Path, timer_minuten: u64) -> Result<SystemdUnits, Fehler> {
     let timer_minuten = interval_pruefen(timer_minuten)?;
     let bin = systemd_exec_pfad_escapen(programm)?;
@@ -1314,6 +1437,10 @@ WantedBy=timers.target
 }
 
 /// Zielordner fuer systemd User-Units (`$XDG_CONFIG_HOME/systemd/user` oder `~/.config/systemd/user`).
+///
+/// # Errors
+///
+/// Gibt `Err(Fehler::Bedienung)` zurueck, wenn weder `XDG_CONFIG_HOME` noch `HOME` gesetzt ist.
 pub fn systemd_user_ordner() -> Result<PathBuf, Fehler> {
     if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(xdg).join("systemd").join("user"));
@@ -1327,6 +1454,11 @@ pub fn systemd_user_ordner() -> Result<PathBuf, Fehler> {
 }
 
 /// Schreibt beide Units atomar (`0600`) in `ziel_ordner`, ohne `systemctl` aufzurufen.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Zielordner oder Zieldateien Symlinks/Nicht-Typen sind oder das
+/// atomare Schreiben fehlschlaegt.
 pub fn systemd_units_installieren(
     ziel_ordner: &Path,
     units: &SystemdUnits,

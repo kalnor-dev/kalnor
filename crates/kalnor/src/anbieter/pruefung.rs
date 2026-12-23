@@ -177,6 +177,38 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
         _ => {}
     }
     // R7: x_api_key und anthropic_version nur bei anthropic_messages; dort Pflicht.
+    dialekt_pruefen(a)?;
+    // Abrechnung und Preis-Schluessel.
+    match (a.billing_mode, a.price_provider.is_some()) {
+        (Abrechnung::ApiMetered, false) => {
+            return Err(format!(
+                "{id}: price_provider darf nur bei self_hosted null sein"
+            ));
+        }
+        (Abrechnung::SelfHosted, true) => {
+            return Err(format!(
+                "{id}: self_hosted kostet nichts und hat keinen price_provider"
+            ));
+        }
+        _ => {}
+    }
+    // R8/R9: Modelle und Inline-Preise.
+    modelle_pruefen(a)?;
+    // Hoechstens 8 Kopfzeilen, Namen aus der Erlaubtliste: das Schema prueft beides; hier
+    // die Namen ein zweites Mal, falls das Schema je gelockert wird.
+    for name in a.dialect.extra_headers.keys() {
+        let erlaubt = ["x-title", "http-referer", "anthropic-beta"];
+        if !erlaubt.contains(&name.to_ascii_lowercase().as_str())
+            || a.dialect.extra_headers.len() > 8
+        {
+            return Err(format!("{id}: S7 verletzt: Kopfzeile nicht erlaubt"));
+        }
+    }
+    Ok(())
+}
+
+fn dialekt_pruefen(a: &Anbieter) -> Result<(), String> {
+    let id = &a.id;
     let anthropic = a.protocol == Protokoll::AnthropicMessages;
     if a.auth.kind == AuthArt::XApiKey && !anthropic {
         return Err(format!(
@@ -214,21 +246,11 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
             ));
         }
     }
-    // Abrechnung und Preis-Schluessel.
-    match (a.billing_mode, a.price_provider.is_some()) {
-        (Abrechnung::ApiMetered, false) => {
-            return Err(format!(
-                "{id}: price_provider darf nur bei self_hosted null sein"
-            ));
-        }
-        (Abrechnung::SelfHosted, true) => {
-            return Err(format!(
-                "{id}: self_hosted kostet nichts und hat keinen price_provider"
-            ));
-        }
-        _ => {}
-    }
-    // R8: Standardmodell und freie Modelle.
+    Ok(())
+}
+
+fn modelle_pruefen(a: &Anbieter) -> Result<(), String> {
+    let id = &a.id;
     if a.models.iter().filter(|m| m.default).count() > 1 {
         return Err(format!(
             "{id}: R8 verletzt: höchstens ein Modell mit default"
@@ -259,16 +281,6 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
             if preis.windows.len() != 1 {
                 return Err(format!("{id}: R9 verletzt: genau ein Preisfenster"));
             }
-        }
-    }
-    // Hoechstens 8 Kopfzeilen, Namen aus der Erlaubtliste: das Schema prueft beides; hier
-    // die Namen ein zweites Mal, falls das Schema je gelockert wird.
-    for name in a.dialect.extra_headers.keys() {
-        let erlaubt = ["x-title", "http-referer", "anthropic-beta"];
-        if !erlaubt.contains(&name.to_ascii_lowercase().as_str())
-            || a.dialect.extra_headers.len() > 8
-        {
-            return Err(format!("{id}: S7 verletzt: Kopfzeile nicht erlaubt"));
         }
     }
     Ok(())

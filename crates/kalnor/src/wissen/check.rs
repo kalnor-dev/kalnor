@@ -126,6 +126,110 @@ pub(super) fn scanne_url_passwoerter(name: &str, text: &str, aus: &mut Vec<Strin
     }
 }
 
+fn erkenne_token_an(b: &[u8], i: usize) -> Option<(usize, &'static str)> {
+    if b[i..].starts_with(b"github_pat_") {
+        let mut e = i + 11;
+        while e < b.len() && (b[e].is_ascii_alphanumeric() || b[e] == b'_') {
+            e += 1;
+        }
+        if e - (i + 11) >= 30 {
+            return Some((e, "GitHub-Token"));
+        }
+    } else if i + 4 < b.len()
+        && b[i] == b'g'
+        && b[i + 1] == b'h'
+        && matches!(b[i + 2], b'p' | b'o' | b'u' | b's' | b'r')
+        && b[i + 3] == b'_'
+    {
+        let mut e = i + 4;
+        while e < b.len() && b[e].is_ascii_alphanumeric() {
+            e += 1;
+        }
+        if e - (i + 4) >= 30 {
+            return Some((e, "GitHub-Token"));
+        }
+    } else if b[i..].starts_with(b"sk-ant-") {
+        let mut e = i + 7;
+        while e < b.len() && (b[e].is_ascii_alphanumeric() || matches!(b[e], b'_' | b'-')) {
+            e += 1;
+        }
+        if e - (i + 7) >= 28 {
+            return Some((e, "Anthropic-/OpenAI-Key"));
+        }
+    } else if b[i..].starts_with(b"sk-") {
+        let mut e = i + 3;
+        while e < b.len() && (b[e].is_ascii_alphanumeric() || matches!(b[e], b'_' | b'-')) {
+            e += 1;
+        }
+        if e - (i + 3) >= 28 {
+            return Some((e, "Anthropic-/OpenAI-Key"));
+        }
+    } else if i + 5 < b.len()
+        && b[i..].starts_with(b"xox")
+        && matches!(b[i + 3], b'b' | b'a' | b'p' | b'r' | b's')
+        && b[i + 4] == b'-'
+    {
+        let mut e = i + 5;
+        while e < b.len() && (b[e].is_ascii_alphanumeric() || b[e] == b'-') {
+            e += 1;
+        }
+        if e - (i + 5) >= 12 {
+            return Some((e, "Slack-Token"));
+        }
+    } else if b[i..].starts_with(b"AKIA") && i + 20 <= b.len() {
+        let token = &b[i + 4..i + 20];
+        let ende_ok =
+            i + 20 == b.len() || !(b[i + 20].is_ascii_alphanumeric() || b[i + 20] == b'_');
+        if ende_ok
+            && token
+                .iter()
+                .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+        {
+            return Some((i + 20, "AWS-Key"));
+        }
+    } else if b[i..].starts_with(b"AIza") && i + 39 <= b.len() {
+        let token = &b[i + 4..i + 39];
+        let ende_ok =
+            i + 39 == b.len() || !(b[i + 39].is_ascii_alphanumeric() || b[i + 39] == b'_');
+        if ende_ok
+            && token
+                .iter()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        {
+            return Some((i + 39, "Google-API-Key"));
+        }
+    } else if b[i..].starts_with(b"eyJ") {
+        return erkenne_jwt_ende(b, i).map(|e| (e, "JWT"));
+    }
+    None
+}
+
+fn erkenne_jwt_ende(b: &[u8], i: usize) -> Option<usize> {
+    let jwt_char = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-');
+    let mut p = i + 3;
+    while p < b.len() && jwt_char(b[p]) {
+        p += 1;
+    }
+    if p - i >= 13 && p < b.len() && b[p] == b'.' && b[p + 1..].starts_with(b"eyJ") {
+        let s2 = p + 1;
+        let mut p2 = s2 + 3;
+        while p2 < b.len() && jwt_char(b[p2]) {
+            p2 += 1;
+        }
+        if p2 - s2 >= 13 && p2 < b.len() && b[p2] == b'.' {
+            let s3 = p2 + 1;
+            let mut p3 = s3;
+            while p3 < b.len() && jwt_char(b[p3]) {
+                p3 += 1;
+            }
+            if p3 - s3 >= 10 {
+                return Some(p3);
+            }
+        }
+    }
+    None
+}
+
 pub(super) fn scanne_geheimnismuster(name: &str, text: &str, aus: &mut Vec<String>) {
     let b = text.as_bytes();
     let mut zeilennummer = zeilenzaehler(b);
@@ -152,118 +256,12 @@ pub(super) fn scanne_geheimnismuster(name: &str, text: &str, aus: &mut Vec<Strin
                 continue;
             }
         }
-        if wortgrenze_vorher(i) {
-            if b[i..].starts_with(b"github_pat_") {
-                let mut e = i + 11;
-                while e < b.len() && (b[e].is_ascii_alphanumeric() || b[e] == b'_') {
-                    e += 1;
-                }
-                if e - (i + 11) >= 30 {
-                    aus.push(format!("{name}:{}: GitHub-Token", zeilennummer(i)));
-                    i = e;
-                    continue;
-                }
-            } else if i + 4 < b.len()
-                && b[i] == b'g'
-                && b[i + 1] == b'h'
-                && matches!(b[i + 2], b'p' | b'o' | b'u' | b's' | b'r')
-                && b[i + 3] == b'_'
-            {
-                let mut e = i + 4;
-                while e < b.len() && b[e].is_ascii_alphanumeric() {
-                    e += 1;
-                }
-                if e - (i + 4) >= 30 {
-                    aus.push(format!("{name}:{}: GitHub-Token", zeilennummer(i)));
-                    i = e;
-                    continue;
-                }
-            } else if b[i..].starts_with(b"sk-ant-") {
-                let mut e = i + 7;
-                while e < b.len() && (b[e].is_ascii_alphanumeric() || matches!(b[e], b'_' | b'-')) {
-                    e += 1;
-                }
-                if e - (i + 7) >= 28 {
-                    aus.push(format!("{name}:{}: Anthropic-/OpenAI-Key", zeilennummer(i)));
-                    i = e;
-                    continue;
-                }
-            } else if b[i..].starts_with(b"sk-") {
-                let mut e = i + 3;
-                while e < b.len() && (b[e].is_ascii_alphanumeric() || matches!(b[e], b'_' | b'-')) {
-                    e += 1;
-                }
-                if e - (i + 3) >= 28 {
-                    aus.push(format!("{name}:{}: Anthropic-/OpenAI-Key", zeilennummer(i)));
-                    i = e;
-                    continue;
-                }
-            } else if i + 5 < b.len()
-                && b[i..].starts_with(b"xox")
-                && matches!(b[i + 3], b'b' | b'a' | b'p' | b'r' | b's')
-                && b[i + 4] == b'-'
-            {
-                let mut e = i + 5;
-                while e < b.len() && (b[e].is_ascii_alphanumeric() || b[e] == b'-') {
-                    e += 1;
-                }
-                if e - (i + 5) >= 12 {
-                    aus.push(format!("{name}:{}: Slack-Token", zeilennummer(i)));
-                    i = e;
-                    continue;
-                }
-            } else if b[i..].starts_with(b"AKIA") && i + 20 <= b.len() {
-                let token = &b[i + 4..i + 20];
-                let ende_ok =
-                    i + 20 == b.len() || !(b[i + 20].is_ascii_alphanumeric() || b[i + 20] == b'_');
-                if ende_ok
-                    && token
-                        .iter()
-                        .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
-                {
-                    aus.push(format!("{name}:{}: AWS-Key", zeilennummer(i)));
-                    i += 20;
-                    continue;
-                }
-            } else if b[i..].starts_with(b"AIza") && i + 39 <= b.len() {
-                let token = &b[i + 4..i + 39];
-                let ende_ok =
-                    i + 39 == b.len() || !(b[i + 39].is_ascii_alphanumeric() || b[i + 39] == b'_');
-                if ende_ok
-                    && token
-                        .iter()
-                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
-                {
-                    aus.push(format!("{name}:{}: Google-API-Key", zeilennummer(i)));
-                    i += 39;
-                    continue;
-                }
-            } else if b[i..].starts_with(b"eyJ") {
-                let jwt_char = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-');
-                let mut p = i + 3;
-                while p < b.len() && jwt_char(b[p]) {
-                    p += 1;
-                }
-                if p - i >= 13 && p < b.len() && b[p] == b'.' && b[p + 1..].starts_with(b"eyJ") {
-                    let s2 = p + 1;
-                    let mut p2 = s2 + 3;
-                    while p2 < b.len() && jwt_char(b[p2]) {
-                        p2 += 1;
-                    }
-                    if p2 - s2 >= 13 && p2 < b.len() && b[p2] == b'.' {
-                        let s3 = p2 + 1;
-                        let mut p3 = s3;
-                        while p3 < b.len() && jwt_char(b[p3]) {
-                            p3 += 1;
-                        }
-                        if p3 - s3 >= 10 {
-                            aus.push(format!("{name}:{}: JWT", zeilennummer(i)));
-                            i = p3;
-                            continue;
-                        }
-                    }
-                }
-            }
+        if wortgrenze_vorher(i)
+            && let Some((ende, art)) = erkenne_token_an(b, i)
+        {
+            aus.push(format!("{name}:{}: {art}", zeilennummer(i)));
+            i = ende;
+            continue;
         }
         i += 1;
     }
@@ -376,21 +374,79 @@ fn pruefe_git_bestand_windows(
     Ok((geheim, bom))
 }
 
+/// Zusammenfassung aller Wartungsbefunde eines `kalnor wissen check`-Laufs.
 #[derive(Debug, Default, Serialize)]
 pub struct CheckBericht {
+    /// Gesamtzahl der geprueften Notizen.
     pub notes_total: usize,
+    /// Frontmatter- und Lesbarkeitsfehler.
     pub frontmatter: Vec<String>,
+    /// Kaputte oder mehrdeutige Wiki-Links.
     pub links: Vec<String>,
+    /// Notizen mit ueberschrittenem `stale_after`-Datum.
     pub stale: Vec<String>,
+    /// Notizen mit `status: draft`.
     pub drafts: Vec<String>,
+    /// Notizen mit offenen `KONFLIKT`-Bloecken.
     pub conflicts: Vec<String>,
+    /// Gefundene Geheimnismuster in versionierten Dateien.
     pub secrets: Vec<String>,
+    /// Dateien mit UTF-8-BOM.
     pub bom: Vec<String>,
+    /// Verwaiste Notizen ohne eingehende Wiki-Links.
     pub orphans: Vec<String>,
+    /// Summe der fehlerrelevanten Befunde (inklusive Drafts nur bei `include_drafts`).
     pub errors_total: usize,
 }
 
+fn pruefe_notizinhalte(
+    texte: &[(String, String)],
+    stems: &BTreeMap<String, BTreeSet<String>>,
+    heute: &str,
+    bericht: &mut CheckBericht,
+) -> BTreeSet<String> {
+    let mut verlinkt: BTreeSet<String> = BTreeSet::new();
+    for (rel, text) in texte {
+        let fm = parse_frontmatter(text);
+        for err in validiere_frontmatter(&fm) {
+            bericht.frontmatter.push(format!("{rel}: {err}"));
+        }
+        for ziel in wiki_links(text) {
+            if let Some(treffer) = stems.get(&ziel) {
+                verlinkt.extend(treffer.iter().cloned());
+                if treffer.len() > 1 {
+                    bericht.links.push(format!(
+                        "{rel}: [[{ziel}]] mehrdeutig ({} Ziele)",
+                        treffer.len()
+                    ));
+                }
+            } else {
+                bericht.links.push(format!("{rel}: [[{ziel}]]"));
+            }
+        }
+        if let Some(sa) = fm.get("stale_after").filter(|s| !s.is_empty())
+            && iso_datum_gueltig(sa)
+            && sa.as_str() < heute
+        {
+            bericht.stale.push(format!("{rel} (seit {sa})"));
+        }
+        if fm.get("status").map(String::as_str) == Some("draft") {
+            bericht.drafts.push(rel.clone());
+        }
+        let k = offene_konflikte(text);
+        if k > 0 {
+            bericht.conflicts.push(format!("{rel} ({k})"));
+        }
+    }
+    verlinkt
+}
+
 /// Prueft den Wissensbestand gegen Schema, Wiki-Links, Fristen, Konflikte, Secrets und BOM.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die Notizsammlung oder (unter Windows) der Git-Bestand nicht
+/// gelesen werden kann.
 pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBericht, String> {
     #[cfg(not(windows))]
     let notizen = sammle_aus_quellen(quellen, false)?;
@@ -436,39 +492,7 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
         }
     }
 
-    let mut verlinkt: BTreeSet<String> = BTreeSet::new();
-    for (rel, text) in &texte {
-        let fm = parse_frontmatter(text);
-        for err in validiere_frontmatter(&fm) {
-            bericht.frontmatter.push(format!("{rel}: {err}"));
-        }
-        for ziel in wiki_links(text) {
-            if let Some(treffer) = stems.get(&ziel) {
-                verlinkt.extend(treffer.iter().cloned());
-                if treffer.len() > 1 {
-                    bericht.links.push(format!(
-                        "{rel}: [[{ziel}]] mehrdeutig ({} Ziele)",
-                        treffer.len()
-                    ));
-                }
-            } else {
-                bericht.links.push(format!("{rel}: [[{ziel}]]"));
-            }
-        }
-        if let Some(sa) = fm.get("stale_after").filter(|s| !s.is_empty())
-            && iso_datum_gueltig(sa)
-            && sa.as_str() < heute.as_str()
-        {
-            bericht.stale.push(format!("{rel} (seit {sa})"));
-        }
-        if fm.get("status").map(String::as_str) == Some("draft") {
-            bericht.drafts.push(rel.clone());
-        }
-        let k = offene_konflikte(text);
-        if k > 0 {
-            bericht.conflicts.push(format!("{rel} ({k})"));
-        }
-    }
+    let verlinkt = pruefe_notizinhalte(&texte, &stems, &heute, &mut bericht);
 
     for (rel, _) in &notizen {
         let teile: Vec<&str> = rel.split('/').collect();

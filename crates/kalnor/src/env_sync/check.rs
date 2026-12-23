@@ -339,6 +339,57 @@ fn pruefe_git_zugriff(repo: &Path, home: &Path) -> CheckPunkt {
     }
 }
 
+fn remote_default_branch(git: &Path, pfad: &Path, expected_host: &str) -> (String, Option<String>) {
+    let name = pfad
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("?")
+        .to_owned();
+    let url = run_mit_timeout(
+        git,
+        &["-C", &pfad.to_string_lossy(), "remote", "get-url", "origin"],
+        Duration::from_secs(5),
+        &[],
+    )
+    .ok()
+    .filter(|(c, _, _)| *c == 0)
+    .map(|(_, o, _)| o.trim().to_owned())
+    .unwrap_or_default();
+    let Some((host, _or)) = inventory::safe_host_owner_repo(&url) else {
+        return (name, None);
+    };
+    if host != expected_host {
+        return (name, None);
+    }
+    let env = [
+        ("GIT_TERMINAL_PROMPT", "0"),
+        ("SSH_ASKPASS_REQUIRE", "never"),
+    ];
+    let sym = run_mit_timeout(
+        git,
+        &[
+            "-C",
+            &pfad.to_string_lossy(),
+            "ls-remote",
+            "--symref",
+            "origin",
+            "HEAD",
+        ],
+        Duration::from_secs(15),
+        &env,
+    );
+    let branch = match sym {
+        Ok((0, out, _)) => out
+            .lines()
+            .find(|z| z.starts_with("ref:"))
+            .and_then(|z| z.split_whitespace().nth(1))
+            .map(|r| r.strip_prefix("refs/heads/").unwrap_or(r).to_owned())
+            .unwrap_or_else(|| "?".to_owned()),
+        _ => "?".to_owned(),
+    };
+    (name, Some(branch))
+}
+
 fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
     let Some(expected_host) = git_host else {
         return CheckPunkt::ok(
@@ -370,56 +421,7 @@ fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
             .iter()
             .map(|p| {
                 let git_ref = &git;
-                s.spawn(move || {
-                    let name = p
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("?")
-                        .to_owned();
-                    let url = run_mit_timeout(
-                        git_ref,
-                        &["-C", &p.to_string_lossy(), "remote", "get-url", "origin"],
-                        Duration::from_secs(5),
-                        &[],
-                    )
-                    .ok()
-                    .filter(|(c, _, _)| *c == 0)
-                    .map(|(_, o, _)| o.trim().to_owned())
-                    .unwrap_or_default();
-                    let Some((host, _or)) = inventory::safe_host_owner_repo(&url) else {
-                        return (name, None);
-                    };
-                    if host != expected_host {
-                        return (name, None);
-                    }
-                    let env = [
-                        ("GIT_TERMINAL_PROMPT", "0"),
-                        ("SSH_ASKPASS_REQUIRE", "never"),
-                    ];
-                    let sym = run_mit_timeout(
-                        git_ref,
-                        &[
-                            "-C",
-                            &p.to_string_lossy(),
-                            "ls-remote",
-                            "--symref",
-                            "origin",
-                            "HEAD",
-                        ],
-                        Duration::from_secs(15),
-                        &env,
-                    );
-                    let branch = match sym {
-                        Ok((0, out, _)) => out
-                            .lines()
-                            .find(|z| z.starts_with("ref:"))
-                            .and_then(|z| z.split_whitespace().nth(1))
-                            .map(|r| r.strip_prefix("refs/heads/").unwrap_or(r).to_owned())
-                            .unwrap_or_else(|| "?".to_owned()),
-                        _ => "?".to_owned(),
-                    };
-                    (name, Some(branch))
-                })
+                s.spawn(move || remote_default_branch(git_ref, p, expected_host))
             })
             .collect();
         handles.into_iter().filter_map(|h| h.join().ok()).collect()
@@ -529,6 +531,11 @@ fn pruefe_bootstrap_alter(konfig: Option<&Path>, home: &Path) -> CheckPunkt {
 }
 
 /// CLI-Einstieg fuer `kalnor env check`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn Home- oder Umgebungsordner nicht bestimmt werden koennen
+/// oder die JSON-Ausgabe fehlschlaegt.
 pub fn ausfuehren(json_out: bool, env_dir_override: Option<&Path>) -> Result<i32, Fehler> {
     let home = home_dir()?;
     let env_dir = finde_env_dir(env_dir_override)?;

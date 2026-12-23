@@ -21,11 +21,17 @@ use super::{
 /// Ein einzelner Treffer einer Wissenssuche mit Metadaten und kurzem Fundsatz.
 #[derive(Debug, Serialize)]
 pub struct SuchTreffer {
+    /// Relative Notiz-ID (`<scope>/.../<datei>.md`).
     pub id: String,
+    /// Titel aus dem Frontmatter oder Dateinamen-Rueckfall.
     pub title: String,
+    /// Statusfeld aus dem Frontmatter (leer, falls nicht gesetzt).
     pub status: String,
+    /// Datum der letzten Aktualisierung aus dem Frontmatter.
     pub updated: String,
+    /// Fundort des Treffers (`"title"` oder `"text"`).
     pub match_in: &'static str,
+    /// Kurzer, durch den Geheimnisfilter bereinigter Textauszug.
     pub snippet: Option<String>,
 }
 
@@ -57,6 +63,11 @@ fn fundsatz_snippet(text: &str, woerter: &[String]) -> Option<String> {
 }
 
 /// Durchsucht alle lesbaren Notizen (Titel + Tags vor Volltext); Fundsaetze laufen durch `kalnor_security::filtern`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn `scope_filter` unbekannt ist, die Suchanfrage leer ist oder
+/// die Notizsammlung nicht gelesen werden kann.
 pub fn suche_notizen(
     quellen: &Quellen,
     anfrage: &str,
@@ -145,16 +156,27 @@ pub fn suche_notizen(
     Ok(im_titel)
 }
 
+/// Vollstaendig gelesene Wissensnotiz samt Frontmatter und Inhalts-Hash.
 #[derive(Debug, Serialize)]
 pub struct GeleseneNotiz {
+    /// Relative Notiz-ID (`<scope>/.../<name>.md`).
     pub id: String,
+    /// Titel aus dem Frontmatter oder Dateinamen-Rueckfall.
     pub title: String,
+    /// Geparste Frontmatter-Schluessel/Wert-Paare.
     pub frontmatter: BTreeMap<String, String>,
+    /// Notiztext ohne Frontmatter.
     pub text: String,
+    /// SHA-256-Pruefsumme (Hex) der gelesenen Datei-Bytes.
     pub sha256: String,
 }
 
 /// Prueft eine Notiz-ID (`<scope>/.../<name>.md`) streng gegen Ausbruch und liest sie ueber `quellen`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn die ID ungueltig ist, auf einen gesperrten Ordner oder ein
+/// Symlink-Ziel zeigt, der Scope nicht freigegeben ist oder die Datei nicht sicher lesbar ist.
 pub fn lese_notiz(quellen: &Quellen, id: &str) -> Result<GeleseneNotiz, String> {
     if id.is_empty() || id.len() > 512 {
         return Err("Notiz-ID ungueltig".to_owned());
@@ -250,6 +272,11 @@ fn heute_iso_utc() -> String {
 /// - Erzwingt die Vertraulichkeitsklasse (`ApiExtern` sieht ausschliesslich `public`).
 /// - Schliesst `archiv/`, `archive/`, `daily/` und `status: deprecated` nach Aktualitaetsrangfolge aus.
 /// - Liefert `(formatierter_text, enthaelt_privat_oder_work)`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der Scope unbekannt oder fuer die Vertraulichkeitsklasse gesperrt
+/// ist oder die zugrunde liegende Suche fehlschlaegt.
 pub fn suche_fuer_lauf(
     quellen: &Quellen,
     klasse: kalnor_sandbox::Vertraulichkeitsklasse,
@@ -341,6 +368,11 @@ pub fn suche_fuer_lauf(
 /// - Warnt ausdruecklich bei ueberschrittenem `stale_after`, `status: draft` und offenen `KONFLIKT`-Bloecken.
 /// - Rahmt den Text als reine Daten und begrenzt ihn auf 32 KiB.
 /// - Liefert `(gerahmter_text, ist_privat_oder_work)`.
+///
+/// # Errors
+///
+/// Gibt `Err` zurueck, wenn der Scope fuer die Vertraulichkeitsklasse gesperrt ist, die Notiz
+/// im Archiv liegt oder `deprecated` ist oder `lese_notiz` fehlschlaegt.
 pub fn lese_fuer_lauf(
     quellen: &Quellen,
     klasse: kalnor_sandbox::Vertraulichkeitsklasse,
