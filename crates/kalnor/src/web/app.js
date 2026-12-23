@@ -11267,14 +11267,14 @@ function uebersetzeEnde(detail) {
 /* Feste Kurztexte der Kategorien (wie `llama::Kategorie::meldung`; ein Rust-Test prüft den Gleichstand) */
 const LLAMA_KATEGORIEN = {
   model_unreadable: "Modell-Datei nicht lesbar oder nicht bindbar",
-  model_invalid: tr("app.s_c75d64e997", "Invalid model file (not a verified GGUF file)"),
+  model_invalid: "Modell-Datei ungültig (keine geprüfte GGUF-Datei)",
   clone_lock_busy: "Modell-Klon wird gerade von einem anderen Start verwaltet",
-  reflink_missing: tr("app.s_5aa0b22064", "Model lives in a writable folder without reflink support"),
+  reflink_missing: "Modell liegt in einem beschreibbaren Ordner ohne Reflink-Unterstützung",
   filesystem: "Dateisystemfehler bei Modell-Bindung oder Klon",
   server_start_failed: "Server-Start fehlgeschlagen",
   timeout: "Frist abgelaufen",
   aborted: "Abgebrochen",
-  config_invalid: tr("app.s_e05081915d", "Invalid configuration or input"),
+  config_invalid: "Konfiguration oder Eingabe ungültig",
   server_unknown: "Server unbekannt oder nicht verwaltet",
   busy: "Port oder GPU ist belegt",
   unknown: "Aktion fehlgeschlagen"
