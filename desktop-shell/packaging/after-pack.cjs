@@ -5,6 +5,7 @@ const path = require("node:path");
 const { createRequire } = require("node:module");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
+const { pathToFileURL } = require("node:url");
 const { signer } = require("./mac-signer.cjs");
 const ausfuehren = promisify(execFile);
 
@@ -15,7 +16,7 @@ module.exports = async function afterPack({ packager, appOutDir, electronPlatfor
   const mac = electronPlatformName === "darwin";
   const asarDatei = path.join(mac ? path.join(app, "Contents/Resources") : path.join(appOutDir, "resources"), "app.asar");
   const laden = createRequire(path.join(projekt, "package.json"));
-  const asar = laden("@electron/asar");
+  const asar = await import(pathToFileURL(laden.resolve("@electron/asar")).href);
 
   for (const datei of manifest.build.files) {
     if (path.basename(datei) !== datei) throw new Error("Dateiname im Desktop-Manifest erwartet");
