@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -7,7 +6,6 @@ use std::time::{Duration, Instant};
 use rusqlite::{Connection, MAIN_DB};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sha2::{Digest, Sha256};
 
 use crate::cli::BackupArgs;
 use crate::fehler::Fehler;
@@ -151,11 +149,7 @@ fn pruefe_sqlite(daten: &[u8]) -> Result<BTreeMap<String, u64>, String> {
 }
 
 fn sha256(daten: &[u8]) -> String {
-    let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(daten) {
-        let _ = write!(&mut hex, "{byte:02x}");
-    }
-    hex
+    kalnor_geheimnis::crypto::sha256_hex(daten)
 }
 
 fn verify(wurzel: &Wurzel) -> Result<BTreeMap<String, VerifyBericht>, String> {

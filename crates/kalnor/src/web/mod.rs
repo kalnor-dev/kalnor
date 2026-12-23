@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -374,7 +374,10 @@ impl Sitzungen {
             abgelaufen = liste.len() != vorher;
             let schwelle = jetzt.saturating_add(SITZUNGS_VERLAENGERN_AB.as_secs());
             for eintrag in liste.iter_mut() {
-                if konstant_gleich(eintrag.hash.as_bytes(), hash.as_bytes()) {
+                if kalnor_geheimnis::crypto::constant_time_eq(
+                    eintrag.hash.as_bytes(),
+                    hash.as_bytes(),
+                ) {
                     gefunden = true;
                     let ziel_ablauf = jetzt
                         .saturating_add(SITZUNGS_DAUER.as_secs())
@@ -407,8 +410,10 @@ impl Sitzungen {
                 .lock()
                 .map_err(|_| "Sitzungsspeicher gesperrt")?;
             liste.retain(|sitzung| {
-                !konstant_gleich(sitzung.hash.as_bytes(), hash.as_bytes())
-                    && sitzung.ist_aktiv(jetzt)
+                !kalnor_geheimnis::crypto::constant_time_eq(
+                    sitzung.hash.as_bytes(),
+                    hash.as_bytes(),
+                ) && sitzung.ist_aktiv(jetzt)
             });
         }
         if let Err(fehler) = self.pflegen_gesperrt() {
@@ -524,7 +529,7 @@ fn jetzt_secs() -> u64 {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    kalnor_protokoll::kanonisch::sha256_hex(bytes)
+    kalnor_geheimnis::crypto::sha256_hex(bytes)
 }
 
 /// Cache für `aenderungen_offen`: je Arbeitskopie mit `mtime`-Fingerabdruck
@@ -1561,7 +1566,7 @@ fn pruefe_token_inhalt(inhalt: &[u8], kandidat: &str, jetzt: u64) -> TokenPruefu
     if eintrag.ablauf <= jetzt {
         return TokenPruefung::Abgelaufen;
     }
-    if konstant_gleich(eintrag.token.as_bytes(), kandidat.as_bytes()) {
+    if kalnor_geheimnis::crypto::constant_time_eq(eintrag.token.as_bytes(), kandidat.as_bytes()) {
         TokenPruefung::Gueltig
     } else {
         TokenPruefung::Ungueltig
@@ -7087,32 +7092,8 @@ fn umgebung_gesetzt(variable: &str) -> bool {
     std::env::var(variable).is_ok_and(|wert| !wert.is_empty())
 }
 
-fn konstant_gleich(links: &[u8], rechts: &[u8]) -> bool {
-    let laenge_gleich = links.len() == rechts.len();
-    let mut verschieden = 0_u8;
-    let maximum = links.len().max(rechts.len());
-    for index in 0..maximum {
-        let links_byte = links.get(index).copied().unwrap_or(0);
-        let rechts_byte = rechts.get(index).copied().unwrap_or(0);
-        verschieden |= links_byte ^ rechts_byte;
-    }
-    laenge_gleich && verschieden == 0
-}
-
 fn zufalls_hex(anzahl_bytes: usize) -> Result<String, WebFehler> {
-    let mut datei = File::open("/dev/urandom")?;
-    let mut puffer = vec![0_u8; anzahl_bytes];
-    datei.read_exact(&mut puffer)?;
-    Ok(hex_kodieren(&puffer))
-}
-
-fn hex_kodieren(bytes: &[u8]) -> String {
-    let mut ausgabe = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(ausgabe, "{byte:02x}");
-    }
-    ausgabe
+    Ok(kalnor_geheimnis::crypto::random_hex(anzahl_bytes)?)
 }
 
 fn audit_json(zustand: &AppState, wert: Value) {

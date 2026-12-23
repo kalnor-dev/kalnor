@@ -542,17 +542,6 @@ fn parse_env_keys(pfad: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-fn format_env_zeile(name: &str, value: &str) -> String {
-    let needs_quotes = value
-        .chars()
-        .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\' | '#' | '$'));
-    if !needs_quotes {
-        return format!("{name}={value}");
-    }
-    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
-    format!("{name}=\"{escaped}\"")
-}
-
 fn secret_in_datei_setzen(pfad: &Path, name: &str, value: &str) -> Result<(), &'static str> {
     let parent = pfad.parent().ok_or("Ungültiger Geheimnispfad")?;
     dir_0700(parent)?;
@@ -561,33 +550,7 @@ fn secret_in_datei_setzen(pfad: &Path, name: &str, value: &str) -> Result<(), &'
     } else {
         String::new()
     };
-    let neue_zeile = format_env_zeile(name, value);
-    let mut zeilen = Vec::new();
-    let mut ersetzt = false;
-    for z in bestehend.lines() {
-        let t = z.trim();
-        let ohne_export = t.strip_prefix("export ").map(str::trim_start).unwrap_or(t);
-        let passt = !t.is_empty()
-            && !t.starts_with('#')
-            && ohne_export
-                .split_once('=')
-                .is_some_and(|(k, _)| k.trim() == name);
-        if passt {
-            if !ersetzt {
-                zeilen.push(neue_zeile.clone());
-                ersetzt = true;
-            }
-        } else {
-            zeilen.push(z.to_owned());
-        }
-    }
-    if !ersetzt {
-        zeilen.push(neue_zeile);
-    }
-    let mut out = zeilen.join("\n");
-    if !out.is_empty() {
-        out.push('\n');
-    }
+    let out = kalnor_geheimnis::env_codec::upsert_env_text(&bestehend, name, value);
     atomar_schreiben_modus(pfad, out.as_bytes(), 0o600)
         .map_err(|_| "Geheimnisdatei konnte nicht geschrieben werden")
 }

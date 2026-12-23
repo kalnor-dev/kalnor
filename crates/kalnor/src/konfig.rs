@@ -100,54 +100,7 @@ pub fn konfig_verzeichnis_fuer_geheimnisse() -> Option<PathBuf> {
 /// Anfuehrungszeichen). Lehnt Symlinks ab (`symlink_metadata` muss regulaere Datei sein).
 #[must_use]
 pub fn lese_env_datei(pfad: &Path) -> std::collections::BTreeMap<String, String> {
-    let Ok(meta) = std::fs::symlink_metadata(pfad) else {
-        return std::collections::BTreeMap::new();
-    };
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return std::collections::BTreeMap::new();
-    }
-    let Ok(text) = std::fs::read_to_string(pfad) else {
-        return std::collections::BTreeMap::new();
-    };
-    text.lines()
-        .filter_map(|zeile| {
-            let zeile = zeile.trim().strip_prefix("export ").unwrap_or(zeile.trim());
-            if zeile.is_empty() || zeile.starts_with('#') {
-                return None;
-            }
-            let (name, wert) = zeile.split_once('=')?;
-            let wert = wert.trim();
-            let wert = if wert.len() >= 2 && wert.starts_with('"') && wert.ends_with('"') {
-                unescape_env_double_quoted(&wert[1..wert.len() - 1])
-            } else if wert.len() >= 2 && wert.starts_with('\'') && wert.ends_with('\'') {
-                wert[1..wert.len() - 1].to_owned()
-            } else {
-                wert.to_owned()
-            };
-            Some((name.trim().to_owned(), wert))
-        })
-        .collect()
-}
-
-fn unescape_env_double_quoted(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut chars = raw.chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            match chars.next() {
-                Some('\\') => out.push('\\'),
-                Some('"') => out.push('"'),
-                Some(other) => {
-                    out.push('\\');
-                    out.push(other);
-                }
-                None => out.push('\\'),
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    kalnor_geheimnis::env_codec::read_env_file(pfad)
 }
 
 /// Pure Variante von [`anbieter_schluessel`] fuer isolierte Tests:

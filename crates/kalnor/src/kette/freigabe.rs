@@ -401,7 +401,7 @@ pub fn freigabe_einloesen(
     let text = fs::read_to_string(&claimed)?;
     let datei: Datei = serde_json::from_str(&text)
         .map_err(|fehler| FreigabeFehler::Ungueltig(fehler.to_string()))?;
-    if !konstant_gleich(datei.nonce.as_bytes(), nonce.as_bytes()) {
+    if !kalnor_geheimnis::crypto::constant_time_eq(datei.nonce.as_bytes(), nonce.as_bytes()) {
         return Err(FreigabeFehler::NonceFalsch);
     }
     let inhalt = datei.inhalt;
@@ -463,10 +463,6 @@ pub fn test_pause_vor_einloesen() {
     while !go.exists() && std::time::Instant::now() < ende {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-}
-
-fn konstant_gleich(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0_u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// Entfernt die Freigaben eines Schritts (`.grant` und `.claimed`); fehlende

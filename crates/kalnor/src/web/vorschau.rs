@@ -30,7 +30,7 @@ use kalnor_protokoll::RunId;
 
 use super::{
     AppState, MAX_AUDIT_PFAD, audit_abgewiesen, audit_fehler, audit_json, json_fehler, kette_ids,
-    konstant_gleich, kuerzen_zeichen, lauf_start, ledger_lesen, pruefe_cwd, zufalls_hex,
+    kuerzen_zeichen, lauf_start, ledger_lesen, pruefe_cwd, zufalls_hex,
 };
 
 /// Ablauf einer Vorschau ohne Zugriff.
@@ -165,7 +165,10 @@ impl Vorschauen {
         let jetzt = Instant::now();
         liste.retain(|eintrag| jetzt.duration_since(eintrag.zuletzt) < VORSCHAU_DAUER);
         for eintrag in liste.iter_mut() {
-            if konstant_gleich(eintrag.token.as_bytes(), token.as_bytes()) {
+            if kalnor_geheimnis::crypto::constant_time_eq(
+                eintrag.token.as_bytes(),
+                token.as_bytes(),
+            ) {
                 eintrag.zuletzt = jetzt;
                 return Some((
                     eintrag.quelle.clone(),
