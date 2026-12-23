@@ -1,6 +1,6 @@
 //! Routen der Arbeitsflaeche rund um Aenderungen einer Arbeitskopie.
 //!
-//! Lesende Routen nutzen die Bibliothek `kalnor-arbeitskopie` direkt;
+//! Lesende Routen nutzen die Bibliothek `kalnor-workcopy` direkt;
 //! Uebernehmen und Verwerfen laufen als echter Kindprozess `kalnor
 //! uebernehmen|verwerfen --json`, damit Uebernahme und Ledger-Ereignis an
 //! einer Stelle bleiben.
@@ -21,10 +21,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
 
-use kalnor_arbeitskopie::aenderungen::{Art, Typ};
-use kalnor_arbeitskopie::{Arbeitskopie, ArbeitskopieFehler};
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
+use kalnor_workcopy::aenderungen::{Art, Typ};
+use kalnor_workcopy::{Arbeitskopie, ArbeitskopieFehler};
 
 use super::{
     AppState, MAX_AUDIT_PFAD, audit_abgewiesen, audit_fehler, audit_json, json_fehler, kette_ids,
@@ -1070,7 +1070,7 @@ where
 
 #[allow(clippy::result_large_err)]
 fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, Response> {
-    let leer_stand = kalnor_arbeitskopie::aenderungen::stand_hash(&[])
+    let leer_stand = kalnor_workcopy::aenderungen::stand_hash(&[])
         .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))?;
     let (_, session, basis) = match arbeitskopie_kontext(zustand, id, pfad)? {
         Some(kontext) => kontext,
@@ -1176,7 +1176,7 @@ fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, R
 }
 
 pub(super) fn arbeitskopie_existiert_meta(daten: &Path, session: &str) -> bool {
-    kalnor_arbeitskopie::arbeitskopie::arbeitskopien_verzeichnis(daten)
+    kalnor_workcopy::arbeitskopie::arbeitskopien_verzeichnis(daten)
         .join(session)
         .join("meta.json")
         .is_file()
@@ -1231,7 +1231,7 @@ fn arbeitskopie_kontext(
         };
         let session = gestartet
             .arbeitskopie_schluessel()
-            .filter(|s| kalnor_arbeitskopie::arbeitskopie_id_gueltig(s))
+            .filter(|s| kalnor_workcopy::arbeitskopie_id_gueltig(s))
             .map(str::to_owned);
         let cwd = gestartet.cwd.bekannt().cloned();
         if let (Some(s), Some(c)) = (&session, &cwd)
@@ -1296,7 +1296,7 @@ pub(super) fn offene_aenderungen_fuer_lauf(
         };
         let Some(session) = gestartet
             .arbeitskopie_schluessel()
-            .filter(|s| kalnor_arbeitskopie::arbeitskopie_id_gueltig(s))
+            .filter(|s| kalnor_workcopy::arbeitskopie_id_gueltig(s))
         else {
             continue;
         };
@@ -1326,7 +1326,7 @@ pub(super) fn offene_aenderungen_fuer_session(
     lauf_aktiv: bool,
 ) -> usize {
     let wurzel =
-        kalnor_arbeitskopie::arbeitskopie::arbeitskopien_verzeichnis(&zustand.daten).join(session);
+        kalnor_workcopy::arbeitskopie::arbeitskopien_verzeichnis(&zustand.daten).join(session);
     if !wurzel.exists() {
         return 0;
     }
@@ -1385,7 +1385,7 @@ fn session_aus_lauf(zustand: &AppState, id: &str) -> Option<String> {
         };
         let Some(session) = gestartet
             .arbeitskopie_schluessel()
-            .filter(|s| kalnor_arbeitskopie::arbeitskopie_id_gueltig(s))
+            .filter(|s| kalnor_workcopy::arbeitskopie_id_gueltig(s))
         else {
             continue;
         };

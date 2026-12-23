@@ -15,13 +15,13 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor::kette::dateien::{Owner, plan_datei_schreiben};
-use kalnor_lebenszyklus::Ablaeufe;
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
+use kalnor_lifecycle::Ablaeufe;
+use kalnor_protocol::ereignis::{
     AuftragEingereicht, KetteGestartet, KettePlanAngenommen, KettenRolle, KettenRollen,
     LaufGestartet,
 };
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
+use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
 use serde_json::{Value, json};
 
 const BWRAP: &str = "/usr/bin/bwrap";
@@ -191,7 +191,7 @@ fn synthetische_kette_anlegen(
             "execution": {"kind": "code_change", "write_paths": ["src"], "existing_work_item_id": null}
         }]
     });
-    let plan_sha = kalnor_protokoll::kanonisch::hash_wert(&plan_doc).expect("hash");
+    let plan_sha = kalnor_protocol::kanonisch::hash_wert(&plan_doc).expect("hash");
 
     ledger
         .anhaengen(

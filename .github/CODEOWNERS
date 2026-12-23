@@ -9,7 +9,7 @@
 
 # Security-critical areas
 /crates/sandbox/ @kalnor-dev/maintainers
-/crates/geheimnis/ @kalnor-dev/maintainers
+/crates/security/ @kalnor-dev/maintainers
 /crates/desktop/ @kalnor-dev/maintainers
 /crates/kalnor/src/web/ @kalnor-dev/maintainers
 

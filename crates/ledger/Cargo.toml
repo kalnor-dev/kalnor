@@ -14,8 +14,8 @@ workspace = true
 test-fixture = []
 
 [dependencies]
-kalnor-geheimnis.workspace = true
-kalnor-protokoll.workspace = true
+kalnor-security.workspace = true
+kalnor-protocol.workspace = true
 jsonschema.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
@@ -23,5 +23,5 @@ serde_json.workspace = true
 time.workspace = true
 
 [dev-dependencies]
-kalnor-protokoll.workspace = true
+kalnor-protocol.workspace = true
 tempfile.workspace = true

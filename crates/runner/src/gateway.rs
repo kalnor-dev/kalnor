@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     FreigabeAngefragt, FreigabeEntschieden, WerkzeugAufruf, WerkzeugErgebnis,
 };
 use serde_json::{Value, json};

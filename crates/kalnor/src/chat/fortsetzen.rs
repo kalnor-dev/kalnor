@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::{Ereignis, Payload, RunId, ZugriffArt};
+use kalnor_protocol::{Ereignis, Payload, RunId, ZugriffArt};
 use kalnor_provider::{sitzung_laden, sitzungs_verzeichnis};
 
 use crate::backend::Backend;
@@ -115,7 +115,7 @@ pub(super) fn laufliste(
         match ereignis.payload {
             Payload::TaskSubmitted(auftrag) => {
                 lauf.prompt = crate::web::auftrags_titel_aus_prompt(&auftrag.prompt)
-                    .map(|titel| kalnor_geheimnis::filtern(&titel))
+                    .map(|titel| kalnor_security::filtern(&titel))
                     .unwrap_or_default();
             }
             Payload::RunStarted(start) => {

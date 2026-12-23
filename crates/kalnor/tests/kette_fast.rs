@@ -10,8 +10,8 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{KettenAusgang, KettenSchritt, KettenUrteil, LaufEndStatus};
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::ereignis::{KettenAusgang, KettenSchritt, KettenUrteil, LaufEndStatus};
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use serde_json::{Value, json};
 
 const BWRAP: &str = "/usr/bin/bwrap";

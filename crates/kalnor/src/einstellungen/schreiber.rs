@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
-use kalnor_protokoll::kanonisch::sha256_hex;
+use kalnor_protocol::kanonisch::sha256_hex;
 use serde_json::{Value, json};
 
 use super::plan::{self, Plan};
@@ -303,7 +303,7 @@ pub(crate) fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
 }
 
 fn zufall() -> String {
-    kalnor_geheimnis::crypto::random_hex(8).unwrap_or_else(|_| {
+    kalnor_security::crypto::random_hex(8).unwrap_or_else(|_| {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -325,7 +325,7 @@ fn neu_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Atomares Schreiben einer Datei im Daten- oder Konfigordner: Temp-Datei mit Zufallsnamen im
 /// selben Ordner, `fsync`, `rename`, `fsync` des Ordners.
 fn atomar_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    kalnor_geheimnis::fs_atomic::atomic_write(pfad, bytes)
+    kalnor_security::fs_atomic::atomic_write(pfad, bytes)
 }
 
 fn ordner_sync(ordner: &Path) -> std::io::Result<()> {

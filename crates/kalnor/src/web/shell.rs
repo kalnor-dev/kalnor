@@ -261,7 +261,7 @@ fn start_ordner(zustand: &AppState, run: Option<&str>) -> PathBuf {
         return home;
     };
     let cwd = (|| {
-        let id = kalnor_protokoll::RunId::parse(run).ok()?;
+        let id = kalnor_protocol::RunId::parse(run).ok()?;
         let ledger = super::ledger_lesen(&zustand.daten).ok()??;
         let ereignisse = ledger.ereignisse(&id).ok()?;
         super::lauf_start(&ereignisse)?
@@ -358,7 +358,7 @@ where
         .into_iter()
         .filter(|(name, _)| {
             name.to_str()
-                .is_none_or(|name| !kalnor_geheimnis::geheimer_name(name))
+                .is_none_or(|name| !kalnor_security::geheimer_name(name))
                 && name != "TERM"
                 && name != "COLORTERM"
         })

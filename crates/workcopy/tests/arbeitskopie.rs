@@ -8,7 +8,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use kalnor_arbeitskopie::{
+use kalnor_workcopy::{
     Arbeitskopie, ArbeitskopieFehler, Art, DiffErgebnis, LeseErgebnis, Typ, anwenden, diff,
     session_id_gueltig,
 };
@@ -55,7 +55,7 @@ fn setze_mtime_zukunft(pfad: &Path) {
     datei.set_times(zeit).unwrap();
 }
 
-fn eintrag(ak: &Arbeitskopie, pfad: &str) -> kalnor_arbeitskopie::Eintrag {
+fn eintrag(ak: &Arbeitskopie, pfad: &str) -> kalnor_workcopy::Eintrag {
     ak.aenderungen()
         .unwrap()
         .eintraege
@@ -794,8 +794,8 @@ fn neue_rechte_nur_fuer_ausfuehrbare_dateien_und_hash_sortiert() {
     // Die Reihenfolge der Eintraege geht nicht in den Hash ein; der
     // gelieferte Stand ist bei unveraendertem `oben` stabil.
     assert_eq!(
-        kalnor_arbeitskopie::stand_hash(&umgekehrt).unwrap(),
-        kalnor_arbeitskopie::stand_hash(&liste.eintraege).unwrap()
+        kalnor_workcopy::stand_hash(&umgekehrt).unwrap(),
+        kalnor_workcopy::stand_hash(&liste.eintraege).unwrap()
     );
     assert_eq!(ak.aenderungen().unwrap().stand, liste.stand);
 }

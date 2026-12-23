@@ -879,7 +879,7 @@ fn pruefe_server(
     };
     // Wie der Lauf: eigene, temporaere cgroup; Nachkommen des Servers werden
     // am Ende mitbeendet. Ohne cgroup startet kein Server.
-    let Ok(run_id) = kalnor_protokoll::RunId::neu() else {
+    let Ok(run_id) = kalnor_protocol::RunId::neu() else {
         return fehl();
     };
     let Ok(cgroup) = kalnor_runner::LaufCgroup::vorbereiten(

@@ -15,17 +15,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[cfg(target_os = "linux")]
-use kalnor_lebenszyklus::{Ablaeufe, LebenszyklusFehler};
-#[cfg(target_os = "linux")]
 use kalnor_ledger::{LaufErgebnis, LaufSpeicher, Lease, ZustandsFehler};
 #[cfg(target_os = "linux")]
-use kalnor_protokoll::ereignis::LaufBeendet;
-use kalnor_protokoll::ereignis::{EreignisTyp, LaufEndStatus, Unbekannt};
-use kalnor_protokoll::kanonisch::GENESIS_HASH;
-use kalnor_protokoll::vertrag::pruefe_vertrag;
+use kalnor_lifecycle::{Ablaeufe, LebenszyklusFehler};
 #[cfg(target_os = "linux")]
-use kalnor_protokoll::{NeuesEreignis, RunId};
-use kalnor_protokoll::{Payload, Wert};
+use kalnor_protocol::ereignis::LaufBeendet;
+use kalnor_protocol::ereignis::{EreignisTyp, LaufEndStatus, Unbekannt};
+use kalnor_protocol::kanonisch::GENESIS_HASH;
+use kalnor_protocol::vertrag::pruefe_vertrag;
+#[cfg(target_os = "linux")]
+use kalnor_protocol::{NeuesEreignis, RunId};
+use kalnor_protocol::{Payload, Wert};
 use serde_json::{Value, json};
 #[cfg(target_os = "linux")]
 use time::OffsetDateTime;
@@ -246,10 +246,10 @@ pub(crate) fn merke_stderr_auszug(ziel: &mut Option<String>, text: &str) {
     }
 }
 
-/// Leitet eine bekannte [`kalnor_protokoll::FehlerKlasse`] aus einem Fehler- oder `stderr`-Text ab.
+/// Leitet eine bekannte [`kalnor_protocol::FehlerKlasse`] aus einem Fehler- oder `stderr`-Text ab.
 #[must_use]
-pub(crate) fn klassifiziere_fehlertext(text: &str) -> Option<kalnor_protokoll::FehlerKlasse> {
-    use kalnor_protokoll::FehlerKlasse;
+pub(crate) fn klassifiziere_fehlertext(text: &str) -> Option<kalnor_protocol::FehlerKlasse> {
+    use kalnor_protocol::FehlerKlasse;
     let lower = text.to_ascii_lowercase();
     let enthaelt = |muster: &[&str]| muster.iter().any(|m| lower.contains(m));
 
@@ -1085,7 +1085,7 @@ impl<L: LaufSpeicher + ?Sized, M: StromAbbilder> AbbilderZiel<L, M> {
 mod tests {
     use super::{Vorentscheid, bereinigungs_fehler, vorentscheidung};
     use crate::typen::{Abschlussergebnis, Beendigung, Grund, Ueberlebender};
-    use kalnor_protokoll::ereignis::LaufEndStatus;
+    use kalnor_protocol::ereignis::LaufEndStatus;
 
     fn ergebnis() -> Abschlussergebnis {
         Abschlussergebnis {
@@ -1191,23 +1191,23 @@ mod tests {
         assert_eq!(sauber, "Error: context window exceeded!");
         assert_eq!(
             super::klassifiziere_fehlertext(&sauber),
-            Some(kalnor_protokoll::FehlerKlasse::ContextLength)
+            Some(kalnor_protocol::FehlerKlasse::ContextLength)
         );
         assert_eq!(
             super::klassifiziere_fehlertext("HTTP 401 unauthorized: invalid api key"),
-            Some(kalnor_protokoll::FehlerKlasse::Auth)
+            Some(kalnor_protocol::FehlerKlasse::Auth)
         );
         assert_eq!(
             super::klassifiziere_fehlertext("429 too many requests"),
-            Some(kalnor_protokoll::FehlerKlasse::RateLimited)
+            Some(kalnor_protocol::FehlerKlasse::RateLimited)
         );
         assert_eq!(
             super::klassifiziere_fehlertext("503 service overloaded"),
-            Some(kalnor_protokoll::FehlerKlasse::Overloaded)
+            Some(kalnor_protocol::FehlerKlasse::Overloaded)
         );
         assert_eq!(
             super::klassifiziere_fehlertext("unknown model: foo-bar"),
-            Some(kalnor_protokoll::FehlerKlasse::InvalidRequest)
+            Some(kalnor_protocol::FehlerKlasse::InvalidRequest)
         );
     }
 }

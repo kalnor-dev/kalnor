@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Map, Value};
 
-use kalnor_protokoll::wert::Wert;
-use kalnor_protokoll::{
+use kalnor_protocol::wert::Wert;
+use kalnor_protocol::{
     Payload,
     ereignis::{
         AssistentText, FehlerKlasse, LaufBeendet, LaufEndStatus, LaufFehler, LaufGestartet,
@@ -988,8 +988,8 @@ impl crate::gemeinsam::StromAbbilder for AgyMapper {
 mod tests {
     use std::path::PathBuf;
 
-    use kalnor_protokoll::ereignis::{FehlerKlasse, LaufEndStatus, RatenlimitStatus};
-    use kalnor_protokoll::{Payload, Wert};
+    use kalnor_protocol::ereignis::{FehlerKlasse, LaufEndStatus, RatenlimitStatus};
+    use kalnor_protocol::{Payload, Wert};
 
     use super::{AgyMapper, provider_fuer_modell};
     use crate::gateway::GatewayEintrag;

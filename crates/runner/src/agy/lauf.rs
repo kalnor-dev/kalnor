@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kalnor_ledger::{LaufErgebnis, LaufSpeicher};
-use kalnor_protokoll::ereignis::LaufBeendet;
-use kalnor_protokoll::{RunId, Wert};
+use kalnor_protocol::ereignis::LaufBeendet;
+use kalnor_protocol::{RunId, Wert};
 
 use crate::agy::policy::{agy_env_erlaubt, agy_env_explizit, agy_kind_env, pruefe_agy_policy};
 use crate::agy::profil::agy_args;

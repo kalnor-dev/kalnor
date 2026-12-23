@@ -9,8 +9,8 @@ use std::io::Read as _;
 use std::sync::Arc;
 use std::time::Duration;
 
-use kalnor_geheimnis::filtern;
 use kalnor_sandbox::{CredentialHandler, EgressPolitik, EgressProxy, ProxyAntwort};
+use kalnor_security::filtern;
 
 use crate::backend::Backend;
 use crate::fehler::Fehler;

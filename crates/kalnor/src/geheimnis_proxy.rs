@@ -841,7 +841,7 @@ mod linux {
     fn json_strings_merken(wert: &serde_json::Value) {
         match wert {
             serde_json::Value::String(s) if s.len() >= 6 => {
-                kalnor_geheimnis::aktiven_schluessel_merken("AGY_OAUTH_TOKEN_FELD", s);
+                kalnor_security::aktiven_schluessel_merken("AGY_OAUTH_TOKEN_FELD", s);
             }
             serde_json::Value::Array(eintraege) => {
                 for e in eintraege {
@@ -859,7 +859,7 @@ mod linux {
 
     pub(super) fn agy_geheimnis_merken(secret: &[u8]) {
         if let Ok(text) = std::str::from_utf8(secret) {
-            kalnor_geheimnis::aktiven_schluessel_merken("AGY_OAUTH_TOKEN", text);
+            kalnor_security::aktiven_schluessel_merken("AGY_OAUTH_TOKEN", text);
             if let Ok(wert) = serde_json::from_str::<serde_json::Value>(text) {
                 json_strings_merken(&wert);
             }
@@ -973,7 +973,7 @@ mod linux {
         let zustand = Arc::new(Mutex::new(ProxyZustand::aus_eintraegen(store)));
 
         let bus_thread = std::thread::Builder::new()
-            .name("kalnor-geheimnis-proxy".to_owned())
+            .name("kalnor-security-proxy".to_owned())
             .spawn(move || {
                 let rt = match tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -1689,7 +1689,7 @@ mod linux {
         fn agy_geheimnis_merken_registriert_json_felder_fuer_redaction() {
             let payload = br#"{"access_token":"synth-access-secret-99","nested":{"refresh_token":"synth-refresh-secret-88"},"short":"12345"}"#;
             super::agy_geheimnis_merken(payload);
-            let gefiltert = kalnor_geheimnis::filtern(
+            let gefiltert = kalnor_security::filtern(
                 "ausgabe access=synth-access-secret-99 refresh=synth-refresh-secret-88 short=12345",
             );
             assert!(!gefiltert.contains("synth-access-secret-99"), "{gefiltert}");

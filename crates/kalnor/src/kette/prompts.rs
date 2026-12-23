@@ -829,7 +829,7 @@ mod tests {
     use crate::kette::diffblock::{Inhalt, PfadDiff};
     use crate::kette::plan::plan_pruefen;
     use crate::kette::review::modell_review_lesen;
-    use kalnor_arbeitskopie::{DiffZeile, Hunk, ZeilenArt};
+    use kalnor_workcopy::{DiffZeile, Hunk, ZeilenArt};
     use serde_json::json;
 
     fn beispiel_plan() -> Plan {

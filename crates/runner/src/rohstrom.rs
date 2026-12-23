@@ -18,7 +18,7 @@ use zstd::stream::write::Encoder;
 
 use crate::fehler::RohstromFehler;
 use crate::typen::Kanal;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 const ENDUNG_STDOUT: &str = ".stdout.zst";
 const ENDUNG_STDERR: &str = ".stderr.zst";
@@ -29,7 +29,7 @@ pub struct Rohstrom {
     /// Noch unvollstaendige letzte Zeile.
     rest: Vec<u8>,
     /// Filterzustand (offener Privatschluessel-Block) ueber alle Schreibaufrufe.
-    filter: kalnor_geheimnis::StromFilter,
+    filter: kalnor_security::StromFilter,
 }
 
 /// Laenge, ab der eine Zeile ohne Zeilenende in Bloecken gefiltert wird.
@@ -49,7 +49,7 @@ impl Rohstrom {
         Ok(Rohstrom {
             encoder,
             rest: Vec::new(),
-            filter: kalnor_geheimnis::StromFilter::neu(),
+            filter: kalnor_security::StromFilter::neu(),
         })
     }
 
@@ -215,7 +215,7 @@ mod tests {
         for roh in &mut stroeme {
             roh.schreiben(b"vorher\nQx-").unwrap();
         }
-        kalnor_geheimnis::aktiven_schluessel_merken("TEST_AKTIV", wert);
+        kalnor_security::aktiven_schluessel_merken("TEST_AKTIV", wert);
         for (kanal, mut roh) in kanaele.into_iter().zip(stroeme) {
             roh.schreiben(b"743\nnachher ").unwrap();
             roh.schreiben(wert.as_bytes()).unwrap();
@@ -286,7 +286,7 @@ mod tests {
     #[test]
     fn ueberlange_zeile_haelt_schluesselanfang_und_halbes_utf8_zeichen() {
         let wert = "Qx-übQx-";
-        kalnor_geheimnis::aktiven_schluessel_merken("TEST_GRENZE", wert);
+        kalnor_security::aktiven_schluessel_merken("TEST_GRENZE", wert);
         let mut anfang = vec![b'a'; ZEILE_MAX];
         anfang.push(0xff);
         let mut block = anfang.clone();

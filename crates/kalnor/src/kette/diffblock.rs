@@ -22,7 +22,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use kalnor_arbeitskopie::{
+use kalnor_workcopy::{
     Arbeitskopie, ArbeitskopieFehler, BasisDatei, DateiDiff, Hunk, KandidatEintrag, Typ, ZeilenArt,
 };
 
@@ -837,7 +837,7 @@ pub fn diff_block(daten: &DiffDaten, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kalnor_arbeitskopie::{DiffZeile, KandidatEintrag};
+    use kalnor_workcopy::{DiffZeile, KandidatEintrag};
     use std::fs;
 
     const WC: &str = "wc_0123456789abcdef0123456789abcdef";

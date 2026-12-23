@@ -26,7 +26,7 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use rustix::fs::{FlockOperation, Mode, OFlags, fchmod, flock};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
@@ -538,7 +538,7 @@ pub fn name_pruefen(name: &str) -> Result<String, Fehler> {
             "schedule: name muss 1..={NAME_MAX_ZEICHEN} Zeichen lang sein"
         )));
     }
-    let gefiltert = kalnor_geheimnis::filtern(getrimmt);
+    let gefiltert = kalnor_security::filtern(getrimmt);
     if gefiltert.trim().is_empty() {
         return Err(Fehler::Bedienung(
             "schedule: name ist nach Geheimnisfilterung leer".to_owned(),
@@ -565,7 +565,7 @@ pub fn prompt_pruefen(prompt: &str) -> Result<String, Fehler> {
             "schedule: prompt zu lang (höchstens {PROMPT_MAX_ZEICHEN} Zeichen)"
         )));
     }
-    let gefiltert = kalnor_geheimnis::filtern(getrimmt);
+    let gefiltert = kalnor_security::filtern(getrimmt);
     if gefiltert.trim().is_empty() {
         return Err(Fehler::Bedienung(
             "schedule: prompt ist nach Geheimnisfilterung leer".to_owned(),
@@ -1056,7 +1056,7 @@ fn job_kind_ausfuehren(
                 false,
                 None,
                 Some(kuerze_text(
-                    &kalnor_geheimnis::filtern(&format!("Kindprozess nicht startbar: {fehler}")),
+                    &kalnor_security::filtern(&format!("Kindprozess nicht startbar: {fehler}")),
                     FEHLER_MAX_ZEICHEN,
                 )),
             );
@@ -1136,7 +1136,7 @@ fn job_kind_ausfuehren(
                 false,
                 run_id,
                 Some(kuerze_text(
-                    &kalnor_geheimnis::filtern(&meldung),
+                    &kalnor_security::filtern(&meldung),
                     FEHLER_MAX_ZEICHEN,
                 )),
             )
@@ -1145,7 +1145,7 @@ fn job_kind_ausfuehren(
             false,
             run_id,
             Some(kuerze_text(
-                &kalnor_geheimnis::filtern(&grund),
+                &kalnor_security::filtern(&grund),
                 FEHLER_MAX_ZEICHEN,
             )),
         ),
@@ -1211,7 +1211,7 @@ pub fn run_due_in(
                 false,
                 None,
                 Some(kuerze_text(
-                    &kalnor_geheimnis::filtern(&err.to_string()),
+                    &kalnor_security::filtern(&err.to_string()),
                     FEHLER_MAX_ZEICHEN,
                 )),
             ),

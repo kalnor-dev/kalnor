@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kalnor_protokoll::{Ereignis, Payload};
+use kalnor_protocol::{Ereignis, Payload};
 use serde::Serialize;
 use serde_json::Value;
 

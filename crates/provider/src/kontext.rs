@@ -643,7 +643,7 @@ impl SpillSpeicher {
             return None;
         }
         // Geheimnisse IMMER vor dem Schreiben auf Platte entfernen.
-        let gefiltert = kalnor_geheimnis::filtern(ausgabe);
+        let gefiltert = kalnor_security::filtern(ausgabe);
         self.zaehler = self.zaehler.saturating_add(1);
         let sauber_name: String = werkzeug_name
             .chars()
@@ -711,7 +711,7 @@ impl SpillSpeicher {
     fn schreibe_atomar(&self, dateiname: &str, inhalt: &str) -> Result<PathBuf, String> {
         self.stelle_ordner_sicher()?;
         let ziel = self.ordner.join(dateiname);
-        kalnor_geheimnis::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
+        kalnor_security::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
             .map_err(|fehler| format!("Spill-Datei nicht schreibbar: {fehler}"))?;
         Ok(ziel)
     }

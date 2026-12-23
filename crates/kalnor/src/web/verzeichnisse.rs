@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use kalnor_ledger::EventStore;
-use kalnor_protokoll::{Payload, Wert};
+use kalnor_protocol::{Payload, Wert};
 
 use super::{AppState, audit_abgewiesen, audit_fehler, json_fehler, ledger_lesen, pruefe_cwd};
 

@@ -13,8 +13,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{LaufEndStatus, Payload};
-use kalnor_protokoll::{Ereignis, RunId, Wert};
+use kalnor_protocol::ereignis::{LaufEndStatus, Payload};
+use kalnor_protocol::{Ereignis, RunId, Wert};
 use kalnor_runner::{PidDatei, ProzessStat};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -1655,10 +1655,8 @@ mod tests {
         erwartete_gemeldete_kosten, gesamtzeile, hat_werkzeugpaar, routing_vor_start,
         run_finished_anzahl, run_id_aus_stderr, usage_anzahl,
     };
-    use kalnor_protokoll::ereignis::{
-        LaufBeendet, LaufEndStatus, WerkzeugAufruf, WerkzeugErgebnis,
-    };
-    use kalnor_protokoll::{Ereignis, Payload, Wert};
+    use kalnor_protocol::ereignis::{LaufBeendet, LaufEndStatus, WerkzeugAufruf, WerkzeugErgebnis};
+    use kalnor_protocol::{Ereignis, Payload, Wert};
 
     fn ereignis(payload: Payload) -> Ereignis {
         Ereignis {
@@ -1747,21 +1745,21 @@ mod tests {
     #[test]
     fn routing_muss_vor_start_liegen() {
         let routing = ereignis(Payload::RoutingDecision(
-            kalnor_protokoll::ereignis::RoutingEntscheidung {
-                step: kalnor_protokoll::ereignis::Schritt::Implement,
+            kalnor_protocol::ereignis::RoutingEntscheidung {
+                step: kalnor_protocol::ereignis::Schritt::Implement,
                 task_type: "cli.run".to_owned(),
                 candidates: vec!["claude".to_owned()],
                 filtered_out: Vec::new(),
                 chosen: Some("claude".to_owned()),
                 scores: std::collections::BTreeMap::new(),
-                basis: Some(kalnor_protokoll::ereignis::Grundlage::UnmeasuredStartOrder),
+                basis: Some(kalnor_protocol::ereignis::Grundlage::UnmeasuredStartOrder),
                 policy_version: "start-0.2.0".to_owned(),
                 reason: None,
                 after_failure: None,
             },
         ));
         let start = ereignis(Payload::RunStarted(
-            kalnor_protokoll::ereignis::LaufGestartet {
+            kalnor_protocol::ereignis::LaufGestartet {
                 server: None,
                 server_kind: None,
                 mcp: None,
@@ -1784,7 +1782,7 @@ mod tests {
     #[test]
     fn usage_wird_gezaehlt() {
         assert_eq!(usage_anzahl(&[]), 0);
-        let nutzung = ereignis(Payload::Usage(kalnor_protokoll::ereignis::Nutzung {
+        let nutzung = ereignis(Payload::Usage(kalnor_protocol::ereignis::Nutzung {
             input_tokens: Wert::Bekannt(1),
             output_tokens: Wert::Bekannt(2),
             cache_read_tokens: Wert::Unbekannt,

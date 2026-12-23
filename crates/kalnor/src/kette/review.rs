@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kalnor_protokoll::vertrag::{chain_unabhaengig, pruefe_chain_review_modell, pruefe_vertrag};
+use kalnor_protocol::vertrag::{chain_unabhaengig, pruefe_chain_review_modell, pruefe_vertrag};
 use serde_json::{Value, json};
 
 use super::plan::{Plan, letztes_json_objekt};

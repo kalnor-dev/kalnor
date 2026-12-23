@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::{FreigabeEntscheidung, Payload};
+use kalnor_protocol::{FreigabeEntscheidung, Payload};
 use serde_json::{Value, json};
 
 /// 1x1-Pixel-PNG ohne Metadaten.
@@ -818,7 +818,7 @@ fn werkzeug_prompt_strg_c_stoppt_aktiven_auftrag_und_haelt_folge_an() {
     let ids = chat.ledger.lauf_ids().unwrap();
     assert_eq!(ids.len(), 1);
     let events = chat.ledger.ereignisse(&ids[0]).unwrap();
-    assert!(events.iter().any(|e| matches!(&e.payload, Payload::RunFinished(f) if f.status == kalnor_protokoll::ereignis::LaufEndStatus::Killed)));
+    assert!(events.iter().any(|e| matches!(&e.payload, Payload::RunFinished(f) if f.status == kalnor_protocol::ereignis::LaufEndStatus::Killed)));
     assert_eq!(chat.nutzeranfragen(), ["Lies das Testprotokoll."]);
 }
 

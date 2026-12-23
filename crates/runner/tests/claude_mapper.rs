@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use kalnor_protokoll::Payload;
-use kalnor_protokoll::ereignis::{LaufEndStatus, Nutzung};
-use kalnor_protokoll::kanonisch::GENESIS_HASH;
-use kalnor_protokoll::vertrag::pruefe_vertrag;
-use kalnor_protokoll::wert::Wert;
+use kalnor_protocol::Payload;
+use kalnor_protocol::ereignis::{LaufEndStatus, Nutzung};
+use kalnor_protocol::kanonisch::GENESIS_HASH;
+use kalnor_protocol::vertrag::pruefe_vertrag;
+use kalnor_protocol::wert::Wert;
 use kalnor_runner::{Abschlussergebnis, Beendigung, ClaudeMapper, Grund};
 use serde_json::{Value, json};
 
@@ -598,7 +598,7 @@ fn tool_progress_ist_redundant_und_nicht_unknown() {
 
 #[test]
 fn fenster_erschoepft_ergibt_failure_quota_window_mit_reset() {
-    use kalnor_protokoll::ereignis::FehlerKlasse;
+    use kalnor_protocol::ereignis::FehlerKlasse;
     let mut mapper = ClaudeMapper::neu();
     for zeile in zeilen(&testdaten().join("claude-ratelimit.jsonl")) {
         mapper.zeile(&zeile);
@@ -614,7 +614,7 @@ fn fenster_erschoepft_ergibt_failure_quota_window_mit_reset() {
 
 #[test]
 fn erfolg_und_fehler_ohne_zuordnung_failure() {
-    use kalnor_protokoll::ereignis::FehlerKlasse;
+    use kalnor_protocol::ereignis::FehlerKlasse;
     // Erfolg: keine failure.
     let mut mapper = ClaudeMapper::neu();
     for zeile in zeilen(&testdaten().join("claude-run.jsonl")) {

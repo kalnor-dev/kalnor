@@ -17,8 +17,8 @@ use std::process::{Command, Output};
 
 use gemeinsam::FakeHttp;
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{NeuesEreignis, QuotaArt, QuotaBeobachtet};
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::ereignis::{NeuesEreignis, QuotaArt, QuotaBeobachtet};
+use kalnor_protocol::{Payload, RunId};
 use serde_json::{Value, json};
 
 const GEHEIM: &str = "kalnor-test-geheim-7f3a";

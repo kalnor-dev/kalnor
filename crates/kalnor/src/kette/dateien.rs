@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use kalnor_runner::{ProzessStat, supervisor_lebt};
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
@@ -31,13 +31,13 @@ pub fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
 
 /// `n` Zufallsbytes aus dem OS-CSPRNG als Hex-Text.
 pub fn zufall_hex(n: usize) -> std::io::Result<String> {
-    kalnor_geheimnis::crypto::random_hex(n)
+    kalnor_security::crypto::random_hex(n)
 }
 
 /// Schreibt eine Datei atomar mit Rechten 0600 (Tempdatei `create_new`, fsync,
 /// `rename`, Verzeichnis-fsync, Symlink-Ablehnung).
 pub fn atomar_schreiben(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
-    kalnor_geheimnis::fs_atomic::atomic_write(pfad, inhalt)
+    kalnor_security::fs_atomic::atomic_write(pfad, inhalt)
 }
 
 /// Owner einer Kette (`chains/<id>/owner`): der Supervisor-Prozess.
@@ -214,7 +214,7 @@ pub fn plan_datei_schreiben(
     let ordner = ketten_verzeichnis(daten, chain_run_id)?;
     ordner_anlegen(&ordner).map_err(|f| f.to_string())?;
     let roh = serde_json::to_string_pretty(plan_json).map_err(|f| f.to_string())?;
-    let gefiltert = kalnor_geheimnis::filtern_json_text(&roh);
+    let gefiltert = kalnor_security::filtern_json_text(&roh);
     let pfad = ordner.join("plan.json");
     atomar_schreiben(&pfad, format!("{gefiltert}\n").as_bytes()).map_err(|f| f.to_string())?;
     Ok(pfad)
@@ -255,7 +255,7 @@ impl std::error::Error for PlanFreigabeFehler {}
 
 /// Bereinigt und filtert einen optionalen Plan-Korrekturhinweis.
 /// Lehnt NUL-Bytes und Hinweise ueber [`PLAN_NOTE_MAX`] Zeichen ab; leere
-/// Hinweise werden zu `None`. Geheimnisse werden ueber `kalnor_geheimnis::filtern`
+/// Hinweise werden zu `None`. Geheimnisse werden ueber `kalnor_security::filtern`
 /// geschwaerzt.
 pub fn plan_hinweis_pruefen(note: Option<&str>) -> Result<Option<String>, PlanFreigabeFehler> {
     let Some(roh) = note else {
@@ -275,7 +275,7 @@ pub fn plan_hinweis_pruefen(note: Option<&str>) -> Result<Option<String>, PlanFr
     if getrimmt.is_empty() {
         return Ok(None);
     }
-    Ok(Some(kalnor_geheimnis::filtern(getrimmt)))
+    Ok(Some(kalnor_security::filtern(getrimmt)))
 }
 
 /// Schreibt die Plan-Freigabe atomar und einmalig (`renameat2(RENAME_NOREPLACE)`, 0600)

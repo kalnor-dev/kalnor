@@ -3,8 +3,8 @@
 
 use std::collections::BTreeSet;
 
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::{Ereignis, Payload, Wert};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::{Ereignis, Payload, Wert};
 use serde::Serialize;
 
 use crate::projektion::{Billing, Projektion, Request};
@@ -597,8 +597,8 @@ fn quelle_rang(quelle: &str) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use kalnor_protokoll::ereignis::{LaufBeendet, LaufEndStatus, LaufGestartet, Nutzung};
-    use kalnor_protokoll::{Ereignis, Payload, Wert};
+    use kalnor_protocol::ereignis::{LaufBeendet, LaufEndStatus, LaufGestartet, Nutzung};
+    use kalnor_protocol::{Ereignis, Payload, Wert};
 
     use super::{
         Berichtszeitraum, bericht_je_backend_modell, bericht_je_monat_backend_modell,

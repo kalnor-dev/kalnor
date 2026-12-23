@@ -29,7 +29,7 @@ pub enum Fehler {
     Zustand(kalnor_ledger::ZustandsFehler),
     #[cfg(not(windows))]
     /// Fehler in einem Lebenszyklus-Ablauf.
-    Lebenszyklus(kalnor_lebenszyklus::LebenszyklusFehler),
+    Lebenszyklus(kalnor_lifecycle::LebenszyklusFehler),
     #[cfg(not(windows))]
     /// Fehler im Claude-Lauf.
     Claude(kalnor_runner::ClaudeFehler),
@@ -56,7 +56,7 @@ pub enum Fehler {
     Stat(kalnor_runner::StatFehler),
     #[cfg(not(windows))]
     /// Fehler beim Erzeugen oder Pruefen einer Lauf-ID.
-    RunId(kalnor_protokoll::RunIdFehler),
+    RunId(kalnor_protocol::RunIdFehler),
     #[cfg(not(windows))]
     /// Fehler beim Laden der Vertraulichkeits-Konfiguration.
     Konfiguration(kalnor_sandbox::KonfigurationsFehler),
@@ -68,7 +68,7 @@ pub enum Fehler {
     Preis(kalnor_ledger::preise::PreisFehler),
     #[cfg(not(windows))]
     /// Fehler in einer Arbeitskopie.
-    Arbeitskopie(kalnor_arbeitskopie::ArbeitskopieFehler),
+    Arbeitskopie(kalnor_workcopy::ArbeitskopieFehler),
     /// Fehler in einem Git-Worktree.
     GitWorktree(crate::git_worktree::GitWorktreeFehler),
     /// Fehler beim Lesen oder Schreiben von JSON.
@@ -255,8 +255,8 @@ impl From<kalnor_ledger::ZustandsFehler> for Fehler {
 }
 
 #[cfg(not(windows))]
-impl From<kalnor_lebenszyklus::LebenszyklusFehler> for Fehler {
-    fn from(fehler: kalnor_lebenszyklus::LebenszyklusFehler) -> Self {
+impl From<kalnor_lifecycle::LebenszyklusFehler> for Fehler {
+    fn from(fehler: kalnor_lifecycle::LebenszyklusFehler) -> Self {
         Fehler::Lebenszyklus(fehler)
     }
 }
@@ -318,8 +318,8 @@ impl From<kalnor_runner::StatFehler> for Fehler {
 }
 
 #[cfg(not(windows))]
-impl From<kalnor_protokoll::RunIdFehler> for Fehler {
-    fn from(fehler: kalnor_protokoll::RunIdFehler) -> Self {
+impl From<kalnor_protocol::RunIdFehler> for Fehler {
+    fn from(fehler: kalnor_protocol::RunIdFehler) -> Self {
         Fehler::RunId(fehler)
     }
 }
@@ -346,8 +346,8 @@ impl From<kalnor_ledger::preise::PreisFehler> for Fehler {
 }
 
 #[cfg(not(windows))]
-impl From<kalnor_arbeitskopie::ArbeitskopieFehler> for Fehler {
-    fn from(fehler: kalnor_arbeitskopie::ArbeitskopieFehler) -> Self {
+impl From<kalnor_workcopy::ArbeitskopieFehler> for Fehler {
+    fn from(fehler: kalnor_workcopy::ArbeitskopieFehler) -> Self {
         Fehler::Arbeitskopie(fehler)
     }
 }

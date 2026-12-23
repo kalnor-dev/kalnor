@@ -6,7 +6,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsE
 use std::path::{Path, PathBuf};
 
 use kalnor_ledger::EventStore;
-use kalnor_protokoll::{Ereignis, Payload, RunId, Wert};
+use kalnor_protocol::{Ereignis, Payload, RunId, Wert};
 use kalnor_runner::{CodexHuelle, CodexProfil, codex_args};
 use kalnor_sandbox::{Haertung, LeseSandbox, SECCOMP_FD};
 use serde_json::Value;
@@ -524,8 +524,8 @@ mod tests {
     use std::ffi::OsString;
     use std::path::Path;
 
-    use kalnor_protokoll::ereignis::{LaufGestartet, Nutzung};
-    use kalnor_protokoll::{Ereignis, Payload, Wert};
+    use kalnor_protocol::ereignis::{LaufGestartet, Nutzung};
+    use kalnor_protocol::{Ereignis, Payload, Wert};
     use kalnor_runner::{CodexProfil, CodexSandbox, codex_args};
     use serde_json::json;
 
@@ -864,7 +864,7 @@ mod tests {
     #[test]
     fn usage_stand_nimmt_ueber_mehrere_laeufe_den_hoechsten_auch_wenn_er_frueher_liegt() {
         use kalnor_ledger::{EventStore, SqliteLedger};
-        use kalnor_protokoll::{NeuesEreignis, RunId};
+        use kalnor_protocol::{NeuesEreignis, RunId};
 
         let verzeichnis = tempfile::tempdir().unwrap();
         let speicher = SqliteLedger::oeffnen(verzeichnis.path().join("l.sqlite")).unwrap();

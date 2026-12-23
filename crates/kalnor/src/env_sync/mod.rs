@@ -169,7 +169,7 @@ pub(crate) fn atomar_schreiben_modus(
     inhalt: &[u8],
     modus: u32,
 ) -> std::io::Result<()> {
-    kalnor_geheimnis::fs_atomic::atomic_write_mode(pfad, inhalt, modus)
+    kalnor_security::fs_atomic::atomic_write_mode(pfad, inhalt, modus)
 }
 
 /// Liest eine bestehende JSON-Objekt-Datei; fehlt sie oder ist sie leer, liefert `Ok((Map::new(), false))`.

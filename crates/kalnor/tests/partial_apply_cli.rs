@@ -6,10 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use kalnor_arbeitskopie::Arbeitskopie;
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{LaufGestartet, NeuesEreignis};
-use kalnor_protokoll::{Payload, RunId, Wert};
+use kalnor_protocol::ereignis::{LaufGestartet, NeuesEreignis};
+use kalnor_protocol::{Payload, RunId, Wert};
+use kalnor_workcopy::Arbeitskopie;
 use serde_json::Value;
 
 const SESSION: &str = "sess_1234567890abcdef1234567890abcdef";

@@ -20,7 +20,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use kalnor_arbeitskopie::Arbeitskopie;
+use kalnor_workcopy::Arbeitskopie;
 use rustix::fs::{CWD, FileType, Mode, OFlags, mknodat};
 use serde::{Deserialize, Serialize};
 
@@ -436,7 +436,7 @@ pub fn wellen_zustand_schreiben(
     let ordner = ketten_verzeichnis(daten, chain_run_id)?;
     ordner_anlegen(&ordner).map_err(|f| f.to_string())?;
     let roh = serde_json::to_string_pretty(zustand).map_err(|f| f.to_string())?;
-    let gefiltert = kalnor_geheimnis::filtern_json_text(&roh);
+    let gefiltert = kalnor_security::filtern_json_text(&roh);
     let pfad = ordner.join("waves.json");
     atomar_schreiben(&pfad, format!("{gefiltert}\n").as_bytes()).map_err(|f| f.to_string())?;
     Ok(pfad)
@@ -1186,7 +1186,7 @@ mod tests {
         let (_t, repo, daten) = temp_git_repo();
         let wc =
             Arbeitskopie::anlegen(&daten, "wc_11111111111111111111111111111111", &repo).unwrap();
-        let basis_hash_vorher = kalnor_arbeitskopie::basis_baum_sha256(&repo).unwrap();
+        let basis_hash_vorher = kalnor_workcopy::basis_baum_sha256(&repo).unwrap();
 
         // 1) Disjunkte Aenderungen in 2 Worktrees -> sauberer deterministischer Merge in Arbeitskopie.
         {
@@ -1238,7 +1238,7 @@ mod tests {
 
         // Basis-Repo bleibt unberuehrt, Arbeitskopie enthaelt beide Dateien, alle Temp-Branches weg.
         assert_eq!(
-            kalnor_arbeitskopie::basis_baum_sha256(&repo).unwrap(),
+            kalnor_workcopy::basis_baum_sha256(&repo).unwrap(),
             basis_hash_vorher
         );
         assert!(!repo.join("src/a.rs").exists());

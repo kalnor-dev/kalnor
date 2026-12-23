@@ -15,10 +15,10 @@ use kalnor_ledger::bericht::{Berichtszeitraum, bericht_je_backend_modell};
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::projektion::{BillingEingaben, Quelle, projiziere};
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     FreigabeAngefragt, FreigabeEntscheidung, LaufEndStatus, RatenlimitStatus,
 };
-use kalnor_protokoll::{Ereignis, Payload, RunId, Wert};
+use kalnor_protocol::{Ereignis, Payload, RunId, Wert};
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -554,7 +554,7 @@ impl LaufStarter<'_> {
                 let teil = text.partial == Some(true);
                 // `ereignisse` liefert den Rohtext: auch fertige Antworten laufen durch den
                 // Geheimnisfilter (E9), wie die Live-Anzeige.
-                let text = kalnor_geheimnis::filtern(&text.text);
+                let text = kalnor_security::filtern(&text.text);
                 if self.deltas {
                     // Erst alles Live-Geschriebene lesen, sonst koennte ein Delta spaeter
                     // doppelt erscheinen.

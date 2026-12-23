@@ -10,8 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-kalnor-geheimnis.workspace = true
-kalnor-protokoll.workspace = true
+kalnor-security.workspace = true
+kalnor-protocol.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -24,10 +24,10 @@ axum.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 kalnor-sandbox.workspace = true
 kalnor-ledger.workspace = true
-kalnor-lebenszyklus.workspace = true
+kalnor-lifecycle.workspace = true
 kalnor-runner.workspace = true
 kalnor-provider.workspace = true
-kalnor-arbeitskopie.workspace = true
+kalnor-workcopy.workspace = true
 signal-hook.workspace = true
 crossterm.workspace = true
 rustyline = { workspace = true, features = ["signal-hook"] }

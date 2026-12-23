@@ -26,7 +26,7 @@ pub(super) fn ausfuehren() -> Result<i32, Fehler> {
     if let Some((_, rest)) = url.split_once("/webhook/")
         && let Some(token) = rest.split(['/', '?', '#']).next()
     {
-        if token.chars().count() < kalnor_geheimnis::SCHWAERZEN_MIN {
+        if token.chars().count() < kalnor_security::SCHWAERZEN_MIN {
             return Err(Fehler::Bedienung("Webhook-Zugang zu kurz".into()));
         }
         geheim.push(("HA_MCP_URL".into(), token.to_owned()));
@@ -66,7 +66,7 @@ pub(super) fn ausfuehren() -> Result<i32, Fehler> {
             }
             serde_json::to_writer(
                 &mut ausgabe,
-                &kalnor_geheimnis::schwaerzen_wert(&antwort, &geheim),
+                &kalnor_security::schwaerzen_wert(&antwort, &geheim),
             )?;
             ausgabe.write_all(b"\n")?;
             ausgabe.flush()?;

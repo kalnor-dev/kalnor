@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 use serde_json::Map;
 use serde_json::{Value, json};
 
-use kalnor_protokoll::wert::Wert;
-use kalnor_protokoll::{
+use kalnor_protocol::wert::Wert;
+use kalnor_protocol::{
     Payload,
     ereignis::{
         AssistentText, FehlerKlasse, LaufBeendet, LaufEndStatus, LaufFehler, LaufGestartet,
@@ -69,7 +69,7 @@ pub struct ClaudeMapper {
     live_aktionen: Vec<crate::gemeinsam::LiveAktion>,
     /// Geheimnisfilter der sichtbaren Textdeltas (haelt Woerter ueber Chunkgrenzen zurueck).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    delta_filter: Option<kalnor_geheimnis::DeltaFilter>,
+    delta_filter: Option<kalnor_security::DeltaFilter>,
     /// Roher Text der laufenden Nachricht aus `text_delta`; Teiltext bei Abbruch.
     strom_text: String,
     /// Ein Live-Segment ist offen (`message_start` ohne `message_stop`).
@@ -136,7 +136,7 @@ impl ClaudeMapper {
         if self.strom_offen {
             self.live_ende("fertig");
         }
-        self.delta_filter = Some(kalnor_geheimnis::DeltaFilter::neu());
+        self.delta_filter = Some(kalnor_security::DeltaFilter::neu());
         self.strom_text.clear();
         self.strom_offen = true;
         self.live(crate::gemeinsam::LiveAktion::Start);
@@ -1023,7 +1023,7 @@ mod live_tests {
     use super::ClaudeMapper;
     use crate::gemeinsam::LiveAktion;
     use crate::typen::{Abschlussergebnis, Beendigung, Grund};
-    use kalnor_protokoll::Payload;
+    use kalnor_protocol::Payload;
     use serde_json::json;
 
     fn ergebnis(grund: Grund) -> Abschlussergebnis {
@@ -1122,7 +1122,7 @@ mod live_tests {
         let (beendet, offene) = m.abschluss(&ergebnis(Grund::Abgebrochen));
         assert_eq!(
             beendet.status,
-            kalnor_protokoll::ereignis::LaufEndStatus::Killed
+            kalnor_protocol::ereignis::LaufEndStatus::Killed
         );
         assert!(matches!(&offene[0], Payload::AssistantText(t)
             if t.text == "halber Satz" && t.partial == Some(true)));

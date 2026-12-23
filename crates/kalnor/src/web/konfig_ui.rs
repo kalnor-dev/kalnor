@@ -550,7 +550,7 @@ fn secret_in_datei_setzen(pfad: &Path, name: &str, value: &str) -> Result<(), &'
     } else {
         String::new()
     };
-    let out = kalnor_geheimnis::env_codec::upsert_env_text(&bestehend, name, value);
+    let out = kalnor_security::env_codec::upsert_env_text(&bestehend, name, value);
     atomar_schreiben_modus(pfad, out.as_bytes(), 0o600)
         .map_err(|_| "Geheimnisdatei konnte nicht geschrieben werden")
 }

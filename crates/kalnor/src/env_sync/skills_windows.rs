@@ -167,7 +167,7 @@ fn verschiebe(von: &Path, bis: &Path) -> io::Result<()> {
 }
 
 fn temp_name(ordner: &Path) -> io::Result<PathBuf> {
-    let id = kalnor_protokoll::RunId::neu().map_err(io::Error::other)?;
+    let id = kalnor_protocol::RunId::neu().map_err(io::Error::other)?;
     Ok(ordner.join(format!(".kalnor-skill-{}", id.as_str())))
 }
 

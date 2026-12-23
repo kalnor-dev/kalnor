@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::{Payload, RunId};
 use serde_json::{Value, json};
 
 const SERVER: &str = "playwrightIsolated";
@@ -255,7 +255,7 @@ fn recherche_bietet_nur_die_feste_liste_und_lehnt_alles_andere_hart_ab() {
         .filter_map(|e| match &e.payload {
             Payload::ToolResult(x) if !bash_ids.contains(&x.call_id) => Some((
                 x.output.clone(),
-                x.is_error == kalnor_protokoll::Wert::Bekannt(true),
+                x.is_error == kalnor_protocol::Wert::Bekannt(true),
             )),
             _ => None,
         })

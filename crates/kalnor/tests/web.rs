@@ -24,17 +24,17 @@ use rustix::fs::{CWD, FileType, Mode, XattrFlags, mknodat, setxattr};
 use rustix::process::{Pid, PidfdFlags, Signal, kill_process, pidfd_open, pidfd_send_signal};
 use serde_json::Value;
 
-use kalnor_arbeitskopie::Arbeitskopie;
 use kalnor_ledger::bericht::bericht_zeitraum;
 use kalnor_ledger::preise::laden as preise_laden;
 use kalnor_ledger::projektion::{BillingEingaben, BillingModus, Quelle, projiziere};
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     AssistentText, AuftragEingereicht, LaufGestartet, Nutzung, WerkzeugAufruf,
 };
-use kalnor_protokoll::kanonisch::sha256_hex;
-use kalnor_protokoll::{AenderungenAngewandt, DateiEintrag};
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
+use kalnor_protocol::kanonisch::sha256_hex;
+use kalnor_protocol::{AenderungenAngewandt, DateiEintrag};
+use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert, ZugriffArt};
+use kalnor_workcopy::Arbeitskopie;
 
 type HttpResponse = ureq::http::Response<ureq::Body>;
 
@@ -8736,7 +8736,7 @@ fn start_mit_mcp_wird_geprueft_und_an_kalnor_run_weitergereicht() {
 
 #[test]
 fn freigabe_route_entscheidet_einmal() {
-    use kalnor_protokoll::FreigabeEntscheidung;
+    use kalnor_protocol::FreigabeEntscheidung;
     use kalnor_provider::freigabe;
     let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
     fs::create_dir_all(&daten).expect("Daten");
@@ -16452,7 +16452,7 @@ fn konversation_export_liefert_kette_bereinigt_gefiltert_und_prueft_eingaben() {
         "--- ENDE KALNOR-NOTIZEN ---",
     );
     {
-        use kalnor_protokoll::ereignis::{LaufBeendet, LaufEndStatus};
+        use kalnor_protocol::ereignis::{LaufBeendet, LaufEndStatus};
         let speicher = ledger_direkt(&daten);
         speicher.anlegen(&run1).expect("anlegen 1");
         run_started_anhaengen(
@@ -19573,7 +19573,7 @@ fn glossar_und_wort_erklaeren_sowie_harness_woerter_verbot() {
 
 #[test]
 fn codex_kinder_im_laufdetail_und_in_der_liste_stammen_aus_belegten_ereignissen() {
-    use kalnor_protokoll::ereignis::{Unbekannt, WerkzeugErgebnis};
+    use kalnor_protocol::ereignis::{Unbekannt, WerkzeugErgebnis};
     use serde_json::json;
 
     let (_ort, daten, cwd, home) = neues_umfeld();

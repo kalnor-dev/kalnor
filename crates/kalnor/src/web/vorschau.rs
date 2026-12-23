@@ -22,11 +22,11 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
 
-use kalnor_arbeitskopie::{Arbeitskopie, ArbeitskopieFehler, LeseErgebnis};
+use kalnor_workcopy::{Arbeitskopie, ArbeitskopieFehler, LeseErgebnis};
 
 use crate::konfig;
 use kalnor_ledger::{EventStore, StateStore};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 use super::{
     AppState, MAX_AUDIT_PFAD, audit_abgewiesen, audit_fehler, audit_json, json_fehler, kette_ids,
@@ -165,10 +165,8 @@ impl Vorschauen {
         let jetzt = Instant::now();
         liste.retain(|eintrag| jetzt.duration_since(eintrag.zuletzt) < VORSCHAU_DAUER);
         for eintrag in liste.iter_mut() {
-            if kalnor_geheimnis::crypto::constant_time_eq(
-                eintrag.token.as_bytes(),
-                token.as_bytes(),
-            ) {
+            if kalnor_security::crypto::constant_time_eq(eintrag.token.as_bytes(), token.as_bytes())
+            {
                 eintrag.zuletzt = jetzt;
                 return Some((
                     eintrag.quelle.clone(),
@@ -583,7 +581,7 @@ fn vorschau_quelle(
             json_fehler(StatusCode::CONFLICT, "Run cannot be resumed")
         })?;
         if let Some(session) = gestartet.arbeitskopie_schluessel()
-            && kalnor_arbeitskopie::arbeitskopie_id_gueltig(session)
+            && kalnor_workcopy::arbeitskopie_id_gueltig(session)
         {
             match Arbeitskopie::oeffnen(&zustand.daten, session, &cwd) {
                 Ok(_) => {
@@ -724,7 +722,7 @@ fn vorschau_datei_lesen(
 ) -> Result<Vec<u8>, VorschauFehler> {
     let ergebnis = match quelle {
         VorschauQuelle::Ordner(wurzel) => {
-            kalnor_arbeitskopie::ordner_lies_datei(wurzel, relativ, MAX_DATEIGROESSE)
+            kalnor_workcopy::ordner_lies_datei(wurzel, relativ, MAX_DATEIGROESSE)
         }
         VorschauQuelle::Arbeitskopie {
             daten,
@@ -756,7 +754,7 @@ fn ist_interne_app_html(pfad: &str) -> bool {
 fn html_dateien(quelle: &VorschauQuelle) -> Result<Vec<String>, VorschauFehler> {
     let dateien = match quelle {
         VorschauQuelle::Ordner(wurzel) => {
-            kalnor_arbeitskopie::ordner_liste_html(wurzel, MAX_TIEFE, MAX_LISTE)
+            kalnor_workcopy::ordner_liste_html(wurzel, MAX_TIEFE, MAX_LISTE)
         }
         VorschauQuelle::Arbeitskopie {
             daten,

@@ -14,8 +14,8 @@ use kalnor_ledger::SqliteLedger;
 use kalnor_ledger::bericht::FeldSumme;
 use kalnor_ledger::preise::PreisTabelle;
 use kalnor_ledger::projektion::{BillingEingaben, Quelle, projiziere};
-use kalnor_protokoll::ereignis::Ereignis;
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::ereignis::Ereignis;
+use kalnor_protocol::{Payload, RunId};
 use serde_json::{Value, json};
 
 use super::anzeige::{LaufCache, kosten_text, startzeit, status_json_mit, usd, zeit};

@@ -6,14 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 use std::time::{Duration, Instant};
 
-use kalnor_lebenszyklus::Ablaeufe;
 use kalnor_ledger::{LaufErgebnis, LaufSpeicher};
-use kalnor_protokoll::FreigabeEntscheidung;
-use kalnor_protokoll::ereignis::{
+use kalnor_lifecycle::Ablaeufe;
+use kalnor_protocol::FreigabeEntscheidung;
+use kalnor_protocol::ereignis::{
     AssistentText, FreigabeAngefragt, FreigabeEntschieden, LaufBeendet, LaufEndStatus,
     LaufGestartet, Nutzung, WerkzeugAufruf, WerkzeugErgebnis as EreignisWerkzeugErgebnis,
 };
-use kalnor_protokoll::{FehlerKlasse, NeuesEreignis, Payload, RunId, Wert};
+use kalnor_protocol::{FehlerKlasse, NeuesEreignis, Payload, RunId, Wert};
 use kalnor_runner::Abbruch;
 use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
@@ -2338,7 +2338,7 @@ fn lade_datei_begrenzt(pfad: &std::path::Path, bezeichnung: &str) -> Option<Stri
     } else {
         (getrimmt, false)
     };
-    let mut gefiltert = kalnor_geheimnis::filtern(ausschnitt).trim().to_owned();
+    let mut gefiltert = kalnor_security::filtern(ausschnitt).trim().to_owned();
     if gefiltert.is_empty() {
         return None;
     }
@@ -2408,7 +2408,7 @@ fn system_nachricht(
          Alle Pfade sind relativ zum Arbeitsverzeichnis.{netz_hinweis}{arbeitsweise} Antworte knapp."
     );
     if let Some(standards) = standards_guide {
-        let gefiltert = kalnor_geheimnis::filtern(standards).trim().to_owned();
+        let gefiltert = kalnor_security::filtern(standards).trim().to_owned();
         if !gefiltert.is_empty() {
             text.push_str("\n\nEntwicklungsstandards:\n");
             text.push_str(&gefiltert);
@@ -2807,11 +2807,11 @@ impl<T> WertOder<T> for Wert<T> {
 mod tests {
     use super::{output_und_reasoning, subtrahiere, tokenzaehler};
     use crate::profil::AnbieterProfil;
-    use kalnor_protokoll::Wert;
+    use kalnor_protocol::Wert;
 
     #[test]
     fn terminal_freigabe_zeigt_alle_argumente_ohne_steuerzeichen() {
-        let run = kalnor_protokoll::RunId::neu().unwrap();
+        let run = kalnor_protocol::RunId::neu().unwrap();
         let anzeigen = |ende: &str| {
             let argumente = serde_json::json!({
                 "content": format!("{}\n\x1b]52;c;x\x07\u{9b}2J\u{202e}\u{2028}{ende}", "ü".repeat(4096)),
@@ -2974,7 +2974,7 @@ mod tests {
 #[cfg(test)]
 mod kimi_zaehler_tests {
     use super::kimi_zaehler;
-    use kalnor_protokoll::Wert;
+    use kalnor_protocol::Wert;
     use serde_json::json;
 
     #[test]
@@ -3003,7 +3003,7 @@ mod kimi_zaehler_tests {
 #[cfg(test)]
 mod lokal_zaehler_tests {
     use super::lokal_zaehler;
-    use kalnor_protokoll::Wert;
+    use kalnor_protocol::Wert;
     use serde_json::json;
 
     #[test]

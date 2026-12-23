@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use kalnor_arbeitskopie::{
+use kalnor_workcopy::{
     Arbeitskopie, ArbeitskopieFehler, arbeitskopie_id_gueltig, basis_baum, basis_baum_sha256,
     basis_zaehlen, session_id_gueltig, workcopy_id_gueltig, workcopy_id_neu,
 };
@@ -158,8 +158,8 @@ fn basis_hash_nutzt_die_git_ignorierregeln() {
 #[test]
 fn basis_hash_lehnt_zu_viele_dateien_nicht_zu_frueh_ab() {
     // Nur die Grenzkonstanten pruefen: die echte Grenze wuerde 200.000 Dateien brauchen.
-    assert_eq!(kalnor_arbeitskopie::MAX_BASIS_DATEIEN, 200_000);
-    assert_eq!(kalnor_arbeitskopie::MAX_BASIS_BYTES, 2 * 1024 * 1024 * 1024);
+    assert_eq!(kalnor_workcopy::MAX_BASIS_DATEIEN, 200_000);
+    assert_eq!(kalnor_workcopy::MAX_BASIS_BYTES, 2 * 1024 * 1024 * 1024);
 }
 
 #[test]
@@ -288,7 +288,7 @@ fn tafel(pfad: &Path) {
 
 #[test]
 fn basis_dateien_listet_die_dateien_sortiert_ohne_git_und_ohne_symlinks_zu_folgen() {
-    use kalnor_arbeitskopie::Typ;
+    use kalnor_workcopy::Typ;
     let u = umgebung();
     schreibe(&u.basis.join("lib/b.rs"), "b");
     schreibe(&u.basis.join("lib/a.rs"), "a");
@@ -436,14 +436,14 @@ fn basis_dateien_meldet_namen_ohne_utf8_als_solche() {
 
 #[test]
 fn basis_datei_diff_zeigt_den_inhalt_als_minuszeilen_und_erkennt_binaer_und_gross() {
-    use kalnor_arbeitskopie::{Art, ZeilenArt};
+    use kalnor_workcopy::{Art, ZeilenArt};
     let u = umgebung();
     schreibe(&u.basis.join("d/text.txt"), "eins\nzwei\n");
     schreibe(&u.basis.join("d/leer.txt"), "");
     fs::write(u.basis.join("d/bild.bin"), [0xff, 0xfe, 0x00]).unwrap();
     fs::write(
         u.basis.join("d/gross.txt"),
-        vec![b'a'; kalnor_arbeitskopie::DIFF_MAX_BYTES + 1],
+        vec![b'a'; kalnor_workcopy::DIFF_MAX_BYTES + 1],
     )
     .unwrap();
     std::os::unix::fs::symlink("text.txt", u.basis.join("d/link")).unwrap();
@@ -797,9 +797,7 @@ fn basis_zaehlen_hat_dieselben_grenzen_wie_basis_baum() {
     // eine ueber 1 GiB die Dateigrenze. Beides scheitert vor dem Lesen von Inhalten.
     let u = umgebung();
     let gross = fs::File::create(u.basis.join("gross.bin")).unwrap();
-    gross
-        .set_len(kalnor_arbeitskopie::MAX_BASIS_BYTES + 1)
-        .unwrap();
+    gross.set_len(kalnor_workcopy::MAX_BASIS_BYTES + 1).unwrap();
     assert!(matches!(
         basis_zaehlen(&u.basis),
         Err(ArbeitskopieFehler::Grenze(_))

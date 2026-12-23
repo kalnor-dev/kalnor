@@ -100,7 +100,7 @@ pub fn konfig_verzeichnis_fuer_geheimnisse() -> Option<PathBuf> {
 /// Anfuehrungszeichen). Lehnt Symlinks ab (`symlink_metadata` muss regulaere Datei sein).
 #[must_use]
 pub fn lese_env_datei(pfad: &Path) -> std::collections::BTreeMap<String, String> {
-    kalnor_geheimnis::env_codec::read_env_file(pfad)
+    kalnor_security::env_codec::read_env_file(pfad)
 }
 
 /// Pure Variante von [`anbieter_schluessel`] fuer isolierte Tests:

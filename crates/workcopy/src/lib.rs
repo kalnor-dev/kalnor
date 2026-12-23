@@ -1,4 +1,4 @@
-//! Bibliothek `kalnor-arbeitskopie`.
+//! Bibliothek `kalnor-workcopy`.
 //!
 //! Arbeitskopien sind die Host-Seite der Overlay-Projektion: ein Lauf
 //! schreibt nie direkt in den echten Arbeitsordner, sondern in die obere

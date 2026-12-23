@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kalnor_ledger::{LaufErgebnis, LaufSpeicher};
-use kalnor_protokoll::ereignis::LaufBeendet;
-use kalnor_protokoll::{RunId, Wert};
+use kalnor_protocol::ereignis::LaufBeendet;
+use kalnor_protocol::{RunId, Wert};
 use serde_json::Value;
 
 use crate::codex::policy::{

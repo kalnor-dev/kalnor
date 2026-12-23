@@ -10,7 +10,7 @@ use axum::extract::{Path as AxumPfad, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 use super::{AppState, audit_abgewiesen, json_fehler, setze_sicherheits_header};
 use crate::bilder::{self, BILDER_MAX_JE_LAUF};

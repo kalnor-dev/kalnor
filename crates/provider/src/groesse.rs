@@ -5,13 +5,13 @@
 //! und nach jedem Schreibwerkzeug die Bytes. Der Durchlauf folgt keinem
 //! Symlink und ist durch eine Besuchsgrenze beschraenkt. Das Modell veraendert
 //! den Baum waehrend des Befehls (Ordner gegen Symlink tauschen); deshalb laeuft
-//! der Durchlauf deskriptorbasiert in `kalnor_arbeitskopie::ordner_groesse`
+//! der Durchlauf deskriptorbasiert in `kalnor_workcopy::ordner_groesse`
 //! und nicht ueber Pfade.
 
 use std::fmt;
 use std::path::Path;
 
-use kalnor_arbeitskopie::{ArbeitskopieFehler, ordner_groesse};
+use kalnor_workcopy::{ArbeitskopieFehler, ordner_groesse};
 
 /// Obergrenze fuer die Summe der Dateigroessen in `oben` (10 GiB).
 pub const OBEN_GRENZE: u64 = 10 * 1024 * 1024 * 1024;

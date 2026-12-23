@@ -143,7 +143,7 @@ fn suchen_json(daten: &std::path::Path, anfrage: &SuchAnfrage) -> Result<Value, 
         "count": treffer.len(),
         "results": treffer,
     });
-    Ok(kalnor_geheimnis::filtern_wert(&roh))
+    Ok(kalnor_security::filtern_wert(&roh))
 }
 
 #[cfg(test)]
@@ -157,8 +157,8 @@ mod tests {
         Sitzungen, shell, vorschau,
     };
     use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-    use kalnor_protokoll::ereignis::{AssistentText, AuftragEingereicht, LaufGestartet};
-    use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert};
+    use kalnor_protocol::ereignis::{AssistentText, AuftragEingereicht, LaufGestartet};
+    use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert};
 
     fn laufzeit() -> tokio::runtime::Runtime {
         tokio::runtime::Builder::new_current_thread()

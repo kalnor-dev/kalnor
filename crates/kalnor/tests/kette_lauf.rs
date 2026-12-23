@@ -18,8 +18,8 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{KettenAusgang, KettenSchritt, KettenUrteil, LaufEndStatus};
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::ereignis::{KettenAusgang, KettenSchritt, KettenUrteil, LaufEndStatus};
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use serde_json::{Value, json};
 
 const BWRAP: &str = "/usr/bin/bwrap";
@@ -577,7 +577,7 @@ fn workcopy_id(e: &[Ereignis]) -> String {
 }
 
 fn terminal(zustand: &str) -> bool {
-    kalnor_protokoll::lebenszyklus::Lebenszyklus::eingebettet()
+    kalnor_protocol::lebenszyklus::Lebenszyklus::eingebettet()
         .is_ok_and(|t| t.terminal.iter().any(|z| z.as_str() == zustand))
 }
 
@@ -2809,7 +2809,7 @@ fn routing(e: &[Ereignis]) -> Vec<(String, String, Option<String>)> {
 fn router_strom_pruefen(e: &[Ereignis]) {
     for x in e {
         let wert = serde_json::to_value(x).unwrap();
-        kalnor_protokoll::vertrag::pruefe_vertrag("event", &wert)
+        kalnor_protocol::vertrag::pruefe_vertrag("event", &wert)
             .unwrap_or_else(|f| panic!("{f}: {wert}"));
     }
     for (i, x) in e.iter().enumerate() {
@@ -3705,7 +3705,7 @@ fn supervisor_kill_nach_routing_decision_vor_dem_schrittstart_dann_recover() {
         .unwrap();
     for x in &e {
         let wert = serde_json::to_value(x).unwrap();
-        kalnor_protokoll::vertrag::pruefe_vertrag("event", &wert)
+        kalnor_protocol::vertrag::pruefe_vertrag("event", &wert)
             .unwrap_or_else(|f| panic!("{f}: {wert}"));
     }
     // Status und Bericht lesen die Kette mit dem verwaisten Router-Ereignis.

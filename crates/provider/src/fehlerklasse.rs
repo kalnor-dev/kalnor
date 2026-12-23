@@ -1,7 +1,7 @@
 //! Fehlerklassen des Provider-Adapters (contract 0.20.0): Abbildung von HTTP-Antworten und
 //! Provider-Fehlern auf `FehlerKlasse` und `run_finished.failure`. Reine Funktionen.
 
-use kalnor_protokoll::{FehlerKlasse, LaufFehler, Wert};
+use kalnor_protocol::{FehlerKlasse, LaufFehler, Wert};
 
 use crate::client::ApiAntwort;
 use crate::fehler::ProviderFehler;

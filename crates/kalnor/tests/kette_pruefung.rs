@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 use kalnor::kette::pruefung::{
     PruefFehler, PruefGrenzen, PruefUmgebung, Pruefung, pruefung_ausfuehren_in,
 };
-use kalnor_arbeitskopie::Arbeitskopie;
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use kalnor_runner::{Abbruch, LaufCgroup};
+use kalnor_workcopy::Arbeitskopie;
 use sha2::{Digest, Sha256};
 
 const KETTE: &str = "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

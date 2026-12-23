@@ -2,9 +2,9 @@
 
 use std::fmt;
 
-use kalnor_lebenszyklus::LebenszyklusFehler;
 use kalnor_ledger::{EventStoreFehler, ZustandsFehler};
-use kalnor_protokoll::FehlerKlasse;
+use kalnor_lifecycle::LebenszyklusFehler;
+use kalnor_protocol::FehlerKlasse;
 
 /// Fehler beim Ausfuehren eines Provider-Laufs.
 #[derive(Debug, Clone, PartialEq, Eq)]

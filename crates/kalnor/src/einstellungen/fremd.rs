@@ -19,7 +19,7 @@ const VERSION_MAX: usize = 64;
 #[must_use]
 pub fn bereinigen(text: &str) -> String {
     let sicher = terminal_sicher_zeile(text);
-    kalnor_geheimnis::filtern(&sicher)
+    kalnor_security::filtern(&sicher)
         .chars()
         .take(TEXT_MAX)
         .collect()

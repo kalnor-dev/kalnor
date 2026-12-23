@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use kalnor_protokoll::{Ereignis, Payload, Wert};
+use kalnor_protocol::{Ereignis, Payload, Wert};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -312,12 +312,12 @@ pub(crate) fn aenderung_aus_ereignis(ereignis: &Ereignis) -> Option<SuchAenderun
         }
         Payload::RunResolved(aufgeloest) => {
             let zustand = match aufgeloest.state {
-                kalnor_protokoll::ereignis::Aufloesungszustand::Cancelled => "cancelled",
-                kalnor_protokoll::ereignis::Aufloesungszustand::CancelledByOperator => {
+                kalnor_protocol::ereignis::Aufloesungszustand::Cancelled => "cancelled",
+                kalnor_protocol::ereignis::Aufloesungszustand::CancelledByOperator => {
                     "cancelled-by-operator"
                 }
-                kalnor_protokoll::ereignis::Aufloesungszustand::Tombstoned => "tombstoned",
-                kalnor_protokoll::ereignis::Aufloesungszustand::Superseded => "superseded",
+                kalnor_protocol::ereignis::Aufloesungszustand::Tombstoned => "tombstoned",
+                kalnor_protocol::ereignis::Aufloesungszustand::Superseded => "superseded",
             };
             let text = format!("{zustand}: {}", aufgeloest.reason);
             aenderung.error_text = Some(kuerze_text(&text, MAX_TOOL_FEHLER_JE_EREIGNIS)?);

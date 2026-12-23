@@ -540,7 +540,7 @@ Parität: `chain.run`, `chain.status`, `chain.cancel`, `chain.report`, `chain.ro
 
 ## Entscheidungen bei der Umsetzung (R21a)
 
-Bausteine unter `crates/kalnor/src/kette/`, `crates/arbeitskopie/src/stand.rs`,
+Bausteine unter `crates/kalnor/src/kette/`, `crates/workcopy/src/stand.rs`,
 Contract 0.18.0. Abweichungen und Präzisierungen gegenüber dem Entwurf:
 
 1. **Deskriptor-Vererbung: stdin statt beliebigem fd.** `std::process::Command`

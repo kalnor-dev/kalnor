@@ -12,19 +12,19 @@
 //!    gelten die davor beruehrten Dateien als uebernommen bzw. verworfen.
 //!
 //! Alle Dateizugriffe laufen ueber die deskriptorbasierten Helfer der
-//! Bibliothek `kalnor-arbeitskopie` (keine Symlinks, kein Ausbruch).
+//! Bibliothek `kalnor-workcopy` (keine Symlinks, kein Ausbruch).
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use kalnor_arbeitskopie::{
+use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
+use kalnor_protocol::{Ereignis, Payload, RunId};
+use kalnor_workcopy::{
     Arbeitskopie, ArbeitskopieFehler, Art, LeseErgebnis, arbeitskopie_id_gueltig,
     ordner_datei_groesse, ordner_lies_datei,
 };
-use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::{Ereignis, Payload, RunId};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -133,7 +133,7 @@ struct Kontext {
     basis: PathBuf,
 }
 
-fn lauf_start(ereignisse: &[Ereignis]) -> Option<&kalnor_protokoll::ereignis::LaufGestartet> {
+fn lauf_start(ereignisse: &[Ereignis]) -> Option<&kalnor_protocol::ereignis::LaufGestartet> {
     ereignisse.iter().find_map(|e| match &e.payload {
         Payload::RunStarted(gestartet) => Some(gestartet),
         _ => None,
@@ -349,7 +349,7 @@ fn aus_ledger(
 /// noch `unknown` sind (also seit dem letzten Ereignis dieser Art beruehrt).
 fn zustand_setzen(
     karte: &mut BTreeMap<String, Eintrag>,
-    liste: Option<&[kalnor_protokoll::DateiEintrag]>,
+    liste: Option<&[kalnor_protocol::DateiEintrag]>,
     zustand: &'static str,
     lauf: &str,
 ) {
@@ -411,7 +411,7 @@ pub fn liste(
         for e in aenderungen
             .eintraege
             .iter()
-            .filter(|e| !e.ignoriert && e.typ == kalnor_arbeitskopie::Typ::Datei)
+            .filter(|e| !e.ignoriert && e.typ == kalnor_workcopy::Typ::Datei)
         {
             let kind = match e.art {
                 Art::Neu => "new",
@@ -756,7 +756,7 @@ fn markdown_codeblock(sprache: &str, inhalt: &str) -> String {
     format!("{zaun}{sprache}\n{text}\n{zaun}")
 }
 
-fn wert_text(wert: &kalnor_protokoll::Wert<String>) -> Option<&str> {
+fn wert_text(wert: &kalnor_protocol::Wert<String>) -> Option<&str> {
     wert.bekannt().map(String::as_str).filter(|s| !s.is_empty())
 }
 
@@ -1493,11 +1493,11 @@ mod tests {
 
     #[test]
     fn konversation_markdown_voll_enthaelt_tools_ausgaben_fehler_und_filtert_geheimnisse() {
-        use kalnor_protokoll::ereignis::{
+        use kalnor_protocol::ereignis::{
             AssistentText, AuftragEingereicht, LaufBeendet, LaufEndStatus, LaufGestartet,
             WerkzeugAufruf, WerkzeugErgebnis,
         };
-        use kalnor_protokoll::{FehlerKlasse, LaufFehler, NeuesEreignis, Wert};
+        use kalnor_protocol::{FehlerKlasse, LaufFehler, NeuesEreignis, Wert};
 
         let dir = tempfile::tempdir().unwrap();
         let ledger = SqliteLedger::oeffnen(dir.path().join("ledger.sqlite")).unwrap();

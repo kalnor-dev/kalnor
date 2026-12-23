@@ -1739,7 +1739,7 @@ mod tests {
     /// Nachricht unveraendert (Thinking-Bloecke), kein Strom, Fehlerklassen nach 4.2.
     #[test]
     fn anthropic_api_ergibt_ein_lauffaehiges_profil_mit_fehlerklassen() {
-        use kalnor_protokoll::FehlerKlasse;
+        use kalnor_protocol::FehlerKlasse;
         use kalnor_provider::ApiAntwort;
         use kalnor_provider::fehlerklasse::klassifiziere_antwort;
         let r = Registry::standard().unwrap();
@@ -2593,7 +2593,7 @@ mod tests {
         assert_eq!(e.fenster.len(), 1);
         assert_eq!(
             e.fenster[0].output_micro_usd_per_mtok,
-            kalnor_protokoll::Wert::Bekannt(2_000_000)
+            kalnor_protocol::Wert::Bekannt(2_000_000)
         );
         // id verschieden vom price_provider: auch unter der id (usage.provider ist die id).
         let r = mit_eintrag(inline_eintrag("preis-b", "gemeinsam")).unwrap();

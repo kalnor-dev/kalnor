@@ -5,7 +5,7 @@
 use std::fmt;
 use std::sync::OnceLock;
 
-use kalnor_protokoll::Wert;
+use kalnor_protocol::Wert;
 use serde::Deserialize;
 use serde_json::Value;
 use time::Weekday;
@@ -429,7 +429,7 @@ mod tests {
         FENSTER_OFF_PEAK, FENSTER_PEAK, FensterEintrag, PreisTabelle, TokenZaehler, fenster_name,
         laden, listenpreis, prompt_laenge, runde_kaufmaennisch, waehle_fenster,
     };
-    use kalnor_protokoll::Wert;
+    use kalnor_protocol::Wert;
 
     fn fenster(name: &str) -> FensterEintrag {
         FensterEintrag {

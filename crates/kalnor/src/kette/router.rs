@@ -15,12 +15,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use kalnor_ledger::preise::{PreisTabelle, TokenZaehler, listenpreis};
-use kalnor_protokoll::Wert;
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::Wert;
+use kalnor_protocol::ereignis::{
     FehlerKlasse, GefilterterKandidat, Grundlage, NachAusfall, RoutingAnlass, RoutingEntscheidung,
     Schritt,
 };
-use kalnor_protokoll::kanonisch::hash_wert;
+use kalnor_protocol::kanonisch::hash_wert;
 use kalnor_sandbox::Vertraulichkeitsklasse;
 use serde::Deserialize;
 use serde_json::{Value, json};

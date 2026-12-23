@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::LaufEndStatus;
-use kalnor_protokoll::{Ereignis, Payload, RunId, Wert};
+use kalnor_protocol::ereignis::LaufEndStatus;
+use kalnor_protocol::{Ereignis, Payload, RunId, Wert};
 use serde_json::Value;
 
 const THREAD_ID: &str = "01a1ca53-39c9-7810-b242-f6d77e96b851";

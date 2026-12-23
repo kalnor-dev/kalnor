@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::json;
 
-use kalnor_protokoll::{FreigabeEntscheidung, RunId};
+use kalnor_protocol::{FreigabeEntscheidung, RunId};
 use kalnor_provider::freigabe::{self, FreigabeFehler};
 
 use super::{AppState, allgemein, audit_abgewiesen, audit_lokal, json_fehler};
@@ -182,7 +182,7 @@ impl WerkzeugWahl {
 
     /// Auswahl des Vorlaufs aus dem vertrauenswuerdigen Ledger (`run_started`).
     /// Fail-closed: ist ein Feld nicht lesbar, gibt es weder MCP-Server noch Skills.
-    pub(super) fn vom_vorlauf(gestartet: &kalnor_protokoll::ereignis::LaufGestartet) -> Self {
+    pub(super) fn vom_vorlauf(gestartet: &kalnor_protocol::ereignis::LaufGestartet) -> Self {
         let skills = match &gestartet.skills {
             None => Some(None),
             Some(serde_json::Value::String(t)) if t == "all" || t == "none" => {
@@ -407,8 +407,8 @@ pub(super) async fn freigabe_entscheiden(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kalnor_protokoll::Wert;
-    use kalnor_protokoll::ereignis::LaufGestartet;
+    use kalnor_protocol::Wert;
+    use kalnor_protocol::ereignis::LaufGestartet;
     use serde_json::json;
 
     fn gestartet(skills: Option<serde_json::Value>) -> LaufGestartet {

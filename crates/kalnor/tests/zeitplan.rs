@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{SqliteLedger, StateStore};
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 
 fn cli(konfig: &Path, daten: &Path, home: &Path, xdg: &Path) -> Command {
     let mut cmd = gemeinsam::kalnor_befehl();

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use kalnor_runner::{
     AgyProfil, AgyStufe, GatewayEintrag, Huelle, agy_args, agy_mcp_config_leer, agy_settings_json,
 };
@@ -662,7 +662,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
 
-    use kalnor_protokoll::RunId;
+    use kalnor_protocol::RunId;
     use kalnor_runner::{AgyProfil, GatewayEintrag, agy_args, pruefe_agy_policy};
 
     use super::{

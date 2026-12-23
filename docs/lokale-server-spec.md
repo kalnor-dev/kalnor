@@ -320,7 +320,7 @@ ggml-cuda), Ollama-Dienst mit `OLLAMA_MODELS=/var/lib/ollama`.
   Tests: ein Test-Programm liegt in einem eigenen Ordner, nicht neben dem Datenordner, und schreibt
   nichts nach außen (Rückmeldung über die Ausgabe).
 - **Weitere Fremdprogramme ohne Hülle (Stand der Durchsicht, bewusst unverändert):** `git` in
-  `kalnor-arbeitskopie` (braucht `HOME` und die Git-Konfiguration, liest nur den Projektordner, kein
+  `kalnor-workcopy` (braucht `HOME` und die Git-Konfiguration, liest nur den Projektordner, kein
   Schlüssel nötig, aber volle Umgebung und keine Frist), `xdg-open` für `kalnor open` (braucht die
   Desktop-Umgebung, ohne Ausgabe), MCP-Server über `catalog --check` (bereinigte Umgebung aus `PATH`, `HOME`,
   `LANG`, `TMPDIR` plus eigene Variablen, eigene Prozessgruppe, Frist in `kalnor-mcp`) und die

@@ -63,7 +63,7 @@ pub(super) fn lauf_fortsetzbar_aus_cache(
         && start.session_id.as_deref().is_some_and(|session| {
             !session.is_empty()
                 && (!Backend::parsen(Some(&start.backend)).is_ok_and(Backend::ist_provider)
-                    || (kalnor_arbeitskopie::session_id_gueltig(session)
+                    || (kalnor_workcopy::session_id_gueltig(session)
                         && daten
                             .join("sessions")
                             .join(format!("{session}.json"))
@@ -404,7 +404,7 @@ pub(super) fn detail_filtern(zustand: &str, mut detail: Value) -> Value {
         .filter(|e| typ_von(e).as_deref() == Some("approval_decided"))
         .filter_map(id_von)
         .collect();
-    let mut aus = kalnor_geheimnis::filtern_wert(&detail);
+    let mut aus = kalnor_security::filtern_wert(&detail);
     // JSON.parse rundet Ganzzahlen oberhalb 2^53. Nur bei offenen
     // Freigaben zusaetzlich die exakte Schreibweise fuer den Dialog liefern.
     let mut eingaben = serde_json::Map::new();
@@ -423,7 +423,7 @@ pub(super) fn detail_filtern(zustand: &str, mut detail: Value) -> Value {
             if offen {
                 e
             } else {
-                kalnor_geheimnis::filtern_wert(&e)
+                kalnor_security::filtern_wert(&e)
             }
         })
         .collect();

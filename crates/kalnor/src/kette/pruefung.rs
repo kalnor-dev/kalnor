@@ -29,12 +29,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use kalnor_arbeitskopie::Arbeitskopie;
-use kalnor_protokoll::RunId;
-use kalnor_protokoll::kanonisch::hash_wert;
+use kalnor_protocol::RunId;
+use kalnor_protocol::kanonisch::hash_wert;
 use kalnor_runner::typen::CGROUP_WURZEL_STANDARD;
 use kalnor_runner::{Abbruch, LaufCgroup, TRAMPOLIN_HANDSCHLAG, TRAMPOLIN_MARKER};
 use kalnor_sandbox::{Haertung, LeseSandbox, SECCOMP_FD, SeccompDatei};
+use kalnor_workcopy::Arbeitskopie;
 use rustix::fs::{Mode, OFlags, ResolveFlags, fstat, open, openat2};
 use rustix::io::Errno;
 use serde::Deserialize;
@@ -1075,7 +1075,7 @@ exec "$@""#;
     if let Some(datei) = ausgabe_datei {
         // Persistenz-Filter; Hash und Rueckgabe-Ausschnitt bleiben unveraendert.
         let zu_schreiben = match std::str::from_utf8(&ausschnitt) {
-            Ok(text) => kalnor_geheimnis::filtern(text).into_bytes(),
+            Ok(text) => kalnor_security::filtern(text).into_bytes(),
             Err(_) => ausschnitt.clone(),
         };
         atomar_schreiben(datei, &zu_schreiben).map_err(|f| infra(format!("Ergebnisdatei: {f}")))?;

@@ -69,14 +69,14 @@ fn synchroner_kern_und_eng_begrenzte_plattformadapter() {
 }
 
 const SCHICHTEN: &[&str] = &[
-    "kalnor-geheimnis",
-    "kalnor-protokoll",
+    "kalnor-security",
+    "kalnor-protocol",
     "kalnor-sandbox",
-    "kalnor-arbeitskopie",
+    "kalnor-workcopy",
     "kalnor-mcp",
     "kalnor-desktop",
     "kalnor-ledger",
-    "kalnor-lebenszyklus",
+    "kalnor-lifecycle",
     "kalnor-runner",
     "kalnor-provider",
     "kalnor",

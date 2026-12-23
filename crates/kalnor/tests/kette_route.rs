@@ -15,13 +15,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 
 use kalnor_ledger::{EventStore, SqliteLedger};
-use kalnor_protokoll::ereignis::{
+use kalnor_protocol::ereignis::{
     AuftragEingereicht, KetteGestartet, KetteSchrittBeendet, KetteSchrittGestartet, KettenAusgang,
     KettenRolle, KettenRollen, KettenSchritt, LaufBeendet, LaufEndStatus, LaufGestartet, Nutzung,
     QuotaArt, QuotaBeobachtet, ZugriffArt,
 };
-use kalnor_protokoll::kanonisch::sha256_hex;
-use kalnor_protokoll::{NeuesEreignis, Payload, RunId, Wert};
+use kalnor_protocol::kanonisch::sha256_hex;
+use kalnor_protocol::{NeuesEreignis, Payload, RunId, Wert};
 use serde_json::{Value, json};
 
 type HttpResponse = ureq::http::Response<ureq::Body>;

@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::SqliteLedger;
-use kalnor_protokoll::Payload;
+use kalnor_protocol::Payload;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -279,7 +279,7 @@ fn next_step_hilfe(backend: &str) -> Value {
 struct Beobachtung {
     observed_at: u64,
     ts: Option<OffsetDateTime>,
-    kind: kalnor_protokoll::ereignis::QuotaArt,
+    kind: kalnor_protocol::ereignis::QuotaArt,
     values: Value,
     source: String,
 }

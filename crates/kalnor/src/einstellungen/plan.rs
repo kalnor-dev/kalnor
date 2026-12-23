@@ -9,7 +9,7 @@
 use std::fs;
 use std::path::Path;
 
-use kalnor_protokoll::kanonisch::{hash_wert, sha256_hex};
+use kalnor_protocol::kanonisch::{hash_wert, sha256_hex};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 

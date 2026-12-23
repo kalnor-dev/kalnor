@@ -26,7 +26,7 @@ pub use suche::{
 };
 pub use typen::{LaufErgebnis, LaufKopf, LaufZustand, Lease, Uebergang};
 
-use kalnor_protokoll::{Ereignis, NeuesEreignis, RunId};
+use kalnor_protocol::{Ereignis, NeuesEreignis, RunId};
 
 /// Ereignis-Speicher mit append-only Hash-Kette je Lauf.
 ///

@@ -22,7 +22,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use kalnor_protokoll::RunId;
+use kalnor_protocol::RunId;
 use serde::{Deserialize, Serialize};
 
 /// Version des Dateiformats.

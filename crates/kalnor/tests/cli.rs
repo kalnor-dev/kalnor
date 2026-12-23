@@ -17,8 +17,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::{LaufBeendet, LaufEndStatus};
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::ereignis::{LaufBeendet, LaufEndStatus};
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use kalnor_runner::{PidDatei, ProzessStat, pruefe_abo_policy};
 use rustix::process::{Pid, Signal, kill_process};
 

@@ -11,9 +11,9 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use kalnor_lebenszyklus::{Ablaeufe, RecoveryErgebnis};
 use kalnor_ledger::{EventStore, StateStore};
-use kalnor_protokoll::{Payload, RunId, Wert};
+use kalnor_lifecycle::{Ablaeufe, RecoveryErgebnis};
+use kalnor_protocol::{Payload, RunId, Wert};
 use kalnor_runner::prozess::signalisiere_supervisor;
 use kalnor_runner::typen::Leben;
 use kalnor_runner::{

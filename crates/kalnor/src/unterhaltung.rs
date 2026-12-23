@@ -5,7 +5,7 @@ use std::fs::File;
 use std::path::Path;
 
 use kalnor_ledger::{SqliteLedger, StateStore};
-use kalnor_protokoll::{Payload, RunId};
+use kalnor_protocol::{Payload, RunId};
 use rustix::fs::{FlockOperation, Mode, OFlags, flock, open};
 
 use crate::befehle::ist_terminal_zustand;
@@ -98,8 +98,8 @@ pub(crate) fn folge_beginnen(
 #[cfg(test)]
 mod tests {
     use kalnor_ledger::EventStore;
-    use kalnor_protokoll::NeuesEreignis;
-    use kalnor_protokoll::ereignis::AuftragEingereicht;
+    use kalnor_protocol::NeuesEreignis;
+    use kalnor_protocol::ereignis::AuftragEingereicht;
 
     use super::*;
 

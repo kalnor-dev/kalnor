@@ -18,8 +18,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
-use kalnor_protokoll::ereignis::FreigabeEntscheidung;
-use kalnor_protokoll::{Ereignis, Payload, RunId};
+use kalnor_protocol::ereignis::FreigabeEntscheidung;
+use kalnor_protocol::{Ereignis, Payload, RunId};
 use kalnor_provider::freigabe;
 use serde_json::{Value, json};
 
@@ -404,7 +404,7 @@ fn claude_bekommt_nur_den_proxy_und_ruft_lesewerkzeuge_ueber_den_broker() {
         .filter_map(|e| match &e.payload {
             Payload::ToolResult(r) if !bash_ids.contains(&r.call_id) => Some((
                 r.output.clone(),
-                r.is_error == kalnor_protokoll::Wert::Bekannt(true),
+                r.is_error == kalnor_protocol::Wert::Bekannt(true),
             )),
             _ => None,
         })
@@ -1594,7 +1594,7 @@ fn lesen_lauf(umg: &Umgebung, name: &str) -> (Value, RunId) {
 fn tool_ergebnis_des_brokers(
     umg: &Umgebung,
     id: &RunId,
-) -> kalnor_protokoll::ereignis::WerkzeugErgebnis {
+) -> kalnor_protocol::ereignis::WerkzeugErgebnis {
     ereignisse(umg, id)
         .into_iter()
         .find_map(|e| match e.payload {
