@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a reproducible bug or unexpected behavior in Kalnor.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please **do not** include secrets, API keys, tokens, or personal file paths.
+        For security vulnerabilities, use **Private Vulnerability Reporting** via GitHub Security Advisories instead of a public issue.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - CLI
+        - Web Workspace
+        - Desktop Shell
+        - Sandbox / Security
+        - Event Ledger
+        - Runner / Providers
+        - Packaging / Install
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kalnor version & OS
+      placeholder: e.g. commit b1c839e, Arch Linux / Windows 11 / macOS
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ...
+        2. Open ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. actual behavior
+      description: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / context (sanitized)
+      description: Optional. Paste relevant sanitized error messages or terminal output.
+      render: shell
+    validations:
+      required: false
