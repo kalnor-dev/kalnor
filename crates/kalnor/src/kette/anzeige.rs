@@ -534,7 +534,11 @@ pub fn status_json_mit(
                     .as_array()
                     .and_then(|t| t.iter().find(|x| x["id"] == k["ticket_id"]))
                     .and_then(|t| {
-                        t["kriterien"].get(k["index"].as_u64().unwrap_or(u64::MAX) as usize)
+                        let list = t
+                            .get("criteria")
+                            .or_else(|| t.get("kriterien"))
+                            .unwrap_or(&Value::Null);
+                        list.get(k["index"].as_u64().unwrap_or(u64::MAX) as usize)
                     })
                     .cloned();
                 if let Some(text) = text {
@@ -765,16 +769,19 @@ fn kostenart_text(art: &str) -> &str {
 /// Kompakter, lesbarer Plantext aus dem validierten Plan-Dokument (Titel, Ziel, Tickets).
 fn plan_lesbar(doc: &Value) -> String {
     let mut zeilen: Vec<String> = Vec::new();
-    if let Some(titel) = doc["titel"].as_str() {
+    if let Some(titel) = doc["title"].as_str().or_else(|| doc["titel"].as_str()) {
         zeilen.push(format!("Titel: {titel}"));
     }
-    if let Some(ziel) = doc["ziel"].as_str() {
+    if let Some(ziel) = doc["goal"].as_str().or_else(|| doc["ziel"].as_str()) {
         zeilen.push(format!("Ziel: {ziel}"));
     }
     if let Some(tickets) = doc["tickets"].as_array() {
         for t in tickets {
             let id = t["id"].as_str().unwrap_or("-");
-            let titel = t["titel"].as_str().unwrap_or("-");
+            let titel = t["title"]
+                .as_str()
+                .or_else(|| t["titel"].as_str())
+                .unwrap_or("-");
             let pfade: Vec<&str> = t["execution"]["write_paths"]
                 .as_array()
                 .map(|l| l.iter().filter_map(Value::as_str).collect())
@@ -787,7 +794,11 @@ fn plan_lesbar(doc: &Value) -> String {
                     pfade.join(", ")
                 }
             ));
-            for k in t["kriterien"].as_array().into_iter().flatten() {
+            let kriterien = t
+                .get("criteria")
+                .or_else(|| t.get("kriterien"))
+                .and_then(Value::as_array);
+            for k in kriterien.into_iter().flatten() {
                 if let Some(ktext) = k.as_str() {
                     zeilen.push(format!("  * {ktext}"));
                 }
@@ -1169,12 +1180,17 @@ pub fn status_text(s: &Value) -> String {
         let tickets = plan["tickets"].as_array().cloned().unwrap_or_default();
         z.push(format!(
             "Plan: {} ({} Tickets)",
-            plan["titel"].as_str().unwrap_or("-"),
+            plan.get("title")
+                .or_else(|| plan.get("titel"))
+                .and_then(Value::as_str)
+                .unwrap_or("-"),
             tickets.len()
         ));
         for t in &tickets {
-            let abhaengig: Vec<&str> = t["abhaengig_von"]
-                .as_array()
+            let abhaengig: Vec<&str> = t
+                .get("depends_on")
+                .or_else(|| t.get("abhaengig_von"))
+                .and_then(Value::as_array)
                 .map(|l| l.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
             let pfade: Vec<&str> = t["execution"]["write_paths"]
@@ -1184,8 +1200,8 @@ pub fn status_text(s: &Value) -> String {
             z.push(format!(
                 "  {} {} (Priorität {}, abhängig von: {}, Pfade: {})",
                 text(&t["id"]),
-                text(&t["titel"]),
-                t["prioritaet"],
+                text(t.get("title").unwrap_or(&t["titel"])),
+                t.get("priority").unwrap_or(&t["prioritaet"]),
                 if abhaengig.is_empty() {
                     "-".to_owned()
                 } else {
@@ -1197,7 +1213,11 @@ pub fn status_text(s: &Value) -> String {
                     pfade.join(", ")
                 }
             ));
-            for (i, k) in t["kriterien"].as_array().into_iter().flatten().enumerate() {
+            let kriterien = t
+                .get("criteria")
+                .or_else(|| t.get("kriterien"))
+                .and_then(Value::as_array);
+            for (i, k) in kriterien.into_iter().flatten().enumerate() {
                 z.push(format!(
                     "      [{i}] {}",
                     kurz(k.as_str().unwrap_or(""), 140)

@@ -1,33 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:kalnor:schema:plan_ticket:v0",
+  "$id": "urn:kalnor:schema:plan_ticket:v1",
   "title": "plan_ticket",
-  "description": "Planner output (plan 4.2 plan_ticket; legacy plan_schema.py HOST_PLAN_JSON_SCHEMA). Passed to claude --json-schema / codex --output-schema after cliOutputSchema() strips $schema/$id/title. Only core keywords on purpose: limits (counts, lengths, patterns, id format, dependency cycles, write_paths rules) are checked by the host validator, all-or-nothing. host_validated is a host-side attribute of the stored ticket and not part of this model-facing document.",
+  "description": "Planner output (v1, English field names; legacy v0 is preserved in plan_ticket.v0.schema.json). Passed to claude --json-schema / codex --output-schema after cliOutputSchema() strips $schema/$id/title. Only core keywords on purpose: limits (counts, lengths, patterns, id format, dependency cycles, write_paths rules) are checked by the host validator, all-or-nothing. host_validated is a host-side attribute of the stored ticket and not part of this model-facing document.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "schema_version",
-    "titel",
-    "ziel",
-    "annahmen",
+    "title",
+    "goal",
+    "assumptions",
     "tickets"
   ],
   "properties": {
     "schema_version": {
       "type": "integer",
       "enum": [
-        0
+        1
       ]
     },
-    "titel": {
+    "title": {
       "type": "string",
       "description": "1..120 characters"
     },
-    "ziel": {
+    "goal": {
       "type": "string",
       "description": "1..1500 characters"
     },
-    "annahmen": {
+    "assumptions": {
       "type": "array",
       "items": {
         "type": "string"
@@ -41,11 +41,11 @@
         "additionalProperties": false,
         "required": [
           "id",
-          "titel",
-          "ziel",
-          "kriterien",
-          "prioritaet",
-          "abhaengig_von",
+          "title",
+          "goal",
+          "criteria",
+          "priority",
+          "depends_on",
           "source_ref",
           "evidence_requirements",
           "execution"
@@ -55,26 +55,26 @@
             "type": "string",
             "description": "T1, T2, ... unique"
           },
-          "titel": {
+          "title": {
             "type": "string",
             "description": "1..120 characters"
           },
-          "ziel": {
+          "goal": {
             "type": "string",
             "description": "1..1500 characters"
           },
-          "kriterien": {
+          "criteria": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "1..8 testable acceptance criteria, each 1..300 characters"
           },
-          "prioritaet": {
+          "priority": {
             "type": "integer",
             "description": "1 (most important) to 5"
           },
-          "abhaengig_von": {
+          "depends_on": {
             "type": "array",
             "items": {
               "type": "string"

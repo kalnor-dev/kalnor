@@ -274,7 +274,12 @@ pub fn kette_json_mit(
     let tickets = st["plan"]["document"]["tickets"].as_array();
     let kriterien: Option<u64> = tickets.map(|t| {
         t.iter()
-            .map(|x| x["kriterien"].as_array().map_or(0, Vec::len) as u64)
+            .map(|x| {
+                x.get("criteria")
+                    .or_else(|| x.get("kriterien"))
+                    .and_then(Value::as_array)
+                    .map_or(0, Vec::len) as u64
+            })
             .sum()
     });
     let host_ms: u64 = schritte
