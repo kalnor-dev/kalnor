@@ -64,15 +64,13 @@ pub(super) fn zip_eintrag_name_unzip_sicher(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'.'))
 }
 
-/// Parst und prueft das Central Directory + Local Headers eines ZIP-Archivs auf
-/// Zip-Bombs, Path-Traversal, Symlinks, Verschluesselung und Beschaedigung.
-pub(super) fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
-    if bytes.len() < 22 || !bytes.starts_with(b"PK\x03\x04") {
-        return Err("Invalid or truncated ZIP archive.".to_owned());
-    }
-    if bytes.len() > MAX_DATEI {
-        return Err("The Office file exceeds the size limit.".to_owned());
-    }
+struct EocdInfo {
+    anzahl: usize,
+    cd_start: usize,
+    cd_ende: usize,
+}
+
+fn lese_eocd(bytes: &[u8]) -> Result<EocdInfo, String> {
     let min_eocd = bytes.len().saturating_sub(22 + 65_535);
     let mut eocd_pos = None;
     for pos in (min_eocd..=bytes.len() - 22).rev() {
@@ -112,6 +110,95 @@ pub(super) fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, S
         .checked_add(cd_groesse as usize)
         .filter(|&e| e <= eocd)
         .ok_or_else(|| "Ungültiges ZIP-Inhaltsverzeichnis.".to_owned())?;
+    Ok(EocdInfo {
+        anzahl,
+        cd_start,
+        cd_ende,
+    })
+}
+
+fn pruefe_lokalen_zip_header(
+    bytes: &[u8],
+    lokal_offset: u32,
+    cd_start: usize,
+    methode: u16,
+    flags: u16,
+    komprimiert: u32,
+    entpackt: u32,
+) -> Result<(usize, usize), String> {
+    let lokal = lokal_offset as usize;
+    if lokal.checked_add(30).is_none_or(|e| e > cd_start)
+        || lese_u32_le(bytes, lokal) != Some(0x0403_4B50)
+    {
+        return Err("Corrupted local ZIP header.".to_owned());
+    }
+    let l_methode = lese_u16_le(bytes, lokal + 8).unwrap_or(u16::MAX);
+    let l_komp = lese_u32_le(bytes, lokal + 18).unwrap_or(0);
+    let l_entp = lese_u32_le(bytes, lokal + 22).unwrap_or(0);
+    let l_name_len = usize::from(lese_u16_le(bytes, lokal + 26).unwrap_or(0));
+    let l_extra_len = usize::from(lese_u16_le(bytes, lokal + 28).unwrap_or(0));
+    if l_methode != methode {
+        return Err("Abweichende Kompressionsmethode im ZIP-Header.".to_owned());
+    }
+    if flags & 0x0008 == 0 && (l_komp != komprimiert || l_entp != entpackt) {
+        return Err("Mismatched size fields in ZIP header.".to_owned());
+    }
+    let daten_start = lokal
+        .checked_add(30)
+        .and_then(|v| v.checked_add(l_name_len))
+        .and_then(|v| v.checked_add(l_extra_len))
+        .ok_or_else(|| "Ungültiger ZIP-Datenversatz.".to_owned())?;
+    let daten_ende = daten_start
+        .checked_add(komprimiert as usize)
+        .filter(|&e| e <= cd_start)
+        .ok_or_else(|| "ZIP-Daten überschreiten Archivgrenze.".to_owned())?;
+    Ok((daten_start, daten_ende))
+}
+
+fn pruefe_zip_bombe_grenzen(
+    komprimiert: u32,
+    entpackt: u32,
+    summe_komprimiert: &mut u64,
+    summe_entpackt: &mut u64,
+) -> Result<(), String> {
+    if u64::from(entpackt) > OFFICE_MAX_ENTPACKT_EINZELN {
+        return Err(
+            "ZIP-Bombe oder zu großer Eintrag erkannt (Einzeldatei-Limit überschritten)."
+                .to_owned(),
+        );
+    }
+    *summe_komprimiert = summe_komprimiert
+        .checked_add(u64::from(komprimiert))
+        .filter(|&s| s <= MAX_DATEI as u64)
+        .ok_or_else(|| "ZIP-Kompressionsgröße überschreitet das Limit.".to_owned())?;
+    *summe_entpackt = summe_entpackt
+        .checked_add(u64::from(entpackt))
+        .filter(|&s| s <= OFFICE_MAX_ENTPACKT_GESAMT)
+        .ok_or_else(|| {
+            "ZIP-Bombe erkannt (entpackte Gesamtgröße überschreitet 20 MiB).".to_owned()
+        })?;
+    if entpackt > 65_536
+        && (komprimiert == 0 || u64::from(entpackt) / u64::from(komprimiert) > OFFICE_MAX_RATIO)
+    {
+        return Err("ZIP bomb detected (excessive compression ratio).".to_owned());
+    }
+    Ok(())
+}
+
+/// Parst und prueft das Central Directory + Local Headers eines ZIP-Archivs auf
+/// Zip-Bombs, Path-Traversal, Symlinks, Verschluesselung und Beschaedigung.
+pub(super) fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, String> {
+    if bytes.len() < 22 || !bytes.starts_with(b"PK\x03\x04") {
+        return Err("Invalid or truncated ZIP archive.".to_owned());
+    }
+    if bytes.len() > MAX_DATEI {
+        return Err("The Office file exceeds the size limit.".to_owned());
+    }
+    let EocdInfo {
+        anzahl,
+        cd_start,
+        cd_ende,
+    } = lese_eocd(bytes)?;
 
     let mut pos = cd_start;
     let mut summe_komprimiert: u64 = 0;
@@ -166,54 +253,21 @@ pub(super) fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, S
             return Err("ZIP archive contains duplicate entries.".to_owned());
         }
 
-        if u64::from(entpackt) > OFFICE_MAX_ENTPACKT_EINZELN {
-            return Err(
-                "ZIP-Bombe oder zu großer Eintrag erkannt (Einzeldatei-Limit überschritten)."
-                    .to_owned(),
-            );
-        }
-        summe_komprimiert = summe_komprimiert
-            .checked_add(u64::from(komprimiert))
-            .filter(|&s| s <= MAX_DATEI as u64)
-            .ok_or_else(|| "ZIP-Kompressionsgröße überschreitet das Limit.".to_owned())?;
-        summe_entpackt = summe_entpackt
-            .checked_add(u64::from(entpackt))
-            .filter(|&s| s <= OFFICE_MAX_ENTPACKT_GESAMT)
-            .ok_or_else(|| {
-                "ZIP-Bombe erkannt (entpackte Gesamtgröße überschreitet 20 MiB).".to_owned()
-            })?;
-        if entpackt > 65_536
-            && (komprimiert == 0 || u64::from(entpackt) / u64::from(komprimiert) > OFFICE_MAX_RATIO)
-        {
-            return Err("ZIP bomb detected (excessive compression ratio).".to_owned());
-        }
-
-        let lokal = lokal_offset as usize;
-        if lokal.checked_add(30).is_none_or(|e| e > cd_start)
-            || lese_u32_le(bytes, lokal) != Some(0x0403_4B50)
-        {
-            return Err("Corrupted local ZIP header.".to_owned());
-        }
-        let l_methode = lese_u16_le(bytes, lokal + 8).unwrap_or(u16::MAX);
-        let l_komp = lese_u32_le(bytes, lokal + 18).unwrap_or(0);
-        let l_entp = lese_u32_le(bytes, lokal + 22).unwrap_or(0);
-        let l_name_len = usize::from(lese_u16_le(bytes, lokal + 26).unwrap_or(0));
-        let l_extra_len = usize::from(lese_u16_le(bytes, lokal + 28).unwrap_or(0));
-        if l_methode != methode {
-            return Err("Abweichende Kompressionsmethode im ZIP-Header.".to_owned());
-        }
-        if flags & 0x0008 == 0 && (l_komp != komprimiert || l_entp != entpackt) {
-            return Err("Mismatched size fields in ZIP header.".to_owned());
-        }
-        let daten_start = lokal
-            .checked_add(30)
-            .and_then(|v| v.checked_add(l_name_len))
-            .and_then(|v| v.checked_add(l_extra_len))
-            .ok_or_else(|| "Ungültiger ZIP-Datenversatz.".to_owned())?;
-        let daten_ende = daten_start
-            .checked_add(komprimiert as usize)
-            .filter(|&e| e <= cd_start)
-            .ok_or_else(|| "ZIP-Daten überschreiten Archivgrenze.".to_owned())?;
+        pruefe_zip_bombe_grenzen(
+            komprimiert,
+            entpackt,
+            &mut summe_komprimiert,
+            &mut summe_entpackt,
+        )?;
+        let (daten_start, daten_ende) = pruefe_lokalen_zip_header(
+            bytes,
+            lokal_offset,
+            cd_start,
+            methode,
+            flags,
+            komprimiert,
+            entpackt,
+        )?;
 
         eintraege.push(ZipEintrag {
             name,

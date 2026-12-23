@@ -166,6 +166,55 @@ pub(super) async fn backend_liste(preise: &PreisTabelle) -> Vec<Value> {
     backend_liste_gefiltert(preise, None).await
 }
 
+fn backend_meta(
+    backend: Backend,
+    lokal_erreichbar: bool,
+    lokal_grund: &str,
+) -> (String, String, bool, Option<String>) {
+    match backend {
+        Backend::Claude | Backend::Codex | Backend::Agy => {
+            // Startbar heisst: das Programm liegt im PATH (Aufloesung, kein Start).
+            let name = backend.name();
+            let gefunden = uebersicht::cli_programm_gefunden(name).is_some();
+            let (anbieter, klasse_text) = match backend {
+                Backend::Claude => (
+                    "Anthropic (Abo)",
+                    "Daten gehen an Anthropic, Abo-Bedingungen",
+                ),
+                Backend::Codex => ("OpenAI (Abo)", "Daten gehen an OpenAI, Abo-Bedingungen"),
+                Backend::Agy => ("Google (Abo)", "Daten gehen an Google, Abo-Bedingungen"),
+                _ => unreachable!(),
+            };
+            (
+                anbieter.to_owned(),
+                klasse_text.to_owned(),
+                gefunden,
+                (!gefunden).then(|| format!("{name}-Programm nicht gefunden")),
+            )
+        }
+        Backend::Anbieter(_) => {
+            let (anbieter, klasse_text) = anbieter_texte(backend);
+            let variable = backend
+                .eintrag()
+                .and_then(|a| a.schluessel_variable())
+                .unwrap_or_default();
+            let startbar = variable.is_empty() || super::umgebung_gesetzt(variable);
+            (
+                anbieter,
+                klasse_text,
+                startbar,
+                (!startbar).then(|| format!("{variable} fehlt")),
+            )
+        }
+        Backend::Lokal => (
+            "Lokale Server auf diesem Rechner".to_owned(),
+            "Daten verlassen den Rechner nicht".to_owned(),
+            lokal_erreichbar,
+            (!lokal_erreichbar).then(|| lokal_grund.to_owned()),
+        ),
+    }
+}
+
 async fn backend_liste_gefiltert(preise: &PreisTabelle, filter: Option<Backend>) -> Vec<Value> {
     let (lokal_stati, lokal_modelle) = if filter.is_none_or(|backend| backend == Backend::Lokal) {
         lokal_modelle().await
@@ -197,51 +246,8 @@ async fn backend_liste_gefiltert(preise: &PreisTabelle, filter: Option<Backend>)
             Backend::Lokal => lokal_modelle.clone(),
         };
         let standardmodell = standardmodell(&modelle);
-        let (anbieter, klasse_text, startbar, grund): (String, String, bool, Option<String>) =
-            match backend {
-                Backend::Claude | Backend::Codex | Backend::Agy => {
-                    // Startbar heisst: das Programm liegt im PATH (Aufloesung, kein Start).
-                    let name = backend.name();
-                    let gefunden = uebersicht::cli_programm_gefunden(name).is_some();
-                    let (anbieter, klasse_text) = match backend {
-                        Backend::Claude => (
-                            "Anthropic (Abo)",
-                            "Daten gehen an Anthropic, Abo-Bedingungen",
-                        ),
-                        Backend::Codex => {
-                            ("OpenAI (Abo)", "Daten gehen an OpenAI, Abo-Bedingungen")
-                        }
-                        Backend::Agy => ("Google (Abo)", "Daten gehen an Google, Abo-Bedingungen"),
-                        _ => unreachable!(),
-                    };
-                    (
-                        anbieter.to_owned(),
-                        klasse_text.to_owned(),
-                        gefunden,
-                        (!gefunden).then(|| format!("{name}-Programm nicht gefunden")),
-                    )
-                }
-                Backend::Anbieter(_) => {
-                    let (anbieter, klasse_text) = anbieter_texte(backend);
-                    let variable = backend
-                        .eintrag()
-                        .and_then(|a| a.schluessel_variable())
-                        .unwrap_or_default();
-                    let startbar = variable.is_empty() || super::umgebung_gesetzt(variable);
-                    (
-                        anbieter,
-                        klasse_text,
-                        startbar,
-                        (!startbar).then(|| format!("{variable} fehlt")),
-                    )
-                }
-                Backend::Lokal => (
-                    "Lokale Server auf diesem Rechner".to_owned(),
-                    "Daten verlassen den Rechner nicht".to_owned(),
-                    lokal_erreichbar,
-                    (!lokal_erreichbar).then(|| lokal_grund.clone()),
-                ),
-            };
+        let (anbieter, klasse_text, startbar, grund) =
+            backend_meta(backend, lokal_erreichbar, &lokal_grund);
         let server = match (backend, &lokal_stati) {
             (Backend::Lokal, Ok(stati)) => Some(stati.clone()),
             _ => None,

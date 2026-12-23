@@ -340,6 +340,166 @@ pub(super) fn header_wert_nutzt_platzhalter(wert: &str) -> bool {
     false
 }
 
+struct McpEnvUndHeader {
+    env: Map<String, Value>,
+    headers: Map<String, Value>,
+}
+
+fn mcp_env_und_header_pruefen(
+    form: &McpForm,
+) -> Result<McpEnvUndHeader, (StatusCode, &'static str)> {
+    if form.env.len() > MAX_MCP_ENV {
+        return Err((StatusCode::BAD_REQUEST, "Zu viele Env-Verknüpfungen"));
+    }
+    let mut env_map = Map::new();
+    for (k, v) in &form.env {
+        let k_trim = k.trim();
+        let v_trim = v.trim();
+        if !gueltiger_secret_name(k_trim) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Env-Variablenname ungültig (z. B. GITHUB_TOKEN)",
+            ));
+        }
+        if !gueltiger_platzhalter_ausdruck(v_trim) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Env-Werte müssen als Platzhalter ${SCHLUESSEL} auf secrets/mcp.env verweisen",
+            ));
+        }
+        env_map.insert(k_trim.to_owned(), json!(v_trim));
+    }
+
+    if form.headers.len() > MAX_MCP_HEADERS {
+        return Err((StatusCode::BAD_REQUEST, "Zu viele HTTP-Header"));
+    }
+    let mut header_map = Map::new();
+    for (k, v) in &form.headers {
+        let k_trim = k.trim();
+        let v_trim = v.trim();
+        if !gueltiger_header_name(k_trim) {
+            return Err((StatusCode::BAD_REQUEST, "HTTP-Header-Name ungültig"));
+        }
+        if v_trim.is_empty() || v_trim.len() > 256 || v_trim.contains(['\r', '\n', '\0']) {
+            return Err((StatusCode::BAD_REQUEST, "HTTP-Header-Wert ungültig"));
+        }
+        if header_ist_sensibel(k_trim) && !header_wert_nutzt_platzhalter(v_trim) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Sensible HTTP-Header müssen als Platzhalter ${SCHLUESSEL} auf secrets/mcp.env verweisen",
+            ));
+        }
+        header_map.insert(k_trim.to_owned(), json!(v_trim));
+    }
+    Ok(McpEnvUndHeader {
+        env: env_map,
+        headers: header_map,
+    })
+}
+
+fn mcp_upsert_eintrag_bauen(
+    name: &str,
+    form: &McpForm,
+    existing_obj: Option<&Map<String, Value>>,
+) -> Result<Map<String, Value>, (StatusCode, &'static str)> {
+    let transport = match form.transport.trim() {
+        "" | "stdio" => "stdio",
+        "http" => "http",
+        "sse" => "sse",
+        _ => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Transport ungültig (erlaubt: stdio, http, sse)",
+            ));
+        }
+    };
+    let note = form.note.trim();
+    if note.chars().count() > MAX_MCP_NOTE || note.chars().any(char::is_control) {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Hinweis ungültig (max. 200 Zeichen)",
+        ));
+    }
+    let McpEnvUndHeader {
+        env: env_map,
+        headers: header_map,
+    } = mcp_env_und_header_pruefen(form)?;
+
+    let mut eintrag = Map::new();
+    eintrag.insert("name".to_owned(), json!(name));
+    eintrag.insert("transport".to_owned(), json!(transport));
+    eintrag.insert(
+        "agents".to_owned(),
+        existing_obj
+            .and_then(|o| o.get("agents").cloned())
+            .unwrap_or_else(|| json!(["claude", "codex", "kimi", "agy", "native"])),
+    );
+    eintrag.insert(
+        "profile".to_owned(),
+        existing_obj
+            .and_then(|o| o.get("profile").cloned())
+            .unwrap_or_else(|| json!(["desktop"])),
+    );
+    eintrag.insert(
+        "enabled".to_owned(),
+        json!(form.enabled.unwrap_or_else(|| {
+            existing_obj
+                .and_then(|o| o.get("enabled"))
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+        })),
+    );
+    if !note.is_empty() {
+        eintrag.insert("note".to_owned(), json!(note));
+    }
+    if transport == "http" || transport == "sse" {
+        let url = form.url.trim();
+        if !gueltige_mcp_url(url) {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "URL ungültig (http://, https:// oder ${SCHLUESSEL})",
+            ));
+        }
+        eintrag.insert("url".to_owned(), json!(url));
+        if !header_map.is_empty() {
+            eintrag.insert("headers".to_owned(), Value::Object(header_map));
+        }
+        if !env_map.is_empty() {
+            eintrag.insert("env".to_owned(), Value::Object(env_map));
+        }
+        if let Some(oauth) = existing_obj.and_then(|o| o.get("oauth")) {
+            eintrag.insert("oauth".to_owned(), oauth.clone());
+        }
+    } else {
+        let cmd = form.command.trim();
+        if cmd.is_empty() || cmd.contains('\0') || cmd.contains("${") || cmd.len() > MAX_PFAD {
+            return Err((StatusCode::BAD_REQUEST, "Befehl ungültig"));
+        }
+        if form.args.len() > MAX_MCP_ARGS
+            || form
+                .args
+                .iter()
+                .any(|a| a.contains('\0') || a.contains("${") || a.len() > MAX_PFAD)
+        {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Argumente ungültig (Geheimnis-Platzhalter gehören in env)",
+            ));
+        }
+        eintrag.insert("command".to_owned(), json!(cmd));
+        eintrag.insert("args".to_owned(), json!(form.args));
+        if !env_map.is_empty() {
+            eintrag.insert("env".to_owned(), Value::Object(env_map));
+        }
+        if form.args.iter().any(|a| a.contains("{repo}"))
+            && let Some(repo_path) = existing_obj.and_then(|o| o.get("repo_path"))
+        {
+            eintrag.insert("repo_path".to_owned(), repo_path.clone());
+        }
+    }
+    Ok(eintrag)
+}
+
 pub(super) fn mcp_bearbeiten_in(
     env_datei: &Path,
     form: &McpForm,
@@ -379,150 +539,11 @@ pub(super) fn mcp_bearbeiten_in(
             }
         }
         "upsert" => {
-            let transport = match form.transport.trim() {
-                "" | "stdio" => "stdio",
-                "http" => "http",
-                "sse" => "sse",
-                _ => {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        "Transport ungültig (erlaubt: stdio, http, sse)",
-                    ));
-                }
-            };
             let existing_pos = arr
                 .iter()
                 .position(|v| v.get("name").and_then(Value::as_str) == Some(name));
             let existing_obj = existing_pos.and_then(|pos| arr[pos].as_object());
-
-            let note = form.note.trim();
-            if note.chars().count() > MAX_MCP_NOTE || note.chars().any(char::is_control) {
-                return Err((
-                    StatusCode::BAD_REQUEST,
-                    "Hinweis ungültig (max. 200 Zeichen)",
-                ));
-            }
-
-            if form.env.len() > MAX_MCP_ENV {
-                return Err((StatusCode::BAD_REQUEST, "Zu viele Env-Verknüpfungen"));
-            }
-            let mut env_map = Map::new();
-            for (k, v) in &form.env {
-                let k_trim = k.trim();
-                let v_trim = v.trim();
-                if !gueltiger_secret_name(k_trim) {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        "Env-Variablenname ungültig (z. B. GITHUB_TOKEN)",
-                    ));
-                }
-                if !gueltiger_platzhalter_ausdruck(v_trim) {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        "Env-Werte müssen als Platzhalter ${SCHLUESSEL} auf secrets/mcp.env verweisen",
-                    ));
-                }
-                env_map.insert(k_trim.to_owned(), json!(v_trim));
-            }
-
-            if form.headers.len() > MAX_MCP_HEADERS {
-                return Err((StatusCode::BAD_REQUEST, "Zu viele HTTP-Header"));
-            }
-            let mut header_map = Map::new();
-            for (k, v) in &form.headers {
-                let k_trim = k.trim();
-                let v_trim = v.trim();
-                if !gueltiger_header_name(k_trim) {
-                    return Err((StatusCode::BAD_REQUEST, "HTTP-Header-Name ungültig"));
-                }
-                if v_trim.is_empty() || v_trim.len() > 256 || v_trim.contains(['\r', '\n', '\0']) {
-                    return Err((StatusCode::BAD_REQUEST, "HTTP-Header-Wert ungültig"));
-                }
-                if header_ist_sensibel(k_trim) && !header_wert_nutzt_platzhalter(v_trim) {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        "Sensible HTTP-Header müssen als Platzhalter ${SCHLUESSEL} auf secrets/mcp.env verweisen",
-                    ));
-                }
-                header_map.insert(k_trim.to_owned(), json!(v_trim));
-            }
-
-            let mut eintrag = Map::new();
-            eintrag.insert("name".to_owned(), json!(name));
-            eintrag.insert("transport".to_owned(), json!(transport));
-            eintrag.insert(
-                "agents".to_owned(),
-                existing_obj
-                    .and_then(|o| o.get("agents").cloned())
-                    .unwrap_or_else(|| json!(["claude", "codex", "kimi", "agy", "native"])),
-            );
-            eintrag.insert(
-                "profile".to_owned(),
-                existing_obj
-                    .and_then(|o| o.get("profile").cloned())
-                    .unwrap_or_else(|| json!(["desktop"])),
-            );
-            eintrag.insert(
-                "enabled".to_owned(),
-                json!(form.enabled.unwrap_or_else(|| {
-                    existing_obj
-                        .and_then(|o| o.get("enabled"))
-                        .and_then(Value::as_bool)
-                        .unwrap_or(true)
-                })),
-            );
-            if !note.is_empty() {
-                eintrag.insert("note".to_owned(), json!(note));
-            }
-            if transport == "http" || transport == "sse" {
-                let url = form.url.trim();
-                if !gueltige_mcp_url(url) {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        "URL ungültig (http://, https:// oder ${SCHLUESSEL})",
-                    ));
-                }
-                eintrag.insert("url".to_owned(), json!(url));
-                if !header_map.is_empty() {
-                    eintrag.insert("headers".to_owned(), Value::Object(header_map));
-                }
-                if !env_map.is_empty() {
-                    eintrag.insert("env".to_owned(), Value::Object(env_map));
-                }
-                if let Some(oauth) = existing_obj.and_then(|o| o.get("oauth")) {
-                    eintrag.insert("oauth".to_owned(), oauth.clone());
-                }
-            } else {
-                let cmd = form.command.trim();
-                if cmd.is_empty()
-                    || cmd.contains('\0')
-                    || cmd.contains("${")
-                    || cmd.len() > MAX_PFAD
-                {
-                    return Err((StatusCode::BAD_REQUEST, "Befehl ungültig"));
-                }
-                if form.args.len() > MAX_MCP_ARGS
-                    || form
-                        .args
-                        .iter()
-                        .any(|a| a.contains('\0') || a.contains("${") || a.len() > MAX_PFAD)
-                {
-                    return Err((
-                        StatusCode::BAD_REQUEST,
-                        "Argumente ungültig (Geheimnis-Platzhalter gehören in env)",
-                    ));
-                }
-                eintrag.insert("command".to_owned(), json!(cmd));
-                eintrag.insert("args".to_owned(), json!(form.args));
-                if !env_map.is_empty() {
-                    eintrag.insert("env".to_owned(), Value::Object(env_map));
-                }
-                if form.args.iter().any(|a| a.contains("{repo}"))
-                    && let Some(repo_path) = existing_obj.and_then(|o| o.get("repo_path"))
-                {
-                    eintrag.insert("repo_path".to_owned(), repo_path.clone());
-                }
-            }
+            let eintrag = mcp_upsert_eintrag_bauen(name, form, existing_obj)?;
             if let Some(pos) = existing_pos {
                 arr[pos] = Value::Object(eintrag);
             } else {

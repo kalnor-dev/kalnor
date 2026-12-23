@@ -131,6 +131,97 @@ fn diff_sync(zustand: AppState, id: String, pfad: String, relativ: String) -> Re
     }
 }
 
+#[allow(clippy::result_large_err)]
+fn auswahl_args_bauen(
+    zustand: &AppState,
+    pfad: &str,
+    files: Option<Vec<String>>,
+    hunks: Option<std::collections::BTreeMap<String, Vec<usize>>>,
+) -> Result<Vec<String>, Response> {
+    let mut auswahl_args: Vec<String> = Vec::new();
+    if files.is_none() && hunks.is_none() {
+        return Ok(auswahl_args);
+    }
+    let dateien = files.unwrap_or_default();
+    let hunks = hunks.unwrap_or_default();
+    if dateien.is_empty() && hunks.is_empty() {
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "leere Auswahl", pfad);
+        return Err(json_fehler(
+            StatusCode::BAD_REQUEST,
+            "Invalid input: selection is empty",
+        ));
+    }
+    if dateien.len().saturating_add(hunks.len()) > MAX_AUSWAHL_PFADE {
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Auswahl zu groß", pfad);
+        return Err(json_fehler(
+            StatusCode::BAD_REQUEST,
+            "Invalid input: selection too large",
+        ));
+    }
+    let mut datei_menge: BTreeSet<String> = BTreeSet::new();
+    for datei in &dateien {
+        if !gueltiger_auswahl_pfad(datei) {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::BAD_REQUEST,
+                "ungültiger Dateipfad in Auswahl",
+                pfad,
+            );
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: files"));
+        }
+        datei_menge.insert(datei.clone());
+    }
+    let mut gesamt_hunks: usize = 0;
+    for (datei, indizes) in &hunks {
+        if !gueltiger_auswahl_pfad(datei) {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::BAD_REQUEST,
+                "ungültiger Dateipfad in Hunk-Auswahl",
+                pfad,
+            );
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: hunks"));
+        }
+        if datei_menge.contains(datei) {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::BAD_REQUEST,
+                "Pfad doppelt in files und hunks",
+                pfad,
+            );
+            return Err(json_fehler(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: path present in both files and hunks",
+            ));
+        }
+        if indizes.is_empty() {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "leere Hunk-Liste", pfad);
+            return Err(json_fehler(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: no hunks selected for path",
+            ));
+        }
+        gesamt_hunks = gesamt_hunks.saturating_add(indizes.len());
+        if gesamt_hunks > MAX_AUSWAHL_HUNKS {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "zu viele Hunks", pfad);
+            return Err(json_fehler(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: too many hunks",
+            ));
+        }
+    }
+    for datei in &datei_menge {
+        auswahl_args.push(format!("--file={datei}"));
+    }
+    for (datei, indizes) in &hunks {
+        let sortiert: BTreeSet<usize> = indizes.iter().copied().collect();
+        for idx in sortiert {
+            auswahl_args.push(format!("--hunk={datei}:{idx}"));
+        }
+    }
+    Ok(auswahl_args)
+}
+
 pub(super) async fn uebernehmen(
     State(zustand): State<AppState>,
     AxumPfad(id): AxumPfad<String>,
@@ -161,80 +252,10 @@ pub(super) async fn uebernehmen(
     {
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: stand");
     }
-    let mut auswahl_args: Vec<String> = Vec::new();
-    if formular.files.is_some() || formular.hunks.is_some() {
-        let dateien = formular.files.unwrap_or_default();
-        let hunks = formular.hunks.unwrap_or_default();
-        if dateien.is_empty() && hunks.is_empty() {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "leere Auswahl", &pfad);
-            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: selection is empty");
-        }
-        if dateien.len().saturating_add(hunks.len()) > MAX_AUSWAHL_PFADE {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Auswahl zu groß", &pfad);
-            return json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: selection too large",
-            );
-        }
-        let mut datei_menge: BTreeSet<String> = BTreeSet::new();
-        for datei in &dateien {
-            if !gueltiger_auswahl_pfad(datei) {
-                audit_abgewiesen(
-                    &zustand,
-                    StatusCode::BAD_REQUEST,
-                    "ungültiger Dateipfad in Auswahl",
-                    &pfad,
-                );
-                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: files");
-            }
-            datei_menge.insert(datei.clone());
-        }
-        let mut gesamt_hunks: usize = 0;
-        for (datei, indizes) in &hunks {
-            if !gueltiger_auswahl_pfad(datei) {
-                audit_abgewiesen(
-                    &zustand,
-                    StatusCode::BAD_REQUEST,
-                    "ungültiger Dateipfad in Hunk-Auswahl",
-                    &pfad,
-                );
-                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: hunks");
-            }
-            if datei_menge.contains(datei) {
-                audit_abgewiesen(
-                    &zustand,
-                    StatusCode::BAD_REQUEST,
-                    "Pfad doppelt in files und hunks",
-                    &pfad,
-                );
-                return json_fehler(
-                    StatusCode::BAD_REQUEST,
-                    "Invalid input: path present in both files and hunks",
-                );
-            }
-            if indizes.is_empty() {
-                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "leere Hunk-Liste", &pfad);
-                return json_fehler(
-                    StatusCode::BAD_REQUEST,
-                    "Invalid input: no hunks selected for path",
-                );
-            }
-            gesamt_hunks = gesamt_hunks.saturating_add(indizes.len());
-            if gesamt_hunks > MAX_AUSWAHL_HUNKS {
-                audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "zu viele Hunks", &pfad);
-                return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: too many hunks");
-            }
-        }
-        for datei in &datei_menge {
-            auswahl_args.push(format!("--file={datei}"));
-        }
-        for (datei, indizes) in &hunks {
-            let sortiert: BTreeSet<usize> = indizes.iter().copied().collect();
-            for idx in sortiert {
-                auswahl_args.push(format!("--hunk={datei}:{idx}"));
-            }
-        }
-    }
+    let auswahl_args = match auswahl_args_bauen(&zustand, &pfad, formular.files, formular.hunks) {
+        Ok(args) => args,
+        Err(antwort) => return antwort,
+    };
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
     let mut argumente: Vec<&str> = vec![
         "apply",
@@ -319,83 +340,11 @@ impl Drop for WorktreeAufraeumen<'_> {
     }
 }
 
-/// Wendet alle uebernehmbaren (nicht ignorierten, nicht gesperrten) Aenderungen einer
-/// Arbeitskopie in einem isolierten temporaeren `git worktree` ab `HEAD` auf einen
-/// neuen Branch `kalnor/apply-<kurz-id>` an und committet sie sauber, ohne den echten
-/// Arbeitsordner anzufassen.
-fn apply_branch_in(
-    daten: &Path,
-    run_id_str: &str,
-    session: &str,
-    basis: &Path,
-    erwarteter_stand: Option<&str>,
-) -> Result<ApplyBranchErgebnis, ApplyBranchFehler> {
-    let ak = Arbeitskopie::oeffnen(daten, session, basis).map_err(|fehler| match fehler {
-        ArbeitskopieFehler::Fehlt(_) => ApplyBranchFehler::Status(
-            StatusCode::NOT_FOUND,
-            "no_working_copy",
-            "Keine Arbeitskopie",
-        ),
-        sonst => ApplyBranchFehler::Intern(sonst.to_string()),
-    })?;
-    let _sperre = ak.sperren().map_err(|fehler| match fehler {
-        ArbeitskopieFehler::Gesperrt => ApplyBranchFehler::Status(
-            StatusCode::CONFLICT,
-            "run_active",
-            "In dieser Unterhaltung läuft noch ein Auftrag.",
-        ),
-        sonst => ApplyBranchFehler::Intern(sonst.to_string()),
-    })?;
-
-    // Pruefen, ob basis ein Git-Repository mit gueltigem HEAD ist.
-    let head_check =
-        git_cmd(basis, &["rev-parse", "--verify", "HEAD"]).map_err(ApplyBranchFehler::Intern)?;
-    if !head_check.status.success() {
-        return Err(ApplyBranchFehler::Status(
-            StatusCode::CONFLICT,
-            "not_git_repo",
-            "Arbeitsordner ist kein Git-Repository mit gültigem HEAD-Commit.",
-        ));
-    }
-
-    let aenderungen = ak
-        .aenderungen()
-        .map_err(|fehler| ApplyBranchFehler::Intern(fehler.to_string()))?;
-    if let Some(erwartet) = erwarteter_stand
-        && aenderungen.stand != erwartet
-    {
-        return Err(ApplyBranchFehler::Status(
-            StatusCode::CONFLICT,
-            "state_hash",
-            "Die Änderungen haben sich seit dem Ansehen geändert. Bitte neu prüfen.",
-        ));
-    }
-    let uebernehmbar: Vec<_> = aenderungen
-        .eintraege
-        .iter()
-        .filter(|e| !e.ignoriert && !e.gesperrt)
-        .collect();
-    if uebernehmbar.is_empty() {
-        return Err(ApplyBranchFehler::Status(
-            StatusCode::CONFLICT,
-            "no_changes",
-            "Keine übernehmbaren Änderungen in der Arbeitskopie.",
-        ));
-    }
-
-    // Eindeutigen Branch-Namen kalnor/apply-<kurz-id> bestimmen.
-    let kurz: String = run_id_str
-        .strip_prefix("run_")
-        .unwrap_or(run_id_str)
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .take(8)
-        .collect();
+fn eindeutiger_apply_branch(basis: &Path, kurz: &str) -> Result<String, ApplyBranchFehler> {
     let basis_branch = format!(
         "kalnor/apply-{}",
-        if kurz.is_empty() { "changes" } else { &kurz }
+        if kurz.is_empty() { "changes" } else { kurz }
     );
-    let mut branch = String::new();
     for versuch in 1_u32..=99 {
         let kandidat = if versuch == 1 {
             basis_branch.clone()
@@ -406,70 +355,21 @@ fn apply_branch_in(
         let pruef = git_cmd(basis, &["show-ref", "--verify", "--quiet", &ref_name])
             .map_err(ApplyBranchFehler::Intern)?;
         if !pruef.status.success() {
-            branch = kandidat;
-            break;
+            return Ok(kandidat);
         }
     }
-    if branch.is_empty() {
-        return Err(ApplyBranchFehler::Status(
-            StatusCode::CONFLICT,
-            "branch_exists",
-            "Kein freier Branch-Name verfügbar.",
-        ));
-    }
+    Err(ApplyBranchFehler::Status(
+        StatusCode::CONFLICT,
+        "branch_exists",
+        "Kein freier Branch-Name verfügbar.",
+    ))
+}
 
-    // Unterordner-Praefix innerhalb des Git-Repos bestimmen, falls basis nicht die Repo-Wurzel ist.
-    let prefix_out =
-        git_cmd(basis, &["rev-parse", "--show-prefix"]).map_err(ApplyBranchFehler::Intern)?;
-    let repo_prefix = if prefix_out.status.success() {
-        String::from_utf8_lossy(&prefix_out.stdout)
-            .trim_end_matches(['\r', '\n'])
-            .trim_end_matches('/')
-            .to_owned()
-    } else {
-        String::new()
-    };
-
-    let tmp_root = daten.join("tmp-apply-branch");
-    fs::create_dir_all(&tmp_root)
-        .map_err(|fehler| ApplyBranchFehler::Intern(fehler.to_string()))?;
-    let _ = fs::set_permissions(&tmp_root, fs::Permissions::from_mode(0o700));
-    let tmp_dir = tempfile::Builder::new()
-        .prefix("wt-")
-        .tempdir_in(&tmp_root)
-        .map_err(|fehler| ApplyBranchFehler::Intern(fehler.to_string()))?;
-    let wt_pfad = tmp_dir.path().join("tree");
-    let wt_str = wt_pfad.to_string_lossy().into_owned();
-
-    let add_out = git_cmd(basis, &["worktree", "add", "-b", &branch, &wt_str, "HEAD"])
-        .map_err(ApplyBranchFehler::Intern)?;
-    if !add_out.status.success() {
-        let err = String::from_utf8_lossy(&add_out.stderr);
-        return Err(ApplyBranchFehler::Intern(format!(
-            "git worktree add fehlgeschlagen: {}",
-            err.trim()
-        )));
-    }
-    let mut aufraeumen = WorktreeAufraeumen {
-        basis,
-        pfad: wt_pfad.clone(),
-        branch_loeschen: Some(branch.clone()),
-        aktiv: true,
-    };
-
-    let wt_basis = if repo_prefix.is_empty() {
-        wt_pfad.clone()
-    } else {
-        if hat_symlink_im_pfad(&wt_pfad, &repo_prefix) {
-            return Err(ApplyBranchFehler::Status(
-                StatusCode::CONFLICT,
-                "symlink_target",
-                "Zielpfad im Repository enthält einen Symlink.",
-            ));
-        }
-        wt_pfad.join(&repo_prefix)
-    };
-
+fn eintraege_in_worktree_kopieren(
+    ak: &Arbeitskopie,
+    wt_basis: &Path,
+    uebernehmbar: Vec<&kalnor_workcopy::aenderungen::Eintrag>,
+) -> Result<Vec<String>, ApplyBranchFehler> {
     // Loeschungen vor Neuanlagen/Aenderungen anwenden, um Datei<->Ordner-Kollisionen zu vermeiden.
     let mut sortiert = uebernehmbar;
     sortiert.sort_by_key(|e| if e.art == Art::Geloescht { 0_u8 } else { 1_u8 });
@@ -482,7 +382,7 @@ fn apply_branch_in(
                 eintrag.pfad
             )));
         }
-        if hat_symlink_im_pfad(&wt_basis, &eintrag.pfad) {
+        if hat_symlink_im_pfad(wt_basis, &eintrag.pfad) {
             return Err(ApplyBranchFehler::Status(
                 StatusCode::CONFLICT,
                 "symlink_target",
@@ -528,9 +428,12 @@ fn apply_branch_in(
             }
         }
     }
+    Ok(dateien)
+}
 
+fn worktree_committen(wt_pfad: &Path, kurz: &str) -> Result<String, ApplyBranchFehler> {
     let stage_out =
-        git_cmd(&wt_pfad, &["add", "-A", "--", "."]).map_err(ApplyBranchFehler::Intern)?;
+        git_cmd(wt_pfad, &["add", "-A", "--", "."]).map_err(ApplyBranchFehler::Intern)?;
     if !stage_out.status.success() {
         let err = String::from_utf8_lossy(&stage_out.stderr);
         return Err(ApplyBranchFehler::Intern(format!(
@@ -538,9 +441,8 @@ fn apply_branch_in(
             err.trim()
         )));
     }
-
     let diff_check =
-        git_cmd(&wt_pfad, &["diff", "--cached", "--quiet"]).map_err(ApplyBranchFehler::Intern)?;
+        git_cmd(wt_pfad, &["diff", "--cached", "--quiet"]).map_err(ApplyBranchFehler::Intern)?;
     if diff_check.status.success() {
         return Err(ApplyBranchFehler::Status(
             StatusCode::CONFLICT,
@@ -548,14 +450,13 @@ fn apply_branch_in(
             "Arbeitskopie entspricht bereits HEAD — kein neuer Commit nötig.",
         ));
     }
-
-    let hat_name = git_cmd(&wt_pfad, &["config", "--get", "user.name"])
+    let hat_name = git_cmd(wt_pfad, &["config", "--get", "user.name"])
         .is_ok_and(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty());
-    let hat_mail = git_cmd(&wt_pfad, &["config", "--get", "user.email"])
+    let hat_mail = git_cmd(wt_pfad, &["config", "--get", "user.email"])
         .is_ok_and(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).trim().is_empty());
     let commit_msg = format!(
         "kalnor: apply working copy ({})",
-        if kurz.is_empty() { "changes" } else { &kurz }
+        if kurz.is_empty() { "changes" } else { kurz }
     );
     let mut commit_args: Vec<&str> = Vec::new();
     if !hat_name {
@@ -565,7 +466,7 @@ fn apply_branch_in(
         commit_args.extend(["-c", "user.email=kalnor@local"]);
     }
     commit_args.extend(["commit", "--no-verify", "--no-gpg-sign", "-m", &commit_msg]);
-    let commit_out = git_cmd(&wt_pfad, &commit_args).map_err(ApplyBranchFehler::Intern)?;
+    let commit_out = git_cmd(wt_pfad, &commit_args).map_err(ApplyBranchFehler::Intern)?;
     if !commit_out.status.success() {
         let err = String::from_utf8_lossy(&commit_out.stderr);
         return Err(ApplyBranchFehler::Intern(format!(
@@ -573,17 +474,144 @@ fn apply_branch_in(
             err.trim()
         )));
     }
-    // Commit existiert jetzt: Branch beim Aufraeumen behalten.
-    aufraeumen.branch_loeschen = None;
-
     let rev_out =
-        git_cmd(&wt_pfad, &["rev-parse", "--short", "HEAD"]).map_err(ApplyBranchFehler::Intern)?;
-    let commit = if rev_out.status.success() {
+        git_cmd(wt_pfad, &["rev-parse", "--short", "HEAD"]).map_err(ApplyBranchFehler::Intern)?;
+    Ok(if rev_out.status.success() {
         String::from_utf8_lossy(&rev_out.stdout).trim().to_owned()
     } else {
         String::new()
-    };
+    })
+}
 
+fn worktree_fuer_apply_anlegen(
+    daten: &Path,
+    basis: &Path,
+    branch: &str,
+) -> Result<(tempfile::TempDir, PathBuf, String), ApplyBranchFehler> {
+    let prefix_out =
+        git_cmd(basis, &["rev-parse", "--show-prefix"]).map_err(ApplyBranchFehler::Intern)?;
+    let repo_prefix = if prefix_out.status.success() {
+        String::from_utf8_lossy(&prefix_out.stdout)
+            .trim_end_matches(['\r', '\n'])
+            .trim_end_matches('/')
+            .to_owned()
+    } else {
+        String::new()
+    };
+    let tmp_root = daten.join("tmp-apply-branch");
+    fs::create_dir_all(&tmp_root)
+        .map_err(|fehler| ApplyBranchFehler::Intern(fehler.to_string()))?;
+    let _ = fs::set_permissions(&tmp_root, fs::Permissions::from_mode(0o700));
+    let tmp_dir = tempfile::Builder::new()
+        .prefix("wt-")
+        .tempdir_in(&tmp_root)
+        .map_err(|fehler| ApplyBranchFehler::Intern(fehler.to_string()))?;
+    let wt_pfad = tmp_dir.path().join("tree");
+    let wt_str = wt_pfad.to_string_lossy().into_owned();
+    let add_out = git_cmd(basis, &["worktree", "add", "-b", branch, &wt_str, "HEAD"])
+        .map_err(ApplyBranchFehler::Intern)?;
+    if !add_out.status.success() {
+        let err = String::from_utf8_lossy(&add_out.stderr);
+        return Err(ApplyBranchFehler::Intern(format!(
+            "git worktree add fehlgeschlagen: {}",
+            err.trim()
+        )));
+    }
+    Ok((tmp_dir, wt_pfad, repo_prefix))
+}
+
+/// Wendet alle uebernehmbaren (nicht ignorierten, nicht gesperrten) Aenderungen einer
+/// Arbeitskopie in einem isolierten temporaeren `git worktree` ab `HEAD` auf einen
+/// neuen Branch `kalnor/apply-<kurz-id>` an und committet sie sauber, ohne den echten
+/// Arbeitsordner anzufassen.
+fn apply_branch_in(
+    daten: &Path,
+    run_id_str: &str,
+    session: &str,
+    basis: &Path,
+    erwarteter_stand: Option<&str>,
+) -> Result<ApplyBranchErgebnis, ApplyBranchFehler> {
+    let ak = Arbeitskopie::oeffnen(daten, session, basis).map_err(|fehler| match fehler {
+        ArbeitskopieFehler::Fehlt(_) => ApplyBranchFehler::Status(
+            StatusCode::NOT_FOUND,
+            "no_working_copy",
+            "Keine Arbeitskopie",
+        ),
+        sonst => ApplyBranchFehler::Intern(sonst.to_string()),
+    })?;
+    let _sperre = ak.sperren().map_err(|fehler| match fehler {
+        ArbeitskopieFehler::Gesperrt => ApplyBranchFehler::Status(
+            StatusCode::CONFLICT,
+            "run_active",
+            "In dieser Unterhaltung läuft noch ein Auftrag.",
+        ),
+        sonst => ApplyBranchFehler::Intern(sonst.to_string()),
+    })?;
+    let head_check =
+        git_cmd(basis, &["rev-parse", "--verify", "HEAD"]).map_err(ApplyBranchFehler::Intern)?;
+    if !head_check.status.success() {
+        return Err(ApplyBranchFehler::Status(
+            StatusCode::CONFLICT,
+            "not_git_repo",
+            "Arbeitsordner ist kein Git-Repository mit gültigem HEAD-Commit.",
+        ));
+    }
+    let aenderungen = ak
+        .aenderungen()
+        .map_err(|fehler| ApplyBranchFehler::Intern(fehler.to_string()))?;
+    if let Some(erwartet) = erwarteter_stand
+        && aenderungen.stand != erwartet
+    {
+        return Err(ApplyBranchFehler::Status(
+            StatusCode::CONFLICT,
+            "state_hash",
+            "Die Änderungen haben sich seit dem Ansehen geändert. Bitte neu prüfen.",
+        ));
+    }
+    let uebernehmbar: Vec<_> = aenderungen
+        .eintraege
+        .iter()
+        .filter(|e| !e.ignoriert && !e.gesperrt)
+        .collect();
+    if uebernehmbar.is_empty() {
+        return Err(ApplyBranchFehler::Status(
+            StatusCode::CONFLICT,
+            "no_changes",
+            "Keine übernehmbaren Änderungen in der Arbeitskopie.",
+        ));
+    }
+    let kurz: String = run_id_str
+        .strip_prefix("run_")
+        .unwrap_or(run_id_str)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    let branch = eindeutiger_apply_branch(basis, &kurz)?;
+    let (tmp_dir, wt_pfad, repo_prefix) = worktree_fuer_apply_anlegen(daten, basis, &branch)?;
+    let wt_str = wt_pfad.to_string_lossy().into_owned();
+    let mut aufraeumen = WorktreeAufraeumen {
+        basis,
+        pfad: wt_pfad.clone(),
+        branch_loeschen: Some(branch.clone()),
+        aktiv: true,
+    };
+    let wt_basis = if repo_prefix.is_empty() {
+        wt_pfad.clone()
+    } else {
+        if hat_symlink_im_pfad(&wt_pfad, &repo_prefix) {
+            return Err(ApplyBranchFehler::Status(
+                StatusCode::CONFLICT,
+                "symlink_target",
+                "Zielpfad im Repository enthält einen Symlink.",
+            ));
+        }
+        wt_pfad.join(&repo_prefix)
+    };
+    let dateien = eintraege_in_worktree_kopieren(&ak, &wt_basis, uebernehmbar)?;
+    let commit = worktree_committen(&wt_pfad, &kurz)?;
+    // Commit existiert jetzt: Branch beim Aufraeumen behalten.
+    aufraeumen.branch_loeschen = None;
     let remove_out = git_cmd(basis, &["worktree", "remove", "--force", &wt_str])
         .map_err(ApplyBranchFehler::Intern)?;
     if remove_out.status.success() {
@@ -591,7 +619,6 @@ fn apply_branch_in(
     }
     drop(aufraeumen);
     drop(tmp_dir);
-
     Ok(ApplyBranchErgebnis {
         branch,
         commit,
@@ -801,6 +828,102 @@ enum Aktion {
     VerwerfenZurueck,
 }
 
+fn kind_aktion_fehler_antwort(code: i32, stdout: &[u8], rueckgaengig: bool) -> Response {
+    match code {
+        2 => {
+            let meldung = serde_json::from_slice::<Value>(stdout)
+                .ok()
+                .and_then(|wert| {
+                    wert.get("message")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "Auswahl ungültig".to_owned());
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({"error": meldung, "reason": "invalid_selection", "code": "invalid_selection"})),
+            )
+                .into_response()
+        }
+        4 if rueckgaengig => {
+            let konflikte = serde_json::from_slice::<Value>(stdout)
+                .ok()
+                .and_then(|wert| wert.get("conflicts").cloned())
+                .filter(Value::is_array)
+                .unwrap_or_else(|| json!([]));
+            (
+                StatusCode::CONFLICT,
+                Json(json!({
+                    "error": "These files were modified after apply; nothing was reverted",
+                    "reason": "undo_conflicts",
+                    "code": "undo_conflicts",
+                    "conflicts": konflikte
+                })),
+            )
+                .into_response()
+        }
+        7 => {
+            let meldung = serde_json::from_slice::<Value>(stdout)
+                .ok()
+                .and_then(|wert| {
+                    wert.get("message")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "Rückgängig ist nicht möglich".to_owned());
+            (
+                StatusCode::CONFLICT,
+                Json(json!({"error": meldung, "reason": "undo_unavailable", "code": "undo_unavailable"})),
+            )
+                .into_response()
+        }
+        4 => {
+            let konflikte = serde_json::from_slice::<Value>(stdout)
+                .ok()
+                .and_then(|wert| wert.get("conflicts").cloned())
+                .and_then(|wert| wert.as_array().cloned())
+                .map(Value::Array)
+                .unwrap_or_else(|| json!([]));
+            (
+                StatusCode::CONFLICT,
+                Json(json!({"error": "Unconfirmed conflicts", "reason": "conflicts", "code": "conflicts", "conflicts": konflikte})),
+            )
+                .into_response()
+        }
+        5 => {
+            // Exit 5: Arbeitskopie gesperrt (Lauf aktiv) oder Arbeitsordner von
+            // einer Kette reserviert.
+            let reserviert = serde_json::from_slice::<Value>(stdout)
+                .ok()
+                .and_then(|wert| wert.get("error").and_then(Value::as_str).map(str::to_owned))
+                .is_some_and(|fehler| fehler == "chain_reserved");
+            if reserviert {
+                (
+                    StatusCode::CONFLICT,
+                    Json(json!({
+                        "error": "The working directory is reserved by a chain",
+                        "reason": "chain_reserved",
+                        "code": "chain_reserved"
+                    })),
+                )
+                    .into_response()
+            } else {
+                (
+                    StatusCode::CONFLICT,
+                    Json(json!({"error": "Run active", "reason": "run_active", "code": "run_active"})),
+                )
+                    .into_response()
+            }
+        }
+        6 => (
+            StatusCode::CONFLICT,
+            Json(json!({"error": "Changes have been modified", "reason": "state_hash", "code": "state_hash"})),
+        )
+            .into_response(),
+        _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
+    }
+}
+
 async fn kind_aktion(
     zustand: &AppState,
     id: &str,
@@ -842,12 +965,8 @@ async fn kind_aktion(
         "duration_ms": dauer_ms,
         "stdout_bytes": ergebnis.stdout.len(),
         "stderr_bytes": ergebnis.stderr.len(),
+        "exit_code": ergebnis.code,
     });
-    if let Some(code) = ergebnis.code {
-        audit_wert["exit_code"] = json!(code);
-    } else {
-        audit_wert["exit_code"] = Value::Null;
-    }
     if ergebnis.abgelaufen {
         audit_wert["result"] = json!("timed_out");
         audit_wert["detail"] = json!("Frist 120 s abgelaufen");
@@ -878,124 +997,27 @@ async fn kind_aktion(
 
     match code {
         Some(0) => {
-            let bericht: Value = match serde_json::from_slice(&ergebnis.stdout) {
+            let mut bericht: Value = match serde_json::from_slice(&ergebnis.stdout) {
                 Ok(bericht) => bericht,
                 Err(_) => {
                     return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
                 }
             };
-            let bericht = if ist_uebernehmen && bericht.is_object() {
-                let mut bericht = bericht;
-                if let Some(ziel) = bericht.get("target").cloned()
-                    && let Some(objekt) = bericht.as_object_mut()
-                {
-                    objekt.remove("target");
-                    objekt.insert("target_display".to_owned(), ziel);
-                }
-                bericht
-            } else {
-                bericht
-            };
+            if ist_uebernehmen
+                && let Some(ziel) = bericht.get("target").cloned()
+                && let Some(objekt) = bericht.as_object_mut()
+            {
+                objekt.remove("target");
+                objekt.insert("target_display".to_owned(), ziel);
+            }
             if let Some(session) = session_aus_lauf(zustand, id) {
                 zustand.aenderungen_cache.verwerfen(&session);
             }
             super::gitstand::zuruecksetzen();
             Json(bericht).into_response()
         }
-        Some(2) => {
-            let meldung = serde_json::from_slice::<Value>(&ergebnis.stdout)
-                .ok()
-                .and_then(|wert| {
-                    wert.get("message")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .unwrap_or_else(|| "Auswahl ungültig".to_owned());
-            (
-                StatusCode::BAD_REQUEST,
-                Json(json!({"error": meldung, "reason": "invalid_selection", "code": "invalid_selection"})),
-            )
-                .into_response()
-        }
-        Some(4) if rueckgaengig => {
-            let konflikte = serde_json::from_slice::<Value>(&ergebnis.stdout)
-                .ok()
-                .and_then(|wert| wert.get("conflicts").cloned())
-                .filter(Value::is_array)
-                .unwrap_or_else(|| json!([]));
-            (
-                StatusCode::CONFLICT,
-                Json(json!({
-                    "error": "These files were modified after apply; nothing was reverted",
-                    "reason": "undo_conflicts",
-                    "code": "undo_conflicts",
-                    "conflicts": konflikte
-                })),
-            )
-                .into_response()
-        }
-        Some(7) => {
-            let meldung = serde_json::from_slice::<Value>(&ergebnis.stdout)
-                .ok()
-                .and_then(|wert| {
-                    wert.get("message")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .unwrap_or_else(|| "Rückgängig ist nicht möglich".to_owned());
-            (
-                StatusCode::CONFLICT,
-                Json(json!({"error": meldung, "reason": "undo_unavailable", "code": "undo_unavailable"})),
-            )
-                .into_response()
-        }
-        Some(4) => {
-            let konflikte_wert = serde_json::from_slice::<Value>(&ergebnis.stdout)
-                .ok()
-                .and_then(|wert| wert.get("conflicts").cloned())
-                .and_then(|wert| wert.as_array().cloned())
-                .map(Value::Array);
-            let konflikte = match konflikte_wert {
-                Some(wert) => wert,
-                None => json!([]),
-            };
-            (
-                StatusCode::CONFLICT,
-                Json(json!({"error": "Unconfirmed conflicts", "reason": "conflicts", "code": "conflicts", "conflicts": konflikte})),
-            )
-                .into_response()
-        }
-        Some(5) => {
-            // Exit 5: Arbeitskopie gesperrt (Lauf aktiv) oder Arbeitsordner von
-            // einer Kette reserviert.
-            let reserviert = serde_json::from_slice::<Value>(&ergebnis.stdout)
-                .ok()
-                .and_then(|wert| wert.get("error").and_then(Value::as_str).map(str::to_owned))
-                .is_some_and(|fehler| fehler == "chain_reserved");
-            if reserviert {
-                (
-                    StatusCode::CONFLICT,
-                    Json(json!({
-                        "error": "The working directory is reserved by a chain",
-                        "reason": "chain_reserved",
-                        "code": "chain_reserved"
-                    })),
-                )
-                    .into_response()
-            } else {
-                (
-                    StatusCode::CONFLICT,
-                    Json(json!({"error": "Run active", "reason": "run_active", "code": "run_active"})),
-                )
-                    .into_response()
-            }
-        }
-        Some(6) => (
-            StatusCode::CONFLICT,
-            Json(json!({"error": "Changes have been modified", "reason": "state_hash", "code": "state_hash"})),
-        )
-            .into_response(),
-        _ => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
+        Some(c) => kind_aktion_fehler_antwort(c, &ergebnis.stdout, rueckgaengig),
+        None => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
 
@@ -1068,48 +1090,35 @@ where
     puffer
 }
 
+fn leere_aenderungen_json(leer_stand: &str) -> Value {
+    json!({
+        "working_copy": false,
+        "state_hash": leer_stand,
+        "base_display": null,
+        "entries": [],
+        "summary": {
+            "new": 0,
+            "changed": 0,
+            "deleted": 0,
+            "ignored": 0,
+            "blocked": 0,
+            "conflicts": 0,
+        },
+        "truncated": false,
+    })
+}
+
 #[allow(clippy::result_large_err)]
 fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, Response> {
     let leer_stand = kalnor_workcopy::aenderungen::stand_hash(&[])
         .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))?;
-    let (_, session, basis) = match arbeitskopie_kontext(zustand, id, pfad)? {
-        Some(kontext) => kontext,
-        None => {
-            return Ok(json!({
-                "working_copy": false,
-                "state_hash": leer_stand,
-                "base_display": null,
-                "entries": [],
-                "summary": {
-                    "new": 0,
-                    "changed": 0,
-                    "deleted": 0,
-                    "ignored": 0,
-                    "blocked": 0,
-                    "conflicts": 0,
-                },
-                "truncated": false,
-            }));
-        }
+    let Some((_, session, basis)) = arbeitskopie_kontext(zustand, id, pfad)? else {
+        return Ok(leere_aenderungen_json(&leer_stand));
     };
     let ak = match Arbeitskopie::oeffnen(&zustand.daten, &session, &basis) {
         Ok(ak) => ak,
         Err(ArbeitskopieFehler::Fehlt(_)) => {
-            return Ok(json!({
-                "working_copy": false,
-                "state_hash": leer_stand,
-                "base_display": null,
-                "entries": [],
-                "summary": {
-                    "new": 0,
-                    "changed": 0,
-                    "deleted": 0,
-                    "ignored": 0,
-                    "blocked": 0,
-                    "conflicts": 0,
-                },
-                "truncated": false,
-            }));
+            return Ok(leere_aenderungen_json(&leer_stand));
         }
         Err(fehler) => {
             audit_fehler(zustand, "changes", &fehler.to_string(), Some(pfad));
@@ -1129,14 +1138,8 @@ fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, R
         .iter()
         .map(|eintrag| {
             let zeilen = statistik.get(&eintrag.pfad);
-            let art = match serde_json::to_value(eintrag.art) {
-                Ok(wert) => wert,
-                Err(_) => Value::Null,
-            };
-            let typ = match serde_json::to_value(eintrag.typ) {
-                Ok(wert) => wert,
-                Err(_) => Value::Null,
-            };
+            let art = serde_json::to_value(eintrag.art).unwrap_or(Value::Null);
+            let typ = serde_json::to_value(eintrag.typ).unwrap_or(Value::Null);
             json!({
                 "path": eintrag.pfad,
                 "kind": art,

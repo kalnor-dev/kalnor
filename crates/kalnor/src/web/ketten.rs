@@ -446,6 +446,86 @@ const ROUTE_PARAMETER: [&str; 13] = [
 /// Ereignis, keine Aenderung am Ledger, kein Lauf, keine Netzabfrage; die Kontingente
 /// kommen aus den juengsten Beobachtungen im Ledger; SQLite darf `-wal` und `-shm`
 /// anlegen). Politik und Preise werden je Anfrage frisch gelesen, nicht beim Serverstart.
+fn route_vorgaben_parsen(parameter: &HashMap<String, String>) -> Result<Vorgaben, Response> {
+    let rolle = |name: &str| -> Result<Option<Rolle>, Response> {
+        match parameter.get(name) {
+            Some(text) => Rolle::parsen(text)
+                .map(Some)
+                .map_err(|f| ungueltig(name, f)),
+            None => Ok(None),
+        }
+    };
+    let betrag = |name: &str, parser: fn(&str) -> Result<u64, String>| match parameter.get(name) {
+        Some(text) => parser(text).map(Some).map_err(|t| {
+            ungueltig(
+                name,
+                t.trim_start_matches("--budget-usd: ")
+                    .trim_start_matches("--budget-equiv-usd: "),
+            )
+        }),
+        None => Ok(None),
+    };
+    let effort = |name: &str| -> Result<Option<String>, Response> {
+        match parameter.get(name) {
+            Some(t) if !EFFORT_STUFEN.contains(&t.as_str()) => Err(ungueltig(
+                name,
+                format!("erlaubt sind {}", EFFORT_STUFEN.join(", ")),
+            )),
+            Some(t) => Ok(Some(t.clone())),
+            None => Ok(None),
+        }
+    };
+    Ok(Vorgaben {
+        zugriff: parameter.get("access").cloned(),
+        rollen: Ueberschreibung {
+            plan: rolle("plan")?,
+            implement: rolle("implement")?,
+            review: rolle("review")?,
+        },
+        efforts: [
+            effort("plan_effort")?,
+            effort("implement_effort")?,
+            effort("review_effort")?,
+        ],
+        max_tier: parameter.get("max_tier").cloned(),
+        allow_escalation: parameter
+            .get("allow_escalation")
+            .map(|t| t.split(',').map(str::to_owned).collect())
+            .unwrap_or_default(),
+        budget_micro_usd: betrag("budget_usd", budget_parsen)?,
+        budget_equiv_micro_usd: betrag("budget_equiv_usd", budget_equiv_parsen)?,
+    })
+}
+
+fn route_fehler_antwort(zustand: &AppState, pfad: &str, fehler: RouteFehler) -> Response {
+    match fehler {
+        RouteFehler::Politik(text) => {
+            audit_fehler(zustand, "chain_route", &text, Some(pfad));
+            json_fehler(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Chain router policy is unavailable: {text}"),
+            )
+        }
+        RouteFehler::Vorgabe(feld, text) => {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::BAD_REQUEST,
+                "ungültiger Parameter",
+                pfad,
+            );
+            ungueltig(&feld, text)
+        }
+        RouteFehler::Ordner(text) => {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Ordnerlauf", pfad);
+            json_fehler(
+                StatusCode::BAD_REQUEST,
+                format!("Invalid input: cwd: {text}"),
+            )
+        }
+        RouteFehler::Intern(detail) => serverfehler(zustand, "chain_route", &detail, pfad),
+    }
+}
+
 async fn route_erklaerung(
     State(zustand): State<AppState>,
     abfrage: Result<Query<HashMap<String, String>>, QueryRejection>,
@@ -491,57 +571,7 @@ async fn route_erklaerung(
     };
     // Rollen, Effort, Zugriff, Grenzen und Budgets: Form wie die CLI-Flags, Werte
     // identisch geprueft (`probelauf_pruefen`).
-    let rolle = |name: &str| -> Result<Option<Rolle>, Response> {
-        match parameter.get(name) {
-            Some(text) => Rolle::parsen(text)
-                .map(Some)
-                .map_err(|f| ungueltig(name, f)),
-            None => Ok(None),
-        }
-    };
-    let betrag = |name: &str, parser: fn(&str) -> Result<u64, String>| match parameter.get(name) {
-        Some(text) => parser(text).map(Some).map_err(|t| {
-            ungueltig(
-                name,
-                t.trim_start_matches("--budget-usd: ")
-                    .trim_start_matches("--budget-equiv-usd: "),
-            )
-        }),
-        None => Ok(None),
-    };
-    let effort = |name: &str| -> Result<Option<String>, Response> {
-        match parameter.get(name) {
-            Some(t) if !EFFORT_STUFEN.contains(&t.as_str()) => Err(ungueltig(
-                name,
-                format!("erlaubt sind {}", EFFORT_STUFEN.join(", ")),
-            )),
-            Some(t) => Ok(Some(t.clone())),
-            None => Ok(None),
-        }
-    };
-    let vorgaben = (|| -> Result<Vorgaben, Response> {
-        Ok(Vorgaben {
-            zugriff: parameter.get("access").cloned(),
-            rollen: Ueberschreibung {
-                plan: rolle("plan")?,
-                implement: rolle("implement")?,
-                review: rolle("review")?,
-            },
-            efforts: [
-                effort("plan_effort")?,
-                effort("implement_effort")?,
-                effort("review_effort")?,
-            ],
-            max_tier: parameter.get("max_tier").cloned(),
-            allow_escalation: parameter
-                .get("allow_escalation")
-                .map(|t| t.split(',').map(str::to_owned).collect())
-                .unwrap_or_default(),
-            budget_micro_usd: betrag("budget_usd", budget_parsen)?,
-            budget_equiv_micro_usd: betrag("budget_equiv_usd", budget_equiv_parsen)?,
-        })
-    })();
-    let vorgaben = match vorgaben {
+    let vorgaben = match route_vorgaben_parsen(&parameter) {
         Ok(v) => v,
         Err(antwort) => {
             audit_abgewiesen(
@@ -581,30 +611,7 @@ async fn route_erklaerung(
     .unwrap_or_else(|f| Err(RouteFehler::Intern(f.to_string())))
     {
         Ok(wert) => Json(wert).into_response(),
-        Err(RouteFehler::Politik(text)) => {
-            audit_fehler(&zustand, "chain_route", &text, Some(PFAD));
-            json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                format!("Chain router policy is unavailable: {text}"),
-            )
-        }
-        Err(RouteFehler::Vorgabe(feld, text)) => {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::BAD_REQUEST,
-                "ungültiger Parameter",
-                PFAD,
-            );
-            ungueltig(&feld, text)
-        }
-        Err(RouteFehler::Ordner(text)) => {
-            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Ordnerlauf", PFAD);
-            json_fehler(
-                StatusCode::BAD_REQUEST,
-                format!("Invalid input: cwd: {text}"),
-            )
-        }
-        Err(RouteFehler::Intern(detail)) => serverfehler(&zustand, "chain_route", &detail, PFAD),
+        Err(fehler) => route_fehler_antwort(&zustand, PFAD, fehler),
     }
 }
 
@@ -820,6 +827,152 @@ fn betrag_text(feld: &str, wert: Option<Value>) -> Result<Option<String>, Respon
     }
 }
 
+fn plan_rollen_pruefen(
+    rollen_form: Option<RollenForm>,
+    klasse: &str,
+    zugriff: &str,
+    route: Route,
+) -> Result<([Option<String>; 3], [Option<String>; 3]), Response> {
+    let rollen_form = rollen_form.unwrap_or_default();
+    let (plan_text, plan_effort, plan_rolle) = rolle_pruefen("plan", rollen_form.plan.as_ref())?;
+    let (impl_text, impl_effort, impl_rolle) =
+        rolle_pruefen("implement", rollen_form.implement.as_ref())?;
+    let (rev_text, rev_effort, rev_rolle) = rolle_pruefen("review", rollen_form.review.as_ref())?;
+    let ueberschreibung = Ueberschreibung {
+        plan: plan_rolle,
+        implement: impl_rolle,
+        review: rev_rolle,
+    };
+    let efforts = [plan_effort, impl_effort, rev_effort];
+    // Rollen pruefen wie der Supervisor. Modus fixed: aufloesen (Klasse,
+    // Unabhaengigkeit), Effort je Backend. Modus auto: nur die festen Rollen (Klasse,
+    // codex mit exec) und der Effort einer festen Rolle; den Rest prueft der Router
+    // beim Start der Kette.
+    let ziele: [Option<Rolle>; 3] = match route {
+        Route::Fixed => {
+            let r = Belegung::mit_override()
+                .and_then(|b| b.aufloesen(klasse, &ueberschreibung, zugriff))
+                .map_err(|t| ungueltig("roles", t))?;
+            [Some(r.plan), Some(r.implement), Some(r.review)]
+        }
+        Route::Auto => {
+            pins_pruefen(klasse, &ueberschreibung, zugriff).map_err(|t| ungueltig("roles", t))?;
+            [
+                ueberschreibung.plan.clone(),
+                ueberschreibung.implement.clone(),
+                ueberschreibung.review.clone(),
+            ]
+        }
+    };
+    for (rolle, effort, name) in [
+        (&ziele[0], &efforts[0], "plan"),
+        (&ziele[1], &efforts[1], "implement"),
+        (&ziele[2], &efforts[2], "review"),
+    ] {
+        if let (Some(stufe), Some(rolle)) = (effort, rolle) {
+            crate::effort::pruefen(rolle.backend, stufe).map_err(|f| {
+                ungueltig(
+                    &format!("roles.{name}.effort"),
+                    f.to_string().trim_start_matches("run: "),
+                )
+            })?;
+        }
+    }
+    Ok(([plan_text, impl_text, rev_text], efforts))
+}
+
+fn plan_router_grenzen_pruefen(
+    route: Route,
+    max_tier: Option<&str>,
+    allow_escalation: &[String],
+    budget_equiv: Option<&str>,
+) -> Result<(), Response> {
+    // Die Router-Flags gelten nur im Modus auto; sonst Bedienfehler wie bei der CLI. Im
+    // Modus auto prueft derselbe Code wie `chain run` gegen die Politik (Stufenname oder
+    // -nummer, Modelle der Leitern).
+    match route {
+        Route::Fixed => {
+            if let Some(f) = router_kontext::nur_mit_auto(
+                max_tier.is_some(),
+                !allow_escalation.is_empty(),
+                budget_equiv.is_some(),
+            ) {
+                return Err(ungueltig(&f.feld, f.text));
+            }
+        }
+        Route::Auto if max_tier.is_some() || !allow_escalation.is_empty() => {
+            let politik = router_kontext::politik_laden().map_err(|text| {
+                json_fehler(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("Chain router policy is unavailable: {text}"),
+                )
+            })?;
+            if let Some(text) = max_tier {
+                router_kontext::max_tier_parsen(&politik, text)
+                    .map_err(|f| ungueltig(&f.feld, f.text))?;
+            }
+            router_kontext::freigaben_parsen(&politik, allow_escalation)
+                .map_err(|f| ungueltig(&f.feld, f.text))?;
+        }
+        Route::Auto => {}
+    }
+    Ok(())
+}
+
+#[allow(clippy::result_large_err)]
+fn plan_budgets_pruefen(
+    budget_usd: Option<Value>,
+    budget_equiv_usd: Option<Value>,
+    max_tier: Option<Value>,
+) -> Result<(Option<String>, Option<String>, Option<String>), Response> {
+    let budget = betrag_text("budget_usd", budget_usd)?;
+    if let Some(text) = &budget {
+        budget_parsen(text)
+            .map_err(|t| ungueltig("budget_usd", t.trim_start_matches("--budget-usd: ")))?;
+    }
+    let budget_equiv = betrag_text("budget_equiv_usd", budget_equiv_usd)?;
+    if let Some(text) = &budget_equiv {
+        budget_equiv_parsen(text).map_err(|t| {
+            ungueltig(
+                "budget_equiv_usd",
+                t.trim_start_matches("--budget-equiv-usd: "),
+            )
+        })?;
+    }
+    let max_tier = match max_tier {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) if t.is_empty() => None,
+        Some(Value::String(t)) if enthaelt_nul(&t) => {
+            return Err(ungueltig("max_tier", "NUL im Text"));
+        }
+        Some(Value::String(t)) => Some(t),
+        Some(Value::Number(n)) if n.is_u64() => Some(n.to_string()),
+        Some(_) => return Err(ungueltig("max_tier", "Stufenname oder Nummer erwartet")),
+    };
+    Ok((budget, budget_equiv, max_tier))
+}
+
+#[allow(clippy::result_large_err)]
+fn plan_checks_pruefen(
+    cwd: &Path,
+    checks_roh: Option<Vec<Vec<String>>>,
+) -> Result<Vec<String>, Response> {
+    let checks_roh = checks_roh.unwrap_or_default();
+    if checks_roh.len() > MAX_PRUEFBEFEHLE {
+        return Err(ungueltig(
+            "checks",
+            format!("höchstens {MAX_PRUEFBEFEHLE} Prüfbefehle"),
+        ));
+    }
+    let mut checks = Vec::new();
+    for argv in &checks_roh {
+        pruefung::argv_pruefen(argv).map_err(|t| ungueltig("checks", t))?;
+        checks.push(serde_json::to_string(argv).map_err(|f| ungueltig("checks", f))?);
+    }
+    pruefung::laden(cwd, &checks).map_err(|t| ungueltig("checks", t))?;
+    Ok(checks)
+}
+
 /// Validiert wie `kalnor chain run`; Fehler sind fertige 400-Antworten.
 fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPlan, Response> {
     for text in [&formular.cwd, &formular.prompt] {
@@ -873,123 +1026,24 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
         Some("fixed") => Route::Fixed,
         Some(_) => return Err(ungueltig("route", "erlaubt sind auto und fixed")),
     };
-    let rollen_form = formular.roles.unwrap_or_default();
-    let (plan_text, plan_effort, plan_rolle) = rolle_pruefen("plan", rollen_form.plan.as_ref())?;
-    let (impl_text, impl_effort, impl_rolle) =
-        rolle_pruefen("implement", rollen_form.implement.as_ref())?;
-    let (rev_text, rev_effort, rev_rolle) = rolle_pruefen("review", rollen_form.review.as_ref())?;
-    let ueberschreibung = Ueberschreibung {
-        plan: plan_rolle,
-        implement: impl_rolle,
-        review: rev_rolle,
-    };
-    let efforts = [plan_effort, impl_effort, rev_effort];
-    // Rollen pruefen wie der Supervisor. Modus fixed: aufloesen (Klasse,
-    // Unabhaengigkeit), Effort je Backend. Modus auto: nur die festen Rollen (Klasse,
-    // codex mit exec) und der Effort einer festen Rolle; den Rest prueft der Router
-    // beim Start der Kette.
-    let ziele: [Option<Rolle>; 3] = match route {
-        Route::Fixed => {
-            let r = Belegung::mit_override()
-                .and_then(|b| b.aufloesen(&klasse, &ueberschreibung, &zugriff))
-                .map_err(|t| ungueltig("roles", t))?;
-            [Some(r.plan), Some(r.implement), Some(r.review)]
-        }
-        Route::Auto => {
-            pins_pruefen(&klasse, &ueberschreibung, &zugriff).map_err(|t| ungueltig("roles", t))?;
-            [
-                ueberschreibung.plan.clone(),
-                ueberschreibung.implement.clone(),
-                ueberschreibung.review.clone(),
-            ]
-        }
-    };
-    for (rolle, effort, name) in [
-        (&ziele[0], &efforts[0], "plan"),
-        (&ziele[1], &efforts[1], "implement"),
-        (&ziele[2], &efforts[2], "review"),
-    ] {
-        if let (Some(stufe), Some(rolle)) = (effort, rolle) {
-            crate::effort::pruefen(rolle.backend, stufe).map_err(|f| {
-                ungueltig(
-                    &format!("roles.{name}.effort"),
-                    f.to_string().trim_start_matches("run: "),
-                )
-            })?;
-        }
-    }
-    // Pruefbefehle.
-    let checks_roh = formular.checks.unwrap_or_default();
-    if checks_roh.len() > MAX_PRUEFBEFEHLE {
-        return Err(ungueltig(
-            "checks",
-            format!("höchstens {MAX_PRUEFBEFEHLE} Prüfbefehle"),
-        ));
-    }
-    let mut checks = Vec::new();
-    for argv in &checks_roh {
-        pruefung::argv_pruefen(argv).map_err(|t| ungueltig("checks", t))?;
-        checks.push(serde_json::to_string(argv).map_err(|f| ungueltig("checks", f))?);
-    }
-    pruefung::laden(&cwd, &checks).map_err(|t| ungueltig("checks", t))?;
+    let (rollen, efforts) = plan_rollen_pruefen(formular.roles, &klasse, &zugriff, route)?;
+    let checks = plan_checks_pruefen(&cwd, formular.checks)?;
     let max_repairs = formular.max_repairs.unwrap_or(1);
     if max_repairs > 1 {
         return Err(ungueltig("max_repairs", "erlaubt sind 0 und 1"));
     }
-    let budget = betrag_text("budget_usd", formular.budget_usd)?;
-    if let Some(text) = &budget {
-        budget_parsen(text)
-            .map_err(|t| ungueltig("budget_usd", t.trim_start_matches("--budget-usd: ")))?;
-    }
-    let budget_equiv = betrag_text("budget_equiv_usd", formular.budget_equiv_usd)?;
-    if let Some(text) = &budget_equiv {
-        budget_equiv_parsen(text).map_err(|t| {
-            ungueltig(
-                "budget_equiv_usd",
-                t.trim_start_matches("--budget-equiv-usd: "),
-            )
-        })?;
-    }
-    let max_tier = match formular.max_tier {
-        None | Some(Value::Null) => None,
-        Some(Value::String(t)) if t.is_empty() => None,
-        Some(Value::String(t)) if enthaelt_nul(&t) => {
-            return Err(ungueltig("max_tier", "NUL im Text"));
-        }
-        Some(Value::String(t)) => Some(t),
-        Some(Value::Number(n)) if n.is_u64() => Some(n.to_string()),
-        Some(_) => return Err(ungueltig("max_tier", "Stufenname oder Nummer erwartet")),
-    };
+    let (budget, budget_equiv, max_tier) = plan_budgets_pruefen(
+        formular.budget_usd,
+        formular.budget_equiv_usd,
+        formular.max_tier,
+    )?;
     let allow_escalation = formular.allow_escalation.unwrap_or_default();
-    // Die Router-Flags gelten nur im Modus auto; sonst Bedienfehler wie bei der CLI. Im
-    // Modus auto prueft derselbe Code wie `chain run` gegen die Politik (Stufenname oder
-    // -nummer, Modelle der Leitern).
-    match route {
-        Route::Fixed => {
-            if let Some(f) = router_kontext::nur_mit_auto(
-                max_tier.is_some(),
-                !allow_escalation.is_empty(),
-                budget_equiv.is_some(),
-            ) {
-                return Err(ungueltig(&f.feld, f.text));
-            }
-        }
-        Route::Auto if max_tier.is_some() || !allow_escalation.is_empty() => {
-            let politik = router_kontext::politik_laden().map_err(|text| {
-                json_fehler(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    format!("Chain router policy is unavailable: {text}"),
-                )
-            })?;
-            if let Some(text) = &max_tier {
-                router_kontext::max_tier_parsen(&politik, text)
-                    .map_err(|f| ungueltig(&f.feld, f.text))?;
-            }
-            router_kontext::freigaben_parsen(&politik, &allow_escalation)
-                .map_err(|f| ungueltig(&f.feld, f.text))?;
-        }
-        Route::Auto => {}
-    }
+    plan_router_grenzen_pruefen(
+        route,
+        max_tier.as_deref(),
+        &allow_escalation,
+        budget_equiv.as_deref(),
+    )?;
     let max_steps = formular.max_steps.unwrap_or(MAX_STEPS_STANDARD);
     if !(1..=50).contains(&max_steps) {
         return Err(ungueltig("max_steps", "1 bis 50"));
@@ -1001,7 +1055,7 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
     Ok(KettenPlan {
         cwd,
         klasse,
-        rollen: [plan_text, impl_text, rev_text],
+        rollen,
         efforts,
         zugriff,
         checks,
@@ -1117,6 +1171,88 @@ enum StartErgebnis {
     Zeit,
 }
 
+#[allow(clippy::result_large_err)]
+async fn kette_kind_starten(
+    zustand: &AppState,
+    plan: &KettenPlan,
+    kontext: &StartKontext,
+    pfad: &str,
+) -> Result<
+    (
+        KinderPlatz,
+        tokio::process::Child,
+        tokio::process::ChildStderr,
+    ),
+    Response,
+> {
+    let platz = match zustand.kinder.belegen() {
+        Ok(platz) => platz,
+        Err(()) => {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::TOO_MANY_REQUESTS,
+                "zu viele laufende Kinder",
+                pfad,
+            );
+            return Err(json_fehler(
+                StatusCode::TOO_MANY_REQUESTS,
+                MELDUNG_ZU_VIELE_KINDER,
+            ));
+        }
+    };
+    let programm = match start_programm() {
+        Ok(programm) => programm,
+        Err(fehler) => {
+            audit_start(
+                zustand,
+                kontext,
+                None,
+                "failed",
+                Some("current_exe"),
+                Some(&fehler),
+            );
+            return Err(json_fehler(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                MELDUNG_START_FEHLGESCHLAGEN,
+            ));
+        }
+    };
+    let mut befehl = baue_ketten_befehl(&programm, &zustand.daten, plan);
+    let mut kind = match befehl.spawn() {
+        Ok(kind) => kind,
+        Err(fehler) => {
+            audit_start(
+                zustand,
+                kontext,
+                None,
+                "failed",
+                Some("spawn"),
+                Some(&fehler.to_string()),
+            );
+            return Err(json_fehler(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                MELDUNG_START_FEHLGESCHLAGEN,
+            ));
+        }
+    };
+    let Some(stderr) = kind.stderr.take() else {
+        beende_kind(&mut kind, zustand, None).await;
+        audit_start(
+            zustand,
+            kontext,
+            None,
+            "failed",
+            Some("stderr"),
+            Some("stderr fehlt"),
+        );
+        return Err(json_fehler(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            MELDUNG_START_FEHLGESCHLAGEN,
+        ));
+    };
+    Ok((platz, kind, stderr))
+}
+
 async fn starten(
     State(zustand): State<AppState>,
     koerper: Result<Json<KettenFormular>, JsonRejection>,
@@ -1169,67 +1305,9 @@ async fn starten(
         zugriff: Some(plan.zugriff.clone()),
         vorgaenger: None,
     };
-    let platz = match zustand.kinder.belegen() {
-        Ok(platz) => platz,
-        Err(()) => {
-            audit_abgewiesen(
-                &zustand,
-                StatusCode::TOO_MANY_REQUESTS,
-                "zu viele laufende Kinder",
-                PFAD,
-            );
-            return json_fehler(StatusCode::TOO_MANY_REQUESTS, MELDUNG_ZU_VIELE_KINDER);
-        }
-    };
-    let programm = match start_programm() {
-        Ok(programm) => programm,
-        Err(fehler) => {
-            audit_start(
-                &zustand,
-                &kontext,
-                None,
-                "failed",
-                Some("current_exe"),
-                Some(&fehler),
-            );
-            return json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                MELDUNG_START_FEHLGESCHLAGEN,
-            );
-        }
-    };
-    let mut befehl = baue_ketten_befehl(&programm, &zustand.daten, &plan);
-    let mut kind = match befehl.spawn() {
-        Ok(kind) => kind,
-        Err(fehler) => {
-            audit_start(
-                &zustand,
-                &kontext,
-                None,
-                "failed",
-                Some("spawn"),
-                Some(&fehler.to_string()),
-            );
-            return json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                MELDUNG_START_FEHLGESCHLAGEN,
-            );
-        }
-    };
-    let Some(stderr) = kind.stderr.take() else {
-        beende_kind(&mut kind, &zustand, None).await;
-        audit_start(
-            &zustand,
-            &kontext,
-            None,
-            "failed",
-            Some("stderr"),
-            Some("stderr fehlt"),
-        );
-        return json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_START_FEHLGESCHLAGEN,
-        );
+    let (platz, kind, stderr) = match kette_kind_starten(&zustand, &plan, &kontext, PFAD).await {
+        Ok(paar) => paar,
+        Err(antwort) => return antwort,
     };
     let (sender, empfaenger) = tokio::sync::oneshot::channel::<StartErgebnis>();
     let frist = start_frist(plan.auto);

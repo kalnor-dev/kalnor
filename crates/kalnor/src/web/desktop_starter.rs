@@ -244,6 +244,10 @@ fn desktop_caches_aktualisieren(data_home: &Path) {
 }
 
 /// Einstieg fuer `kalnor web install-desktop [--uninstall]`.
+///
+/// # Errors
+/// Gibt [`WebFehler`] zurueck, wenn `XDG_DATA_HOME`/das eigene Programm nicht
+/// ermittelt werden kann oder das Schreiben/Entfernen des Starters scheitert.
 pub fn web_install_desktop(uninstall: bool) -> Result<i32, WebFehler> {
     let data_home = xdg_data_home()?;
     let programm = aktuelles_programm().map_err(WebFehler::Sonstiges)?;

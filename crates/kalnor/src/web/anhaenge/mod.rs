@@ -234,6 +234,171 @@ fn speichern(
     speichern_mit_optionen(daten, name, bytes, false)
 }
 
+fn bild_anhang_speichern(
+    dir: &Path,
+    kennung: &str,
+    orig: &Path,
+    name: &str,
+    bytes: &[u8],
+) -> Result<serde_json::Value, (StatusCode, String)> {
+    let bad = |m: String| (StatusCode::BAD_REQUEST, m);
+    let unsupported = |m: String| (StatusCode::UNSUPPORTED_MEDIA_TYPE, m);
+    if bilder::mime_aus_inhalt(bytes).is_none() {
+        return Err(unsupported(
+            "Bildformat nicht unterstützt. Erlaubt sind PNG, JPEG, WebP und GIF.".to_owned(),
+        ));
+    }
+    if bytes.len() > BILD_MAX_BYTES {
+        return Err((
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Das Bild ist größer als 5 MiB.".to_owned(),
+        ));
+    }
+    let (bereinigt, mime, ext) = bilder::bereinigen(bytes).map_err(bad)?;
+    datei_neu_schreiben(orig, &bereinigt).map_err(intern)?;
+    let meta = Meta {
+        kind: "image".to_owned(),
+        mime: mime.to_owned(),
+        ext: ext.to_owned(),
+        name: name.to_owned(),
+        size: bereinigt.len(),
+        chars: 0,
+        text: String::new(),
+        created_ms: jetzt_ms(),
+        rendered_pages: Vec::new(),
+    };
+    let json = serde_json::to_vec(&meta).map_err(|_| intern(()))?;
+    if datei_neu_schreiben(&dir.join(format!("{kennung}.json")), &json).is_err() {
+        let _ = fs::remove_file(orig);
+        return Err(intern(()));
+    }
+    Ok(json!({
+        "id": kennung,
+        "kind": "image",
+        "name": meta.name,
+        "size": meta.size,
+        "mime": meta.mime,
+        "preview_url": format!("/api/attachments/{kennung}/file"),
+    }))
+}
+
+fn pdf_vision_seiten_speichern(
+    dir: &Path,
+    orig: &Path,
+    name: &str,
+) -> (Vec<String>, Vec<serde_json::Value>) {
+    let mut rendered_page_ids: Vec<String> = Vec::new();
+    let mut rendered_page_infos: Vec<serde_json::Value> = Vec::new();
+    let Ok(seiten) = pdf_seiten_rendern(orig, PDF_VISION_MAX_SEITEN) else {
+        return (rendered_page_ids, rendered_page_infos);
+    };
+    let jetzt = jetzt_ms();
+    for (idx, png_bytes) in seiten.into_iter().enumerate() {
+        let Ok(seite_id) = zufalls_hex(16) else {
+            seiten_bilder_aufraeumen(dir, &rendered_page_ids);
+            rendered_page_ids.clear();
+            rendered_page_infos.clear();
+            break;
+        };
+        let seite_orig = dir.join(format!("{seite_id}.orig"));
+        let seite_meta = Meta {
+            kind: "image".to_owned(),
+            mime: "image/png".to_owned(),
+            ext: "png".to_owned(),
+            name: format!("{name} (Seite {})", idx + 1),
+            size: png_bytes.len(),
+            chars: 0,
+            text: String::new(),
+            created_ms: jetzt,
+            rendered_pages: Vec::new(),
+        };
+        let seite_ok = datei_neu_schreiben(&seite_orig, &png_bytes).is_ok()
+            && serde_json::to_vec(&seite_meta).is_ok_and(|j| {
+                datei_neu_schreiben(&dir.join(format!("{seite_id}.json")), &j).is_ok()
+            });
+        if !seite_ok {
+            let _ = fs::remove_file(&seite_orig);
+            let _ = fs::remove_file(dir.join(format!("{seite_id}.json")));
+            seiten_bilder_aufraeumen(dir, &rendered_page_ids);
+            rendered_page_ids.clear();
+            rendered_page_infos.clear();
+            break;
+        }
+        rendered_page_infos.push(json!({
+            "id": seite_id,
+            "page": idx + 1,
+            "size": png_bytes.len(),
+            "mime": "image/png",
+            "preview_url": format!("/api/attachments/{seite_id}/file"),
+        }));
+        rendered_page_ids.push(seite_id);
+    }
+    (rendered_page_ids, rendered_page_infos)
+}
+
+struct GerenderteSeiten<'a> {
+    ids: &'a [String],
+    infos: &'a [serde_json::Value],
+}
+
+fn anhang_metadaten_schreiben(
+    dir: &Path,
+    kennung: &str,
+    orig: &Path,
+    name: &str,
+    size: usize,
+    text: String,
+    seiten: GerenderteSeiten<'_>,
+) -> Result<serde_json::Value, (StatusCode, String)> {
+    let rendered_page_ids = seiten.ids;
+    let rendered_page_infos = seiten.infos;
+    let zeichen = text.chars().count();
+    let kind = if text.trim().is_empty() && !rendered_page_ids.is_empty() {
+        "pdf_vision"
+    } else {
+        "text"
+    };
+    let preview = if !text.trim().is_empty() {
+        vorschau(&text)
+    } else {
+        format!(
+            "[PDF: {} Seite(n) als Bild für Vision vorbereitet]",
+            rendered_page_ids.len()
+        )
+    };
+    let meta = Meta {
+        kind: kind.to_owned(),
+        mime: String::new(),
+        ext: String::new(),
+        name: name.to_owned(),
+        size,
+        chars: zeichen,
+        text,
+        created_ms: jetzt_ms(),
+        rendered_pages: rendered_page_ids.to_vec(),
+    };
+    let json = serde_json::to_vec(&meta).map_err(|_| intern(()))?;
+    if datei_neu_schreiben(&dir.join(format!("{kennung}.json")), &json).is_err() {
+        let _ = fs::remove_file(orig);
+        seiten_bilder_aufraeumen(dir, rendered_page_ids);
+        return Err(intern(()));
+    }
+    let mut antwort = json!({
+        "id": kennung,
+        "kind": meta.kind,
+        "name": meta.name,
+        "size": meta.size,
+        "chars": meta.chars,
+        "preview": preview,
+    });
+    if !rendered_page_infos.is_empty()
+        && let Some(obj) = antwort.as_object_mut()
+    {
+        obj.insert("rendered_pages".to_owned(), json!(rendered_page_infos));
+    }
+    Ok(antwort)
+}
+
 fn speichern_mit_optionen(
     daten: &Path,
     name: &str,
@@ -254,43 +419,7 @@ fn speichern_mit_optionen(
     let orig = dir.join(format!("{kennung}.orig"));
 
     if art == Art::Bild {
-        if bilder::mime_aus_inhalt(bytes).is_none() {
-            return Err(unsupported(
-                "Bildformat nicht unterstützt. Erlaubt sind PNG, JPEG, WebP und GIF.".to_owned(),
-            ));
-        }
-        if bytes.len() > BILD_MAX_BYTES {
-            return Err((
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "Das Bild ist größer als 5 MiB.".to_owned(),
-            ));
-        }
-        let (bereinigt, mime, ext) = bilder::bereinigen(bytes).map_err(bad)?;
-        datei_neu_schreiben(&orig, &bereinigt).map_err(intern)?;
-        let meta = Meta {
-            kind: "image".to_owned(),
-            mime: mime.to_owned(),
-            ext: ext.to_owned(),
-            name: name.to_owned(),
-            size: bereinigt.len(),
-            chars: 0,
-            text: String::new(),
-            created_ms: jetzt_ms(),
-            rendered_pages: Vec::new(),
-        };
-        let json = serde_json::to_vec(&meta).map_err(|_| intern(()))?;
-        if datei_neu_schreiben(&dir.join(format!("{kennung}.json")), &json).is_err() {
-            let _ = fs::remove_file(&orig);
-            return Err(intern(()));
-        }
-        return Ok(json!({
-            "id": kennung,
-            "kind": "image",
-            "name": meta.name,
-            "size": meta.size,
-            "mime": meta.mime,
-            "preview_url": format!("/api/attachments/{kennung}/file"),
-        }));
+        return bild_anhang_speichern(&dir, &kennung, &orig, name, bytes);
     }
 
     let mut rendered_page_ids: Vec<String> = Vec::new();
@@ -320,50 +449,9 @@ fn speichern_mit_optionen(
             };
             // Bei Scan-/Diagramm-PDF (kaum/kein Text) oder expliziter Anforderung bis zu 3
             // Seiten ueber pdftoppm in sichere PNGs rendern; fehlt pdftoppm, fail-open auf pdftotext.
-            if (pdf_vision_angefordert || pdf_text_zu_wenig(&text))
-                && let Ok(seiten) = pdf_seiten_rendern(&orig, PDF_VISION_MAX_SEITEN)
-            {
-                let jetzt = jetzt_ms();
-                for (idx, png_bytes) in seiten.into_iter().enumerate() {
-                    let Ok(seite_id) = zufalls_hex(16) else {
-                        seiten_bilder_aufraeumen(&dir, &rendered_page_ids);
-                        rendered_page_ids.clear();
-                        rendered_page_infos.clear();
-                        break;
-                    };
-                    let seite_orig = dir.join(format!("{seite_id}.orig"));
-                    let seite_meta = Meta {
-                        kind: "image".to_owned(),
-                        mime: "image/png".to_owned(),
-                        ext: "png".to_owned(),
-                        name: format!("{name} (Seite {})", idx + 1),
-                        size: png_bytes.len(),
-                        chars: 0,
-                        text: String::new(),
-                        created_ms: jetzt,
-                        rendered_pages: Vec::new(),
-                    };
-                    let seite_ok = datei_neu_schreiben(&seite_orig, &png_bytes).is_ok()
-                        && serde_json::to_vec(&seite_meta).is_ok_and(|j| {
-                            datei_neu_schreiben(&dir.join(format!("{seite_id}.json")), &j).is_ok()
-                        });
-                    if !seite_ok {
-                        let _ = fs::remove_file(&seite_orig);
-                        let _ = fs::remove_file(dir.join(format!("{seite_id}.json")));
-                        seiten_bilder_aufraeumen(&dir, &rendered_page_ids);
-                        rendered_page_ids.clear();
-                        rendered_page_infos.clear();
-                        break;
-                    }
-                    rendered_page_infos.push(json!({
-                        "id": seite_id,
-                        "page": idx + 1,
-                        "size": png_bytes.len(),
-                        "mime": "image/png",
-                        "preview_url": format!("/api/attachments/{seite_id}/file"),
-                    }));
-                    rendered_page_ids.push(seite_id);
-                }
+            if pdf_vision_angefordert || pdf_text_zu_wenig(&text) {
+                (rendered_page_ids, rendered_page_infos) =
+                    pdf_vision_seiten_speichern(&dir, &orig, name);
             }
             text
         }
@@ -387,50 +475,18 @@ fn speichern_mit_optionen(
     if art == Art::Text {
         datei_neu_schreiben(&orig, bytes).map_err(intern)?;
     }
-    let kind = if text.trim().is_empty() && !rendered_page_ids.is_empty() {
-        "pdf_vision"
-    } else {
-        "text"
-    };
-    let preview = if !text.trim().is_empty() {
-        vorschau(&text)
-    } else {
-        format!(
-            "[PDF: {} Seite(n) als Bild für Vision vorbereitet]",
-            rendered_page_ids.len()
-        )
-    };
-    let meta = Meta {
-        kind: kind.to_owned(),
-        mime: String::new(),
-        ext: String::new(),
-        name: name.to_owned(),
-        size: bytes.len(),
-        chars: zeichen,
+    anhang_metadaten_schreiben(
+        &dir,
+        &kennung,
+        &orig,
+        name,
+        bytes.len(),
         text,
-        created_ms: jetzt_ms(),
-        rendered_pages: rendered_page_ids.clone(),
-    };
-    let json = serde_json::to_vec(&meta).map_err(|_| intern(()))?;
-    if datei_neu_schreiben(&dir.join(format!("{kennung}.json")), &json).is_err() {
-        let _ = fs::remove_file(&orig);
-        seiten_bilder_aufraeumen(&dir, &rendered_page_ids);
-        return Err(intern(()));
-    }
-    let mut antwort = json!({
-        "id": kennung,
-        "kind": meta.kind,
-        "name": meta.name,
-        "size": meta.size,
-        "chars": meta.chars,
-        "preview": preview,
-    });
-    if !rendered_page_infos.is_empty()
-        && let Some(obj) = antwort.as_object_mut()
-    {
-        obj.insert("rendered_pages".to_owned(), json!(rendered_page_infos));
-    }
-    Ok(antwort)
+        GerenderteSeiten {
+            ids: &rendered_page_ids,
+            infos: &rendered_page_infos,
+        },
+    )
 }
 
 fn datei_neu_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -552,6 +608,61 @@ pub(super) struct Vorbereitet {
     pub(super) zeichen: usize,
 }
 
+struct GeladeneAnhaenge {
+    metas: Vec<Meta>,
+    text_metas: Vec<Meta>,
+    bilder: Vec<BildAnlage>,
+    braucht_vision: bool,
+}
+
+fn lade_anhang_metas(
+    dir: &Path,
+    kennungen: &[String],
+    vision_ok: bool,
+    bad: impl Fn(String) -> (StatusCode, String),
+) -> Result<GeladeneAnhaenge, (StatusCode, String)> {
+    let mut metas = Vec::new();
+    let mut bilder = Vec::new();
+    let mut text_metas = Vec::new();
+    let mut braucht_vision = false;
+    for kennung in kennungen {
+        let roh = fs::read(dir.join(format!("{kennung}.json")))
+            .map_err(|_| bad("Anhang unbekannt oder abgelaufen; lade ihn neu hoch.".to_owned()))?;
+        let meta: Meta = serde_json::from_slice(&roh)
+            .map_err(|_| bad("Anhang unlesbar; lade ihn neu hoch.".to_owned()))?;
+        if meta.kind == "image" {
+            braucht_vision = true;
+            bilder.push(BildAnlage {
+                id: kennung.clone(),
+            });
+        } else if !meta.rendered_pages.is_empty() {
+            if !meta.text.trim().is_empty() {
+                text_metas.push(meta.clone());
+            } else {
+                braucht_vision = true;
+            }
+            if vision_ok {
+                for seite_id in &meta.rendered_pages {
+                    if kennung_gueltig(seite_id) && bilder.len() < MAX_ANZAHL {
+                        bilder.push(BildAnlage {
+                            id: seite_id.clone(),
+                        });
+                    }
+                }
+            }
+        } else {
+            text_metas.push(meta.clone());
+        }
+        metas.push(meta);
+    }
+    Ok(GeladeneAnhaenge {
+        metas,
+        text_metas,
+        bilder,
+        braucht_vision,
+    })
+}
+
 /// Haengt Textanhaenge als abgegrenzten Block an den Auftragstext und sammelt Bildanhaenge.
 ///
 /// Fehler sind `(Status, Meldung)`; nichts wird gekuerzt. `extern_ok`: der Nutzer hat im
@@ -596,40 +707,12 @@ pub(super) fn vorbereiten(
         )));
     }
     let dir = ordner(daten);
-    let mut metas = Vec::new();
-    let mut bilder = Vec::new();
-    let mut text_metas = Vec::new();
-    let mut braucht_vision = false;
-    for kennung in kennungen {
-        let roh = fs::read(dir.join(format!("{kennung}.json")))
-            .map_err(|_| bad("Anhang unbekannt oder abgelaufen; lade ihn neu hoch.".to_owned()))?;
-        let meta: Meta = serde_json::from_slice(&roh)
-            .map_err(|_| bad("Anhang unlesbar; lade ihn neu hoch.".to_owned()))?;
-        if meta.kind == "image" {
-            braucht_vision = true;
-            bilder.push(BildAnlage {
-                id: kennung.clone(),
-            });
-        } else if !meta.rendered_pages.is_empty() {
-            if !meta.text.trim().is_empty() {
-                text_metas.push(meta.clone());
-            } else {
-                braucht_vision = true;
-            }
-            if vision_ok {
-                for seite_id in &meta.rendered_pages {
-                    if kennung_gueltig(seite_id) && bilder.len() < MAX_ANZAHL {
-                        bilder.push(BildAnlage {
-                            id: seite_id.clone(),
-                        });
-                    }
-                }
-            }
-        } else {
-            text_metas.push(meta.clone());
-        }
-        metas.push(meta);
-    }
+    let GeladeneAnhaenge {
+        metas,
+        text_metas,
+        bilder,
+        braucht_vision,
+    } = lade_anhang_metas(&dir, kennungen, vision_ok, bad)?;
     if braucht_vision && !vision_ok {
         return Err((
             StatusCode::BAD_REQUEST,

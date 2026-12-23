@@ -239,6 +239,67 @@ pub(super) async fn lauf_detail(
     }
 }
 
+fn warteschlange_snapshot(
+    zustand: &AppState,
+    kette: &[String],
+    id: &str,
+) -> (Vec<WarteschlangenEintragAnsicht>, Option<String>) {
+    let queue_chain_id = kette.first().map(String::as_str).unwrap_or(id);
+    let karte = zustand.warteschlange.innere.blocking_lock();
+    match karte.get(queue_chain_id) {
+        Some(q) if q.ziel().is_none_or(|ziel| kette.iter().any(|k| k == ziel)) => {
+            (q.ansichten(), q.hinweis.clone())
+        }
+        _ => (Vec::new(), None),
+    }
+}
+
+fn detail_optionale_felder_einfuegen(
+    detail: &mut Value,
+    queue_notice: Option<String>,
+    notizen: &[impl serde::Serialize],
+    zurueckgehalten: &[impl serde::Serialize],
+    eingabe_bilder: Vec<Value>,
+) -> Result<(), DetailFehler> {
+    if let Some(obj) = detail.as_object_mut() {
+        if let Some(notice) = queue_notice {
+            obj.insert("queue_notice".to_owned(), Value::String(notice));
+        }
+        if !notizen.is_empty() {
+            obj.insert(
+                "notes".to_owned(),
+                serde_json::to_value(notizen).map_err(|e| DetailFehler::Intern(e.to_string()))?,
+            );
+        }
+        if !zurueckgehalten.is_empty() {
+            obj.insert(
+                "withheld_notes".to_owned(),
+                serde_json::to_value(zurueckgehalten)
+                    .map_err(|e| DetailFehler::Intern(e.to_string()))?,
+            );
+        }
+        if !eingabe_bilder.is_empty() {
+            obj.insert("task_images".to_owned(), Value::Array(eingabe_bilder));
+        }
+    }
+    Ok(())
+}
+
+fn detail_verlauf_json(uebergaenge: &[kalnor_ledger::Uebergang]) -> Vec<Value> {
+    uebergaenge
+        .iter()
+        .map(|uebergang| {
+            json!({
+                "revision": uebergang.revision,
+                "from": uebergang.von.clone(),
+                "to": uebergang.nach.clone(),
+                "owner": uebergang.owner.clone(),
+                "ts_ms": uebergang.ts_ms,
+            })
+        })
+        .collect()
+}
+
 pub(super) fn detail_json(
     zustand: &AppState,
     run_id: &RunId,
@@ -248,10 +309,9 @@ pub(super) fn detail_json(
     let Some(ledger) = ledger_lesen(&zustand.daten).map_err(DetailFehler::Intern)? else {
         return Err(DetailFehler::NichtGefunden);
     };
-    let lauf = match ledger.zustand(run_id) {
-        Ok(lauf) => lauf,
-        Err(_) => return Err(DetailFehler::NichtGefunden),
-    };
+    let lauf = ledger
+        .zustand(run_id)
+        .map_err(|_| DetailFehler::NichtGefunden)?;
     let ereignisse = ledger
         .ereignisse(run_id)
         .map_err(|fehler| DetailFehler::Intern(fehler.to_string()))?;
@@ -290,18 +350,7 @@ pub(super) fn detail_json(
         .map(|ev| kollaboration.ereignis_json(ev))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|fehler| DetailFehler::Intern(fehler.to_string()))?;
-    let verlauf = uebergaenge
-        .iter()
-        .map(|uebergang| {
-            json!({
-                "revision": uebergang.revision,
-                "from": uebergang.von.clone(),
-                "to": uebergang.nach.clone(),
-                "owner": uebergang.owner.clone(),
-                "ts_ms": uebergang.ts_ms,
-            })
-        })
-        .collect::<Vec<_>>();
+    let verlauf = detail_verlauf_json(&uebergaenge);
     let eingabe_bilder: Vec<Value> = crate::bilder::eingabe_liste(&zustand.daten, id)
         .into_iter()
         .map(|(nr, _)| json!({"nr": nr, "url": format!("/api/runs/{id}/input-images/{nr}")}))
@@ -310,21 +359,7 @@ pub(super) fn detail_json(
     let ist_compact = roh.is_some_and(ist_compact_auftrag);
     let teile = verlaufsauftrag(roh.unwrap_or_default());
     let task = roh.map(|_| teile.eingabe);
-    let notizen = teile.notizen.notizen;
-    let zurueckgehalten = teile.notizen.zurueckgehalten;
-    let queue_chain_id = kette.first().map(String::as_str).unwrap_or(id);
-    let (queued, queue_notice) = {
-        let karte = zustand.warteschlange.innere.blocking_lock();
-        match karte.get(queue_chain_id) {
-            Some(q)
-                if q.ziel()
-                    .is_none_or(|ziel| kette.iter().any(|id| id == ziel)) =>
-            {
-                (q.ansichten(), q.hinweis.clone())
-            }
-            _ => (Vec::new(), None),
-        }
-    };
+    let (queued, queue_notice) = warteschlange_snapshot(zustand, &kette, id);
     let local_only = verwaltung::ist_local_only(&ledger, &zustand.daten, run_id)
         .map_err(|e| DetailFehler::Intern(e.to_owned()))?;
     let mut detail = json!({
@@ -355,27 +390,13 @@ pub(super) fn detail_json(
         "failure": fehler_json(&ereignisse),
         "queued": queued,
     });
-    if let Some(obj) = detail.as_object_mut() {
-        if let Some(notice) = queue_notice {
-            obj.insert("queue_notice".to_owned(), Value::String(notice));
-        }
-        if !notizen.is_empty() {
-            obj.insert(
-                "notes".to_owned(),
-                serde_json::to_value(&notizen).map_err(|e| DetailFehler::Intern(e.to_string()))?,
-            );
-        }
-        if !zurueckgehalten.is_empty() {
-            obj.insert(
-                "withheld_notes".to_owned(),
-                serde_json::to_value(&zurueckgehalten)
-                    .map_err(|e| DetailFehler::Intern(e.to_string()))?,
-            );
-        }
-        if !eingabe_bilder.is_empty() {
-            obj.insert("task_images".to_owned(), Value::Array(eingabe_bilder));
-        }
-    }
+    detail_optionale_felder_einfuegen(
+        &mut detail,
+        queue_notice,
+        &teile.notizen.notizen,
+        &teile.notizen.zurueckgehalten,
+        eingabe_bilder,
+    )?;
     Ok(detail_filtern(&lauf.zustand, detail))
 }
 

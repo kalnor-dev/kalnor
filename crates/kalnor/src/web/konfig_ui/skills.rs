@@ -272,187 +272,189 @@ pub(super) enum SkillFehler {
     Existiert(String),
 }
 
+fn skill_loeschen_in(primaer: &Path, home: &Path, slug: &str) -> Result<Value, SkillFehler> {
+    let slug = slug.trim();
+    if !gueltiger_skill_slug(slug) {
+        return Err(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "Skill-Slug ungültig",
+        ));
+    }
+    pruefe_schreib_wurzel_sicher(primaer, home).map_err(|(s, m)| SkillFehler::Status(s, m))?;
+    let ordner = primaer.join(slug);
+    let meta_dir = fs::symlink_metadata(&ordner)
+        .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill nicht gefunden"))?;
+    if meta_dir.file_type().is_symlink() || !meta_dir.is_dir() {
+        return Err(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "Skill-Ordner ist kein reguläres Verzeichnis",
+        ));
+    }
+    let datei = ordner.join("SKILL.md");
+    let meta_file = fs::symlink_metadata(&datei)
+        .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill nicht gefunden"))?;
+    if meta_file.file_type().is_symlink() || !meta_file.is_file() || meta_file.nlink() > 1 {
+        return Err(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "SKILL.md ist keine reguläre Datei",
+        ));
+    }
+    fs::remove_file(&datei).map_err(|_| {
+        SkillFehler::Status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SKILL.md konnte nicht gelöscht werden",
+        )
+    })?;
+    // Leeren Skill-Ordner mit aufraeumen; zusaetzliche Nutzerdateien bleiben erhalten.
+    let _ = fs::remove_dir(&ordner);
+    Ok(json!({ "ok": true, "slug": slug }))
+}
+
+fn skill_inhalt_vorbereiten(form: &SkillForm) -> Result<String, SkillFehler> {
+    let ist_import = form.action == "import";
+    if ist_import || !form.content.trim().is_empty() {
+        let roh = form
+            .content
+            .as_str()
+            .strip_prefix('\u{feff}')
+            .unwrap_or(form.content.as_str());
+        if roh.trim().is_empty() || roh.contains('\0') {
+            return Err(SkillFehler::Status(
+                StatusCode::BAD_REQUEST,
+                "SKILL.md-Inhalt ungültig oder leer",
+            ));
+        }
+        if roh.len() > crate::skilldatei::DATEI_GRENZE {
+            return Err(SkillFehler::Status(
+                StatusCode::BAD_REQUEST,
+                "SKILL.md ist größer als 256 KiB",
+            ));
+        }
+        let mut norm = roh.replace("\r\n", "\n").replace('\r', "\n");
+        if crate::katalog::skill_kopf(&norm).is_none() {
+            return Err(SkillFehler::Status(
+                StatusCode::BAD_REQUEST,
+                "SKILL.md benötigt gültiges YAML-Frontmatter mit name: (--- ... ---)",
+            ));
+        }
+        if !norm.ends_with('\n') {
+            norm.push('\n');
+        }
+        if norm.len() > crate::skilldatei::DATEI_GRENZE {
+            return Err(SkillFehler::Status(
+                StatusCode::BAD_REQUEST,
+                "SKILL.md ist größer als 256 KiB",
+            ));
+        }
+        Ok(norm)
+    } else {
+        let name = if form.name.trim().is_empty() {
+            form.slug.trim()
+        } else {
+            form.name.trim()
+        };
+        skill_markdown_bauen(name, &form.description, &form.body)
+            .map_err(|m| SkillFehler::Status(StatusCode::BAD_REQUEST, m))
+    }
+}
+
+fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<Value, SkillFehler> {
+    let inhalt = skill_inhalt_vorbereiten(form)?;
+    let kopf = crate::katalog::skill_kopf(&inhalt).ok_or(SkillFehler::Status(
+        StatusCode::BAD_REQUEST,
+        "SKILL.md-Frontmatter ungültig",
+    ))?;
+    if kopf.name.trim().is_empty()
+        || kopf.name.chars().count() > MAX_SKILL_NAME
+        || kopf.name.chars().any(char::is_control)
+    {
+        return Err(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "Skill-Name ungültig (1–128 Zeichen, ohne Steuerzeichen)",
+        ));
+    }
+    if kopf.beschreibung.chars().count() > MAX_SKILL_DESC
+        || kopf.beschreibung.chars().any(char::is_control)
+    {
+        return Err(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "Beschreibung ungültig (max. 1024 Zeichen, ohne Steuerzeichen)",
+        ));
+    }
+
+    let slug = if !form.slug.trim().is_empty() {
+        let s = form.slug.trim().to_owned();
+        if !gueltiger_skill_slug(&s) {
+            return Err(SkillFehler::Status(
+                StatusCode::BAD_REQUEST,
+                "Skill-Slug ungültig (nur Kleinbuchstaben, Ziffern, - und _)",
+            ));
+        }
+        s
+    } else {
+        skill_slug_ableiten(&kopf.name).ok_or(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "Aus dem Skill-Namen konnte kein gültiger Slug abgeleitet werden",
+        ))?
+    };
+
+    pruefe_schreib_wurzel_sicher(primaer, home).map_err(|(s, m)| SkillFehler::Status(s, m))?;
+
+    let ordner = primaer.join(&slug);
+    let datei = ordner.join("SKILL.md");
+    if let Ok(meta_dir) = fs::symlink_metadata(&ordner)
+        && (meta_dir.file_type().is_symlink() || !meta_dir.is_dir())
+    {
+        return Err(SkillFehler::Status(
+            StatusCode::BAD_REQUEST,
+            "Zielordner ist ein Symlink oder kein Verzeichnis",
+        ));
+    }
+    if let Ok(meta_file) = fs::symlink_metadata(&datei) {
+        if meta_file.file_type().is_symlink() || !meta_file.is_file() || meta_file.nlink() > 1 {
+            return Err(SkillFehler::Status(
+                StatusCode::BAD_REQUEST,
+                "Ziel-SKILL.md ist keine reguläre Datei",
+            ));
+        }
+        if !form.overwrite {
+            return Err(SkillFehler::Existiert(slug));
+        }
+    }
+
+    if !ordner.exists() {
+        fs::create_dir(&ordner).map_err(|_| {
+            SkillFehler::Status(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Skill-Ordner konnte nicht angelegt werden",
+            )
+        })?;
+        let _ = fs::set_permissions(&ordner, fs::Permissions::from_mode(0o755));
+    }
+    atomar_schreiben_modus(&datei, inhalt.as_bytes(), 0o644).map_err(|_| {
+        SkillFehler::Status(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "SKILL.md konnte nicht gespeichert werden",
+        )
+    })?;
+
+    Ok(json!({
+        "ok": true,
+        "slug": slug,
+        "name": kopf.name,
+        "description": kopf.beschreibung,
+        "path": mit_tilde(&datei, home),
+    }))
+}
+
 pub(super) fn skill_bearbeiten_in(
     primaer: &Path,
     home: &Path,
     form: &SkillForm,
 ) -> Result<Value, SkillFehler> {
     match form.action.as_str() {
-        "delete" => {
-            let slug = form.slug.trim();
-            if !gueltiger_skill_slug(slug) {
-                return Err(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "Skill-Slug ungültig",
-                ));
-            }
-            pruefe_schreib_wurzel_sicher(primaer, home)
-                .map_err(|(s, m)| SkillFehler::Status(s, m))?;
-            let ordner = primaer.join(slug);
-            let meta_dir = fs::symlink_metadata(&ordner)
-                .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill nicht gefunden"))?;
-            if meta_dir.file_type().is_symlink() || !meta_dir.is_dir() {
-                return Err(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "Skill-Ordner ist kein reguläres Verzeichnis",
-                ));
-            }
-            let datei = ordner.join("SKILL.md");
-            let meta_file = fs::symlink_metadata(&datei)
-                .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill nicht gefunden"))?;
-            if meta_file.file_type().is_symlink() || !meta_file.is_file() || meta_file.nlink() > 1 {
-                return Err(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "SKILL.md ist keine reguläre Datei",
-                ));
-            }
-            fs::remove_file(&datei).map_err(|_| {
-                SkillFehler::Status(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "SKILL.md konnte nicht gelöscht werden",
-                )
-            })?;
-            // Leeren Skill-Ordner mit aufraeumen; zusaetzliche Nutzerdateien bleiben erhalten.
-            let _ = fs::remove_dir(&ordner);
-            Ok(json!({ "ok": true, "slug": slug }))
-        }
-        "upsert" | "import" => {
-            let ist_import = form.action == "import";
-            let inhalt = if ist_import || !form.content.trim().is_empty() {
-                let roh = form
-                    .content
-                    .as_str()
-                    .strip_prefix('\u{feff}')
-                    .unwrap_or(form.content.as_str());
-                if roh.trim().is_empty() || roh.contains('\0') {
-                    return Err(SkillFehler::Status(
-                        StatusCode::BAD_REQUEST,
-                        "SKILL.md-Inhalt ungültig oder leer",
-                    ));
-                }
-                if roh.len() > crate::skilldatei::DATEI_GRENZE {
-                    return Err(SkillFehler::Status(
-                        StatusCode::BAD_REQUEST,
-                        "SKILL.md ist größer als 256 KiB",
-                    ));
-                }
-                let mut norm = roh.replace("\r\n", "\n").replace('\r', "\n");
-                if crate::katalog::skill_kopf(&norm).is_none() {
-                    return Err(SkillFehler::Status(
-                        StatusCode::BAD_REQUEST,
-                        "SKILL.md benötigt gültiges YAML-Frontmatter mit name: (--- ... ---)",
-                    ));
-                }
-                if !norm.ends_with('\n') {
-                    norm.push('\n');
-                }
-                if norm.len() > crate::skilldatei::DATEI_GRENZE {
-                    return Err(SkillFehler::Status(
-                        StatusCode::BAD_REQUEST,
-                        "SKILL.md ist größer als 256 KiB",
-                    ));
-                }
-                norm
-            } else {
-                let name = if form.name.trim().is_empty() {
-                    form.slug.trim()
-                } else {
-                    form.name.trim()
-                };
-                skill_markdown_bauen(name, &form.description, &form.body)
-                    .map_err(|m| SkillFehler::Status(StatusCode::BAD_REQUEST, m))?
-            };
-
-            let kopf = crate::katalog::skill_kopf(&inhalt).ok_or(SkillFehler::Status(
-                StatusCode::BAD_REQUEST,
-                "SKILL.md-Frontmatter ungültig",
-            ))?;
-            if kopf.name.trim().is_empty()
-                || kopf.name.chars().count() > MAX_SKILL_NAME
-                || kopf.name.chars().any(char::is_control)
-            {
-                return Err(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "Skill-Name ungültig (1–128 Zeichen, ohne Steuerzeichen)",
-                ));
-            }
-            if kopf.beschreibung.chars().count() > MAX_SKILL_DESC
-                || kopf.beschreibung.chars().any(char::is_control)
-            {
-                return Err(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "Beschreibung ungültig (max. 1024 Zeichen, ohne Steuerzeichen)",
-                ));
-            }
-
-            let slug = if !form.slug.trim().is_empty() {
-                let s = form.slug.trim().to_owned();
-                if !gueltiger_skill_slug(&s) {
-                    return Err(SkillFehler::Status(
-                        StatusCode::BAD_REQUEST,
-                        "Skill-Slug ungültig (nur Kleinbuchstaben, Ziffern, - und _)",
-                    ));
-                }
-                s
-            } else {
-                skill_slug_ableiten(&kopf.name).ok_or(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "Aus dem Skill-Namen konnte kein gültiger Slug abgeleitet werden",
-                ))?
-            };
-
-            pruefe_schreib_wurzel_sicher(primaer, home)
-                .map_err(|(s, m)| SkillFehler::Status(s, m))?;
-
-            let ordner = primaer.join(&slug);
-            let datei = ordner.join("SKILL.md");
-            if let Ok(meta_dir) = fs::symlink_metadata(&ordner)
-                && (meta_dir.file_type().is_symlink() || !meta_dir.is_dir())
-            {
-                return Err(SkillFehler::Status(
-                    StatusCode::BAD_REQUEST,
-                    "Zielordner ist ein Symlink oder kein Verzeichnis",
-                ));
-            }
-            if let Ok(meta_file) = fs::symlink_metadata(&datei) {
-                if meta_file.file_type().is_symlink()
-                    || !meta_file.is_file()
-                    || meta_file.nlink() > 1
-                {
-                    return Err(SkillFehler::Status(
-                        StatusCode::BAD_REQUEST,
-                        "Ziel-SKILL.md ist keine reguläre Datei",
-                    ));
-                }
-                if !form.overwrite {
-                    return Err(SkillFehler::Existiert(slug));
-                }
-            }
-
-            if !ordner.exists() {
-                fs::create_dir(&ordner).map_err(|_| {
-                    SkillFehler::Status(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Skill-Ordner konnte nicht angelegt werden",
-                    )
-                })?;
-                let _ = fs::set_permissions(&ordner, fs::Permissions::from_mode(0o755));
-            }
-            atomar_schreiben_modus(&datei, inhalt.as_bytes(), 0o644).map_err(|_| {
-                SkillFehler::Status(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "SKILL.md konnte nicht gespeichert werden",
-                )
-            })?;
-
-            Ok(json!({
-                "ok": true,
-                "slug": slug,
-                "name": kopf.name,
-                "description": kopf.beschreibung,
-                "path": mit_tilde(&datei, home),
-            }))
-        }
+        "delete" => skill_loeschen_in(primaer, home, &form.slug),
+        "upsert" | "import" => skill_schreiben_in(primaer, home, form),
         _ => Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
             "Unbekannte Aktion",

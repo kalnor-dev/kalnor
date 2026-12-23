@@ -1522,6 +1522,10 @@ impl Drop for SitzungsSperre {
 }
 
 /// Startet `kalnor web` in einem eigenen Tokio-Laufzeitkontext.
+///
+/// # Errors
+/// Gibt [`WebFehler`] zurueck, wenn die Laufzeit nicht erstellt werden kann
+/// oder der Web-Server beim Start bzw. Betrieb fehlschlaegt.
 pub fn web(args: WebArgs) -> Result<i32, WebFehler> {
     crate::einstellungen::schreiber::herkunft_web();
     let laufzeit = tokio::runtime::Builder::new_current_thread()
@@ -1635,6 +1639,10 @@ fn erzeuge_anmelde_url() -> Result<String, WebFehler> {
 }
 
 /// Erzeugt für einen laufenden Server ein neues Einmal-Token.
+///
+/// # Errors
+/// Gibt [`WebFehler`] zurueck, wenn kein laufender Web-Server gefunden wird
+/// oder die Token-Datei nicht geschrieben werden kann.
 pub fn web_anmeldung() -> Result<i32, WebFehler> {
     let url = erzeuge_anmelde_url()?;
     println!("{url}");
@@ -1804,6 +1812,10 @@ fn stelle_web_server_fuer_open_sicher() -> Result<String, WebFehler> {
 }
 
 /// Erzeugt ein Einmal-Token und öffnet die Arbeitsfläche direkt im Browser oder in der Desktop-Shell.
+///
+/// # Errors
+/// Gibt [`WebFehler`] zurueck, wenn der Webdienst nicht erreichbar/startbar ist
+/// oder die Desktop-Shell bzw. der Browser nicht gestartet werden kann.
 pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
     let eff_app = if als_desktop {
         let exe = aktuelles_programm().map_err(WebFehler::Sonstiges)?;
@@ -1850,7 +1862,20 @@ pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
     Ok(0)
 }
 
-async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
+async fn web_server_vorbereiten(
+    args: &WebArgs,
+) -> Result<
+    (
+        AppState,
+        tokio::net::TcpListener,
+        tokio::net::TcpListener,
+        String,
+        TokenDatei,
+        PortDatei,
+        SitzungsSperre,
+    ),
+    WebFehler,
+> {
     let port = args.port.unwrap_or(STANDARD_PORT);
     let daten = match konfig::daten_verzeichnis() {
         Ok(daten) => daten,
@@ -1871,7 +1896,7 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
     let token = zufalls_hex(32)?;
     let token_pfad = web_verzeichnis.join("token");
     schreibe_token_datei(&token_pfad, &token)?;
-    let _token_guard = TokenDatei::neu(token_pfad.clone());
+    let token_guard = TokenDatei::neu(token_pfad.clone());
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     let tatsaechlicher_port = listener.local_addr()?.port();
@@ -1886,7 +1911,7 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
         datei.write_all(tatsaechlicher_port.to_string().as_bytes())?;
     }
     setze_datei_rechte(&port_pfad);
-    let _port_guard = PortDatei::neu(port_pfad.clone(), tatsaechlicher_port);
+    let port_guard = PortDatei::neu(port_pfad.clone(), tatsaechlicher_port);
 
     let vorschau_port_gewuenscht = match args.vorschau_port {
         Some(gewuenscht) => gewuenscht,
@@ -1900,17 +1925,15 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
     let tatsaechlicher_vorschau_port = vorschau_listener.local_addr()?.port();
 
     let sitzungen_pfad = web_verzeichnis.join("sessions.json");
-
     let preise = konfig::preise_geladen()
         .map_err(|fehler| WebFehler::Sonstiges(format!("Preistabelle: {fehler}")))?;
-
     let idle_timeout_secs = auth::parse_idle_timeout_secs(
         std::env::var("KALNOR_WEB_IDLE_TIMEOUT_SECS")
             .ok()
             .as_deref(),
     );
     let zustand = AppState {
-        token_pfad: token_pfad.clone(),
+        token_pfad,
         anmeldungs_sperre: Arc::new(Mutex::new(())),
         login_throttle: Arc::new(Mutex::new(auth::LoginThrottle::default())),
         audit_sperre: Arc::new(Mutex::new(())),
@@ -1946,7 +1969,30 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
             }),
         );
     }
-    let _sitzungs_lock_guard = SitzungsSperre::neu(zustand.sitzungen.sperr_pfad());
+    let sitzungs_lock_guard = SitzungsSperre::neu(zustand.sitzungen.sperr_pfad());
+    Ok((
+        zustand,
+        listener,
+        vorschau_listener,
+        token,
+        token_guard,
+        port_guard,
+        sitzungs_lock_guard,
+    ))
+}
+
+async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
+    let (
+        zustand,
+        listener,
+        vorschau_listener,
+        token,
+        _token_guard,
+        _port_guard,
+        _sitzungs_lock_guard,
+    ) = web_server_vorbereiten(&args).await?;
+    let tatsaechlicher_port = zustand.port;
+    let token_pfad = zustand.token_pfad.clone();
 
     // Signal-Handler vor der Ausgabe der Adresse registrieren: Ein frueher
     // SIGTERM wuerde sonst den Prozess mit Standardverhalten beenden, und das
@@ -1960,7 +2006,7 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
     // Verbindungen der Seite halten den Server sonst beliebig lange. Beide
     // Listener (Haupt und Vorschau) beenden sich mit demselben Signal.
     let (signal_tx, signal_rx) = tokio::sync::watch::channel(false);
-    let pfad_beim_signal = token_pfad.clone();
+    let pfad_beim_signal = token_pfad;
     let signal_wart = async move {
         signale.warten().await;
         let _ = std::fs::remove_file(&pfad_beim_signal);
@@ -2002,23 +2048,8 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
     Ok(0)
 }
 
-fn router(zustand: AppState) -> Router {
+fn router_runs() -> Router<AppState> {
     Router::new()
-        .route("/", get(index))
-        .route("/app.css", get(app_css))
-        .route("/app.js", get(app_js))
-        .route("/favicon.svg", get(favicon_ruhig))
-        .route("/favicon-aktiv.svg", get(favicon_aktiv))
-        .route("/favicon-wartet.svg", get(favicon_wartet))
-        .route("/schrift/{name}", get(schrift))
-        .route("/terminal/{name}", get(terminal_datei))
-        .route(
-            "/api/terminal/settings",
-            get(shell::einstellung_lesen).post(shell::einstellung_setzen),
-        )
-        .route("/api/terminal", get(shell::verbinden))
-        .route("/login", get(anmelden))
-        .route("/logout", post(abmelden))
         .route("/api/runs", get(laeufe).post(start_lauf))
         .route("/api/inbox", get(inbox::lesen))
         .route("/api/search", get(suche::suchen))
@@ -2107,6 +2138,15 @@ fn router(zustand: AppState) -> Router {
             "/api/runs/{id}/approvals/{aid}",
             post(werkzeuge::freigabe_entscheiden),
         )
+        .route(
+            "/api/runs/{id}/preview",
+            get(vorschau::liste).post(vorschau::starten),
+        )
+        .route("/api/runs/{id}/preview/close", post(vorschau::schliessen))
+}
+
+fn router_settings() -> Router<AppState> {
+    Router::new()
         .route("/api/report", get(bericht))
         .route(
             "/api/usage/archive",
@@ -2185,6 +2225,10 @@ fn router(zustand: AppState) -> Router {
             "/api/settings/backends/{backend}/check",
             post(einstellungen_pruefung),
         )
+}
+
+fn router_local_and_knowledge() -> Router<AppState> {
+    Router::new()
         .route("/api/providers", get(anbieter_liste))
         .route("/api/providers/check", get(anbieter_pruefung))
         .route("/api/providers/{id}", get(anbieter_zeige))
@@ -2225,11 +2269,28 @@ fn router(zustand: AppState) -> Router {
         )
         .route("/api/folders", get(verzeichnisse::liste))
         .route("/api/folders/recent", get(verzeichnisse::zuletzt))
+}
+
+fn router(zustand: AppState) -> Router {
+    Router::new()
+        .route("/", get(index))
+        .route("/app.css", get(app_css))
+        .route("/app.js", get(app_js))
+        .route("/favicon.svg", get(favicon_ruhig))
+        .route("/favicon-aktiv.svg", get(favicon_aktiv))
+        .route("/favicon-wartet.svg", get(favicon_wartet))
+        .route("/schrift/{name}", get(schrift))
+        .route("/terminal/{name}", get(terminal_datei))
         .route(
-            "/api/runs/{id}/preview",
-            get(vorschau::liste).post(vorschau::starten),
+            "/api/terminal/settings",
+            get(shell::einstellung_lesen).post(shell::einstellung_setzen),
         )
-        .route("/api/runs/{id}/preview/close", post(vorschau::schliessen))
+        .route("/api/terminal", get(shell::verbinden))
+        .route("/login", get(anmelden))
+        .route("/logout", post(abmelden))
+        .merge(router_runs())
+        .merge(router_settings())
+        .merge(router_local_and_knowledge())
         .merge(ketten::routen())
         .merge(verwaltung::routen())
         .merge(anhaenge::routen())
