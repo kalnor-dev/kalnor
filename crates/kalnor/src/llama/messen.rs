@@ -416,7 +416,11 @@ fn wanduhr(antwort: &Value, wall_ms: f64) -> Messung {
         prompt_n: zahl(antwort, "/usage/prompt_tokens").unwrap_or(0.0) as u64,
         prompt_tps: None,
         gen_n,
-        gen_tps: (gen_n > 0 && wall_ms > 0.0).then(|| gen_n as f64 / (wall_ms / 1000.0)),
+        gen_tps: if gen_n > 0 && wall_ms > 0.0 {
+            Some(gen_n as f64 / (wall_ms / 1000.0))
+        } else {
+            None
+        },
         load_ms: None,
         wall_ms,
         quelle: "wanduhr".to_owned(),

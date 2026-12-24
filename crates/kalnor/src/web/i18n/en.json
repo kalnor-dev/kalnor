@@ -2182,5 +2182,7 @@
   "time.minutes_ago": "{n}m ago",
   "time.hours_ago": "{n}h ago",
   "time.yesterday": "yesterday",
-  "time.days_ago": "{n} days ago"
+  "time.days_ago": "{n} days ago",
+  "knowledge.banner_stock": " from stock",
+  "knowledge.banner_portion": " · Batch "
 }

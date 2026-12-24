@@ -394,72 +394,6 @@ pub(super) async fn freigabe_entscheiden(
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use kalnor_protocol::Wert;
-    use kalnor_protocol::ereignis::LaufGestartet;
-    use serde_json::json;
-
-    fn gestartet(skills: Option<serde_json::Value>) -> LaufGestartet {
-        LaufGestartet {
-            backend: "local".into(),
-            session_id: Wert::Unbekannt,
-            model: Wert::Unbekannt,
-            cwd: Wert::Unbekannt,
-            server: None,
-            server_kind: None,
-            reasoning: None,
-            mcp: Some(vec!["a".into()]),
-            mcp_write: Some(vec!["a".into()]),
-            allow_risk: Some(true),
-            skills,
-            workcopy_id: None,
-            effort: None,
-        }
-    }
-
-    #[test]
-    fn zielbindung_bewahrt_grossschreibung_bis_zum_cli_argument() {
-        let mut wahl = WerkzeugWahl::vom_vorlauf(&gestartet(None));
-        wahl.target_setzen(
-            Some(ZielFormular {
-                server: "a".into(),
-                target: "GerAet-1".into(),
-                minutes: 1,
-            }),
-            Backend::Claude,
-        )
-        .unwrap();
-        let mut befehl = tokio::process::Command::new("kalnor");
-        wahl.argumente(&mut befehl);
-        assert!(befehl.as_std().get_args().any(|arg| arg == "a:GerAet-1"));
-    }
-
-    #[test]
-    fn folgeauftrag_uebernimmt_auswahl_aus_dem_ledger_und_ist_fail_closed() {
-        let w = WerkzeugWahl::vom_vorlauf(&gestartet(Some(json!(["x", "y"]))));
-        assert_eq!(
-            (w.mcp, w.mcp_schreiben, w.risiko),
-            (vec!["a".to_owned()], vec!["a".to_owned()], true)
-        );
-        assert_eq!(w.skills.as_deref(), Some("x,y"));
-        assert_eq!(
-            WerkzeugWahl::vom_vorlauf(&gestartet(Some(json!("none"))))
-                .skills
-                .as_deref(),
-            Some("none")
-        );
-        assert_eq!(WerkzeugWahl::vom_vorlauf(&gestartet(None)).skills, None);
-        // Unlesbare Auswahl: keine Server, keine Skills.
-        for kaputt in [json!(42), json!(["x", 1]), json!("alle")] {
-            let w = WerkzeugWahl::vom_vorlauf(&gestartet(Some(kaputt)));
-            assert!(w.mcp.is_empty() && w.mcp_schreiben.is_empty() && !w.risiko);
-            assert_eq!(w.skills.as_deref(), Some("none"));
-        }
-    }
-}
-
 /// `GET /api/settings/research`: `{enabled}` (Recherche im Browser in Gesprächen ohne Projekt).
 pub(super) async fn recherche_lesen() -> Response {
     match tokio::task::spawn_blocking(allgemein::recherche_erlaubt).await {
@@ -1122,5 +1056,71 @@ pub(super) async fn target_stoppen(
         Json(json!({"run_id": id, "stopped": true})).into_response()
     } else {
         Json(json!({"run_id": id, "stopped": true, "run_cancelled": false})).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kalnor_protocol::Wert;
+    use kalnor_protocol::ereignis::LaufGestartet;
+    use serde_json::json;
+
+    fn gestartet(skills: Option<serde_json::Value>) -> LaufGestartet {
+        LaufGestartet {
+            backend: "local".into(),
+            session_id: Wert::Unbekannt,
+            model: Wert::Unbekannt,
+            cwd: Wert::Unbekannt,
+            server: None,
+            server_kind: None,
+            reasoning: None,
+            mcp: Some(vec!["a".into()]),
+            mcp_write: Some(vec!["a".into()]),
+            allow_risk: Some(true),
+            skills,
+            workcopy_id: None,
+            effort: None,
+        }
+    }
+
+    #[test]
+    fn zielbindung_bewahrt_grossschreibung_bis_zum_cli_argument() {
+        let mut wahl = WerkzeugWahl::vom_vorlauf(&gestartet(None));
+        wahl.target_setzen(
+            Some(ZielFormular {
+                server: "a".into(),
+                target: "GerAet-1".into(),
+                minutes: 1,
+            }),
+            Backend::Claude,
+        )
+        .unwrap();
+        let mut befehl = tokio::process::Command::new("kalnor");
+        wahl.argumente(&mut befehl);
+        assert!(befehl.as_std().get_args().any(|arg| arg == "a:GerAet-1"));
+    }
+
+    #[test]
+    fn folgeauftrag_uebernimmt_auswahl_aus_dem_ledger_und_ist_fail_closed() {
+        let w = WerkzeugWahl::vom_vorlauf(&gestartet(Some(json!(["x", "y"]))));
+        assert_eq!(
+            (w.mcp, w.mcp_schreiben, w.risiko),
+            (vec!["a".to_owned()], vec!["a".to_owned()], true)
+        );
+        assert_eq!(w.skills.as_deref(), Some("x,y"));
+        assert_eq!(
+            WerkzeugWahl::vom_vorlauf(&gestartet(Some(json!("none"))))
+                .skills
+                .as_deref(),
+            Some("none")
+        );
+        assert_eq!(WerkzeugWahl::vom_vorlauf(&gestartet(None)).skills, None);
+        // Unlesbare Auswahl: keine Server, keine Skills.
+        for kaputt in [json!(42), json!(["x", 1]), json!("alle")] {
+            let w = WerkzeugWahl::vom_vorlauf(&gestartet(Some(kaputt)));
+            assert!(w.mcp.is_empty() && w.mcp_schreiben.is_empty() && !w.risiko);
+            assert_eq!(w.skills.as_deref(), Some("none"));
+        }
     }
 }

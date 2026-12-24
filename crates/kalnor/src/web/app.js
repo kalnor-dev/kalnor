@@ -8284,7 +8284,14 @@ function baueAnsicht() {
     const d = laufDauerMs(r.daten);
     setzeText(r.abschnitt, "dauer", d === null ? "" : dauerText(d));
     if (COCKPIT && COCKPIT.branches && r.auftragNode && laufBackend(r) !== "chain") {
-      COCKPIT.branches.renderTurnControls(id, r.auftragNode, r.daten && r.daten.task, D.branches, kettenLaeuft());
+      COCKPIT.branches.renderTurnControls(
+        id,
+        r.auftragNode,
+        r.daten && r.daten.task,
+        D.branches,
+        kettenLaeuft(),
+        { notes: r.daten && r.daten.notes, withheldNotes: r.daten && r.daten.withheld_notes }
+      );
     }
   });
   D.letzter = geladen.length ? geladen[geladen.length - 1] : null;
@@ -11083,6 +11090,17 @@ async function antwortWiederholen(runId, wahl) {
     toast(tr("privacy.locked_error", "This conversation is locked to local only. Switching to an online backend is not allowed."), true);
     return;
   }
+  const origNotes = Array.isArray(daten.notes) ? daten.notes : [];
+  const origWithheld = Array.isArray(daten.withheld_notes)
+    ? daten.withheld_notes.map((n) => (typeof n === "string" ? n : n && n.id)).filter(Boolean)
+    : [];
+  const zielBackend = (wahl && wahl.backend) || laufBackend(r);
+  const notizLage = notizSperrLage(origNotes, backendDatenschutzKlasse(zielBackend), backendName(zielBackend));
+  if (notizLage.blockiert.length > 0) {
+    toast(notizLage.meldung, true);
+    return;
+  }
+  const noteIds = origNotes.map((n) => (typeof n === "string" ? n : n && n.id)).filter(Boolean);
   D.wiederholt = true;
   const gen = D.gen;
   aktualisiereWiederholen();
@@ -11103,6 +11121,12 @@ async function antwortWiederholen(runId, wahl) {
       }
       if (wahl && wahl.model) {
         body.model = wahl.model;
+      }
+      if (noteIds.length) {
+        body.notes = noteIds;
+      }
+      if (origWithheld.length) {
+        body.withheld_notes = origWithheld;
       }
       // Als Geschwister des gewaehlten Laufs starten. Ein Follow-up nimmt sonst spaetere Zuege mit.
       antwort = await post("/api/runs/" + encodeURIComponent(runId) + "/fork", body);
@@ -11152,6 +11176,12 @@ async function antwortWiederholen(runId, wahl) {
         werkzeuge.skills = sp.skills;
       }
       Object.assign(body, werkzeuge);
+      if (noteIds.length) {
+        body.notes = noteIds;
+      }
+      if (origWithheld.length) {
+        body.withheld_notes = origWithheld;
+      }
       if (striktLokal && backendDatenschutzKlasse(backend) === "local") {
         body.local_only = true;
       }
@@ -16296,9 +16326,9 @@ function renderStartWissen() {
     teile.push(l.changed + tr("app.s_6c62c9016f", " changed since confirmation"));
   }
   if (l.stock) {
-    teile.push(l.stock + " aus dem Bestand");
+    teile.push(l.stock + tr("knowledge.banner_stock", " from stock"));
   }
-  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + " · Portion " + dsPortionText(d.portion);
+  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + tr("knowledge.banner_portion", " · Batch ") + dsPortionText(d.portion);
 }
 
 
@@ -27172,12 +27202,15 @@ function themePaketeStarten() {
           for (const pack of themes) {
             const choices = pack.mode === "light" ? PALETTEN_LIGHT : PALETTEN_DARK;
             if (!choices.includes(pack.id)) choices.push(pack.id);
-            ["ein-palette-family", "am-palette-family"].forEach(id => {
-              const select = $(id);
-              if (select && !Array.from(select.options).some(option => option.value === pack.id)) {
-                const option = document.createElement("option"); option.value = pack.id; option.textContent = pack.name; select.appendChild(option);
-              }
-            });
+            const isBuiltinFamily = /^kalnor-(lime|ink|coast|sand|forest|copper|berry|lavender|graphite|cocoa)-(?:light|dark)$/.test(pack.id);
+            if (!isBuiltinFamily) {
+              ["ein-palette-family", "am-palette-family"].forEach(id => {
+                const select = $(id);
+                if (select && !Array.from(select.options).some(option => option.value === pack.id)) {
+                  const option = document.createElement("option"); option.value = pack.id; option.textContent = pack.name; select.appendChild(option);
+                }
+              });
+            }
           }
           themeFamilieSynchronisieren();
         },

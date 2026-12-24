@@ -2233,7 +2233,7 @@ ul.md-liste li::marker {
   min-height: 30px;
   padding: 0;
   border: 1px solid var(--rand);
-  border-radius: 999px;
+  border-radius: 50%;
   background: color-mix(in srgb, var(--erhoeht) 86%, transparent);
   backdrop-filter: blur(6px);
   color: var(--text-2);

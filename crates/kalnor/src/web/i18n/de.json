@@ -2182,5 +2182,7 @@
   "time.minutes_ago": "vor {n} Min.",
   "time.hours_ago": "vor {n} Std.",
   "time.yesterday": "gestern",
-  "time.days_ago": "vor {n} Tagen"
+  "time.days_ago": "vor {n} Tagen",
+  "knowledge.banner_stock": " aus dem Bestand",
+  "knowledge.banner_portion": " · Portion "
 }

@@ -52,7 +52,7 @@ export function branchSwitcherForRun(runId, branches) {
   };
 }
 
-export function buildForkPayload({ prompt, fromHere, overrides }) {
+export function buildForkPayload({ prompt, fromHere, overrides, notes, withheldNotes }) {
   const cleanPrompt = typeof prompt === "string" ? prompt.trim() : "";
   if (!cleanPrompt) {
     return null;
@@ -60,6 +60,22 @@ export function buildForkPayload({ prompt, fromHere, overrides }) {
   const body = { prompt: cleanPrompt };
   if (fromHere === true) {
     body.from_here = true;
+  }
+  if (Array.isArray(notes) && notes.length > 0) {
+    const noteIds = notes
+      .map((n) => (typeof n === "string" ? n.trim() : n && typeof n.id === "string" ? n.id.trim() : ""))
+      .filter(Boolean);
+    if (noteIds.length > 0) {
+      body.notes = noteIds;
+    }
+  }
+  if (Array.isArray(withheldNotes) && withheldNotes.length > 0) {
+    const withheldIds = withheldNotes
+      .map((n) => (typeof n === "string" ? n.trim() : n && typeof n.id === "string" ? n.id.trim() : ""))
+      .filter(Boolean);
+    if (withheldIds.length > 0) {
+      body.withheld_notes = withheldIds;
+    }
   }
   if (overrides && typeof overrides === "object") {
     ["backend", "model", "effort", "access", "agent", "reasoning"].forEach((key) => {
@@ -75,7 +91,7 @@ export function buildForkPayload({ prompt, fromHere, overrides }) {
 export function createBranchController(bridge) {
   let openEditorRunId = null;
 
-  function renderTurnControls(runId, auftragNode, originalPrompt, branches, running) {
+  function renderTurnControls(runId, auftragNode, originalPrompt, branches, running, extra) {
     if (!auftragNode || !runId) {
       return;
     }
@@ -132,7 +148,7 @@ export function createBranchController(bridge) {
     editBtn.disabled = running;
     editBtn.title = tr("branches.edit_title", "Edit message and send as a new branch");
     editBtn.addEventListener("click", () => {
-      openEditor(runId, auftragNode, originalPrompt);
+      openEditor(runId, auftragNode, originalPrompt, extra);
     });
     bar.appendChild(editBtn);
 
@@ -153,7 +169,7 @@ export function createBranchController(bridge) {
     }
   }
 
-  function openEditor(runId, auftragNode, originalPrompt) {
+  function openEditor(runId, auftragNode, originalPrompt, extra) {
     if (!auftragNode) {
       return;
     }
@@ -194,7 +210,12 @@ export function createBranchController(bridge) {
 
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const payload = buildForkPayload({ prompt: area.value, fromHere: false });
+      const payload = buildForkPayload({
+        prompt: area.value,
+        fromHere: false,
+        notes: extra && extra.notes,
+        withheldNotes: extra && extra.withheldNotes,
+      });
       if (!payload) {
         err.textContent = tr("branches.empty_error", "Please enter a prompt.");
         area.focus();

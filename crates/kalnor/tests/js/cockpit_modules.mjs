@@ -192,6 +192,19 @@ assert.deepEqual(
   buildForkPayload({ prompt: "Ab hier", fromHere: true, overrides: { backend: "codex", model: "  " } }),
   { prompt: "Ab hier", from_here: true, backend: "codex" }
 );
+assert.deepEqual(
+  buildForkPayload({
+    prompt: "Mit Notiz",
+    fromHere: false,
+    notes: [{ id: "private/wissen/a.md", title: "A" }, "work/wissen/b.md"],
+    withheldNotes: [{ id: "private/wissen/c.md" }],
+  }),
+  {
+    prompt: "Mit Notiz",
+    notes: ["private/wissen/a.md", "work/wissen/b.md"],
+    withheld_notes: ["private/wissen/c.md"],
+  }
+);
 
 // ---------- 5. Unified Multi-Run-Inbox ----------
 const grouped = groupInboxItems([
