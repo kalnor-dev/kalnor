@@ -398,6 +398,7 @@
               <ul id="c-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
               <ul id="c-kontext-refs" class="anhang-liste kontext-ref-liste" aria-label="Referenced conversations" data-i18n-aria-label="side_chat.refs_aria" hidden></ul>
               <div class="composer-fuss" role="group" aria-label="Prompt options" data-i18n-aria-label="html.composer.prompt_options">
+                <div class="composer-chips">
                 <button data-sprache-feld="c-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
                   <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
                   <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
@@ -466,12 +467,14 @@
                 <button id="c-mehr" class="cchip" type="button" title="Timeout, tools, and chains" data-i18n-title="html.composer.more_options_title">
                   <span id="c-mehr-text" class="cchip-text" data-i18n="html.composer.more_options">More options</span>
                 </button>
-                <span class="composer-abstand"></span>
+                </div>
+                <div class="composer-aktionen">
                 <span id="c-hinweis" class="composer-hinweis"></span>
                 <button id="c-senden" class="knopf primaer composer-senden" type="submit" disabled>
                   <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
                   <span class="knopf-text" data-i18n="html.common.send">Send</span>
                 </button>
+                </div>
               </div>
             </div>
             <div id="c-extern" class="anhang-extern" role="group" aria-label="Attachments to external API" data-i18n-aria-label="ui.external_attachments_aria" hidden>
@@ -767,6 +770,7 @@
               <ul id="folge-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
               <ul id="folge-kontext-refs" class="anhang-liste kontext-ref-liste" aria-label="Referenced conversations" data-i18n-aria-label="side_chat.refs_aria" hidden></ul>
               <div class="composer-fuss">
+                <div class="composer-chips">
                 <button data-sprache-feld="folge-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
                   <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
                   <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
@@ -796,7 +800,8 @@
                 <input id="folge-agent" class="eingabe folge-agent" type="text" list="agy-agents-liste" placeholder="agy profile (default)" data-i18n-placeholder="composer.agy_agent_placeholder" title="Optional Antigravity agent profile (agy --agent). Leave empty for the default agent." data-i18n-title="composer.agy_agent_title" aria-label="Antigravity agent profile (optional)" data-i18n-aria-label="composer.agy_agent_aria" maxlength="64" hidden>
                 <label class="sr-only" for="folge-zugriff" data-i18n="html.common.access">Access</label>
                 <select id="folge-zugriff" class="eingabe" hidden></select>
-                <span class="composer-abstand"></span>
+                </div>
+                <div class="composer-aktionen">
                 <span id="folge-hinweis" class="composer-hinweis"></span>
                 <button id="folge-unterbrechen" class="knopf gefahr composer-stopp" type="button" hidden>
                   <svg class="ico" aria-hidden="true"><use href="#i-stop"></use></svg>
@@ -806,6 +811,7 @@
                   <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
                   <span class="knopf-text" data-i18n="html.common.send">Send</span>
                 </button>
+                </div>
               </div>
               <p id="folge-abschnitt-hinweis" class="folge-abschnitt-hinweis" hidden data-i18n="ui.new_section_context">New section with conversation context</p>
             </div>

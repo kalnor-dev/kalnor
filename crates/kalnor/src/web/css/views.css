@@ -638,16 +638,29 @@
 .composer-fuss {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 6px;
   padding: 6px 8px;
   border-top: 1px solid var(--rand);
   border-radius: 0 0 calc(var(--radius-m) - 1px) calc(var(--radius-m) - 1px);
   background: color-mix(in srgb, var(--flaeche_2) 52%, var(--flaeche));
 }
 
-.composer-abstand {
-  flex: 1;
+.composer-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.composer-aktionen {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 
 .composer-hinweis {
@@ -660,12 +673,6 @@
 @container (max-width: 1020px) {
   .composer-hinweis {
     display: none;
-  }
-
-  .composer-stopp,
-  .composer-stopp[hidden] + .composer-senden,
-  .composer-hinweis + .composer-senden {
-    margin-left: auto;
   }
 }
 
@@ -733,33 +740,22 @@
 }
 
 @container (max-width: 1020px) {
-  .composer-fuss {
+  .composer-chips {
     gap: 2px;
   }
 
   .composer-fuss .eingabe {
-    max-width: 90px;
+    max-width: 104px;
   }
 
   .composer-fuss .cchip:not(.cchip-ikone) {
-    max-width: 90px;
-    padding: 0 4px;
-  }
-}
-
-@container (max-width: 900px) {
-  .composer-fuss .eingabe {
-    max-width: 78px;
-  }
-
-  .composer-fuss .cchip:not(.cchip-ikone) {
-    max-width: 78px;
+    max-width: 104px;
     padding: 0 4px;
   }
 }
 
 @container (max-width: 820px) {
-  .composer-fuss {
+  .composer-chips {
     gap: 2px;
   }
 
@@ -7127,7 +7123,7 @@ label.ein-name { cursor: pointer; }
 }
 
 .folge-innen .composer-fuss {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .folge-innen .composer-fuss .eingabe {
