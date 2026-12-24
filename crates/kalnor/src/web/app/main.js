@@ -12,8 +12,11 @@ export {
 } from "./palette.js";
 export {
   buildPartialApplyPayload,
+  computeLineRange,
   createDiffSelection,
   formatHunkCommentPrompt,
+  formatLineQuotePrompt,
+  formatLineRef,
   formatSelectionLabel,
   getFileCheckState,
   isHunkSelected,
@@ -33,3 +36,35 @@ export {
   parseListInput,
   validateProjectContext,
 } from "./project_context.js";
+export {
+  SEASONAL_MODES,
+  createSeasonalController,
+  resolveSeason,
+  shouldAnimateSeasonal,
+} from "./seasonal.js";
+export {
+  MAX_REF_CONVERSATIONS,
+  buildGrillMePrompt,
+  createSideChatController,
+  mergeRefConversations,
+  parseBoostSlash,
+  parseDragRunPayload,
+  serializeDragRunPayload,
+} from "./side_chat.js";
+export {
+  buildDoctorSummary,
+  cacheStatusLabel,
+  createContextDoctorController,
+  formatPermillePct,
+} from "./context_doctor.js";
+export {
+  BUNDLE_MAX_BYTES,
+  createBundlesController,
+  validateBundleJsonClient,
+} from "./bundles.js";
+export {
+  collectElicitationPayload,
+  createElicitationController,
+  extractElicitationFields,
+} from "./elicitation.js";
+export { chooseSpeechEngine } from "./sprache.js";

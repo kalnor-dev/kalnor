@@ -734,7 +734,10 @@ impl Broker {
         let Some(satz) = Werkzeugsatz::vorbereiten(e.auswahl, e.klasse, e.programm)? else {
             return Ok(None);
         };
-        let mut satz = satz.fuer_gateway().mit_browser_ankern(e.prompt);
+        let mut satz = satz
+            .fuer_gateway()
+            .mit_browser_ankern(e.prompt)
+            .mit_elicitation(e.daten.to_path_buf(), e.run_id.clone());
         if e.privat_vorbelastet {
             satz.markiere_privat_gelesen();
         }

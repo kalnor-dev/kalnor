@@ -655,13 +655,39 @@ fn start_lauf_anhaenge_vorbereiten(
 async fn start_lauf_prompt_abschliessen(
     zustand: &AppState,
     pfad: &str,
-    prompt_basis: String,
+    mut prompt_basis: String,
     projekt_kontext: Option<&verwaltung::Projekt>,
     notes: Vec<String>,
     withheld_notes: Vec<String>,
+    ref_conversations: Vec<String>,
     backend: Backend,
     klasse: &'static str,
 ) -> Result<(String, bool), Response> {
+    let mut hat_refs = false;
+    if !ref_conversations.is_empty() {
+        let daten = zustand.daten.clone();
+        let res = tokio::task::spawn_blocking(move || {
+            btw::baue_referenz_kontext(&daten, &ref_conversations, backend)
+        })
+        .await;
+        match res {
+            Ok(Ok(Some(block))) => {
+                prompt_basis.push_str(&block);
+                hat_refs = true;
+            }
+            Ok(Ok(None)) => {}
+            Ok(Err((status, code, msg))) => {
+                audit_abgewiesen(zustand, status, msg, pfad);
+                return Err((status, Json(json!({"error": msg, "code": code}))).into_response());
+            }
+            Err(_) => {
+                return Err(json_fehler(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    MELDUNG_SERVERFEHLER,
+                ));
+            }
+        }
+    }
     let (prompt_mit_projekt, hat_projekt_kontext) = match projekt_kontext
         .and_then(|p| p.instructions.as_deref())
         .filter(|s| !s.trim().is_empty())
@@ -684,7 +710,7 @@ async fn start_lauf_prompt_abschliessen(
         gesamt_zeichen,
     )
     .await?;
-    Ok((prompt, hat_notizen || hat_projekt_kontext))
+    Ok((prompt, hat_notizen || hat_projekt_kontext || hat_refs))
 }
 
 #[allow(clippy::result_large_err)]
@@ -717,6 +743,29 @@ async fn start_lauf_modell_liste_pruefen(
         ));
     }
     Ok((verfuegbare_modelle, modell_zum_pruefen))
+}
+
+#[allow(clippy::result_large_err)]
+fn finalize_start_cwd(
+    zustand: &AppState,
+    pfad: &str,
+    cwd: PathBuf,
+    allgemein_wurzel: Option<PathBuf>,
+    home: &Path,
+) -> Result<(PathBuf, bool), Response> {
+    let ist_allgemein = allgemein_wurzel.is_some();
+    let final_cwd = allgemein_wurzel.map_or(Ok(cwd), |wurzel| {
+        allgemein::gespraech_anlegen(&wurzel, home, &zustand.daten).map_err(|grund| {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
+            let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
+                MELDUNG_ALLGEMEIN_GESCHUETZT
+            } else {
+                MELDUNG_ALLGEMEIN_UNGUELTIG
+            };
+            json_fehler(StatusCode::BAD_REQUEST, meldung)
+        })
+    })?;
+    Ok((final_cwd, ist_allgemein))
 }
 
 #[allow(clippy::result_large_err)]
@@ -779,22 +828,12 @@ async fn start_lauf_plan_bauen(
         projekt_kontext.as_ref(),
         formular.notes,
         formular.withheld_notes,
+        formular.ref_conversations,
         backend,
         klasse,
     )
     .await?;
-    let ist_allgemein = allgemein_wurzel.is_some();
-    let cwd = allgemein_wurzel.map_or(Ok(cwd), |wurzel| {
-        allgemein::gespraech_anlegen(&wurzel, &home, &zustand.daten).map_err(|grund| {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
-            let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
-                MELDUNG_ALLGEMEIN_GESCHUETZT
-            } else {
-                MELDUNG_ALLGEMEIN_UNGUELTIG
-            };
-            json_fehler(StatusCode::BAD_REQUEST, meldung)
-        })
-    })?;
+    let (cwd, ist_allgemein) = finalize_start_cwd(zustand, pfad, cwd, allgemein_wurzel, &home)?;
     Ok(StartPlan {
         backend,
         klasse,
@@ -953,6 +992,7 @@ async fn folge_einreihen(
         formular.attachments_external_ok,
         formular.notes.clone(),
         formular.withheld_notes.clone(),
+        formular.ref_conversations.clone(),
         pfad,
     )
     .await
@@ -1380,6 +1420,7 @@ pub(super) async fn fork_lauf(
         formular.attachments_external_ok,
         formular.notes,
         formular.withheld_notes,
+        formular.ref_conversations,
         &pfad,
     )
     .await
@@ -1528,6 +1569,7 @@ pub(super) async fn folge_vorbereiten_mit_option(
         formular.attachments_external_ok,
         formular.notes.clone(),
         formular.withheld_notes.clone(),
+        formular.ref_conversations.clone(),
         pfad,
     )
     .await?;
@@ -1638,6 +1680,7 @@ async fn lauf_vor_folge_stoppen(
         formular.attachments_external_ok,
         formular.notes.clone(),
         formular.withheld_notes.clone(),
+        formular.ref_conversations.clone(),
         pfad,
     )
     .await?;
@@ -1742,7 +1785,7 @@ pub(super) async fn folge_unterbrechen_und_starten(
     }
 }
 
-#[allow(clippy::result_large_err)]
+#[allow(clippy::result_large_err, clippy::too_many_arguments)]
 pub(super) async fn folge_anhaenge_notizen_werkzeuge(
     zustand: &AppState,
     plan: &mut StartPlan,
@@ -1750,6 +1793,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
     extern_ok: bool,
     notizen_ids: Vec<String>,
     zurueck_ids: Vec<String>,
+    ref_conversations: Vec<String>,
     pfad: &str,
 ) -> Result<(), Response> {
     let vision_ok = if anhaenge_ids.is_empty() {
@@ -1781,18 +1825,48 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
             return Err(anhaenge::fehlerantwort(status, meldung, plan.backend));
         }
     };
+    let mut prompt_nach_anhang = vorbereitet.prompt;
+    let mut gesamt_zeichen = vorbereitet.zeichen;
+    let mut hat_refs = false;
+    if !ref_conversations.is_empty() {
+        let daten = zustand.daten.clone();
+        let backend = plan.backend;
+        let res = tokio::task::spawn_blocking(move || {
+            btw::baue_referenz_kontext(&daten, &ref_conversations, backend)
+        })
+        .await;
+        match res {
+            Ok(Ok(Some(block))) => {
+                gesamt_zeichen = gesamt_zeichen.saturating_add(block.chars().count());
+                prompt_nach_anhang.push_str(&block);
+                hat_refs = true;
+            }
+            Ok(Ok(None)) => {}
+            Ok(Err((status, code, msg))) => {
+                audit_abgewiesen(zustand, status, msg, pfad);
+                return Err((status, Json(json!({"error": msg, "code": code}))).into_response());
+            }
+            Err(_) => {
+                return Err(json_fehler(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    MELDUNG_SERVERFEHLER,
+                ));
+            }
+        }
+    }
     let (prompt, hat_notizen) = notizen_fuer_auftrag(
         zustand,
         pfad,
-        vorbereitet.prompt,
+        prompt_nach_anhang,
         notizen_ids,
         zurueck_ids,
         plan.backend,
         plan.klasse,
-        vorbereitet.zeichen,
+        gesamt_zeichen,
     )
     .await?;
-    plan.prompt_stdin = plan.prompt_stdin || !vorbereitet.kennungen.is_empty() || hat_notizen;
+    plan.prompt_stdin =
+        plan.prompt_stdin || !vorbereitet.kennungen.is_empty() || hat_notizen || hat_refs;
     plan.anhaenge = vorbereitet.kennungen;
     plan.bild_kennungen = vorbereitet.bilder.into_iter().map(|b| b.id).collect();
     plan.prompt = prompt;

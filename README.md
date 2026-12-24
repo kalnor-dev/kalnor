@@ -12,7 +12,8 @@ A local Rust AI harness with a deterministic event ledger, sandboxed execution, 
 - **Sandboxed Execution (Linux):** Bubblewrap (`bwrap`) filesystem/network isolation, `seccomp` filtering, egress proxy allowlists, and secret redaction across logs, prompts, and UI.
 - **Multi-Backend & Local Models:** Supports local OpenAI-compatible servers (`llama.cpp`, Ollama, LM Studio), API providers (DeepSeek, Kimi, Anthropic, custom endpoints), and CLI backends (`claude`, `codex`, `agy`).
 - **Task Chains & Routing:** Structured `plan → implement → review` chains with isolated Git worktrees, partial apply/discard, and configurable routing policies.
-- **Web Workspace & Desktop Shell:** Strict-CSP web UI (English & German, customizable themes), terminal chat (`kalnor chat`), local voice dictation (Whisper), and an Electron desktop shell with tray support.
+- **Web Workspace & Desktop Shell:** Strict-CSP web UI (English & German, customizable themes, optional seasonal composer overlay), terminal chat (`kalnor chat`), local voice dictation / Push-to-Talk (Whisper or Web Speech API), LAN/Tailscale mobile PWA mode, and an Electron desktop shell with tray support.
+- **Connectors, Side Modes & Context Tooling:** 1-click plugin & connector bundles (MCP servers, skills, rules, secret/OAuth templates), mid-tool-call MCP elicitation dialogs, diff line click-to-quote, parallel `/btw` side chat, drag & drop conversation context references, `/rubber-duck` second-model review, `/grill-me` design interview mode, and the Context & Cache Doctor.
 
 ## Quick Start
 

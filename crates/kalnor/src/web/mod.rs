@@ -54,8 +54,11 @@ mod assets;
 mod auth;
 mod benachrichtigung;
 mod bilder;
+mod btw;
 mod codex_kollaboration;
+mod context_doctor;
 mod desktop_starter;
+mod elicitation;
 mod ergebnisse;
 mod gitstand;
 mod inbox;
@@ -106,7 +109,7 @@ pub(crate) use modelle::backend_liste_sync;
 /// Standard-Port der Arbeitsflaeche.
 const STANDARD_PORT: u16 = 8741;
 /// Content-Security-Policy laut Architektur.
-const CSP: &str = "default-src 'none'; font-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; font-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 /// Maximale Groesse eines Request-Bodys in Bytes.
 const MAX_REQUEST_BODY: usize = 64 * 1024;
 /// Groesster Body des Archiv-Imports (`POST /api/usage/archive`).
@@ -239,6 +242,8 @@ pub(super) struct AppState {
     kinder: LaufendeKinder,
     abweisungs_drossel: AbweisungsDrossel,
     port: u16,
+    bind_ip: String,
+    allowed_hosts: Vec<String>,
     vorschau_port: u16,
     vorschauen: vorschau::Vorschauen,
     aenderungen_cache: AenderungenCache,
@@ -1284,6 +1289,9 @@ struct StartFormular {
     /// Serverseitiges Schloss „Nur lokal sperren“ (nur mit lokalem Backend zulaessig).
     #[serde(default)]
     local_only: bool,
+    /// Optional referenced conversation run IDs attached via Drag & Drop as context.
+    #[serde(default)]
+    ref_conversations: Vec<String>,
 }
 
 /// Formular-JSON von `POST /api/runs/{id}/follow-up`.
@@ -1335,6 +1343,9 @@ struct FolgeFormular {
     /// Bei Wechsel Lokal -> Online: ohne bisherigen Gespraechskontext senden (frische Sitzung).
     #[serde(default)]
     skip_context: bool,
+    /// Optional referenced conversation run IDs attached via Drag & Drop as context.
+    #[serde(default)]
+    ref_conversations: Vec<String>,
 }
 
 /// Formular-JSON von `POST /api/runs/{id}/fork`.
@@ -1379,6 +1390,8 @@ struct ForkFormular {
     research_browser: Option<bool>,
     #[serde(default)]
     worktree: Option<bool>,
+    #[serde(default)]
+    ref_conversations: Vec<String>,
 }
 
 impl ForkFormular {
@@ -1405,6 +1418,7 @@ impl ForkFormular {
             worktree: self.worktree,
             compact: false,
             skip_context: false,
+            ref_conversations: self.ref_conversations.clone(),
         }
     }
 }
@@ -1857,6 +1871,29 @@ pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
     Ok(0)
 }
 
+fn resolve_bind_and_hosts(args: &WebArgs) -> Result<(std::net::IpAddr, Vec<String>), WebFehler> {
+    let mut allowed_hosts = Vec::new();
+    for raw_host in &args.allow_host {
+        let host = auth::validate_allow_host(raw_host)
+            .map_err(|msg| WebFehler::Bedienung(msg.to_owned()))?;
+        if !allowed_hosts.contains(&host) {
+            allowed_hosts.push(host);
+        }
+    }
+    let bind_ip = match args.bind.as_deref() {
+        Some(raw) => auth::validate_bind_ip(raw, !allowed_hosts.is_empty())
+            .map_err(|msg| WebFehler::Bedienung(msg.to_owned()))?,
+        None => std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+    };
+    if !bind_ip.is_loopback() && !bind_ip.is_unspecified() {
+        let ip_str = bind_ip.to_string();
+        if !allowed_hosts.contains(&ip_str) {
+            allowed_hosts.push(ip_str);
+        }
+    }
+    Ok((bind_ip, allowed_hosts))
+}
+
 async fn web_server_vorbereiten(
     args: &WebArgs,
 ) -> Result<
@@ -1893,7 +1930,9 @@ async fn web_server_vorbereiten(
     schreibe_token_datei(&token_pfad, &token)?;
     let token_guard = TokenDatei::neu(token_pfad.clone());
 
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    let (bind_ip, allowed_hosts) = resolve_bind_and_hosts(args)?;
+
+    let listener = tokio::net::TcpListener::bind((bind_ip, port)).await?;
     let tatsaechlicher_port = listener.local_addr()?.port();
     let port_pfad = web_verzeichnis.join("port");
     {
@@ -1936,6 +1975,8 @@ async fn web_server_vorbereiten(
         kinder: LaufendeKinder::neu(),
         abweisungs_drossel: AbweisungsDrossel::default(),
         port: tatsaechlicher_port,
+        bind_ip: bind_ip.to_string(),
+        allowed_hosts,
         vorschau_port: tatsaechlicher_vorschau_port,
         vorschauen: vorschau::Vorschauen::neu(),
         aenderungen_cache: AenderungenCache::default(),
@@ -2044,10 +2085,26 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
 }
 
 fn router_runs() -> Router<AppState> {
+    router_run_core()
+        .merge(router_run_artifacts())
+        .route("/api/catalog", get(werkzeuge::katalog))
+        .route(
+            "/api/runs/{id}/approvals/{aid}",
+            post(werkzeuge::freigabe_entscheiden),
+        )
+        .route(
+            "/api/runs/{id}/preview",
+            get(vorschau::liste).post(vorschau::starten),
+        )
+        .route("/api/runs/{id}/preview/close", post(vorschau::schliessen))
+}
+
+fn router_run_core() -> Router<AppState> {
     Router::new()
         .route("/api/runs", get(laeufe).post(start_lauf))
         .route("/api/inbox", get(inbox::lesen))
         .route("/api/search", get(suche::suchen))
+        .route("/api/speech/status", get(sprache::status))
         .route(
             "/api/speech/transcribe",
             post(sprache::diktat).layer(DefaultBodyLimit::max(crate::sprache::MAX_WAV_BYTES)),
@@ -2055,6 +2112,26 @@ fn router_runs() -> Router<AppState> {
         .route("/api/quotas", get(kontingente))
         .route("/api/runs/{id}", get(lauf_detail))
         .route("/api/runs/{id}/live", get(live::lauf_live))
+        .route(
+            "/api/runs/{id}/summary",
+            get(btw::gespraech_zusammenfassung),
+        )
+        .route("/api/runs/{id}/context-doctor", get(context_doctor::lesen))
+        .route(
+            "/api/runs/{id}/btw",
+            get(btw::btw_lesen)
+                .post(btw::btw_fragen)
+                .delete(btw::btw_leeren),
+        )
+        .route(
+            "/api/runs/{id}/rubber-duck",
+            get(btw::rubber_duck_lesen).post(btw::rubber_duck_starten),
+        )
+        .route("/api/runs/{id}/elicitations", get(elicitation::liste))
+        .route(
+            "/api/runs/{id}/elicitations/{eid}",
+            post(elicitation::entscheiden),
+        )
         .route("/api/runs/{id}/follow-up", post(folge))
         .route("/api/runs/{id}/fork", post(fork_lauf))
         .route("/api/chains/{chain_id}/queue", delete(warteschlange_leeren))
@@ -2073,6 +2150,10 @@ fn router_runs() -> Router<AppState> {
             post(warteschlange_eintrag_sofort),
         )
         .route("/api/runs/{id}/cancel", post(abbrechen))
+}
+
+fn router_run_artifacts() -> Router<AppState> {
+    Router::new()
         .route(
             "/api/runs/{id}/desktop",
             get(werkzeuge::desktop_stand_lesen),
@@ -2128,16 +2209,6 @@ fn router_runs() -> Router<AppState> {
             "/api/runs/{id}/answer/blocks/{seq}/{index}",
             get(ergebnisse::codeblock),
         )
-        .route("/api/catalog", get(werkzeuge::katalog))
-        .route(
-            "/api/runs/{id}/approvals/{aid}",
-            post(werkzeuge::freigabe_entscheiden),
-        )
-        .route(
-            "/api/runs/{id}/preview",
-            get(vorschau::liste).post(vorschau::starten),
-        )
-        .route("/api/runs/{id}/preview/close", post(vorschau::schliessen))
 }
 
 fn router_settings() -> Router<AppState> {
@@ -2209,6 +2280,25 @@ fn router_settings() -> Router<AppState> {
             "/api/settings/mcps",
             get(konfig_ui::mcps_lesen).post(konfig_ui::mcps_setzen),
         )
+        .route("/api/settings/bundles", get(konfig_ui::bundles_lesen))
+        .merge(
+            Router::new()
+                .route(
+                    "/api/settings/bundles/install",
+                    post(konfig_ui::bundle_installieren),
+                )
+                .layer(DefaultBodyLimit::max(konfig_ui::BUNDLE_MAX_BYTES)),
+        )
+        .route(
+            "/api/settings/bundles/toggle",
+            post(konfig_ui::bundle_umschalten),
+        )
+        .route(
+            "/api/settings/bundles/uninstall",
+            post(konfig_ui::bundle_deinstallieren),
+        )
+        .route("/api/remote/status", get(remote_status))
+        .route("/api/remote/login-link", post(remote_login_link))
         .route("/api/settings/skills", get(konfig_ui::skills_lesen))
         .route("/api/settings/skills/{slug}", get(konfig_ui::skill_lesen))
         .merge(
@@ -2274,6 +2364,8 @@ fn router(zustand: AppState) -> Router {
         .route("/favicon.svg", get(favicon_ruhig))
         .route("/favicon-aktiv.svg", get(favicon_aktiv))
         .route("/favicon-wartet.svg", get(favicon_wartet))
+        .route("/manifest.webmanifest", get(pwa_manifest))
+        .route("/pwa-icon.svg", get(favicon_ruhig))
         .route("/schrift/{name}", get(schrift))
         .route("/terminal/{name}", get(terminal_datei))
         .route(
@@ -2340,8 +2432,11 @@ async fn index(State(state): State<AppState>) -> Response {
     };
     // All interpolated identifiers have already crossed the canonical allowlist validator.
     let root = format!(
-        "<html lang=\"en\" data-theme=\"{}\" data-palette-light=\"{}\" data-palette-dark=\"{}\" data-appearance-configured=\"{configured}\">",
-        appearance.theme, appearance.palette_light, appearance.palette_dark
+        "<html lang=\"en\" data-theme=\"{}\" data-palette-light=\"{}\" data-palette-dark=\"{}\" data-seasonal-effect=\"{}\" data-appearance-configured=\"{configured}\">",
+        appearance.theme,
+        appearance.palette_light,
+        appearance.palette_dark,
+        appearance.seasonal_effect
     );
     let start = INDEX_HTML.find("<html ").unwrap_or(0);
     let end = INDEX_HTML[start..]
@@ -2378,6 +2473,126 @@ async fn favicon_aktiv() -> Response {
 
 async fn favicon_wartet() -> Response {
     text_antwort("image/svg+xml; charset=utf-8", &FAVICON_WARTET_SVG)
+}
+
+async fn pwa_manifest() -> Response {
+    let manifest = json!({
+        "name": "Kalnor Workspace",
+        "short_name": "Kalnor",
+        "description": "Local AI agent workspace, diff review, and approval inbox over LAN/Tailscale.",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "any",
+        "background_color": "#161816",
+        "theme_color": "#161816",
+        "icons": [
+            {
+                "src": "/pwa-icon.svg",
+                "sizes": "any",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }
+        ]
+    });
+    let mut antwort = Response::new(Body::from(manifest.to_string()));
+    antwort.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/manifest+json; charset=utf-8"),
+    );
+    antwort
+}
+
+async fn remote_status(State(zustand): State<AppState>) -> Response {
+    let remote_enabled = zustand.bind_ip != "127.0.0.1" && zustand.bind_ip != "::1"
+        || !zustand.allowed_hosts.is_empty();
+    let urls: Vec<String> = zustand
+        .allowed_hosts
+        .iter()
+        .map(|host| {
+            if host.contains(':') {
+                format!("http://[{host}]:{}", zustand.port)
+            } else {
+                format!("http://{host}:{}", zustand.port)
+            }
+        })
+        .collect();
+    Json(json!({
+        "remote_enabled": remote_enabled,
+        "bind_ip": zustand.bind_ip,
+        "port": zustand.port,
+        "allowed_hosts": zustand.allowed_hosts,
+        "urls": urls,
+        "pwa_manifest": "/manifest.webmanifest",
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RemoteLoginLinkForm {
+    host: String,
+    #[serde(default)]
+    https: bool,
+}
+
+async fn remote_login_link(
+    State(zustand): State<AppState>,
+    koerper: Result<Json<RemoteLoginLinkForm>, JsonRejection>,
+) -> Response {
+    const PFAD: &str = "/api/remote/login-link";
+    let Ok(Json(form)) = koerper else {
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", PFAD);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
+    };
+    let host = form.host.trim().to_ascii_lowercase();
+    if !zustand.allowed_hosts.iter().any(|h| h == &host) && host != "kalnor.localhost" {
+        audit_abgewiesen(
+            &zustand,
+            StatusCode::FORBIDDEN,
+            "Host is not in allowlist",
+            PFAD,
+        );
+        return json_fehler(
+            StatusCode::FORBIDDEN,
+            "Host is not in the configured --allow-host allowlist",
+        );
+    }
+    let Ok(token) = zufalls_hex(32) else {
+        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
+    };
+    {
+        let Ok(_sperre) = zustand.anmeldungs_sperre.lock() else {
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
+        };
+        if schreibe_token_datei(&zustand.token_pfad, &token).is_err() {
+            return json_fehler(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not create one-time login token",
+            );
+        }
+    }
+    let scheme = if form.https { "https" } else { "http" };
+    let authority = if host.contains(':') {
+        format!("[{host}]:{}", zustand.port)
+    } else if form.https {
+        host.clone()
+    } else {
+        format!("{host}:{}", zustand.port)
+    };
+    let url = format!("{scheme}://{authority}/login?token={token}");
+    audit_lokal(
+        &zustand,
+        "remote_login_link",
+        "ok",
+        "remote",
+        Some(("host", &host)),
+    );
+    Json(json!({
+        "url": url,
+        "expires_in_secs": TOKEN_DAUER.as_secs(),
+    }))
+    .into_response()
 }
 
 /// Nur die fest eingebundenen Dateien, kein Dateisystemzugriff.

@@ -340,3 +340,17 @@ Dein **Wissens-Repo** (z. B. `kalnor-wissen`) und ein optionaler externer **Prof
   ```
   Unter Arch/Debian räumt `fish scripts/uninstall.fish` Benutzerdienste/Reste auf und entfernt anschließend das Systempaket (`sudo pacman -Rns kalnor` bzw. `sudo apt purge kalnor`).
 - **macOS:** `/Applications/Kalnor.app` in den Papierkorb verschieben und optional `~/.config/kalnor`, `~/Library/Application Support/Kalnor`, `~/Library/Application Support/kalnor` und `~/Library/Caches/Kalnor` löschen (oder `kalnor uninstall`).
+
+---
+
+## 15. Connectoren, Neben-Modi, Kontext-Doktor & Mobile PWA
+
+- **Plugin- & Connector-Pakete** (*Einstellungen → Konfiguration*): Fertige Pakete (GitHub, Cloudflare, Spotify, PostgreSQL Read-Only, Local Filesystem) per 1-Klick installieren oder eigene JSON-Manifeste (max. 64 KiB) importieren. Pakete bündeln MCP-Server-Vorlagen (`${KEY}`-Platzhalterpflicht & atomares Staging), Skills, aktive Laufzeitregeln (`rules/*.md`) und `https://`-geprüfte Secret-/OAuth-Vorlagen.
+- **MCP Elicitation:** Fordert ein MCP-Server mitten im Tool-Call strukturierte Eingaben an, pausiert Kalnor das Tool-Call-Timeout, blendet ein Inline-Formular (`Absenden` / `Ablehnen` / `Abbrechen`) ein und zeigt die offene Anfrage unter **Braucht dich**.
+- **Diff-Zeilen-Klick in den Composer:** Klick (Einzelzeile), `Umschalt+Klick` (Bereich, auch über nachgeladene Zeilen) oder Doppelklick im Diff-Viewer zitiert `pfad:L12-L18` bzw. den Codeausschnitt direkt ins Eingabefeld.
+- **Paralleler `/btw`-Seiten-Chat & Drag & Drop-Kontext:** Mit `/btw` stellst du isolierte Nebenfragen, ohne den Hauptlauf zu blockieren oder die Inbox zu füllen. Gespräche lassen sich per Drag & Drop aus der Seitenleiste als Referenzkontext an den Composer anhängen (max. 5, `local_only`-Schutz).
+- **`/rubber-duck`- & `/grill-me`-Modi:** `/rubber-duck` holt eine unabhängige Zweitmeinung zu Plan und geheimnisgefiltertem Arbeitskopie-Diff ein; `/grill-me <Thema>` klärt offene Design-Entscheidungen im kurzen Rückfrage-Interview vor Änderungen.
+- **Kontext- & Cache-Doktor:** Zeigt im Bereich **Details** die Prompt-Cache-Trefferquote aus dem Ledger sowie die Token-Anteile für Regeln, Skills, MCP-Schemas und Gesprächsverlauf samt konkreten Hinweisen.
+- **Mobile PWA über LAN / Tailscale:** Mit `kalnor web --bind <LAN-oder-Tailscale-IP> --allow-host <host>` starten (öffentliche IPs werden abgewiesen; `/manifest.webmanifest` bleibt auth-geschützt), Einmal-Login-Link erzeugen und über die konsolidierte Mobile-Fußleiste bedienen.
+- **Push-to-Talk-Spracheingabe:** Mikrofon-Button klicken/halten oder `Alt+Leertaste` im Composer nutzen — lokal mit `whisper.cpp` (offline) oder per Browser Web Speech API als Fallback.
+- **Saison-Effekt am Composer** (*Einstellungen → Oberfläche → Saison-Effekt*): Optionales CSP-konformes `<canvas>`-Overlay über dem Composer (`Automatisch`, `Aus`, `Winter`, `Silvester`). Respektiert `prefers-reduced-motion` und pausiert in Hintergrund-Tabs.

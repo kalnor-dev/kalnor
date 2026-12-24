@@ -45,6 +45,11 @@ pub(crate) const APP_JS_DATEIEN: &[(&str, &str)] = &[
     ("inbox.js", include_str!("app/inbox.js")),
     ("project_context.js", include_str!("app/project_context.js")),
     ("hardware.js", include_str!("app/hardware.js")),
+    ("seasonal.js", include_str!("app/seasonal.js")),
+    ("side_chat.js", include_str!("app/side_chat.js")),
+    ("context_doctor.js", include_str!("app/context_doctor.js")),
+    ("bundles.js", include_str!("app/bundles.js")),
+    ("elicitation.js", include_str!("app/elicitation.js")),
 ];
 
 /// Eingebettete i18n-Sprachdateien unter `/i18n/{file}`.
@@ -132,6 +137,11 @@ mod tests {
             "inbox.js",
             "project_context.js",
             "hardware.js",
+            "seasonal.js",
+            "side_chat.js",
+            "context_doctor.js",
+            "bundles.js",
+            "elicitation.js",
         ] {
             assert!(
                 finde_asset(APP_JS_DATEIEN, name).is_some(),

@@ -295,6 +295,21 @@ fn inbox_lauf_verarbeiten(
         _ => {}
     }
 
+    // Pending MCP elicitation mid-tool-call (run remains in `running` state).
+    let offene_elcs = crate::elicitation::offene_elicitations(&ctx.zustand.daten, &lauf.run_id);
+    if let Some(elc) = offene_elcs.first() {
+        let kurz: String = elc.message.chars().take(100).collect();
+        items.push(InboxEintrag {
+            kind: InboxArt::WaitingInput,
+            run_id: run_id_str.to_owned(),
+            title,
+            project,
+            updated_at,
+            detail: kalnor_security::filtern(&format!("Connector input ({}): {kurz}", elc.server)),
+        });
+        return;
+    }
+
     if ist_schrittlauf || archiviert {
         return;
     }
@@ -363,7 +378,11 @@ pub(super) fn sammeln(zustand: &AppState, jetzt: OffsetDateTime) -> Result<Inbox
         fehler_grenze,
     };
 
+    let btw_ids = super::btw::alle_btw_ids(&zustand.daten);
     for lauf in &zustaende {
+        if btw_ids.contains(lauf.run_id.as_str()) {
+            continue;
+        }
         inbox_lauf_verarbeiten(lauf, &ctx, &mut items, &mut pending_nach_schluessel);
     }
 

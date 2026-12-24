@@ -30,8 +30,12 @@ pub(super) fn laeufe_json(zustand: &AppState) -> Result<Value, String> {
     let index = KettenIndex::neu(&zustaende, &cache);
     let wurzeln = verwaltung::listen_wurzeln(&zustand.daten, &index)?;
     let local_only_set = verwaltung::local_only_wurzeln(&zustand.daten).map_err(str::to_owned)?;
+    let btw_ids = btw::alle_btw_ids(&zustand.daten);
     let mut eintraege = Vec::with_capacity(zustaende.len());
     for lauf in &zustaende {
+        if btw_ids.contains(lauf.run_id.as_str()) {
+            continue;
+        }
         let Some(eintrag_cache) = cache.get(lauf.run_id.as_str()) else {
             continue;
         };
@@ -357,11 +361,13 @@ pub(super) fn detail_json(
     let (queued, queue_notice) = warteschlange_snapshot(zustand, &kette, id);
     let local_only = verwaltung::ist_local_only(&ledger, &zustand.daten, run_id)
         .map_err(|e| DetailFehler::Intern(e.to_owned()))?;
+    let open_elicitations = crate::elicitation::offene_elicitations(&zustand.daten, run_id);
     let mut detail = json!({
         "run_id": id,
         "state": lauf.zustand,
         "compact": ist_compact,
         "local_only": local_only,
+        "open_elicitations": open_elicitations,
         "started_at": ereignisse.first().map(|ereignis| ereignis.ts.clone()),
         "duration_ms": dauer_ms(&ereignisse, &lauf.zustand),
         "history": verlauf,

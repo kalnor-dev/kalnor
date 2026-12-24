@@ -185,7 +185,7 @@
 
 .am-theme-wahl { display: flex; align-items: center; gap: 6px; }
 .am-theme-wahl select { min-width: 0; flex: 1 1 auto; }
-.am-theme-wahl button, .ein-theme-wahl button { flex: 0 0 38px; width: 38px; min-width: 38px; padding: 0; }
+.am-theme-wahl button, .ein-theme-wahl button { flex: 0 0 var(--ctl-lg); width: var(--ctl-lg); min-width: var(--ctl-lg); height: var(--ctl-lg); min-height: var(--ctl-lg); padding: 0; }
 .ein-theme-wahl { display: flex; align-items: center; gap: 8px; }
 .ein-theme-wahl select { min-width: 0; flex: 1 1 auto; }
 .theme-mode svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -747,27 +747,30 @@
   .rail {
     order: 2;
     flex-direction: row;
+    align-items: center;
     justify-content: space-around;
     width: auto;
     min-height: 56px;
-    padding: 0;
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
     border-right: 0;
     border-top: 1px solid var(--rand);
   }
 
   .rail-oben,
   .rail-unten {
-    flex-direction: row;
-    gap: 0;
+    display: contents;
   }
 
   .rail-knopf {
-    width: 48px;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 44px;
+    max-width: 64px;
     min-height: 48px;
   }
 
   .rail .menue {
-    inset: auto 8px calc(56px + 8px) auto;
+    inset: auto 8px calc(64px + env(safe-area-inset-bottom, 0px)) auto;
   }
 
   .app.ohne-rail .rail,

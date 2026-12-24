@@ -528,21 +528,24 @@ function relativ(ts) {
   }
   const sek = Math.max(0, Math.round((Date.now() - wert) / 1000));
   if (sek < 45) {
-    return "gerade eben";
+    return tr("time.just_now", "just now");
   }
   const min = Math.round(sek / 60);
   if (min < 60) {
-    return "vor " + min + " Min.";
+    return tr("time.minutes_ago", "{n}m ago", { n: min });
   }
   const std = Math.round(min / 60);
   if (std < 24) {
-    return "vor " + std + " Std.";
+    return tr("time.hours_ago", "{n}h ago", { n: std });
   }
   const tage = Math.round(std / 24);
   if (tage < 8) {
-    return tage === 1 ? "gestern" : "vor " + tage + " Tagen";
+    return tage === 1
+      ? tr("time.yesterday", "yesterday")
+      : tr("time.days_ago", "{n} days ago", { n: tage });
   }
-  return new Date(wert).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+  const loc = document.documentElement.lang === "de" ? "de-DE" : "en-US";
+  return new Date(wert).toLocaleDateString(loc, { day: "2-digit", month: "2-digit" });
 }
 
 function uhrzeit(ts) {
@@ -876,7 +879,9 @@ function aktualisiereKopfStatus() {
   const n = laufendeAnzahl();
   const heute = lauefeText(lauefeSeit(startDesTages()));
   document.querySelectorAll('[data-stat="laufend"]').forEach((k) => {
-    k.textContent = n === 1 ? "1 laufend" : n + " laufend";
+    k.textContent = n === 1
+      ? tr("header.one_running", "1 running")
+      : tr("header.n_running", "{n} running", { n });
   });
   document.querySelectorAll('[data-stat="heute"]').forEach((k) => {
     k.textContent = heute;
@@ -1808,6 +1813,11 @@ function aktualisiereBraucht() {
   const knopf = $("braucht-knopf");
   knopf.hidden = liste.length === 0;
   $("braucht-n").textContent = String(liste.length);
+  const mobilBadge = $("mobil-nav-inbox-n");
+  if (mobilBadge) {
+    mobilBadge.textContent = String(liste.length);
+    mobilBadge.hidden = liste.length === 0;
+  }
   document.title = fensterTitel(liste.length, Math.max(0, laufendeAnzahl() - liste.length));
   const sig = liste.map((e) => e.id + ":" + eintragTitel(e) + ":" + relativ(e.letzter.started_at)).join("|");
   if ($("braucht-liste").dataset.sig === sig) {
@@ -1927,6 +1937,22 @@ function renderListe() {
             verwUmbenennenStart(aktuell);
           }
         }
+      });
+      li.draggable = true;
+      li.addEventListener("dragstart", (ereignis) => {
+        const aktuell = eintragMitId(e.id) || e;
+        if (!ereignis.dataTransfer || !aktuell || !aktuell.id) {
+          return;
+        }
+        const payload = JSON.stringify({
+          run_id: aktuell.id,
+          conversation_id: aktuell.conversation_id || aktuell.id,
+          title: aktuell.title || aktuell.id,
+          local_only: Boolean(aktuell.local_only),
+        });
+        ereignis.dataTransfer.setData("application/x-kalnor-run", payload);
+        ereignis.dataTransfer.setData("text/plain", aktuell.title || aktuell.id);
+        ereignis.dataTransfer.effectAllowed = "copy";
       });
       setzeIkone(feld(li, "pin"), "pin");
       listeKnoten.set(e.id, li);
@@ -3141,9 +3167,23 @@ function route() {
 
 function railAktivAktualisieren() {
   const wissenOffen = (S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart;
-  const mobilListe = layoutMobil() && $("app").dataset.mobil === "liste";
+  const mobil = layoutMobil();
+  const mobilModus = mobil ? $("app").dataset.mobil : "";
+  const mobilListe = mobilModus === "liste";
+  const mobilDiffAktiv = mobilModus === "arbeit" && S.ansicht === "detail" && D.reiter === "aenderungen";
   if ($("rail-start")) $("rail-start").classList.toggle("aktiv", S.ansicht === "start" && !S.wissenStart && !S.terminalStart && !mobilListe);
-  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen) || mobilListe);
+  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen && !mobilDiffAktiv && mobilModus !== "details") || mobilListe);
+  const mDiff = $("mobil-nav-diff");
+  if (mDiff) {
+    mDiff.classList.toggle("aktiv", mobilDiffAktiv);
+    mDiff.ariaPressed = mobilDiffAktiv ? "true" : "false";
+  }
+  const mStatus = $("mobil-nav-status");
+  if (mStatus) {
+    const aktiv = mobilModus === "details";
+    mStatus.classList.toggle("aktiv", aktiv);
+    mStatus.ariaPressed = aktiv ? "true" : "false";
+  }
 }
 
 function setzeAnsicht(ansicht, id, reiter) {
@@ -4763,6 +4803,9 @@ async function ladeKonfigHub() {
     renderKonfigSchluessel(sec);
     renderKonfigMcps(mcps);
     renderKonfigSkills(skills);
+    if (COCKPIT && COCKPIT.bundles) {
+      COCKPIT.bundles.load();
+    }
   } catch (fehler) {
     const ziel = $("konfig-orte");
     if (ziel) ziel.replaceChildren(el("p", "feld-info fehler", fehler.message || tr("app.p1_941873ed36", "Could not load configuration")));
@@ -6312,18 +6355,18 @@ function desktopSchloss(text) {
 }
 
 function desktopGruppenKopf(tbody, text, anzahl) {
-  const tr = el("tr", "ein-desktop-kopfzeile");
+  const zeile = el("tr", "ein-desktop-kopfzeile");
   const th = el("th");
   th.colSpan = 3;
   th.scope = "colgroup";
   th.appendChild(el("span", "", text));
   th.appendChild(el("span", "ein-desktop-zahl", String(anzahl)));
-  tr.appendChild(th);
-  tbody.appendChild(tr);
+  zeile.appendChild(th);
+  tbody.appendChild(zeile);
 }
 
 function desktopKnopfZeile(tbody, schluessel, titel, zusatz, zustandsKnoten) {
-  const tr = el("tr", "ein-desktop-gruppe");
+  const zeile = el("tr", "ein-desktop-gruppe");
   const td = el("td");
   const k = el("button", "ein-desktop-klapp");
   k.type = "button";
@@ -6338,12 +6381,12 @@ function desktopKnopfZeile(tbody, schluessel, titel, zusatz, zustandsKnoten) {
     renderDesktopEinstellung();
   });
   td.appendChild(k);
-  tr.appendChild(td);
+  zeile.appendChild(td);
   const z = el("td");
   z.appendChild(zustandsKnoten);
-  tr.appendChild(z);
-  tr.appendChild(el("td"));
-  tbody.appendChild(tr);
+  zeile.appendChild(z);
+  zeile.appendChild(el("td"));
+  tbody.appendChild(zeile);
 }
 
 function renderDesktopEinstellung() {
@@ -6367,35 +6410,35 @@ function renderDesktopEinstellung() {
   const eigene = desktopEigene(apps, preset, DES.namen);
   desktopGruppenKopf(tb, tr("app.s_fc94290c5d", "Your entries"), eigene.length);
   if (!eigene.length) {
-    const tr = el("tr", "ein-desktop-leer");
+    const zeile = el("tr", "ein-desktop-leer");
     const td = el("td", "feld-info", tr("app.s_fab347279f", "No custom entries yet."));
     td.colSpan = 3;
-    tr.appendChild(td);
-    tb.appendChild(tr);
+    zeile.appendChild(td);
+    tb.appendChild(zeile);
   }
   eigene.forEach((a) => {
     const name = desktopAnzeige(a.app_id, a.name, DES.namen);
-    const tr = el("tr");
+    const zeile = el("tr");
     const t1 = el("td");
     t1.appendChild(el("div", "ein-desktop-name", name));
     if (name !== a.app_id) {
       t1.appendChild(el("div", "ein-desktop-id", a.app_id));
     }
-    tr.appendChild(t1);
+    zeile.appendChild(t1);
     const t2 = el("td");
     const sel = desktopZustandsWahl(a.state);
     sel.ariaLabel = "Zustand: " + name;
     sel.addEventListener("change", () => desktopSpeichern({ apps: desktopTabelleBody(desktopMitZustand(apps, a.app_id, sel.value)) }, name));
     t2.appendChild(sel);
-    tr.appendChild(t2);
+    zeile.appendChild(t2);
     const t3 = el("td", "ein-desktop-aktion");
     const weg = el("button", "knopf ghost klein-knopf", tr("archive.remove", "Remove"));
     weg.type = "button";
     weg.ariaLabel = tr("app.p1_6af6f7f0e8", "Remove: ") + name;
     weg.addEventListener("click", () => desktopSpeichern({ apps: desktopTabelleBody(desktopOhne(apps, a.app_id)) }, name));
     t3.appendChild(weg);
-    tr.appendChild(t3);
-    tb.appendChild(tr);
+    zeile.appendChild(t3);
+    tb.appendChild(zeile);
   });
   /* Vorgabe-Sperre, nach Gruppen eingeklappt */
   desktopGruppenKopf(tb, "Vorgabe-Sperre (jederzeit freigebbar)", preset.length);
@@ -6415,14 +6458,14 @@ function renderDesktopEinstellung() {
     desktopKnopfZeile(tb, "v-" + g.name, g.title, desktopAnzahl(g.count), sel);
     if (DES.offen["v-" + g.name]) {
       g.entries.forEach((e) => {
-        const tr = el("tr", "ein-desktop-unter");
+        const zeile = el("tr", "ein-desktop-unter");
         const t1 = el("td");
         const bekannt = DES.namen[e.key] || "";
         t1.appendChild(el("div", "ein-desktop-name", bekannt || e.key + (e.prefix ? " …" : "")));
         if (bekannt) {
           t1.appendChild(el("div", "ein-desktop-id", e.key));
         }
-        tr.appendChild(t1);
+        zeile.appendChild(t1);
         const t2 = el("td");
         const s2 = desktopZustandsWahl("gesperrt");
         s2.replaceChildren();
@@ -6435,9 +6478,9 @@ function renderDesktopEinstellung() {
         s2.ariaLabel = "Zustand: " + (bekannt || e.key);
         s2.addEventListener("change", () => desktopSpeichern({ apps: desktopTabelleBody(desktopSchluesselSetzen(apps, e.key, s2.value)) }, bekannt || e.key));
         t2.appendChild(s2);
-        tr.appendChild(t2);
-        tr.appendChild(el("td"));
-        tb.appendChild(tr);
+        zeile.appendChild(t2);
+        zeile.appendChild(el("td"));
+        tb.appendChild(zeile);
       });
     }
   });
@@ -6447,11 +6490,11 @@ function renderDesktopEinstellung() {
   fest.forEach((g) => {
     desktopKnopfZeile(tb, "f-" + g.name, g.title, desktopAnzahl(g.count), desktopSchloss("fest gesperrt"));
     if (DES.offen["f-" + g.name]) {
-      const tr = el("tr", "ein-desktop-unter");
+      const zeile = el("tr", "ein-desktop-unter");
       const td = el("td", "ein-desktop-id", g.entries.map((e) => e.key + (e.prefix ? " …" : "")).join(", "));
       td.colSpan = 3;
-      tr.appendChild(td);
-      tb.appendChild(tr);
+      zeile.appendChild(td);
+      tb.appendChild(zeile);
     }
   });
 
@@ -7145,29 +7188,29 @@ function maschinenTabelle(liste) {
 
   const tbody = document.createElement("tbody");
   liste.forEach((m) => {
-    const tr = document.createElement("tr");
+    const zeile = document.createElement("tr");
     const tdName = document.createElement("td");
     tdName.textContent = m.machine || "unbekannt";
-    tr.appendChild(tdName);
+    zeile.appendChild(tdName);
 
     const tdReq = document.createElement("td");
     tdReq.className = "zahl";
     tdReq.textContent = ZAHL.format(zahlOder(m.request_count, 0));
-    tr.appendChild(tdReq);
+    zeile.appendChild(tdReq);
 
     const tdTok = document.createElement("td");
     tdTok.className = "zahl";
     const ta = tokenAnzeige(berichtTokens(m.tokens));
     tdTok.textContent = ta.text;
     tdTok.title = ta.title;
-    tr.appendChild(tdTok);
+    zeile.appendChild(tdTok);
 
     const tdKosten = document.createElement("td");
     tdKosten.className = "zahl";
     setzeKosten(tdKosten, m.cost && m.cost.computed, "");
-    tr.appendChild(tdKosten);
+    zeile.appendChild(tdKosten);
 
-    tbody.appendChild(tr);
+    tbody.appendChild(zeile);
   });
   tabelle.appendChild(tbody);
   wrap.appendChild(tabelle);
@@ -8241,7 +8284,14 @@ function baueAnsicht() {
     const d = laufDauerMs(r.daten);
     setzeText(r.abschnitt, "dauer", d === null ? "" : dauerText(d));
     if (COCKPIT && COCKPIT.branches && r.auftragNode && laufBackend(r) !== "chain") {
-      COCKPIT.branches.renderTurnControls(id, r.auftragNode, r.daten && r.daten.task, D.branches, kettenLaeuft());
+      COCKPIT.branches.renderTurnControls(
+        id,
+        r.auftragNode,
+        r.daten && r.daten.task,
+        D.branches,
+        kettenLaeuft(),
+        { notes: r.daten && r.daten.notes, withheldNotes: r.daten && r.daten.withheld_notes }
+      );
     }
   });
   D.letzter = geladen.length ? geladen[geladen.length - 1] : null;
@@ -8264,6 +8314,21 @@ function baueAnsicht() {
   aktualisiereLebend();
   if (D.reiter === "aenderungen" && D.aend.geladen) {
     aktualisiereAendAktionen();
+  }
+  if (COCKPIT && D.letzter) {
+    const latestRun = D.runs.get(D.letzter);
+    if (COCKPIT.sideChat) {
+      COCKPIT.sideChat.onRunOpened(D.letzter, D.wurzel || D.id || D.letzter);
+    }
+    if (COCKPIT.contextDoctor) {
+      COCKPIT.contextDoctor.refresh(D.letzter);
+    }
+    if (COCKPIT.elicitation) {
+      COCKPIT.elicitation.render(
+        D.letzter,
+        latestRun && latestRun.daten ? latestRun.daten.open_elicitations : []
+      );
+    }
   }
 }
 
@@ -9387,8 +9452,11 @@ function aktualisiereFolge() {
   $("folge-senden").title = laeuftKette
     ? tr("app.p1_978f816f3b", "Queue it - starts automatically after the current run")
     : tr("app.p1_27de109625", "Send follow-up prompt");
-  const hatInhalt = auftragHatInhalt("f", $("folge-prompt").value);
-  $("folge-senden").disabled = gesperrt || Boolean(visionFehler) || Boolean(anhangFehler) || !hatInhalt;
+  const rawFolgeVal = $("folge-prompt").value;
+  const hatInhalt = auftragHatInhalt("f", rawFolgeVal);
+  $("folge-senden").disabled = istSideChatSlash(rawFolgeVal)
+    ? false
+    : gesperrt || Boolean(visionFehler) || Boolean(anhangFehler) || !hatInhalt;
   const unterbrechenKnopf = $("folge-unterbrechen");
   unterbrechenKnopf.hidden = !laeuftKette;
   if (laeuftKette) {
@@ -9754,6 +9822,22 @@ function sessionKomprimieren(fokus) {
 }
 
 function fuehreLokalenSlashBefehlAus(prompt, quelle) {
+  if (COCKPIT && COCKPIT.sideChat) {
+    const sc = COCKPIT.sideChat.handleSlash(prompt, quelle);
+    if (sc && sc.handled && sc.clearInput) {
+      if (quelle === "folge") {
+        const z = folgeZ();
+        z.text = "";
+        z.unterbrechen = false;
+        $("folge-prompt").value = "";
+        aktualisiereFolge();
+      } else {
+        $("c-prompt").value = "";
+        composerAktualisieren();
+      }
+      return true;
+    }
+  }
   const cmd = parseLokalerSlashBefehl(prompt);
   if (!cmd) return false;
   if (quelle === "folge") {
@@ -9835,6 +9919,16 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
   return true;
 }
 
+function istSideChatSlash(text) {
+  return /^\s*\/(btw|rubber-duck)(?:\s|$)/i.test(String(text || ""));
+}
+
+function folgeSideChatAbfertigen(z, lauf) {
+  if (!lauf || (z.pendingCompact && z.pendingCompact.compact)) return false;
+  const p = $("folge-prompt").value;
+  return istSideChatSlash(p) && fuehreLokalenSlashBefehlAus(p, "folge");
+}
+
 async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   diktatBeenden();
   const z = folgeZ();
@@ -9850,7 +9944,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   const compactOpt = z.pendingCompact;
   z.pendingCompact = null;
   const istCompact = Boolean(compactOpt && compactOpt.compact);
-  const prompt = istCompact ? compactPromptText(compactOpt) : $("folge-prompt").value;
+  let prompt = istCompact ? compactPromptText(compactOpt) : $("folge-prompt").value;
   setzeFolgeFehler(z, key, "");
   if (!istCompact && fuehreLokalenSlashBefehlAus(prompt, "folge")) {
     return;
@@ -9871,6 +9965,9 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   if (prompt.trim().startsWith("-")) {
     setzeFolgeFehler(z, key, tr("app.p1_e1e3d4563a", "The prompt must not start with '-'."));
     return;
+  }
+  if (!istCompact) {
+    prompt = verarbeiteBoostSlashFolge(prompt);
   }
   if (Array.from(prompt).length > MAX_PROMPT) {
     setzeFolgeFehler(z, key, tr("app.s_5193ea4e58", "The prompt is too long (at most ") + ZAHL.format(MAX_PROMPT) + " Zeichen).");
@@ -9996,8 +10093,15 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   if (skipContext) {
     body.skip_context = true;
   }
+  const folgeRefs = COCKPIT && COCKPIT.sideChat ? COCKPIT.sideChat.getRefConversationIds("folge") : [];
+  if (folgeRefs.length) {
+    body.ref_conversations = folgeRefs;
+  }
   try {
     const antwort = await post("/api/runs/" + encodeURIComponent(lauf) + "/follow-up", body);
+    if (COCKPIT && COCKPIT.sideChat) {
+      COCKPIT.sideChat.clearRefConversations("folge");
+    }
     z.imVersand = antwort && antwort.run_id ? { text: versandText, runId: antwort.run_id } : null;
     z.text = "";
     z.unterbrechen = false;
@@ -10986,6 +11090,17 @@ async function antwortWiederholen(runId, wahl) {
     toast(tr("privacy.locked_error", "This conversation is locked to local only. Switching to an online backend is not allowed."), true);
     return;
   }
+  const origNotes = Array.isArray(daten.notes) ? daten.notes : [];
+  const origWithheld = Array.isArray(daten.withheld_notes)
+    ? daten.withheld_notes.map((n) => (typeof n === "string" ? n : n && n.id)).filter(Boolean)
+    : [];
+  const zielBackend = (wahl && wahl.backend) || laufBackend(r);
+  const notizLage = notizSperrLage(origNotes, backendDatenschutzKlasse(zielBackend), backendName(zielBackend));
+  if (notizLage.blockiert.length > 0) {
+    toast(notizLage.meldung, true);
+    return;
+  }
+  const noteIds = origNotes.map((n) => (typeof n === "string" ? n : n && n.id)).filter(Boolean);
   D.wiederholt = true;
   const gen = D.gen;
   aktualisiereWiederholen();
@@ -11006,6 +11121,12 @@ async function antwortWiederholen(runId, wahl) {
       }
       if (wahl && wahl.model) {
         body.model = wahl.model;
+      }
+      if (noteIds.length) {
+        body.notes = noteIds;
+      }
+      if (origWithheld.length) {
+        body.withheld_notes = origWithheld;
       }
       // Als Geschwister des gewaehlten Laufs starten. Ein Follow-up nimmt sonst spaetere Zuege mit.
       antwort = await post("/api/runs/" + encodeURIComponent(runId) + "/fork", body);
@@ -11055,6 +11176,12 @@ async function antwortWiederholen(runId, wahl) {
         werkzeuge.skills = sp.skills;
       }
       Object.assign(body, werkzeuge);
+      if (noteIds.length) {
+        body.notes = noteIds;
+      }
+      if (origWithheld.length) {
+        body.withheld_notes = origWithheld;
+      }
       if (striktLokal && backendDatenschutzKlasse(backend) === "local") {
         body.local_only = true;
       }
@@ -13341,13 +13468,13 @@ function mdBlockBauen(eltern, b) {
     tabelle.appendChild(kopf);
     const rumpf = el("tbody");
     b.reihen.forEach((reihe) => {
-      const tr = el("tr");
+      const zeile = el("tr");
       reihe.forEach((c, x) => {
         const td = el("td", b.ausr[x] ? "md-" + b.ausr[x] : "");
         mdInlineBauen(td, c);
-        tr.appendChild(td);
+        zeile.appendChild(td);
       });
-      rumpf.appendChild(tr);
+      rumpf.appendChild(zeile);
     });
     tabelle.appendChild(rumpf);
     rahmen.appendChild(tabelle);
@@ -16199,9 +16326,9 @@ function renderStartWissen() {
     teile.push(l.changed + tr("app.s_6c62c9016f", " changed since confirmation"));
   }
   if (l.stock) {
-    teile.push(l.stock + " aus dem Bestand");
+    teile.push(l.stock + tr("knowledge.banner_stock", " from stock"));
   }
-  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + " · Portion " + dsPortionText(d.portion);
+  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + tr("knowledge.banner_portion", " · Batch ") + dsPortionText(d.portion);
 }
 
 
@@ -17008,6 +17135,12 @@ function zeichneDiffZeilen(ziel, zeilen, von, bis) {
     const z = zeilen[i];
     const klasse = z.k === "+" ? "dz-plus" : z.k === "-" ? "dz-minus" : z.k === "h" ? "dz-kopf" : "dz-kontext";
     const row = el("div", "dz " + klasse);
+    if (z.k !== "h") {
+      if (z.old !== null) row.dataset.oldLine = String(z.old);
+      if (z.new !== null) row.dataset.newLine = String(z.new);
+      row.dataset.lineKind = z.k;
+      row.dataset.lineText = z.text;
+    }
     row.appendChild(el("span", "dnr zahl", z.old === null ? "" : String(z.old)));
     row.appendChild(el("span", "dnr zahl", z.new === null ? "" : String(z.new)));
     row.appendChild(el("span", "dzeichen", z.k === "+" ? "+" : z.k === "-" ? "−" : ""));
@@ -20450,7 +20583,7 @@ function composerAktualisieren() {
     $("c-projekt").title = tr("app.s_42952389e8", "Choose workspace folder");
   }
   aktualisiereKopfArbeitsraum();
-  let backendText = "Lade Backends …";
+  let backendText = tr("composer.loading_backends", "Loading backends …");
   if (N.backends) {
     backendText = N.backend ? backendName(N.backend.backend) + " · " + modellLabel() : tr("app.p2_78db54c748", "No backend startable");
   }
@@ -20461,7 +20594,7 @@ function composerAktualisieren() {
     const wert = $("neu-reasoning").value;
     const mEffort = modelleVon(N.backend).find((x) => x.id === N.model);
     const standard = mEffort && typeof mEffort.effort_default === "string" ? EFFORT_TEXT[mEffort.effort_default] || mEffort.effort_default : "";
-    $("c-effort-text").textContent = "Denktiefe " + (wert ? EFFORT_TEXT[wert] || wert : standard ? tr("app.p2_6295512ed4", "Default (") + standard + ")" : tr("view_menu.standard", "Standard"));
+    $("c-effort-text").textContent = tr("composer.reasoning_prefix", "Reasoning ") + (wert ? EFFORT_TEXT[wert] || wert : standard ? tr("app.p2_6295512ed4", "Default (") + standard + ")" : tr("view_menu.standard", "Standard"));
   }
   const istAgy = Boolean(N.backend && N.backend.backend === "agy");
   if ($("c-agent")) {
@@ -20703,7 +20836,7 @@ function composerFuelle(name) {
       });
     });
     if (!(N.backends || []).length) {
-      g.appendChild(el("p", "cpop-leer", N.backends ? "Kein Backend gefunden." : "Lade Backends …"));
+      g.appendChild(el("p", "cpop-leer", N.backends ? tr("composer.no_backend_found", "No backend found.") : tr("composer.loading_backends", "Loading backends …")));
     }
     const modelle = modelleVon(N.backend);
     if (N.backend) {
@@ -21844,6 +21977,13 @@ function notizChipsVerdrahten() {
 
 /* ---------- Befehle & Vervollständigung: Logik ---------- */
 
+function verarbeiteBoostSlashFolge(prompt) {
+  if (!COCKPIT || !COCKPIT.sideChat) return prompt;
+  const res = COCKPIT.sideChat.handleSlash(prompt, "folge");
+  if (!res || !res.handled) return prompt;
+  return res.rewrittenPrompt || prompt;
+}
+
 const SLASH_BEFEHLE_LOKAL = [
   { befehl: "/diff", aliase: ["/changes"], beschreibung: tr("app.s_e5f8bbdec4", "Show working copy changes"), gruppe: "lokal", mitArg: false },
   { befehl: "/status", aliase: [], beschreibung: tr("app.p2_ef6fa5b863", "Show status and details"), gruppe: "lokal", mitArg: false },
@@ -21857,17 +21997,24 @@ const SLASH_BEFEHLE_LOKAL = [
   { befehl: "/mcp", aliase: ["/settings", "/config"], beschreibung: tr("app.s_1c2e42d6c1", "Open settings and tools"), gruppe: "lokal", mitArg: false },
   { befehl: "/clear", aliase: ["/new"], beschreibung: tr("app.s_f1909d3cca", "Start a new conversation"), gruppe: "lokal", mitArg: false },
   { befehl: "/compact", aliase: [], beschreibung: tr("composer.compact_desc", "Compact session (fresh session with summary)"), gruppe: "lokal", mitArg: true },
+  { befehl: "/btw", aliase: [], beschreibung: tr("side_chat.btw_slash_desc", "Parallel side question without polluting main context"), gruppe: "lokal", mitArg: true },
+  { befehl: "/rubber-duck", aliase: [], beschreibung: tr("side_chat.rd_slash_desc", "Independent 2nd-model review for blind spots and edge cases"), gruppe: "lokal", mitArg: true },
+  { befehl: "/interview", aliase: [], beschreibung: tr("modes.grill_slash_desc", "Short Q&A design interview before implementing larger changes"), gruppe: "lokal", mitArg: true },
   { befehl: "/help", aliase: [], beschreibung: tr("app.s_7cbc34f33b", "Overview of local commands"), gruppe: "lokal", mitArg: false }
 ];
 
 const SLASH_BEFEHLE_BACKEND = {
   claude: [
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "claude", mitArg: true },
+    { befehl: "/grill-me", beschreibung: tr("modes.grill_slash_desc", "Short Q&A design interview before implementing larger changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/review", beschreibung: tr("app.s_695e7600e4", "Review changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/security-review", beschreibung: tr("app.s_1f50d8f4ed", "Security review of changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/init", beschreibung: tr("app.p2_7e4eb29271", "Initialize project context"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/pr-comments", beschreibung: tr("app.s_55f4a5f00c", "Check pull request comments"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/memory", beschreibung: tr("app.s_7a749adf1e", "Edit project memory"), gruppe: "backend", backend: "claude", mitArg: true }
+  ],
+  local: [
+    { befehl: "/grill-me", beschreibung: tr("modes.grill_slash_desc", "Short Q&A design interview before implementing larger changes"), gruppe: "backend", backend: "local", mitArg: true }
   ],
   codex: [
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "codex", mitArg: true },
@@ -22263,7 +22410,7 @@ async function composerSenden(externBestaetigt) {
   if (C.sendet || N.sendet) {
     return;
   }
-  const prompt = $("c-prompt").value;
+  let prompt = $("c-prompt").value;
   notizPopZu("c", false);
   befehlPopZu("c", false);
   composerPopoverZu(false);
@@ -22271,6 +22418,7 @@ async function composerSenden(externBestaetigt) {
   if (fuehreLokalenSlashBefehlAus(prompt, "composer")) {
     return;
   }
+  prompt = verarbeiteBoostSlashFolge(prompt);
   if (notizSperreAktiv("c")) {
     $("c-notiz-wechseln").focus();
     return;
@@ -22311,7 +22459,14 @@ async function composerSenden(externBestaetigt) {
         body.attachments_external_ok = true;
       }
     }
+    const startRefs = COCKPIT && COCKPIT.sideChat ? COCKPIT.sideChat.getRefConversationIds("start") : [];
+    if (startRefs.length) {
+      body.ref_conversations = startRefs;
+    }
     const antwort = await post("/api/runs", body);
+    if (COCKPIT && COCKPIT.sideChat) {
+      COCKPIT.sideChat.clearRefConversations("start");
+    }
     $("c-prompt").value = "";
     N.localOnly = false;
     if ($("neu-local-only")) {
@@ -27019,13 +27174,18 @@ function themeAnwenden(wert) {
 }
 
 function themeCycleKnopfSynchronisieren(modus) {
-  const label = modus === "light" ? "Hell" : modus === "system" ? "System" : "Dunkel";
+  const label = modus === "light"
+    ? tr("theme.mode_light", "Light")
+    : modus === "system"
+      ? tr("theme.mode_system", "System")
+      : tr("theme.mode_dark", "Dark");
+  const title = tr("theme.cycle_label", "Theme mode: {mode}", { mode: label });
   ["ein-theme-cycle", "am-theme-cycle"].forEach((id) => {
     const button = $(id);
     if (!button) return;
     button.dataset.mode = modus;
-    button.ariaLabel = "Darstellungsmodus: " + label;
-    button.title = "Darstellungsmodus: " + label;
+    button.ariaLabel = title;
+    button.title = title;
   });
 }
 
@@ -27042,12 +27202,15 @@ function themePaketeStarten() {
           for (const pack of themes) {
             const choices = pack.mode === "light" ? PALETTEN_LIGHT : PALETTEN_DARK;
             if (!choices.includes(pack.id)) choices.push(pack.id);
-            ["ein-palette-family", "am-palette-family"].forEach(id => {
-              const select = $(id);
-              if (select && !Array.from(select.options).some(option => option.value === pack.id)) {
-                const option = document.createElement("option"); option.value = pack.id; option.textContent = pack.name; select.appendChild(option);
-              }
-            });
+            const isBuiltinFamily = /^kalnor-(lime|ink|coast|sand|forest|copper|berry|lavender|graphite|cocoa)-(?:light|dark)$/.test(pack.id);
+            if (!isBuiltinFamily) {
+              ["ein-palette-family", "am-palette-family"].forEach(id => {
+                const select = $(id);
+                if (select && !Array.from(select.options).some(option => option.value === pack.id)) {
+                  const option = document.createElement("option"); option.value = pack.id; option.textContent = pack.name; select.appendChild(option);
+                }
+              });
+            }
           }
           themeFamilieSynchronisieren();
         },
@@ -27067,12 +27230,32 @@ function themePaketeStarten() {
   return themePackagesReady;
 }
 
+function saisonAnwenden(wert) {
+  const gueltig = ["auto", "off", "winter", "new_year"].includes(String(wert)) ? String(wert) : "auto";
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.dataset.seasonalEffect = gueltig;
+  }
+  ["ein-saison", "am-saison"].forEach((id) => {
+    const sel = typeof $ === "function" ? $(id) : null;
+    if (sel) sel.value = gueltig;
+  });
+  if (COCKPIT && COCKPIT.seasonal) {
+    COCKPIT.seasonal.setMode(gueltig);
+  }
+  return gueltig;
+}
+
 function appearanceAusSpeicher() {
   const stored = speicherLesen();
+  const rootSeasonal =
+    typeof document !== "undefined" && document.documentElement
+      ? document.documentElement.dataset.seasonalEffect
+      : "";
   return {
     theme: ["system", "light", "dark"].includes(stored.theme) ? stored.theme : "dark",
     palette_light: paletteLightAnwenden(stored.paletteLight),
-    palette_dark: paletteDarkAnwenden(stored.paletteDark)
+    palette_dark: paletteDarkAnwenden(stored.paletteDark),
+    seasonal_effect: saisonAnwenden(stored.seasonalEffect || rootSeasonal || "auto")
   };
 }
 
@@ -27101,7 +27284,8 @@ async function appearanceGemeinsamLaden() {
     themeCycleKnopfSynchronisieren(theme);
     const light = paletteLightAnwenden(shared.palette_light);
     const dark = paletteDarkAnwenden(shared.palette_dark);
-    speicherSchreiben({ theme, paletteLight: light, paletteDark: dark });
+    const seasonalEffect = saisonAnwenden(shared.seasonal_effect || "auto");
+    speicherSchreiben({ theme, paletteLight: light, paletteDark: dark, seasonalEffect });
     themeFamilieSynchronisieren();
     if (themePackageManager) themePackageManager.refresh(appearanceAusSpeicher());
   } catch (_) {
@@ -27525,7 +27709,9 @@ function installieren() {
   /* Folgeauftrag */
   $("folge-form").addEventListener("submit", (ereignis) => {
     ereignis.preventDefault();
-    sendeFolge();
+    if (!folgeSideChatAbfertigen(folgeZ(), D.letzter)) {
+      sendeFolge();
+    }
   });
   $("folge-prompt").addEventListener("input", () => {
     const z = folgeZ();
@@ -28697,7 +28883,169 @@ function cockpitInstallieren() {
       tick(true);
       toast(tr("app.p2_297c1ac79e", "New branch started."));
     },
+    getSeasonalEffect: () => appearanceAusSpeicher().seasonal_effect,
+    onBundlesChanged: () => {
+      ladeKonfigHub();
+      ladeNeuKatalog();
+    },
+    onElicitationDecided: (runId, eid) => {
+      const entry = runId ? D.runs.get(runId) : null;
+      if (entry && entry.daten && Array.isArray(entry.daten.open_elicitations)) {
+        entry.daten.open_elicitations = entry.daten.open_elicitations.filter(
+          (item) => item && item.elicitation_id !== eid
+        );
+      }
+      if (COCKPIT && COCKPIT.inbox) {
+        COCKPIT.inbox.refresh();
+      }
+      D.frisch = 4;
+      tick(true);
+    },
+    insertFollowUpText: (text) => {
+      const target = S.ansicht === "detail" && $("folge-prompt") ? $("folge-prompt") : $("c-prompt");
+      if (!target) return;
+      const cur = target.value || "";
+      target.value = cur ? cur.trimEnd() + "\n\n" + text : text;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.focus();
+    },
+    getCurrentConversationId: () => D.wurzel || D.id || null,
+    getBackends: () => (Array.isArray(S.backends) ? S.backends : []),
+    notify: (msg) => {
+      if (msg) {
+        toast(msg);
+        melde(msg);
+      }
+    },
   };
+
+  ["ein-saison", "am-saison"].forEach((id) => {
+    const sel = $(id);
+    if (sel) {
+      sel.value = appearanceAusSpeicher().seasonal_effect;
+      sel.addEventListener("change", () => {
+        const next = saisonAnwenden(sel.value);
+        speicherSchreiben({ seasonalEffect: next });
+        appearanceGemeinsamSpeichern();
+      });
+    }
+  });
+
+  // Remote LAN/Tailscale mobile PWA status & login link generator
+  async function ladeRemoteStatus() {
+    const statusEl = $("ein-remote-status");
+    const btn = $("ein-remote-link-knopf");
+    const out = $("ein-remote-link-aus");
+    if (!statusEl) return;
+    try {
+      const res = await api("/api/remote/status");
+      if (res && res.remote_enabled) {
+        const hosts = Array.isArray(res.allowed_hosts) ? res.allowed_hosts : [];
+        statusEl.textContent = tr("settings.remote.active", "Remote LAN/Tailscale active on {bind}:{port} (allowed: {hosts}).", {
+          bind: res.bind_ip || "",
+          port: String(res.port || ""),
+          hosts: hosts.join(", ") || "localhost",
+        });
+        if (btn && hosts.length > 0) {
+          btn.hidden = false;
+          if (!btn.dataset.wired) {
+            btn.dataset.wired = "1";
+            btn.addEventListener("click", async () => {
+              try {
+                const link = await post("/api/remote/login-link", { host: hosts[0], https: false });
+                if (out && link && link.url) {
+                  out.textContent = link.url;
+                  out.hidden = false;
+                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(link.url).catch(() => {});
+                  }
+                  toast(tr("settings.remote.link_created", "One-time mobile login link created (valid 2 min)."));
+                }
+              } catch (err) {
+                toast((err && err.message) || tr("settings.remote.link_failed", "Could not create login link."));
+              }
+            });
+          }
+        }
+      } else {
+        statusEl.textContent = tr("settings.remote.local_only", "Localhost only (127.0.0.1). Start with kalnor web --bind <LAN/Tailscale-IP> --allow-host <host> for mobile access.");
+        if (btn) btn.hidden = true;
+      }
+    } catch {
+      // Ignore when offline or signed out.
+    }
+  }
+  ladeRemoteStatus();
+
+  // Mobile bottom quick-navigation controls (consolidated inside #rail)
+  const rStart = $("rail-start");
+  if (rStart) {
+    rStart.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      geheZu("#/");
+    });
+  }
+  const mDiff = $("mobil-nav-diff");
+  const mStatus = $("mobil-nav-status");
+  const mWissen = $("menue-wissen");
+  const mKosten = $("menue-kosten");
+  if (mWissen) {
+    mWissen.addEventListener("click", () => {
+      const m = $("menue");
+      if (m && typeof m.hidePopover === "function" && m.matches(":popover-open")) {
+        m.hidePopover();
+      }
+      if ($("wissen-knopf")) $("wissen-knopf").click();
+    });
+  }
+  if (mKosten) {
+    mKosten.addEventListener("click", () => {
+      const m = $("menue");
+      if (m && typeof m.hidePopover === "function" && m.matches(":popover-open")) {
+        m.hidePopover();
+      }
+      if ($("kosten-knopf")) $("kosten-knopf").click();
+    });
+  }
+  if (mDiff) {
+    mDiff.addEventListener("click", () => {
+      if (D.id) {
+        const appEl = $("app");
+        if (layoutMobil() && appEl) {
+          if (appEl.dataset.mobil === "arbeit" && D.reiter === "aenderungen") {
+            appEl.dataset.mobil = "haupt";
+            geheZu(verlaufHash());
+            return;
+          }
+          appEl.dataset.mobil = "arbeit";
+          layoutAnwenden();
+        } else {
+          layoutZoneSetzen("arbeit", true);
+        }
+        geheZu(reiterHash("aenderungen"));
+      } else {
+        toast(tr("mobile.diff_need_run", "Open a conversation first to view changes."));
+      }
+    });
+  }
+  if (mStatus) {
+    mStatus.addEventListener("click", () => {
+      if (D.id) {
+        const appEl = $("app");
+        if (layoutMobil() && appEl) {
+          appEl.dataset.mobil = appEl.dataset.mobil === "details" ? "haupt" : "details";
+          layoutAnwenden();
+        } else {
+          layoutZoneSetzen("details", true);
+        }
+      } else {
+        geheZu("#/verbrauch");
+      }
+    });
+  }
 
   import("/app/main.js")
     .then((mod) => {
@@ -28706,6 +29054,9 @@ function cockpitInstallieren() {
       }
       COCKPIT = mod.createCockpit(bridge);
       COCKPIT.inbox.refresh();
+      if (COCKPIT.seasonal) {
+        COCKPIT.seasonal.setMode(appearanceAusSpeicher().seasonal_effect);
+      }
       if (D.aend && D.aend.geladen && D.aend.daten) {
         COCKPIT.diff.onChangesRendered(D.aend.daten);
       }

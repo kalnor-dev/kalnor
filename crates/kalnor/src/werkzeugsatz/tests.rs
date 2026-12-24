@@ -129,6 +129,7 @@ fn leerer_satz(klasse: Vertraulichkeitsklasse, gateway: bool) -> Werkzeugsatz {
         taint_privat: AtomicBool::new(false),
         taint_fremd: AtomicBool::new(false),
         lazy_schwelle: LAZY_MCP_SCHWELLE,
+        elicitation_kontext: None,
         zustand: Mutex::new(Zustand::default()),
     };
     if gateway { satz.fuer_gateway() } else { satz }
@@ -333,6 +334,7 @@ fn beenden_meldet_fehler_der_cgroup() {
         taint_privat: AtomicBool::new(false),
         taint_fremd: AtomicBool::new(false),
         lazy_schwelle: LAZY_MCP_SCHWELLE,
+        elicitation_kontext: None,
         zustand: Mutex::new(Zustand {
             cgroup: Some(fake.clone()),
             ..Zustand::default()
@@ -432,6 +434,7 @@ fn skill_index_kuerzt_beschreibung() {
         taint_privat: AtomicBool::new(false),
         taint_fremd: AtomicBool::new(false),
         lazy_schwelle: LAZY_MCP_SCHWELLE,
+        elicitation_kontext: None,
         zustand: Mutex::new(Zustand::default()),
     };
     let zusatz = satz.system_zusatz();

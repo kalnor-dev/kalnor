@@ -4,6 +4,8 @@ import "./sprache_pcm.cjs";
 
 import {
   UI_STRANGLER_PHASE,
+  buildDoctorSummary,
+  buildGrillMePrompt,
   buildPaletteItems,
   buildPartialApplyPayload,
   buildProceedPayload,
@@ -11,10 +13,18 @@ import {
   buildSearchUrl,
   branchSwitcherForRun,
   buildForkPayload,
+  cacheStatusLabel,
+  chooseSpeechEngine,
+  collectElicitationPayload,
+  computeLineRange,
   createDiffSelection,
+  extractElicitationFields,
   filterPaletteCommands,
   formatHunkCommentPrompt,
+  formatLineQuotePrompt,
+  formatLineRef,
   formatListInput,
+  formatPermillePct,
   formatSelectionLabel,
   getFileCheckState,
   groupInboxItems,
@@ -22,13 +32,20 @@ import {
   isHunkSelected,
   isPlanGateActive,
   isValidPinnedNotePath,
+  mergeRefConversations,
   nextPaletteIndex,
+  parseBoostSlash,
+  parseDragRunPayload,
   parseListInput,
   registerFileHunks,
+  resolveSeason,
+  serializeDragRunPayload,
+  shouldAnimateSeasonal,
   summarizeSelection,
   toggleAllSelection,
   toggleFileSelection,
   toggleHunkSelection,
+  validateBundleJsonClient,
   validateProjectContext,
 } from "../../src/web/app/main.js";
 
@@ -175,6 +192,19 @@ assert.deepEqual(
   buildForkPayload({ prompt: "Ab hier", fromHere: true, overrides: { backend: "codex", model: "  " } }),
   { prompt: "Ab hier", from_here: true, backend: "codex" }
 );
+assert.deepEqual(
+  buildForkPayload({
+    prompt: "Mit Notiz",
+    fromHere: false,
+    notes: [{ id: "private/wissen/a.md", title: "A" }, "work/wissen/b.md"],
+    withheldNotes: [{ id: "private/wissen/c.md" }],
+  }),
+  {
+    prompt: "Mit Notiz",
+    notes: ["private/wissen/a.md", "work/wissen/b.md"],
+    withheld_notes: ["private/wissen/c.md"],
+  }
+);
 
 // ---------- 5. Unified Multi-Run-Inbox ----------
 const grouped = groupInboxItems([
@@ -262,5 +292,144 @@ try {
   if (prevWindow === undefined) delete globalThis.window;
   else globalThis.window = prevWindow;
 }
+
+// ---------- 8. Diff-Zeilen-Klick & Bereichs-Zitate ----------
+assert.equal(formatLineRef("src/main.rs", 12, 12, "new"), "src/main.rs:L12");
+assert.equal(formatLineRef("src/main.rs", 18, 12, "new"), "src/main.rs:L12-L18");
+assert.equal(formatLineRef("src/main.rs", 7, 9, "old"), "src/main.rs:L7-L9 (old)");
+assert.match(
+  formatLineQuotePrompt("src/a.rs", 12, 14, "new", ["+ let a = 1;", "+ let b = 2;"]),
+  /`src\/a\.rs:L12-L14`\n```diff\n\+ let a = 1;/
+);
+const diffRows = [
+  { oldLine: 10, newLine: 10, kind: " ", text: "fn main() {" },
+  { oldLine: 11, newLine: null, kind: "-", text: "  old();" },
+  { oldLine: null, newLine: 11, kind: "+", text: "  new_a();" },
+  { oldLine: null, newLine: 12, kind: "+", text: "  new_b();" },
+];
+const rangeSel = computeLineRange(3, 2, diffRows);
+assert.equal(rangeSel.startLine, 11);
+assert.equal(rangeSel.endLine, 12);
+assert.equal(rangeSel.side, "new");
+const delSel = computeLineRange(1, 1, diffRows);
+assert.equal(delSel.side, "old");
+assert.equal(delSel.startLine, 11);
+
+// ---------- 9. /btw, /rubber-duck, /grill-me & Drag & Drop Kontext ----------
+assert.deepEqual(parseBoostSlash("/btw what port is used?"), {
+  command: "/btw",
+  argument: "what port is used?",
+});
+assert.deepEqual(parseBoostSlash("  /rubber-duck security edge cases "), {
+  command: "/rubber-duck",
+  argument: "security edge cases",
+});
+assert.deepEqual(parseBoostSlash("/grill-me new cache layer"), {
+  command: "/grill-me",
+  argument: "new cache layer",
+});
+assert.equal(parseBoostSlash("/compact"), null);
+assert.match(buildGrillMePrompt("auth refactor"), /Do NOT implement or edit files yet/);
+
+const dragRaw = serializeDragRunPayload({
+  run_id: "run_0123456789abcdef0123456789abcdef",
+  conversation_id: "run_0123456789abcdef0123456789abcdef",
+  title: "Auth Design",
+  local_only: true,
+});
+const dragParsed = parseDragRunPayload(dragRaw);
+assert.equal(dragParsed.run_id, "run_0123456789abcdef0123456789abcdef");
+assert.equal(dragParsed.local_only, true);
+assert.equal(parseDragRunPayload("{\"run_id\":\"../evil\"}"), null);
+
+const mergedSelf = mergeRefConversations([], dragParsed, "run_0123456789abcdef0123456789abcdef");
+assert.equal(mergedSelf.reason, "self");
+const mergedOk = mergeRefConversations([], dragParsed, "run_ffffffffffffffffffffffffffffffff");
+assert.equal(mergedOk.reason, "added");
+assert.equal(mergeRefConversations(mergedOk.items, dragParsed, null).reason, "duplicate");
+
+// ---------- 10. Context & Cache Doctor ----------
+assert.equal(formatPermillePct(784), "78.4%");
+assert.equal(formatPermillePct(null), "–");
+assert.equal(cacheStatusLabel("good"), "Good cache reuse");
+const docSummary = buildDoctorSummary({
+  conversation_cache: {
+    input_uncached: 200,
+    cache_read: 800,
+    cache_write: 0,
+    requests: 3,
+    hit_permille: 800,
+    status: "good",
+  },
+  breakdown: {
+    total_estimated_tokens: 2000,
+    rules: { tokens: 300, share_permille: 150 },
+    skills: { tokens: 200, share_permille: 100, count: 2 },
+    mcp: { tokens: 650, share_permille: 325, server_count: 1 },
+    conversation: { tokens: 850, share_permille: 425 },
+  },
+  hints: ["healthy_cache"],
+});
+assert.equal(docSummary.hitLabel, "80.0%");
+assert.equal(docSummary.segments.length, 4);
+assert.equal(docSummary.segments[2].tokens, 650);
+
+// ---------- 11. Plugin Bundles & MCP Elicitation ----------
+const validBundle = validateBundleJsonClient(
+  JSON.stringify({ version: 1, id: "my-conn", name: "My Connector", description: "Test" })
+);
+assert.equal(validBundle.id, "my-conn");
+assert.throws(() => validateBundleJsonClient("{not-json}"), /valid JSON/);
+assert.throws(() => validateBundleJsonClient(JSON.stringify({ version: 2, id: "x", name: "X" })), /version: 1/);
+
+const elcFields = extractElicitationFields({
+  type: "object",
+  properties: {
+    env: { type: "string", enum: ["staging", "prod"], title: "Environment" },
+    dry_run: { type: "boolean", default: true },
+    retries: { type: "integer" },
+  },
+  required: ["env"],
+});
+assert.equal(elcFields.length, 3);
+assert.equal(collectElicitationPayload(elcFields, { dry_run: true }).ok, false);
+assert.equal(collectElicitationPayload(elcFields, { env: "staging", retries: "abc" }).ok, false);
+assert.deepEqual(
+  collectElicitationPayload(elcFields, { env: "staging", dry_run: false, retries: "3" }),
+  { ok: true, content: { env: "staging", dry_run: false, retries: 3 } }
+);
+
+// ---------- 12. Voice Engine Selection & Push-to-Talk ----------
+assert.equal(chooseSpeechEngine("auto", true, true), "local");
+assert.equal(chooseSpeechEngine("auto", false, true), "browser");
+assert.equal(chooseSpeechEngine("local", false, true), "unavailable");
+assert.equal(chooseSpeechEngine("browser", true, true), "browser");
+
+// ---------- 13. Seasonal Composer Overlay ----------
+assert.equal(resolveSeason("auto", new Date(2026, 11, 1)), "winter");
+assert.equal(resolveSeason("auto", new Date(2026, 11, 24)), "winter");
+assert.equal(resolveSeason("auto", new Date(2026, 11, 31)), "new_year");
+assert.equal(resolveSeason("auto", new Date(2027, 0, 1)), "new_year");
+assert.equal(resolveSeason("auto", new Date(2027, 0, 6)), "winter");
+assert.equal(resolveSeason("auto", new Date(2027, 0, 7)), "off");
+assert.equal(resolveSeason("auto", new Date(2026, 6, 15)), "off");
+assert.equal(resolveSeason("winter", new Date(2026, 6, 15)), "winter");
+assert.equal(resolveSeason("new_year", new Date(2026, 6, 15)), "new_year");
+assert.equal(resolveSeason("off", new Date(2026, 11, 24)), "off");
+assert.deepEqual(shouldAnimateSeasonal("winter", new Date(2026, 6, 15), false, false), {
+  season: "winter",
+  animate: true,
+  staticFrame: false,
+});
+assert.deepEqual(shouldAnimateSeasonal("winter", new Date(2026, 6, 15), true, false), {
+  season: "winter",
+  animate: false,
+  staticFrame: true,
+});
+assert.deepEqual(shouldAnimateSeasonal("winter", new Date(2026, 6, 15), false, true), {
+  season: "winter",
+  animate: false,
+  staticFrame: false,
+});
 
 console.log("cockpit_modules.mjs: alle Assertions bestanden");

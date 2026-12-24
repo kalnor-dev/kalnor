@@ -297,6 +297,8 @@ pub struct Werkzeugsatz {
     taint_fremd: AtomicBool,
     /// Schwelle, ab der MCP-Schemas per `mcp_schema` erst bei Bedarf nachgeladen werden.
     lazy_schwelle: usize,
+    /// Optionaler Laufkontext (`daten`, `run_id`) fuer dateibasierte MCP-Elicitation.
+    elicitation_kontext: Option<(PathBuf, kalnor_protocol::RunId)>,
     zustand: Mutex<Zustand>,
 }
 
@@ -479,8 +481,16 @@ impl Werkzeugsatz {
             taint_privat: AtomicBool::new(false),
             taint_fremd: AtomicBool::new(auswahl.recherche || auswahl.lauf_hat_netz),
             lazy_schwelle: effektive_lazy_schwelle(),
+            elicitation_kontext: None,
             zustand: Mutex::new(Zustand::default()),
         }))
+    }
+
+    /// Aktiviert die dateibasierte MCP-Elicitation fuer diesen Laufkontext.
+    #[must_use]
+    pub fn mit_elicitation(mut self, daten: PathBuf, run_id: kalnor_protocol::RunId) -> Self {
+        self.elicitation_kontext = Some((daten, run_id));
+        self
     }
 
     /// Lokale Zielvertraege aus dem Katalog-Snapshot: Originalwerkzeug -> einziges
@@ -1063,9 +1073,19 @@ impl Werkzeugsatz {
             let info = angepasst.as_ref().unwrap_or(info);
             // Gemeinsame Startfrist: initialize plus Discovery.
             let start_ende = Instant::now() + self.initialize_frist;
+            let elicitation = self.elicitation_kontext.as_ref().map(|(daten, run_id)| {
+                crate::elicitation::datei_handler(
+                    daten.clone(),
+                    run_id.clone(),
+                    info.name.clone(),
+                    crate::elicitation::FRIST_STANDARD,
+                    self.abbruch_handle.clone(),
+                )
+            });
             let optionen = Optionen {
                 frist: self.initialize_frist,
                 beenden_frist: Duration::from_secs(1),
+                elicitation,
                 ..Optionen::default()
             };
             let beitritt = cgroup.map(|pfad| (self.programm.as_path(), pfad));

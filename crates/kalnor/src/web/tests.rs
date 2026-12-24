@@ -551,6 +551,8 @@ pub(super) fn test_app_state(daten: &Path) -> AppState {
         kinder: LaufendeKinder::neu(),
         abweisungs_drossel: AbweisungsDrossel::default(),
         port: 9000,
+        bind_ip: "127.0.0.1".to_owned(),
+        allowed_hosts: Vec::new(),
         vorschau_port: 9001,
         vorschauen: vorschau::Vorschauen::neu(),
         aenderungen_cache: AenderungenCache::default(),

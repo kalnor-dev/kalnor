@@ -13,6 +13,9 @@ if (appearanceRoot.dataset.appearanceConfigured === "true") {
     next.theme = appearanceMode;
     next.paletteLight = appearanceRoot.dataset.paletteLight;
     next.paletteDark = appearanceRoot.dataset.paletteDark;
+    if (appearanceRoot.dataset.seasonalEffect) {
+      next.seasonalEffect = appearanceRoot.dataset.seasonalEffect;
+    }
     window.localStorage.setItem("kalnor.ui.v1", JSON.stringify(next));
   } catch { /* The global appearance remains applied when browser storage is unavailable. */ }
 }

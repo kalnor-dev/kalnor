@@ -238,6 +238,52 @@ export function formatSelectionLabel(summary) {
   return tr("diff.selection_label", "Selection ({parts})", { parts: parts.join(", ") });
 }
 
+export function formatLineRef(path, startLine, endLine, side) {
+  const cleanPath = String(path || "").trim();
+  const s = Number.isInteger(startLine) && startLine > 0 ? startLine : 1;
+  const e = Number.isInteger(endLine) && endLine > 0 ? endLine : s;
+  const lo = Math.min(s, e);
+  const hi = Math.max(s, e);
+  const range = lo === hi ? "L" + lo : "L" + lo + "-L" + hi;
+  const suffix = side === "old" ? " (old)" : "";
+  return cleanPath + ":" + range + suffix;
+}
+
+export function formatLineQuotePrompt(path, startLine, endLine, side, lines) {
+  const ref = formatLineRef(path, startLine, endLine, side);
+  const snippet = (Array.isArray(lines) ? lines : [])
+    .slice(0, 12)
+    .map((l) => String(l || ""))
+    .join("\n");
+  if (!snippet) {
+    return "`" + ref + "` ";
+  }
+  return "`" + ref + "`\n```diff\n" + snippet + "\n```\n";
+}
+
+export function computeLineRange(anchorIdx, targetIdx, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) {
+    return null;
+  }
+  const a = Math.max(0, Math.min(list.length - 1, anchorIdx));
+  const b = Math.max(0, Math.min(list.length - 1, targetIdx));
+  const from = Math.min(a, b);
+  const to = Math.max(a, b);
+  const slice = list.slice(from, to + 1);
+  const newLines = slice.map((r) => r.newLine).filter((n) => Number.isInteger(n) && n > 0);
+  const oldLines = slice.map((r) => r.oldLine).filter((n) => Number.isInteger(n) && n > 0);
+  const side = newLines.length > 0 ? "new" : "old";
+  const nums = side === "new" ? newLines : oldLines;
+  if (nums.length === 0) {
+    return null;
+  }
+  const startLine = Math.min(...nums);
+  const endLine = Math.max(...nums);
+  const snippetLines = slice.map((r) => (r.kind || " ") + " " + (r.text || ""));
+  return { from, to, startLine, endLine, side, snippetLines };
+}
+
 export function formatHunkCommentPrompt(path, hunk) {
   const cleanPath = String(path || "").trim();
   const oldStart = hunk && typeof hunk.old_start === "number" ? hunk.old_start : 1;
@@ -266,6 +312,8 @@ export function createDiffSelectController(bridge) {
   let selection = createDiffSelection([]);
   let currentPath = null;
   let currentHunks = [];
+  let lineAnchorIdx = -1;
+  let lineRange = null;
 
   function syncToolbar() {
     const bar = byId("a-auswahl-leiste");
@@ -433,8 +481,166 @@ export function createDiffSelectController(bridge) {
       controls.appendChild(commentBtn);
       row.appendChild(controls);
     });
+    wireLineSelection(path);
     syncFileCheckboxes();
     syncToolbar();
+  }
+
+  function wireLineSelection(path) {
+    const diffRoot = document.querySelector("#a-diff .diff");
+    const box = byId("a-diff");
+    if (!diffRoot || !box) {
+      const existingBar = byId("diff-zeilen-leiste");
+      if (existingBar) existingBar.hidden = true;
+      return;
+    }
+    const isSameFile = diffRoot.dataset.linePath === path;
+    diffRoot.dataset.linePath = path;
+    if (!isSameFile) {
+      lineAnchorIdx = -1;
+      lineRange = null;
+    }
+    let bar = byId("diff-zeilen-leiste");
+    if (!bar) {
+      bar = el("div", "diff-zeilen-leiste");
+      bar.id = "diff-zeilen-leiste";
+      bar.hidden = true;
+      const refBadge = el("code", "mono diff-zeilen-ref");
+      refBadge.id = "diff-zeilen-ref";
+      const refBtn = el("button", "knopf primaer klein-knopf", tr("diff.quote_ref", "Quote ref"));
+      refBtn.id = "diff-zeilen-ref-btn";
+      refBtn.type = "button";
+      const codeBtn = el("button", "knopf ghost klein-knopf", tr("diff.quote_with_code", "Quote with code"));
+      codeBtn.id = "diff-zeilen-code-btn";
+      codeBtn.type = "button";
+      const clearBtn = el("button", "knopf ghost klein-knopf", tr("diff.clear_line_sel", "Clear"));
+      clearBtn.id = "diff-zeilen-clear-btn";
+      clearBtn.type = "button";
+      bar.append(refBadge, refBtn, codeBtn, clearBtn);
+      const scroll = box.querySelector(".diff-scroll");
+      if (scroll) {
+        box.insertBefore(bar, scroll);
+      } else {
+        box.appendChild(bar);
+      }
+    }
+
+    const readRows = () => {
+      const rowEls = Array.from(diffRoot.querySelectorAll(".dz:not(.dz-kopf)"));
+      const rowsMeta = rowEls.map((row) => ({
+        oldLine: row.dataset.oldLine ? Number.parseInt(row.dataset.oldLine, 10) : null,
+        newLine: row.dataset.newLine ? Number.parseInt(row.dataset.newLine, 10) : null,
+        kind: row.dataset.lineKind || " ",
+        text: row.dataset.lineText || "",
+      }));
+      return { rowEls, rowsMeta };
+    };
+
+    const syncLineBar = () => {
+      const refBadge = byId("diff-zeilen-ref");
+      const { rowEls } = readRows();
+      rowEls.forEach((row, idx) => {
+        const selected = Boolean(lineRange && idx >= lineRange.from && idx <= lineRange.to);
+        row.classList.toggle("dz-zeile-aktiv", selected);
+      });
+      if (!lineRange) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      if (refBadge) {
+        refBadge.textContent = formatLineRef(
+          diffRoot.dataset.linePath || path,
+          lineRange.startLine,
+          lineRange.endLine,
+          lineRange.side
+        );
+      }
+    };
+
+    const refBtn = byId("diff-zeilen-ref-btn");
+    const codeBtn = byId("diff-zeilen-code-btn");
+    const clearBtn = byId("diff-zeilen-clear-btn");
+    if (refBtn && !refBtn.dataset.wired) {
+      refBtn.dataset.wired = "1";
+      refBtn.addEventListener("click", () => {
+        if (!lineRange || !currentPath) return;
+        const ref = formatLineRef(currentPath, lineRange.startLine, lineRange.endLine, lineRange.side);
+        bridge.insertFollowUpComment("`" + ref + "` ");
+      });
+    }
+    if (codeBtn && !codeBtn.dataset.wired) {
+      codeBtn.dataset.wired = "1";
+      codeBtn.addEventListener("click", () => {
+        if (!lineRange || !currentPath) return;
+        bridge.insertFollowUpComment(
+          formatLineQuotePrompt(
+            currentPath,
+            lineRange.startLine,
+            lineRange.endLine,
+            lineRange.side,
+            lineRange.snippetLines
+          )
+        );
+      });
+    }
+    if (clearBtn && !clearBtn.dataset.wired) {
+      clearBtn.dataset.wired = "1";
+      clearBtn.addEventListener("click", () => {
+        lineAnchorIdx = -1;
+        lineRange = null;
+        document.querySelectorAll("#a-diff .dz-zeile-aktiv").forEach((n) => n.classList.remove("dz-zeile-aktiv"));
+        const b = byId("diff-zeilen-leiste");
+        if (b) b.hidden = true;
+      });
+    }
+
+    // Mark newly rendered rows (including after "Show more lines").
+    const hint = tr("diff.line_click_hint", "Click to select line, Shift+Click for range, double-click to quote into prompt");
+    diffRoot.querySelectorAll(".dz:not(.dz-kopf)").forEach((row) => {
+      if (!row.classList.contains("dz-klickbar")) {
+        row.classList.add("dz-klickbar");
+        row.title = hint;
+      }
+    });
+
+    // Event delegation on diffRoot avoids stale closures after "Show more lines".
+    if (!diffRoot.dataset.lineDelegated) {
+      diffRoot.dataset.lineDelegated = "1";
+      diffRoot.addEventListener("click", (ev) => {
+        const row = ev.target && ev.target.closest ? ev.target.closest(".dz:not(.dz-kopf)") : null;
+        if (!row || !diffRoot.contains(row)) return;
+        if (!ev.shiftKey && window.getSelection && String(window.getSelection()).length > 0) {
+          return;
+        }
+        if (ev.shiftKey) {
+          ev.preventDefault();
+        }
+        const { rowEls, rowsMeta } = readRows();
+        const idx = rowEls.indexOf(row);
+        if (idx < 0) return;
+        const anchor = ev.shiftKey && lineAnchorIdx >= 0 ? lineAnchorIdx : idx;
+        if (!ev.shiftKey) {
+          lineAnchorIdx = idx;
+        }
+        lineRange = computeLineRange(anchor, idx, rowsMeta);
+        syncLineBar();
+      });
+      diffRoot.addEventListener("dblclick", (ev) => {
+        const row = ev.target && ev.target.closest ? ev.target.closest(".dz:not(.dz-kopf)") : null;
+        if (!row || !diffRoot.contains(row)) return;
+        const { rowEls, rowsMeta } = readRows();
+        const idx = rowEls.indexOf(row);
+        if (idx < 0) return;
+        const range = computeLineRange(idx, idx, rowsMeta);
+        if (!range) return;
+        const activePath = diffRoot.dataset.linePath || currentPath || path;
+        const ref = formatLineRef(activePath, range.startLine, range.endLine, range.side);
+        bridge.insertFollowUpComment("`" + ref + "` ");
+      });
+    }
+
+    syncLineBar();
   }
 
   function applySelected() {
@@ -477,6 +683,10 @@ export function createDiffSelectController(bridge) {
       selection = createDiffSelection([]);
       currentPath = null;
       currentHunks = [];
+      lineAnchorIdx = -1;
+      lineRange = null;
+      const bar = byId("diff-zeilen-leiste");
+      if (bar) bar.hidden = true;
       syncToolbar();
     },
   };

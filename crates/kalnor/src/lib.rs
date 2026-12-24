@@ -31,6 +31,8 @@ pub mod codex;
 pub mod effort;
 pub mod egress;
 pub mod einstellungen;
+#[cfg(not(windows))]
+pub mod elicitation;
 mod env_args;
 #[cfg_attr(windows, path = "env_sync/windows.rs")]
 pub mod env_sync;

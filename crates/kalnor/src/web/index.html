@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#161816">
   <title>Kalnor</title>
   <link id="app-favicon" rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
   <script src="/app/theme-bootstrap.js"></script>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/themes.css">
@@ -81,6 +83,7 @@
   <symbol id="t-run" viewBox="0 0 24 24"><path d="M12 2 A10 10 0 1 1 12 22 A10 10 0 1 1 12 2 Z"/><path d="M10 7 L17 12 L10 17 Z"/></symbol>
   <symbol id="t-done" viewBox="0 0 24 24"><path d="M3 13 L9 19 L21 5"/></symbol>
   <symbol id="t-skip" viewBox="0 0 24 24"><path d="M4 5 L15 12 L4 19 Z"/><path d="M20 5 V19"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13 L6 5 H18 L21 13 V19 H3 Z"/><path d="M3 13 H8 L10 16 H14 L16 13 H21"/></symbol>
   <symbol id="t-err" viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z"/><path d="M12 7 V13 M12 16 V17"/></symbol>
 </svg>
 
@@ -91,21 +94,34 @@
       <a id="rail-start" class="rail-knopf" href="#/" aria-label="Home" data-i18n-aria-label="nav.home" title="Home" data-i18n-title="nav.home">
         <svg class="ico" aria-hidden="true"><use href="#i-home"></use></svg>
       </a>
-      <button id="rail-gespraeche" class="rail-knopf" type="button" data-rail="gespraeche" title="Conversations" data-i18n-title="nav.conversations">
+      <button id="rail-gespraeche" class="rail-knopf" type="button" data-rail="gespraeche" title="Conversations" data-i18n-title="nav.conversations" aria-label="Conversations" data-i18n-aria-label="nav.conversations">
         <svg class="ico" aria-hidden="true"><use href="#i-message"></use></svg>
         <span class="rail-text" data-i18n="nav.conversations">Conversations</span>
       </button>
-      <button id="wissen-knopf" class="rail-knopf" type="button" data-rail="wissen" title="Knowledge" data-i18n-title="nav.knowledge" aria-pressed="false">
+      <button id="mobil-nav-inbox" class="rail-knopf nur-mobil" type="button" popovertarget="braucht-menue" title="Needs you" data-i18n-title="header.needs_you" aria-label="Needs you" data-i18n-aria-label="header.needs_you">
+        <svg class="ico" aria-hidden="true"><use href="#i-inbox"></use></svg>
+        <span id="mobil-nav-inbox-n" class="rail-badge zahl" hidden></span>
+        <span class="rail-text" data-i18n="header.needs_you">Needs you</span>
+      </button>
+      <button id="mobil-nav-diff" class="rail-knopf nur-mobil" type="button" title="Changes" data-i18n-title="workspace.tab_changes" aria-label="Changes" data-i18n-aria-label="workspace.tab_changes" aria-pressed="false">
+        <svg class="ico" aria-hidden="true"><use href="#i-git"></use></svg>
+        <span class="rail-text" data-i18n="workspace.tab_changes">Changes</span>
+      </button>
+      <button id="mobil-nav-status" class="rail-knopf nur-mobil" type="button" title="Status" data-i18n-title="mobile.status" aria-label="Status" data-i18n-aria-label="mobile.status" aria-pressed="false">
+        <svg class="ico" aria-hidden="true"><use href="#i-zone-details"></use></svg>
+        <span class="rail-text" data-i18n="mobile.status">Status</span>
+      </button>
+      <button id="wissen-knopf" class="rail-knopf nur-desktop" type="button" data-rail="wissen" title="Knowledge" data-i18n-title="nav.knowledge" aria-pressed="false">
         <svg class="ico" aria-hidden="true"><use href="#i-wissen"></use></svg>
         <span class="rail-text" data-i18n="nav.knowledge">Knowledge</span>
       </button>
-      <button id="kosten-knopf" class="rail-knopf" type="button" data-rail="kosten" title="Costs &amp; Usage" data-i18n-title="nav.costs" aria-pressed="false">
+      <button id="kosten-knopf" class="rail-knopf nur-desktop" type="button" data-rail="kosten" title="Costs &amp; Usage" data-i18n-title="nav.costs" aria-pressed="false">
         <svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg>
         <span class="rail-text" data-i18n="nav.costs">Costs &amp; Usage</span>
       </button>
     </div>
     <div class="rail-unten">
-      <div class="quota-vorschau">
+      <div class="quota-vorschau nur-desktop">
         <button id="quota-status" class="rail-knopf quota-status" type="button" aria-describedby="quota-tooltip" aria-label="Quotas" data-i18n-aria-label="nav.quotas_aria"></button>
         <div id="quota-tooltip" role="tooltip"></div>
       </div>
@@ -118,6 +134,14 @@
         <span class="rail-text" data-i18n="nav.menu">Menu</span>
       </button>
       <div id="menue" class="menue" popover>
+        <button id="menue-wissen" class="knopf ghost voll nur-mobil" type="button">
+          <svg class="ico" aria-hidden="true"><use href="#i-wissen"></use></svg>
+          <span class="knopf-text" data-i18n="nav.knowledge">Knowledge</span>
+        </button>
+        <button id="menue-kosten" class="knopf ghost voll nur-mobil" type="button">
+          <svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg>
+          <span class="knopf-text" data-i18n="nav.costs">Costs &amp; Usage</span>
+        </button>
         <p class="menue-titel" data-i18n="menu.shortcuts">Keyboard shortcuts</p>
         <dl class="kuerzel">
           <dt><kbd>N</kbd></dt><dd data-i18n="menu.shortcut.new_run">New conversation</dd>
@@ -164,7 +188,7 @@
       <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
       <span id="kopf-arbeitsraum-text" class="knopf-text"></span>
     </button>
-    <button id="braucht-knopf" class="zaehler" type="button" popovertarget="braucht-menue" title="Conversations waiting for your input" data-i18n-title="header.needs_you_title" hidden>
+    <button id="braucht-knopf" class="zaehler nur-desktop" type="button" popovertarget="braucht-menue" title="Conversations waiting for your input" data-i18n-title="header.needs_you_title" hidden>
       <span data-i18n="header.needs_you">Needs you</span><span id="braucht-n" class="n zahl"></span>
     </button>
     <div id="braucht-menue" class="menue braucht-menue" popover aria-label="Needs you" data-i18n-aria-label="header.needs_you">
@@ -223,14 +247,25 @@
         <button class="segment-knopf" type="button" data-skalierung-wahl="145" aria-pressed="false">145 %</button>
       </div>
       <p class="menue-titel" id="am-theme" data-i18n="settings.theme.label">Theme</p>
-      <div class="am-paletten am-theme-wahl">
-        <label for="am-palette-family"><span data-i18n="settings.palette_family.label">Color family</span>
+      <div class="am-paletten">
+        <label for="am-palette-family" data-i18n="settings.palette_family.label">Color family</label>
+        <div class="am-theme-wahl">
           <select id="am-palette-family" class="eingabe">
             <option value="" disabled hidden data-i18n="settings.palette_family.placeholder">Choose a color family</option>
             <option value="lime" data-i18n="settings.palette_family.lime">Kalnor Lime</option><option value="ink" data-i18n="settings.palette_family.ink">Kalnor Ink</option><option value="coast" data-i18n="settings.palette_family.coast">Kalnor Coast</option><option value="sand" data-i18n="settings.palette_family.sand">Kalnor Sand</option><option value="forest" data-i18n="settings.palette_family.forest">Kalnor Forest</option><option value="copper" data-i18n="settings.palette_family.copper">Kalnor Copper</option><option value="berry" data-i18n="settings.palette_family.berry">Kalnor Berry</option><option value="lavender" data-i18n="settings.palette_family.lavender">Kalnor Lavender</option><option value="graphite" data-i18n="settings.palette_family.graphite">Kalnor Graphite</option><option value="cocoa" data-i18n="settings.palette_family.cocoa">Kalnor Cocoa</option>
           </select>
+          <button id="am-theme-cycle" class="knopf icon theme-mode" type="button" data-mode="dark" aria-label="Appearance mode: Dark" title="Appearance mode: Dark" data-i18n-title="html.theme.mode_dark" data-i18n-aria-label="html.theme.mode_dark"><svg class="mode-system" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"></rect><path d="M8 21h8m-4-4v4"></path></svg><svg class="mode-light" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg><svg class="mode-dark" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"></path></svg></button>
+        </div>
+      </div>
+      <div class="am-paletten">
+        <label for="am-saison"><span data-i18n="settings.seasonal.label">Seasonal effect</span>
+          <select id="am-saison" class="eingabe">
+            <option value="auto" data-i18n="settings.seasonal.auto">Auto (Winter / New Year)</option>
+            <option value="off" data-i18n="settings.seasonal.off">Off</option>
+            <option value="winter" data-i18n="settings.seasonal.winter">Winter (Preview)</option>
+            <option value="new_year" data-i18n="settings.seasonal.new_year">New Year's Eve (Preview)</option>
+          </select>
         </label>
-        <button id="am-theme-cycle" class="knopf icon theme-mode" type="button" data-mode="dark" aria-label="Appearance mode: Dark" title="Appearance mode: Dark" data-i18n-title="html.theme.mode_dark" data-i18n-aria-label="html.theme.mode_dark"><svg class="mode-system" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"></rect><path d="M8 21h8m-4-4v4"></path></svg><svg class="mode-light" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"></path></svg><svg class="mode-dark" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"></path></svg></button>
       </div>
       <p class="menue-titel" id="am-zonen" data-i18n="view_menu.zones">Zones</p>
       <div class="am-gruppe" role="group" aria-labelledby="am-zonen">
@@ -362,7 +397,9 @@
               <p data-sprache-status="c-prompt" class="feld-info sprache-status" role="status" hidden></p>
               <ul id="c-anhaenge" class="anhang-liste" aria-label="Attachments" data-i18n-aria-label="ui.attachments_aria" hidden></ul>
               <ul id="c-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
+              <ul id="c-kontext-refs" class="anhang-liste kontext-ref-liste" aria-label="Referenced conversations" data-i18n-aria-label="side_chat.refs_aria" hidden></ul>
               <div class="composer-fuss" role="group" aria-label="Prompt options" data-i18n-aria-label="html.composer.prompt_options">
+                <div class="composer-chips">
                 <button data-sprache-feld="c-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
                   <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
                   <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
@@ -431,12 +468,14 @@
                 <button id="c-mehr" class="cchip" type="button" title="Timeout, tools, and chains" data-i18n-title="html.composer.more_options_title">
                   <span id="c-mehr-text" class="cchip-text" data-i18n="html.composer.more_options">More options</span>
                 </button>
-                <span class="composer-abstand"></span>
+                </div>
+                <div class="composer-aktionen">
                 <span id="c-hinweis" class="composer-hinweis"></span>
                 <button id="c-senden" class="knopf primaer composer-senden" type="submit" disabled>
                   <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
                   <span class="knopf-text" data-i18n="html.common.send">Send</span>
                 </button>
+                </div>
               </div>
             </div>
             <div id="c-extern" class="anhang-extern" role="group" aria-label="Attachments to external API" data-i18n-aria-label="ui.external_attachments_aria" hidden>
@@ -635,13 +674,13 @@
 
         <div id="folge-box" class="folge-box" hidden>
           <div id="d-sprung" class="sprung-leiste">
-            <button id="d-antwort-anfang" class="unten-knopf" type="button" title="Jump to the start of the last reply" hidden data-i18n-title="html.run.jump_last_reply_title">
+            <button id="d-antwort-anfang" class="unten-knopf" type="button" title="Jump to the start of the last reply" aria-label="Last reply" hidden data-i18n-title="html.run.jump_last_reply_title" data-i18n-aria-label="html.run.last_reply">
               <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
-              <span class="knopf-text" data-i18n="html.run.last_reply">Last reply</span>
+              <span class="sr-only" data-i18n="html.run.last_reply">Last reply</span>
             </button>
-            <button id="d-unten" class="unten-knopf" type="button" hidden>
+            <button id="d-unten" class="unten-knopf" type="button" title="Jump to end" aria-label="Jump to end" hidden data-i18n-title="html.run.jump_end" data-i18n-aria-label="html.run.jump_end">
               <svg class="ico" aria-hidden="true"><use href="#i-down"></use></svg>
-              <span class="knopf-text" data-i18n="html.run.jump_end">Jump to end</span>
+              <span class="sr-only" data-i18n="html.run.jump_end">Jump to end</span>
             </button>
           </div>
           <div id="d-freigabe-karte" class="freigabe-karte" role="region" aria-label="Approval needed" data-i18n-aria-label="ui.approval_needed" hidden>
@@ -658,6 +697,51 @@
               <button id="fr-inline-nein" class="knopf gefahr klein-knopf" type="button" data-i18n="html.common.deny">Deny</button>
               <button id="fr-inline-details" class="knopf ghost klein-knopf" type="button">Details</button>
             </div>
+          </div>
+          <div id="elc-inline" class="freigabe-karte elc-karte" role="region" aria-label="MCP Connector Input" data-i18n-aria-label="elicitation.aria_label" hidden>
+            <div class="freigabe-karte-kopf">
+              <strong data-i18n="elicitation.title">Connector requests input</strong>
+              <span id="elc-inline-server" class="meta-chip mono"></span>
+            </div>
+            <p id="elc-inline-msg" class="elc-msg"></p>
+            <div id="elc-inline-fields" class="elc-fields"></div>
+            <p id="elc-inline-fehler" class="feld-fehler" role="alert"></p>
+            <div class="freigabe-karte-aktionen">
+              <button id="elc-inline-ja" class="knopf primaer klein-knopf" type="button" data-i18n="elicitation.submit">Submit</button>
+              <button id="elc-inline-nein" class="knopf gefahr klein-knopf" type="button" data-i18n="elicitation.decline">Decline</button>
+              <button id="elc-inline-abbrechen" class="knopf ghost klein-knopf" type="button" data-i18n="settings.desktop.cancel">Cancel</button>
+            </div>
+          </div>
+          <section id="side-chat-drawer" class="sc-drawer" aria-label="Side chat and independent review" data-i18n-aria-label="side_chat.drawer_aria" hidden>
+            <div class="sc-kopf">
+              <div class="segment" role="tablist" aria-label="Side modes" data-i18n-aria-label="side_chat.tabs_aria">
+                <button id="sc-tab-btw" class="segment-knopf aktiv" type="button" role="tab" aria-selected="true" data-i18n="side_chat.tab_btw">Side chat (/btw)</button>
+                <button id="sc-tab-rd" class="segment-knopf" type="button" role="tab" aria-selected="false" data-i18n="side_chat.tab_rd">Rubber-Duck (/rubber-duck)</button>
+              </div>
+              <div class="sc-kopf-aktionen">
+                <button id="sc-leeren" class="knopf ghost klein-knopf" type="button" hidden data-i18n="side_chat.clear">Clear</button>
+                <button id="sc-zu" class="knopf ghost icon klein-knopf" type="button" aria-label="Close" data-i18n-aria-label="ui.close">
+                  <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+            </div>
+            <div id="sc-rd-steuerung" class="sc-rd-steuerung" hidden>
+              <label for="sc-rd-backend" data-i18n="side_chat.rd_reviewer_label">Reviewer model</label>
+              <select id="sc-rd-backend" class="eingabe"></select>
+            </div>
+            <p id="sc-leer" class="feld-info"></p>
+            <ul id="sc-liste" class="sc-liste"></ul>
+            <p id="sc-status" class="feld-info" role="status"></p>
+            <form id="sc-form" class="sc-form" novalidate>
+              <label class="sr-only" for="sc-eingabe" data-i18n="side_chat.input_label">Side question or review focus</label>
+              <input id="sc-eingabe" class="eingabe" type="text" autocomplete="off">
+              <button id="sc-senden" class="knopf primaer klein-knopf" type="submit" data-i18n="side_chat.btw_ask">Ask /btw</button>
+            </form>
+          </section>
+          <div id="grill-me-banner" class="warnband grill-me-banner" role="status" hidden>
+            <span data-i18n="modes.grill_active">Grill-Me Q&amp;A interview active — answer the questions, then lock decisions.</span>
+            <button id="grill-me-umsetzen" class="knopf primaer klein-knopf" type="button" data-i18n="modes.grill_proceed">Lock decisions &amp; proceed</button>
+            <button id="grill-me-abbrechen" class="knopf ghost klein-knopf" type="button" data-i18n="ui.close">Close</button>
           </div>
           <div id="folge-queue-hinweis" class="warnband folge-queue-hinweis" role="status" hidden></div>
           <section id="folge-queue" class="folge-queue" aria-label="Queue" hidden data-i18n-aria-label="html.queue.label">
@@ -685,7 +769,9 @@
               <p data-sprache-status="folge-prompt" class="feld-info sprache-status" role="status" hidden></p>
               <ul id="folge-anhaenge" class="anhang-liste" aria-label="Attachments" data-i18n-aria-label="ui.attachments_aria" hidden></ul>
               <ul id="folge-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
+              <ul id="folge-kontext-refs" class="anhang-liste kontext-ref-liste" aria-label="Referenced conversations" data-i18n-aria-label="side_chat.refs_aria" hidden></ul>
               <div class="composer-fuss">
+                <div class="composer-chips">
                 <button data-sprache-feld="folge-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
                   <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
                   <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
@@ -697,6 +783,8 @@
                 <input id="folge-datei" type="file" multiple accept=".pdf,.txt,.md,.markdown,.csv,.json,.log,.png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" hidden>
                 <button id="folge-notiz-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Attach note" aria-label="Attach note" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-notiz" data-i18n-title="html.composer.attach_note" data-i18n-aria-label="html.composer.attach_note">@</button>
                 <button id="folge-befehl-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Commands and skills (/)" aria-label="Show commands" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-befehl" data-i18n-title="html.composer.commands_skills_slash" data-i18n-aria-label="html.composer.show_commands">/</button>
+                <button id="folge-btw-knopf" class="cchip" type="button" title="Parallel side chat (/btw)" data-i18n-title="side_chat.btw_btn_title"><span class="cchip-text" data-i18n="side_chat.btw_btn">/btw</span></button>
+                <button id="folge-rd-knopf" class="cchip" type="button" title="Independent 2nd-model review (/rubber-duck)" data-i18n-title="side_chat.rd_btn_title"><span class="cchip-text" data-i18n="side_chat.rd_btn">/rubber-duck</span></button>
                 <button id="folge-arbeitsraum" class="cchip folge-arbeitsraum" type="button" title="Workspace folder of this conversation — click to start a new conversation in another folder" data-i18n-title="ui.workspace_folder_switch_title" hidden>
                   <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
                   <span id="folge-arbeitsraum-text" class="cchip-text"></span>
@@ -713,7 +801,8 @@
                 <input id="folge-agent" class="eingabe folge-agent" type="text" list="agy-agents-liste" placeholder="agy profile (default)" data-i18n-placeholder="composer.agy_agent_placeholder" title="Optional Antigravity agent profile (agy --agent). Leave empty for the default agent." data-i18n-title="composer.agy_agent_title" aria-label="Antigravity agent profile (optional)" data-i18n-aria-label="composer.agy_agent_aria" maxlength="64" hidden>
                 <label class="sr-only" for="folge-zugriff" data-i18n="html.common.access">Access</label>
                 <select id="folge-zugriff" class="eingabe" hidden></select>
-                <span class="composer-abstand"></span>
+                </div>
+                <div class="composer-aktionen">
                 <span id="folge-hinweis" class="composer-hinweis"></span>
                 <button id="folge-unterbrechen" class="knopf gefahr composer-stopp" type="button" hidden>
                   <svg class="ico" aria-hidden="true"><use href="#i-stop"></use></svg>
@@ -723,6 +812,7 @@
                   <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
                   <span class="knopf-text" data-i18n="html.common.send">Send</span>
                 </button>
+                </div>
               </div>
               <p id="folge-abschnitt-hinweis" class="folge-abschnitt-hinweis" hidden data-i18n="ui.new_section_context">New section with conversation context</p>
             </div>
@@ -802,6 +892,19 @@
                 </div>
                 <div class="ein-steuer"><input id="ein-senden-strg" class="ein-schalter" type="checkbox" role="switch" aria-describedby="ein-senden-info"></div>
               </div>
+              <div class="ein-zeile">
+                <div class="ein-text">
+                  <label class="ein-name" for="ein-sprache-modus" data-i18n="settings.speech.label">Voice input &amp; Push-to-Talk</label>
+                  <p id="ein-sprache-info" class="ein-hilfe" role="status"></p>
+                </div>
+                <div class="ein-steuer">
+                  <select id="ein-sprache-modus" class="eingabe">
+                    <option value="auto" data-i18n="settings.speech.auto">Auto (local whisper.cpp or Browser Speech)</option>
+                    <option value="local" data-i18n="settings.speech.local">Local whisper.cpp only</option>
+                    <option value="browser" data-i18n="settings.speech.browser">Browser Web Speech API</option>
+                  </select>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -845,11 +948,35 @@
               </div>
               <div class="ein-zeile">
                 <div class="ein-text">
+                  <label class="ein-name" for="ein-saison" data-i18n="settings.seasonal.label">Seasonal effect</label>
+                  <p class="ein-hilfe" data-i18n="settings.seasonal.help">Subtle canvas overlay above the composer (Winter snow, village &amp; sleigh Dec 1 - Jan 6; New Year's Eve sparks Dec 31 - Jan 1). Respects reduced motion and pauses in background tabs.</p>
+                </div>
+                <div class="ein-steuer">
+                  <select id="ein-saison" class="eingabe">
+                    <option value="auto" data-i18n="settings.seasonal.auto">Auto (Winter / New Year)</option>
+                    <option value="off" data-i18n="settings.seasonal.off">Off</option>
+                    <option value="winter" data-i18n="settings.seasonal.winter">Winter (Preview)</option>
+                    <option value="new_year" data-i18n="settings.seasonal.new_year">New Year's Eve (Preview)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="ein-zeile">
+                <div class="ein-text">
                   <label class="ein-name" for="ein-mitteilung" data-i18n="settings.notifications.label">Desktop notifications</label>
                   <p class="ein-hilfe" id="ein-mitteilung-hilfe" data-i18n="settings.notifications.help">Notifies on finished conversations and pending approvals while the tab is in the background.</p>
                   <p id="ein-mitteilung-info" class="ein-status" role="status" aria-live="polite"></p>
                 </div>
                 <div class="ein-steuer"><input id="ein-mitteilung" class="ein-schalter" type="checkbox" role="switch" aria-describedby="ein-mitteilung-hilfe"></div>
+              </div>
+              <div id="ein-remote-zeile" class="ein-zeile">
+                <div class="ein-text">
+                  <span class="ein-name" data-i18n="settings.remote.label">Mobile PWA over LAN / Tailscale</span>
+                  <p id="ein-remote-status" class="ein-hilfe"></p>
+                  <p id="ein-remote-link-aus" class="ein-status mono" role="status" hidden></p>
+                </div>
+                <div class="ein-steuer">
+                  <button id="ein-remote-link-knopf" class="knopf klein-knopf" type="button" hidden data-i18n="settings.remote.create_link">Create mobile login link</button>
+                </div>
               </div>
             </div>
           </section>
@@ -974,6 +1101,7 @@
           <section id="konfig-orte" class="ein-gruppe" aria-label="Storage locations" data-i18n-aria-label="html.settings.storage_locations"></section>
           <section id="konfig-wissen" class="ein-gruppe" aria-label="Knowledge base and sync" data-i18n-aria-label="html.settings.knowledge_sync"></section>
           <section id="konfig-schluessel" class="ein-gruppe" aria-label="Keys and API credentials" data-i18n-aria-label="ui.secrets_api_keys_aria"></section>
+          <section id="konfig-bundles" class="ein-gruppe" aria-label="Plugin &amp; Connector Bundles" data-i18n-aria-label="bundles.title"></section>
           <section id="konfig-mcps" class="ein-gruppe" aria-label="MCP servers" data-i18n-aria-label="settings.config.mcps_title"></section>
           <section id="konfig-skills" class="ein-gruppe" aria-label="Skills"></section>
           <datalist id="konfig-mcp-secrets-list"></datalist>
@@ -1431,6 +1559,7 @@
             <div><dt data-i18n="html.common.output">Output</dt><dd id="d-ausgabe" class="zahl">–</dd><dd id="d-ausgabe-unter" class="unter"></dd></div>
             <div><dt data-i18n="html.common.tokens_per_sec">Tokens per second</dt><dd id="d-tps" class="zahl">–</dd></div>
           </dl>
+          <section id="d-context-doctor" class="doctor-karte" aria-label="Context &amp; Cache Doctor" data-i18n-aria-label="doctor.title" hidden></section>
             </div>
           </div>
         </section>

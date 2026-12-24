@@ -95,6 +95,58 @@ impl AbbruchHandle {
         self.0.load(Ordering::SeqCst)
     }
 }
+/// Structured user-input request sent by an MCP server via `elicitation/create`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ElicitationRequest {
+    /// Human-readable prompt explaining what input is requested.
+    pub message: String,
+    /// JSON Schema (`type: "object"`) describing the requested fields.
+    #[serde(rename = "requestedSchema", default)]
+    pub requested_schema: Value,
+}
+
+/// User response to an MCP `elicitation/create` request.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ElicitationResponse {
+    /// One of `"accept"`, `"decline"`, or `"cancel"`.
+    pub action: String,
+    /// Structured response fields when `action == "accept"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<Value>,
+}
+
+impl ElicitationResponse {
+    /// Declines an elicitation request without supplying data.
+    #[must_use]
+    pub fn decline() -> Self {
+        Self {
+            action: "decline".to_owned(),
+            content: None,
+        }
+    }
+
+    /// Cancels an elicitation request.
+    #[must_use]
+    pub fn cancel() -> Self {
+        Self {
+            action: "cancel".to_owned(),
+            content: None,
+        }
+    }
+
+    /// Accepts an elicitation request with validated structured content.
+    #[must_use]
+    pub fn accept(content: Value) -> Self {
+        Self {
+            action: "accept".to_owned(),
+            content: Some(content),
+        }
+    }
+}
+
+/// Callback invoked synchronously when an MCP server sends `elicitation/create`.
+pub type ElicitationHandler = Arc<dyn Fn(&ElicitationRequest) -> ElicitationResponse + Send + Sync>;
+
 /// Zeitgrenzen und optionaler Trampolin-Handschlag fuer den MCP-Client.
 #[derive(Clone)]
 pub struct Optionen {
@@ -105,6 +157,8 @@ pub struct Optionen {
     /// Zeile, die ein vorgeschaltetes Trampolin vor dem Start des Servers auf
     /// stdout schreibt; sie wird gelesen, geprueft und verworfen.
     pub handschlag: Option<String>,
+    /// Optionaler Handler fuer MCP-Elicitation (`elicitation/create`).
+    pub elicitation: Option<ElicitationHandler>,
 }
 impl Default for Optionen {
     fn default() -> Self {
@@ -112,6 +166,7 @@ impl Default for Optionen {
             frist: Duration::from_secs(60),
             beenden_frist: Duration::from_millis(500),
             handschlag: None,
+            elicitation: None,
         }
     }
 }
@@ -150,6 +205,7 @@ enum Transport {
         kind: Child,
         stdin: Arc<Mutex<Option<std::process::ChildStdin>>>,
         diagnose: Arc<Mutex<Vec<u8>>>,
+        in_elicitation: Arc<AtomicBool>,
     },
     Http {
         url: String,
@@ -190,69 +246,25 @@ impl Client {
         let stdin = kind.stdin.take().ok_or(Fehler::Beendet)?;
         let stdout = kind.stdout.take().ok_or(Fehler::Beendet)?;
         let stderr = kind.stderr.take().ok_or(Fehler::Beendet)?;
-        let diagnose = Arc::new(Mutex::new(Vec::new()));
-        let d = diagnose.clone();
-        thread::spawn(move || {
-            let mut r = stderr;
-            let mut b = [0; 1024];
-            while let Ok(n) = r.read(&mut b) {
-                if n == 0 {
-                    break;
-                }
-                if let Ok(mut v) = d.lock() {
-                    let frei = 4096_usize.saturating_sub(v.len());
-                    v.extend_from_slice(&b[..n.min(frei)]);
-                }
-            }
-        });
+        let diagnose = spawn_stderr_drain(stderr);
         let stdin = Arc::new(Mutex::new(Some(stdin)));
-        let writer_stdin = stdin.clone();
         let (tx, rx) = mpsc::sync_channel::<Auftrag>(1);
-        let handschlag = optionen.handschlag.clone();
-        thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            if let Some(erwartet) = handschlag {
-                match lese_zeile(&mut reader) {
-                    Ok(zeile) if zeile == erwartet.as_bytes() => {}
-                    _ => return,
-                }
-            }
-            while let Ok(a) = rx.recv() {
-                let result = (|| {
-                    {
-                        let mut guard = writer_stdin.lock().map_err(|_| Fehler::Beendet)?;
-                        let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
-                        writer.write_all(a.text.as_bytes())?;
-                        writer.write_all(b"\n")?;
-                        writer.flush()?;
-                    }
-                    if !a.antwort {
-                        return Ok(None);
-                    }
-                    loop {
-                        let line = lese_zeile(&mut reader)?;
-                        let v: Value = serde_json::from_slice(&line)?;
-                        if v.get("id").is_some() {
-                            return Ok(Some(v));
-                        }
-                        if v.get("method").is_none() {
-                            return Err(Fehler::Protokoll("message missing id or method".into()));
-                        }
-                    }
-                })();
-                let fehler = result.is_err();
-                let _ = a.kanal.send(result);
-                if fehler {
-                    break;
-                }
-            }
-        });
+        let in_elicitation = Arc::new(AtomicBool::new(false));
+        spawn_stdio_worker(
+            stdout,
+            stdin.clone(),
+            rx,
+            optionen.handschlag.clone(),
+            optionen.elicitation.clone(),
+            in_elicitation.clone(),
+        );
         Ok(Self {
             transport: Transport::Stdio {
                 kanal: Some(tx),
                 kind,
                 stdin,
                 diagnose,
+                in_elicitation,
             },
             optionen,
             abbruch,
@@ -335,7 +347,19 @@ impl Client {
     }
     fn initialisieren_schritte(&mut self, ende: Option<Instant>) -> Result<(), Fehler> {
         self.restzeit(ende)?;
-        let result=self.anfrage("initialize",json!({"protocolVersion":PROTOKOLL,"capabilities":{},"clientInfo":{"name":"kalnor","version":env!("CARGO_PKG_VERSION")}}));
+        let capabilities = if self.optionen.elicitation.is_some() {
+            json!({"elicitation": {}})
+        } else {
+            json!({})
+        };
+        let result = self.anfrage(
+            "initialize",
+            json!({
+                "protocolVersion": PROTOKOLL,
+                "capabilities": capabilities,
+                "clientInfo": {"name": "kalnor", "version": env!("CARGO_PKG_VERSION")}
+            }),
+        );
         let result = result?;
         let version = result
             .get("protocolVersion")
@@ -493,8 +517,12 @@ impl Client {
             return Err(Fehler::ZuGross);
         }
         let (tx, rx) = mpsc::sync_channel(1);
-        let http = match &mut self.transport {
-            Transport::Stdio { kanal, .. } => {
+        let (http, in_elicitation) = match &mut self.transport {
+            Transport::Stdio {
+                kanal,
+                in_elicitation,
+                ..
+            } => {
                 kanal
                     .as_ref()
                     .ok_or(Fehler::Beendet)?
@@ -504,7 +532,7 @@ impl Client {
                         kanal: tx,
                     })
                     .map_err(|_| Fehler::Beendet)?;
-                false
+                (false, Some(in_elicitation.clone()))
             }
             Transport::Http {
                 url,
@@ -530,16 +558,26 @@ impl Client {
                         .map(|(v, s)| Some(json!({"wert":v,"session":s}))),
                     );
                 });
-                true
+                (true, None)
             }
         };
-        let beginn = Instant::now();
+        let mut verstrichen = Duration::ZERO;
+        let mut letzter_tick = Instant::now();
         loop {
             if self.abbruch.abgebrochen() {
                 self.beenden();
                 return Err(Fehler::Abgebrochen);
             }
-            if beginn.elapsed() >= self.optionen.frist {
+            let jetzt = Instant::now();
+            let pausiert = in_elicitation
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::SeqCst));
+            if !pausiert {
+                verstrichen =
+                    verstrichen.saturating_add(jetzt.saturating_duration_since(letzter_tick));
+            }
+            letzter_tick = jetzt;
+            if verstrichen >= self.optionen.frist {
                 self.beenden();
                 return Err(Fehler::Frist);
             }
@@ -601,6 +639,146 @@ impl Drop for Client {
         self.beenden()
     }
 }
+fn spawn_stderr_drain(mut stderr: std::process::ChildStderr) -> Arc<Mutex<Vec<u8>>> {
+    let diagnose = Arc::new(Mutex::new(Vec::new()));
+    let d = diagnose.clone();
+    thread::spawn(move || {
+        let mut b = [0; 1024];
+        while let Ok(n) = stderr.read(&mut b) {
+            if n == 0 {
+                break;
+            }
+            if let Ok(mut v) = d.lock() {
+                let frei = 4096_usize.saturating_sub(v.len());
+                v.extend_from_slice(&b[..n.min(frei)]);
+            }
+        }
+    });
+    diagnose
+}
+
+struct ElicitationGuard(Arc<AtomicBool>);
+impl Drop for ElicitationGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn handle_stdio_server_request(
+    v: &Value,
+    req_id: &Value,
+    method: &str,
+    elicitation: Option<&ElicitationHandler>,
+    in_elicitation: &Arc<AtomicBool>,
+) -> Value {
+    if method != "elicitation/create" {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": { "code": -32601, "message": "Method not found" },
+        });
+    }
+    match (elicitation, v.get("params")) {
+        (Some(handler), Some(params)) => {
+            match serde_json::from_value::<ElicitationRequest>(params.clone()) {
+                Ok(req) => {
+                    in_elicitation.store(true, Ordering::SeqCst);
+                    let _guard = ElicitationGuard(in_elicitation.clone());
+                    let resp = handler(&req);
+                    drop(_guard);
+                    json!({ "jsonrpc": "2.0", "id": req_id, "result": resp })
+                }
+                Err(_) => json!({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": { "code": -32602, "message": "Invalid elicitation params" },
+                }),
+            }
+        }
+        (None, _) => json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": ElicitationResponse::decline(),
+        }),
+        (_, None) => json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": { "code": -32602, "message": "Missing elicitation params" },
+        }),
+    }
+}
+
+fn write_stdio_line(
+    stdin: &Arc<Mutex<Option<std::process::ChildStdin>>>,
+    text: &str,
+) -> Result<(), Fehler> {
+    let mut guard = stdin.lock().map_err(|_| Fehler::Beendet)?;
+    let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
+    writer.write_all(text.as_bytes())?;
+    writer.write_all(b"\n")?;
+    writer.flush()?;
+    Ok(())
+}
+
+fn spawn_stdio_worker(
+    stdout: std::process::ChildStdout,
+    writer_stdin: Arc<Mutex<Option<std::process::ChildStdin>>>,
+    rx: mpsc::Receiver<Auftrag>,
+    handschlag: Option<String>,
+    elicitation: Option<ElicitationHandler>,
+    in_elicitation: Arc<AtomicBool>,
+) {
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        if let Some(erwartet) = handschlag {
+            match lese_zeile(&mut reader) {
+                Ok(zeile) if zeile == erwartet.as_bytes() => {}
+                _ => return,
+            }
+        }
+        while let Ok(a) = rx.recv() {
+            let result = (|| {
+                write_stdio_line(&writer_stdin, &a.text)?;
+                if !a.antwort {
+                    return Ok(None);
+                }
+                loop {
+                    let line = lese_zeile(&mut reader)?;
+                    let v: Value = serde_json::from_slice(&line)?;
+                    if let (Some(req_id), Some(method)) =
+                        (v.get("id"), v.get("method").and_then(Value::as_str))
+                    {
+                        let reply = handle_stdio_server_request(
+                            &v,
+                            req_id,
+                            method,
+                            elicitation.as_ref(),
+                            &in_elicitation,
+                        );
+                        let text = serde_json::to_string(&reply)?;
+                        if text.len() > NACHRICHT_MAX {
+                            return Err(Fehler::ZuGross);
+                        }
+                        write_stdio_line(&writer_stdin, &text)?;
+                        continue;
+                    }
+                    if v.get("id").is_some() {
+                        return Ok(Some(v));
+                    }
+                    if v.get("method").is_none() {
+                        return Err(Fehler::Protokoll("message missing id or method".into()));
+                    }
+                }
+            })();
+            let fehler = result.is_err();
+            let _ = a.kanal.send(result);
+            if fehler {
+                break;
+            }
+        }
+    });
+}
+
 fn lese_zeile(reader: &mut impl BufRead) -> Result<Vec<u8>, Fehler> {
     let mut b = Vec::new();
     loop {

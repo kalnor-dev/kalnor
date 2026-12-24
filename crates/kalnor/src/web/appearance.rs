@@ -17,6 +17,7 @@ pub(super) async fn lesen(State(state): State<AppState>) -> Response {
             "theme": appearance.theme,
             "palette_light": appearance.palette_light,
             "palette_dark": appearance.palette_dark,
+            "seasonal_effect": appearance.seasonal_effect,
             "configured": configured,
         }))
         .into_response(),

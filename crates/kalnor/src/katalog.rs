@@ -671,7 +671,7 @@ impl Katalog {
                     .and_then(Value::as_str)
                     .ok_or("command missing")
                     .map_err(str::to_owned)
-                    .and_then(&ersetzen)?;
+                    .and_then(ersetzen)?;
                 let mut cmd = if let Some((programm, cgroup)) = beitritt {
                     let mut cmd = Command::new(programm);
                     cmd.arg(kalnor_runner::TRAMPOLIN_MARKER)
@@ -718,7 +718,7 @@ impl Katalog {
                     .and_then(Value::as_str)
                     .ok_or("url missing")
                     .map_err(str::to_owned)
-                    .and_then(&ersetzen)?;
+                    .and_then(ersetzen)?;
                 let mut headers = Vec::new();
                 if let Some(map) = e.get("headers").and_then(Value::as_object) {
                     for (name, value) in map {
