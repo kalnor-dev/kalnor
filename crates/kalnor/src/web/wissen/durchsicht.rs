@@ -191,12 +191,12 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
     let geaendert = zusatz.seit_bestaetigung_geaendert(n);
     let mut gruende: Vec<(&str, String)> = Vec::new();
     if n.widerspruch {
-        gruende.push(("conflict", "Widerspruch offen".into()));
+        gruende.push(("conflict", "Open conflict".into()));
     }
     if geaendert {
         let seit = zusatz
             .bestaetigt_am(n)
-            .map(|d| format!(" am {}", datum_de(&d)))
+            .map(|d| format!(" on {}", datum_de(&d)))
             .unwrap_or_default();
         gruende.push(("changed", format!("Modified since your confirmation{seit}")));
     }
@@ -205,8 +205,8 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
         gruende.push((
             "stale",
             format!(
-                "Review date overdue since {}",
-                mehrzahl(tage as usize, "Tag", "Tagen")
+                "Review date overdue by {}",
+                mehrzahl(tage as usize, "day", "days")
             ),
         ));
     }
@@ -235,17 +235,14 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
         .collect::<BTreeSet<_>>()
         .len();
     if tot > 0 {
-        hinweise.push(format!(
-            "{} ins Leere",
-            if tot == 1 {
-                "1 link leads".to_owned()
-            } else {
-                format!("{tot} links lead")
-            }
-        ));
+        hinweise.push(if tot == 1 {
+            "1 broken link".to_owned()
+        } else {
+            format!("{tot} broken links")
+        });
     }
     if n.widerspruch {
-        hinweise.push("Widerspruch offen".into());
+        hinweise.push("Open conflict".into());
     }
     if !n.kopf_fehler.is_empty() {
         hinweise.push("Incomplete frontmatter".into());

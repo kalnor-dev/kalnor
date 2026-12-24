@@ -1402,7 +1402,7 @@ fn cwd_mit_geschuetztem_pfad_wird_mit_grund_abgelehnt() {
         );
         assert_eq!(antwort.status().as_u16(), 400, "{}", ziel.display());
         let text = antwort.body_mut().read_to_string().expect("Koerper");
-        assert!(text.contains("geschützten Daten"), "{text}");
+        assert!(text.contains("protected data"), "{text}");
         assert!(
             text.contains("cwd"),
             "das Feld cwd wird im Dialog markiert: {text}"
@@ -1491,7 +1491,7 @@ fn verzeichnisse_filtern_markieren_und_pruefen_die_auswahl() {
         let url = format!("/api/folders?path={pfad}");
         let antwort = get_cookie(&server, &cookie, &url);
         assert_eq!(antwort.status().as_u16(), 400, "Pfad {pfad}");
-        assert_eq!(json_antwort(antwort)["error"], "Verzeichnis ungültig");
+        assert_eq!(json_antwort(antwort)["error"], "Invalid directory");
     }
     server.stoppen();
 }
@@ -4477,7 +4477,7 @@ fn lokale_server_anlegen_und_entfernen_stehen_im_audit() {
     let zeilen = audit_zeilen(&daten);
     assert!(audit_lokal_zeile(&zeilen, "local_remove", "ok", "s1").is_some());
     let z = audit_lokal_zeile(&zeilen, "local_remove", "rejected", "nix").expect("Audit 404");
-    assert_eq!(z["reason"], "Server nicht in der Konfiguration");
+    assert_eq!(z["reason"], "Server not in configuration");
     // Fehlerfall: unlesbare Konfigurationsdatei.
     fs::write(konfig.join("local-servers.json"), "kaputt").unwrap();
     // Eine ungueltige Datei wird nie ueberschrieben: 400 `config_invalid` (Abschnitt 4.4).
@@ -5743,7 +5743,7 @@ fn llama_web_antworten_enthalten_keine_pfade_oder_freitexte() {
     assert_eq!(r.status().as_u16(), 202);
     let z = auf_zustand_warten(&server, &cookie, "done");
     let t = z["result"]["results"].to_string();
-    assert!(t.contains("Messung unvollständig"), "{t}");
+    assert!(t.contains("Measurement incomplete"), "{t}");
     let mut z2 = z.clone();
     z2["result"]["results"][0]["model"] = Value::Null;
     z2["result"]["results"][0]["settings"] = Value::Null;
@@ -9725,7 +9725,7 @@ fn ketten_start_auf_reserviertem_ordner_ist_409_chain_reserved() {
     let wert = json_antwort(antwort);
     assert_eq!(wert["reason"], "chain_reserved");
     assert_eq!(wert["chain_run_id"], kette);
-    assert!(wert["error"].as_str().unwrap_or("").contains("Kette"));
+    assert!(wert["error"].as_str().unwrap_or("").contains("chain"));
     // Auch ein Schreiblauf wird abgelehnt (bestehendes Verhalten), ein Lauf nur lesend nicht geprueft.
     server.stoppen();
 }
@@ -11733,7 +11733,7 @@ fn backends_startable_folgt_bei_claude_und_codex_der_pfad_aufloesung() {
     assert_eq!(finde("claude")["startable"], true);
     // codex zeigt im Test auf einen Pfad ohne Programm.
     assert_eq!(finde("codex")["startable"], false);
-    assert_eq!(finde("codex")["reason"], "codex-Programm nicht gefunden");
+    assert_eq!(finde("codex")["reason"], "codex program not found");
     server.stoppen();
     let mut server = server_starten(
         &daten,
@@ -11749,7 +11749,7 @@ fn backends_startable_folgt_bei_claude_und_codex_der_pfad_aufloesung() {
         .find(|b| b["backend"] == "claude")
         .unwrap();
     assert_eq!(claude["startable"], false);
-    assert_eq!(claude["reason"], "claude-Programm nicht gefunden");
+    assert_eq!(claude["reason"], "claude program not found");
     server.stoppen();
 }
 
@@ -12561,7 +12561,7 @@ fn allgemein_ort_in_geschuetztem_pfad_wird_abgelehnt() {
     );
     assert_eq!(antwort.status().as_u16(), 400);
     let text = antwort.body_mut().read_to_string().expect("Koerper");
-    assert!(text.contains("geschützten Daten"), "{text}");
+    assert!(text.contains("protected data"), "{text}");
     assert!(!konfig.join("allgemein").exists());
     assert!(!argumente.exists());
     server.stoppen();
@@ -12648,7 +12648,7 @@ fn recherche_ohne_projekt_ist_standardmaessig_aus_und_folgt_den_regeln() {
     );
     let aus = start(serde_json::json!({}));
     assert_eq!(aus.status().as_u16(), 403);
-    assert!(koerper(aus).contains("ausgeschaltet"));
+    assert!(koerper(aus).contains("disabled"));
     assert!(!argumente.exists() && !home.join("Gespraeche").exists());
     // Umschalten: nur mit X-Kalnor/Origin, strenges Formular, Audit; general_dir bleibt.
     let ohne_origin = post_json_ohne_origin(&server, &cookie, "/api/settings/research");
@@ -12692,17 +12692,17 @@ fn recherche_ohne_projekt_ist_standardmaessig_aus_und_folgt_den_regeln() {
     let anhang =
         start(serde_json::json!({"attachments": ["att_00000000000000000000000000000001"]}));
     assert_eq!(anhang.status().as_u16(), 400);
-    assert!(koerper(anhang).contains("Anhänge und Recherche"));
+    assert!(koerper(anhang).contains("Attachments and browser research"));
     let projekt = start(serde_json::json!({"cwd": cwd}));
     assert_eq!(projekt.status().as_u16(), 400);
-    assert!(koerper(projekt).contains("ohne Projekt"));
+    assert!(koerper(projekt).contains("without a project"));
     let werkzeug = start(serde_json::json!({"mcp": ["playwrightIsolated"]}));
     assert_eq!(werkzeug.status().as_u16(), 400);
     let skills = start(serde_json::json!({"skills": "all"}));
     assert_eq!(skills.status().as_u16(), 400);
     let provider = start(serde_json::json!({"backend": "deepseek"}));
     assert_eq!(provider.status().as_u16(), 400);
-    assert!(koerper(provider).contains("claude und codex"));
+    assert!(koerper(provider).contains("claude and codex"));
     let lesen = start(serde_json::json!({"access": "read", "cwd": null}));
     assert_eq!(lesen.status().as_u16(), 400);
     // none bleibt ohne Recherche keine Werkzeuge, auch bei eingeschalteter Einstellung.
@@ -12830,7 +12830,7 @@ fn recherche_folgeauftrag_erbt_nur_vom_vorlauf_und_nie_mit_anhaengen() {
         serde_json::json!({"prompt": "z", "attachments": ["att_00000000000000000000000000000001"]}),
     );
     assert_eq!(anhang.status().as_u16(), 400);
-    assert!(koerper(anhang).contains("Anhänge und Recherche"));
+    assert!(koerper(anhang).contains("Attachments and browser research"));
     assert!(!argumente.exists());
     // Mitten im Gespraech (Vorlauf ohne Recherche) einschalten: abgelehnt; ohne Angabe: kein Browser.
     let mitten = folge(
@@ -13055,7 +13055,7 @@ fn anhang_upload_text_pdf_und_ablehnungen() {
         json_antwort(antwort)["error"]
             .as_str()
             .expect("Fehler")
-            .contains("zu lang")
+            .contains("too long")
     );
     server.stoppen();
 }
@@ -13125,7 +13125,7 @@ fn auftrag_mit_anhang_geht_per_stdin_und_wird_verbraucht() {
         json_antwort(nochmal)["error"]
             .as_str()
             .expect("Fehler")
-            .contains("unbekannt oder abgelaufen")
+            .contains("unknown or expired")
     );
 
     // Ohne Anhaenge bleibt der Prompt ein Argument nach "--".
@@ -13177,7 +13177,7 @@ fn anhaenge_grenzen_und_externe_bestaetigung() {
         "/api/runs",
         serde_json::json!({"backend":"deepseek","cwd":cwd,"prompt":"x","access":"none","attachments":ids,"attachments_external_ok":true}),
     ));
-    assert!(meldung.contains("zusammen 300000 Zeichen"), "{meldung}");
+    assert!(meldung.contains("total 300000 characters"), "{meldung}");
     // Zwei davon: 200000 Zeichen gehen bei Providern, nicht bei claude (Argumentgrenze).
     let zwei = &ids[..2];
     let meldung = fehler(post_json(
@@ -13186,7 +13186,7 @@ fn anhaenge_grenzen_und_externe_bestaetigung() {
         "/api/runs",
         serde_json::json!({"backend":"claude","cwd":cwd,"prompt":"x","access":"none","attachments":zwei}),
     ));
-    assert!(meldung.contains("Kommandozeile"), "{meldung}");
+    assert!(meldung.contains("command line"), "{meldung}");
     // Extern ohne Bestaetigung: 400; mit Bestaetigung geht es.
     let klein = hoch("k.txt", "klein");
     let meldung = fehler(post_json(
@@ -13196,7 +13196,7 @@ fn anhaenge_grenzen_und_externe_bestaetigung() {
         serde_json::json!({"backend":"deepseek","cwd":cwd,"prompt":"x","access":"none","attachments":[klein]}),
     ));
     assert!(
-        meldung.contains("externe API") && meldung.contains("deepseek"),
+        meldung.contains("external API") && meldung.contains("deepseek"),
         "{meldung}"
     );
     let ok = post_json(
@@ -14046,7 +14046,7 @@ fn wissen_schreiben_lehnt_bei_fremdem_zweig_und_offenen_aenderungen_ab() {
     assert_eq!(status, 423, "{a}");
     assert_eq!(a["code"], "repo_branch");
     assert!(a["error"].as_str().unwrap().contains("feat/anderes"), "{a}");
-    assert!(a["error"].as_str().unwrap().contains("später erneut"));
+    assert!(a["error"].as_str().unwrap().contains("retry later"));
     // Auch Festhalten und Bestaetigen lehnen ab.
     let (status, _) = post_status(
         &server,
@@ -14545,17 +14545,16 @@ fn wissen_durchsicht_portion_hinweise_und_spaeter() {
     let items = r["items"].as_array().unwrap();
     assert_eq!(items.len(), 1 + 10, "Widerspruch plus Portion");
     assert_eq!(items[0]["id"], LOGS, "Widerspruch zuerst");
-    assert_eq!(items[0]["why"], "Widerspruch offen");
+    assert_eq!(items[0]["why"], "Open conflict");
     let hinweise = items[0]["hints"].as_array().unwrap();
     let h: Vec<&str> = hinweise.iter().map(|x| x.as_str().unwrap()).collect();
     assert!(
-        h.iter()
-            .any(|x| x.starts_with("Prüfdatum seit ") && x.contains("überschritten")),
+        h.iter().any(|x| x.starts_with("Review date overdue by ")),
         "{h:?}"
     );
-    assert!(h.contains(&"1 Verweis führt ins Leere"), "{h:?}");
-    assert!(h.contains(&"Widerspruch offen"));
-    assert_eq!(items[1]["why"], "Entwurf, noch nie bestätigt");
+    assert!(h.contains(&"1 broken link"), "{h:?}");
+    assert!(h.contains(&"Open conflict"));
+    assert_eq!(items[1]["why"], "Draft, never confirmed");
     // Die Reihenfolge im Rest: aelteste zuerst.
     assert_eq!(items[1]["id"], "private/inbox/alt-1.md");
     assert_eq!(r["line"]["stock"], 10);
@@ -18147,7 +18146,7 @@ fn folge_interrupt_bricht_lauf_ab_und_startet_sofort_ohne_queue_stoerung() {
     let ersatz = json_antwort(get_cookie(&server, &cookie, &format!("/api/runs/{run2}")));
     assert_eq!(
         ersatz["task"],
-        format!("langsam:1000:{stream}\n\nErgänzung:\nBitte auch die Tests prüfen.")
+        format!("langsam:1000:{stream}\n\nSupplement:\nBitte auch die Tests prüfen.")
     );
     thread::sleep(Duration::from_millis(200));
 
