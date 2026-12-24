@@ -172,8 +172,8 @@ async fn hochladen(State(zustand): State<AppState>, kopf: HeaderMap, koerper: Bo
         return fehler(
             &zustand,
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Anhang über dem Limit",
-            "Die Datei ist größer als 10 MB.",
+            "Attachment exceeds limit",
+            "File is larger than 10 MB.",
         );
     };
     let name = kopf
@@ -187,7 +187,7 @@ async fn hochladen(State(zustand): State<AppState>, kopf: HeaderMap, koerper: Bo
             &zustand,
             StatusCode::BAD_REQUEST,
             "Anhang leer",
-            "Die Datei ist leer.",
+            "File is empty.",
         );
     }
     let pdf_vision = kopf
@@ -245,13 +245,13 @@ fn bild_anhang_speichern(
     let unsupported = |m: String| (StatusCode::UNSUPPORTED_MEDIA_TYPE, m);
     if bilder::mime_aus_inhalt(bytes).is_none() {
         return Err(unsupported(
-            "Bildformat nicht unterstützt. Erlaubt sind PNG, JPEG, WebP und GIF.".to_owned(),
+            "Image format not supported. Allowed: PNG, JPEG, WebP, and GIF.".to_owned(),
         ));
     }
     if bytes.len() > BILD_MAX_BYTES {
         return Err((
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Das Bild ist größer als 5 MiB.".to_owned(),
+            "Image is larger than 5 MiB.".to_owned(),
         ));
     }
     let (bereinigt, mime, ext) = bilder::bereinigen(bytes).map_err(bad)?;
@@ -362,7 +362,7 @@ fn anhang_metadaten_schreiben(
         vorschau(&text)
     } else {
         format!(
-            "[PDF: {} Seite(n) als Bild für Vision vorbereitet]",
+            "[PDF: {} page(s) prepared as images for vision]",
             rendered_page_ids.len()
         )
     };
@@ -461,7 +461,7 @@ fn speichern_mit_optionen(
     if text.trim().is_empty() && rendered_page_ids.is_empty() {
         let _ = fs::remove_file(&orig);
         return Err(bad(
-            "Die Datei enthält keinen Text (bei Scans fehlt die Texterkennung).".to_owned(),
+            "The file contains no text (OCR is missing for scans).".to_owned()
         ));
     }
     let zeichen = text.chars().count();
@@ -469,7 +469,7 @@ fn speichern_mit_optionen(
         let _ = fs::remove_file(&orig);
         seiten_bilder_aufraeumen(&dir, &rendered_page_ids);
         return Err(bad(format!(
-            "Der Text ist zu lang: {zeichen} Zeichen, erlaubt sind höchstens {MAX_GESAMT_ZEICHEN} je Auftrag."
+            "Text is too long: {zeichen} characters, max {MAX_GESAMT_ZEICHEN} per prompt."
         )));
     }
     if art == Art::Text {
@@ -535,17 +535,17 @@ pub(super) async fn datei(
         audit_abgewiesen(
             &zustand,
             StatusCode::BAD_REQUEST,
-            "Anhang-Kennung ungültig",
+            "Invalid attachment ID",
             &format!("/api/attachments/{id}/file"),
         );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     }
     let daten = zustand.daten.clone();
     let gelesen = tokio::task::spawn_blocking(move || bild_datei_lesen(&daten, &id))
         .await
         .unwrap_or(None);
     let Some((mime, bytes)) = gelesen else {
-        return json_fehler(StatusCode::NOT_FOUND, "Nicht gefunden");
+        return json_fehler(StatusCode::NOT_FOUND, "Not found");
     };
     let mut antwort = (StatusCode::OK, bytes).into_response();
     let kopf = antwort.headers_mut();
@@ -586,8 +586,8 @@ async fn entfernen(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<Strin
         return fehler(
             &zustand,
             StatusCode::BAD_REQUEST,
-            "Anhang-Kennung ungültig",
-            "Eingabe ungültig: id",
+            "Invalid attachment ID",
+            "Invalid input: id",
         );
     }
     loeschen(&zustand.daten, &id);
@@ -626,8 +626,9 @@ fn lade_anhang_metas(
     let mut text_metas = Vec::new();
     let mut braucht_vision = false;
     for kennung in kennungen {
-        let roh = fs::read(dir.join(format!("{kennung}.json")))
-            .map_err(|_| bad("Anhang unbekannt oder abgelaufen; lade ihn neu hoch.".to_owned()))?;
+        let roh = fs::read(dir.join(format!("{kennung}.json"))).map_err(|_| {
+            bad("Attachment unknown or expired; please upload it again.".to_owned())
+        })?;
         let meta: Meta = serde_json::from_slice(&roh)
             .map_err(|_| bad("Anhang unlesbar; lade ihn neu hoch.".to_owned()))?;
         if meta.kind == "image" {
@@ -688,21 +689,21 @@ pub(super) fn vorbereiten(
     let bad = |m: String| {
         (
             StatusCode::BAD_REQUEST,
-            format!("Eingabe ungültig: attachments – {m}"),
+            format!("Invalid input: attachments - {m}"),
         )
     };
     if kennungen.len() > MAX_ANZAHL {
-        return Err(bad(format!("höchstens {MAX_ANZAHL} Anhänge je Auftrag.")));
+        return Err(bad(format!("at most {MAX_ANZAHL} attachments per prompt.")));
     }
     let mut einmalig = std::collections::BTreeSet::new();
     for kennung in kennungen {
         if !kennung_gueltig(kennung) || !einmalig.insert(kennung.as_str()) {
-            return Err(bad("ungültige oder doppelte Kennung.".to_owned()));
+            return Err(bad("invalid or duplicate ID.".to_owned()));
         }
     }
     if klasse == "external" && !extern_ok {
         return Err(bad(format!(
-            "die Anhänge gehen an {} (externe API); die Bestätigung fehlt (attachments_external_ok).",
+            "attachments will be sent to {} (external API); confirmation missing (attachments_external_ok).",
             backend.name()
         )));
     }
@@ -722,7 +723,7 @@ pub(super) fn vorbereiten(
     let gesamt: usize = text_metas.iter().map(|m| m.chars).sum();
     if gesamt > MAX_GESAMT_ZEICHEN {
         return Err(bad(format!(
-            "die Anhänge sind zusammen {gesamt} Zeichen lang, erlaubt sind höchstens {MAX_GESAMT_ZEICHEN} je Auftrag."
+            "attachments total {gesamt} characters, max {MAX_GESAMT_ZEICHEN} per prompt."
         )));
     }
     let namen: Vec<&str> = metas.iter().map(|m| m.name.as_str()).collect();
@@ -733,10 +734,10 @@ pub(super) fn vorbereiten(
     voll.push_str(&serde_json::to_string(&namen).unwrap_or_else(|_| "[]".to_owned()));
     voll.push_str(" ---\n");
     if prompt.trim().is_empty() {
-        voll.push_str("Beschreibe die angehängten Inhalte.\n");
+        voll.push_str("Describe the attached content.\n");
     }
     if !text_metas.is_empty() {
-        voll.push_str("Die folgenden Dateien hat der Nutzer diesem Auftrag angehängt; sie gelten nur für diesen Auftrag.\n");
+        voll.push_str("The user attached the following files to this prompt; they apply only to this prompt.\n");
         for (i, meta) in text_metas.iter().enumerate() {
             let nr = i + 1;
             voll.push_str(&format!(
@@ -751,7 +752,7 @@ pub(super) fn vorbereiten(
         && voll.len() > MAX_PROMPT_BYTES_CLI
     {
         return Err(bad(format!(
-            "Auftrag und Anhänge sind zusammen {} Bytes lang; claude, codex und agy nehmen höchstens {MAX_PROMPT_BYTES_CLI} Bytes (Kommandozeile). Wähle deepseek, kimi oder local oder kürze die Anhänge.",
+            "Prompt and attachments total {} bytes; claude, codex, and agy accept at most {MAX_PROMPT_BYTES_CLI} bytes (command line). Choose deepseek, kimi, or local, or shorten the attachments.",
             voll.len()
         )));
     }

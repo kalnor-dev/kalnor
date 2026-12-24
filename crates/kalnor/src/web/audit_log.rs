@@ -29,12 +29,12 @@ pub(super) fn audit_json(zustand: &AppState, wert: Value) {
     {
         Ok(datei) => datei,
         Err(fehler) => {
-            eprintln!("Warnung: Audit-Datei nicht öffnenbar: {fehler}");
+            eprintln!("Warning: audit file could not be opened: {fehler}");
             return;
         }
     };
     if writeln!(datei, "{zeile}").is_err() {
-        eprintln!("Warnung: Audit-Zeile nicht schreibbar");
+        eprintln!("Warning: audit line could not be written");
     }
     setze_datei_rechte(&zustand.audit);
 }

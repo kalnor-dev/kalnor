@@ -91,7 +91,7 @@ async fn start_lauf_cwd_aufloesen(
                 let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
                     MELDUNG_CWD_GESCHUETZT
                 } else {
-                    "Eingabe ungültig: cwd"
+                    "Invalid input: cwd"
                 };
                 Err(json_fehler(StatusCode::BAD_REQUEST, meldung))
             }
@@ -482,7 +482,7 @@ fn start_lauf_formular_vorpruefen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::BAD_REQUEST,
-                "worktree_branch ohne worktree",
+                "worktree_branch without worktree",
                 pfad,
             );
             return Err(json_fehler(
@@ -553,7 +553,7 @@ fn start_lauf_modell_und_zugriff(
         audit_abgewiesen(
             zustand,
             StatusCode::BAD_REQUEST,
-            "prompt beginnt mit '-'",
+            "prompt starts with '-'",
             pfad,
         );
         return Err(json_fehler(
@@ -642,7 +642,7 @@ fn start_lauf_anhaenge_vorbereiten(
     .map_err(|(status, meldung)| {
         audit_abgewiesen(zustand, status, "Attachments rejected", pfad);
         let meldung = if ctx.backend == Backend::Agy && ctx.zugriff == "none" && !vision_ok {
-            "Bildanhänge bei agy erfordern mindestens Lesezugriff (read, write oder exec)."
+            "Image attachments with agy require at least read access (read, write, or exec)."
                 .to_owned()
         } else {
             meldung
@@ -1041,7 +1041,7 @@ fn folge_formular_vorpruefen(
         audit_abgewiesen(
             zustand,
             StatusCode::BAD_REQUEST,
-            "prompt beginnt mit '-'",
+            "prompt starts with '-'",
             pfad,
         );
         return Err(json_fehler(
@@ -1571,7 +1571,7 @@ pub(super) fn auftrag_ergaenzen(vorher: &str, ergaenzung: &str) -> String {
     } else if ergaenzung.trim().is_empty() {
         eingabe
     } else {
-        format!("{eingabe}\n\nErgänzung:\n{ergaenzung}")
+        format!("{eingabe}\n\nSupplement:\n{ergaenzung}")
     }
 }
 
@@ -1773,7 +1773,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
         Err((status, meldung)) => {
             audit_abgewiesen(zustand, status, "Attachments rejected", pfad);
             let meldung = if plan.backend == Backend::Agy && plan.zugriff == "none" && !vision_ok {
-                "Bildanhänge bei agy erfordern mindestens Lesezugriff (read, write oder exec)."
+                "Image attachments with agy require at least read access (read, write, or exec)."
                     .to_owned()
             } else {
                 meldung
@@ -1990,7 +1990,7 @@ pub(super) async fn folge_plan_mit_home_und_option(
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
         };
         // Der Aufrufer hat das Blatt schon unter der Kettensperre festgelegt.
         // Ein zwischenzeitlicher Fork darf dieses Ziel nicht verschieben.
@@ -1998,12 +1998,12 @@ pub(super) async fn folge_plan_mit_home_und_option(
         let letzter_id = letzter.as_str().to_owned();
         let lauf = ledger
             .zustand(&letzter)
-            .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Lauf unbekannt"))?;
+            .map_err(|_| json_fehler(StatusCode::NOT_FOUND, "Unknown run"))?;
         if !ist_terminal_zustand(&lauf.zustand) {
             audit_abgewiesen(
                 &arbeit,
                 StatusCode::CONFLICT,
-                "Lauf ist nicht beendet",
+                "Run has not finished",
                 &pfad_kopie,
             );
             return Err(folge_konflikt("run_active"));
@@ -2070,7 +2070,7 @@ async fn folge_modell_aufloesen(
     if let Some(modell) = &formular.modell
         && (modell.is_empty() || modell.starts_with('-') || modell.chars().count() > 128)
     {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "modell ungültig", pfad);
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid model", pfad);
         return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
     }
     let mut agy_modelle_cache: Option<Vec<modelle::Modell>> = None;
@@ -2083,7 +2083,7 @@ async fn folge_modell_aufloesen(
                 match lokal::id_normalisieren(modell) {
                     Ok(norm) => norm,
                     Err(_) => {
-                        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "modell ungültig", pfad);
+                        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid model", pfad);
                         return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
                     }
                 }
@@ -2098,7 +2098,7 @@ async fn folge_modell_aufloesen(
                 audit_abgewiesen(
                     zustand,
                     StatusCode::BAD_REQUEST,
-                    "modell nicht in der Backend-Liste",
+                    "model is not in the backend list",
                     pfad,
                 );
                 return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
@@ -2116,7 +2116,7 @@ async fn folge_modell_aufloesen(
                     audit_abgewiesen(
                         zustand,
                         StatusCode::BAD_REQUEST,
-                        "lokales modell nicht aufloesbar",
+                        "local model could not be resolved",
                         pfad,
                     );
                     return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
@@ -2150,7 +2150,7 @@ async fn folge_lokal_reasoning_aufloesen(
     ) {
         Ok(wert) => wert,
         Err(_) => {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "effort ungültig", pfad);
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid effort", pfad);
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Invalid input: effort",
@@ -2159,7 +2159,7 @@ async fn folge_lokal_reasoning_aufloesen(
     };
     if let Some(stufe) = zusammen {
         if crate::effort::pruefen_modell(Backend::Lokal, ziel_modell, &stufe).is_err() {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "effort ungültig", pfad);
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid effort", pfad);
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Invalid input: effort",
@@ -2182,7 +2182,7 @@ async fn folge_lokal_reasoning_aufloesen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::BAD_REQUEST,
-                &format!("{feld} ungültig"),
+                &format!("invalid {feld}"),
                 pfad,
             );
             return Err(json_fehler(
@@ -2243,7 +2243,7 @@ async fn folge_effort_aufloesen(
         (None, r)
     } else {
         if formular.reasoning.is_some() {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "reasoning ungültig", pfad);
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid reasoning", pfad);
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Invalid input: reasoning",
@@ -2267,7 +2267,7 @@ async fn folge_effort_aufloesen(
             if crate::effort::pruefen_modell(ziel_backend, ziel_modell.as_deref(), stufe).is_err()
                 || agy_eintrag.is_some_and(|e| !e.effort_erlaubt(stufe))
             {
-                audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "effort ungültig", pfad);
+                audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid effort", pfad);
                 return Err(json_fehler(
                     StatusCode::BAD_REQUEST,
                     "Invalid input: effort",
@@ -2310,7 +2310,7 @@ async fn folge_kontext_prompt_bauen(
     let modell_fuer_kontext = ziel_modell.map(str::to_owned);
     let kontext = tokio::task::spawn_blocking(move || {
         let run_id = RunId::parse(&letzter_id).map_err(|e| e.to_string())?;
-        let ledger = ledger_lesen(&daten)?.ok_or_else(|| "Ledger fehlt".to_owned())?;
+        let ledger = ledger_lesen(&daten)?.ok_or_else(|| "Ledger missing".to_owned())?;
         let kette = vorfahren_ids(&ledger, &run_id)?;
         baue_gespraechskontext(
             &ledger,
@@ -2352,7 +2352,8 @@ async fn folge_modus_aufloesen(
                 let daten = zustand.daten.clone();
                 let modell_fuer_kontext = ziel_modell.map(str::to_owned);
                 let kontext = tokio::task::spawn_blocking(move || {
-                    let ledger = ledger_lesen(&daten)?.ok_or_else(|| "Ledger fehlt".to_owned())?;
+                    let ledger =
+                        ledger_lesen(&daten)?.ok_or_else(|| "Ledger missing".to_owned())?;
                     baue_gespraechskontext(
                         &ledger,
                         &vorfahren,
@@ -2393,23 +2394,13 @@ async fn folge_modus_aufloesen(
 
             let (resume, prompt, prompt_stdin) = if nutze_resume {
                 if !vorgabe.hat_sitzung {
-                    audit_abgewiesen(
-                        zustand,
-                        StatusCode::CONFLICT,
-                        "Lauf nicht fortsetzbar",
-                        pfad,
-                    );
+                    audit_abgewiesen(zustand, StatusCode::CONFLICT, "Run cannot be resumed", pfad);
                     return Err(folge_konflikt("not_resumable"));
                 }
                 let session = if mit_kontext {
                     let Some(session) = vorgabe.session_id.as_deref().filter(|s| !s.is_empty())
                     else {
-                        audit_abgewiesen(
-                            zustand,
-                            StatusCode::CONFLICT,
-                            "Lauf hat keine Sitzung",
-                            pfad,
-                        );
+                        audit_abgewiesen(zustand, StatusCode::CONFLICT, "Run has no session", pfad);
                         return Err(folge_konflikt("not_resumable"));
                     };
                     Some(session.to_owned())
@@ -2497,10 +2488,15 @@ fn folge_werkzeuge_pruefen(
         wahl
     };
     if zugriff == "read" && !werkzeuge.mcp_schreiben.is_empty() {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "mcp_write bei read", pfad);
+        audit_abgewiesen(
+            zustand,
+            StatusCode::BAD_REQUEST,
+            "mcp_write with read",
+            pfad,
+        );
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
-            "Der Vorlauf hatte schreibende MCP-Werkzeuge; sie gehen nur mit write oder exec (read ist eine Schreibobergrenze)",
+            "The previous run used writing MCP tools; they require write or exec access (read is a write ceiling)",
         ));
     }
     Ok(werkzeuge)
@@ -2526,7 +2522,7 @@ async fn folge_local_only_pruefen(
             let Ok(run_id) = RunId::parse(&lauf_id_lock) else {
                 return Ok(false);
             };
-            let Some(ledger) = ledger_lesen(&daten_lock).map_err(|_| "Ledger nicht lesbar")? else {
+            let Some(ledger) = ledger_lesen(&daten_lock).map_err(|_| "Ledger not readable")? else {
                 return Ok(false);
             };
             verwaltung::ist_local_only(&ledger, &daten_lock, &run_id)
@@ -2541,12 +2537,12 @@ async fn folge_local_only_pruefen(
         audit_abgewiesen(
             zustand,
             StatusCode::CONFLICT,
-            "local_only gesperrt: Online-Backend abgelehnt",
+            "local_only locked: online backend rejected",
             pfad,
         );
         return Err(folge_konflikt_mit_text(
             "local_only_locked",
-            "Dieses Gespräch ist als „Nur lokal“ gesperrt. Ein Wechsel auf ein Online-Backend ist nicht erlaubt.",
+            "This conversation is locked to Local only. Switching to an online backend is not allowed.",
         ));
     }
     Ok(gespraech_local_only)
@@ -2569,7 +2565,7 @@ fn folge_zusatzoptionen_pruefen(
     pfad: &str,
 ) -> Result<FolgeZusatzoptionen, Response> {
     let agent = pruefe_agent_eingabe(ziel_backend, formular.agent.as_deref()).map_err(|m| {
-        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "agent ungültig", pfad);
+        audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid agent", pfad);
         json_fehler(StatusCode::BAD_REQUEST, m)
     })?;
     let service_tier = match formular.service_tier.as_deref() {
@@ -2577,7 +2573,7 @@ fn folge_zusatzoptionen_pruefen(
             audit_abgewiesen(
                 zustand,
                 StatusCode::BAD_REQUEST,
-                "service_tier ungültig",
+                "invalid service_tier",
                 pfad,
             );
             json_fehler(StatusCode::BAD_REQUEST, m)
@@ -2594,7 +2590,7 @@ fn folge_zusatzoptionen_pruefen(
                 audit_abgewiesen(
                     zustand,
                     StatusCode::BAD_REQUEST,
-                    "fallback_model ungültig",
+                    "invalid fallback_model",
                     pfad,
                 );
                 json_fehler(StatusCode::BAD_REQUEST, m)
@@ -2606,7 +2602,7 @@ fn folge_zusatzoptionen_pruefen(
                 audit_abgewiesen(
                     zustand,
                     StatusCode::BAD_REQUEST,
-                    "max_budget_usd ungültig",
+                    "invalid max_budget_usd",
                     pfad,
                 );
                 json_fehler(StatusCode::BAD_REQUEST, m)
@@ -2638,7 +2634,7 @@ fn folge_zugriff_pruefen<'a>(
         audit_abgewiesen(
             zustand,
             StatusCode::BAD_REQUEST,
-            "zugriff über none bei Gespräch ohne Projekt",
+            "access above none for conversation without project",
             pfad,
         );
         return Err(json_fehler(
@@ -2650,7 +2646,7 @@ fn folge_zugriff_pruefen<'a>(
         audit_abgewiesen(
             zustand,
             StatusCode::BAD_REQUEST,
-            "zugriff für Backend unbekannt",
+            "unknown access level for backend",
             pfad,
         );
         return Err(json_fehler(
@@ -2664,7 +2660,7 @@ fn folge_zugriff_pruefen<'a>(
         audit_abgewiesen(
             zustand,
             StatusCode::BAD_REQUEST,
-            "timeout_s außerhalb 1..86400",
+            "timeout_s outside 1..86400",
             pfad,
         );
         return Err(json_fehler(
@@ -2694,7 +2690,7 @@ pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
             ));
         }
         Some(wert) => Backend::parsen(Some(wert)).map_err(|_| {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "backend unbekannt", pfad);
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "unknown backend", pfad);
             json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend")
         })?,
         None => vorgabe.backend,

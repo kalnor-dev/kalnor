@@ -92,11 +92,11 @@ pub(super) fn offene_freigabe_detail(ereignisse: &[Ereignis]) -> String {
         _ => None,
     }) {
         return kalnor_security::filtern(&format!(
-            "Freigabe nötig: {}/{}",
+            "Approval required: {}/{}",
             anfrage.server, anfrage.tool
         ));
     }
-    "Wartet auf Freigabe oder Eingabe".to_owned()
+    "Waiting for approval or input".to_owned()
 }
 
 pub(super) fn fehler_detail(ereignisse: &[Ereignis]) -> String {
@@ -115,9 +115,9 @@ pub(super) fn fehler_detail(ereignisse: &[Ereignis]) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        return kalnor_security::filtern(&format!("Lauf fehlgeschlagen ({code})"));
+        return kalnor_security::filtern(&format!("Run failed ({code})"));
     }
-    "Lauf fehlgeschlagen".to_owned()
+    "Run failed".to_owned()
 }
 
 fn projekt_name(meta: Option<&Meta>, cwd: Option<&str>, projekte: &Projekte) -> Option<String> {
@@ -203,9 +203,9 @@ fn pending_eintrag_aktualisieren(
         .map(|s| format!("wc:{s}"))
         .unwrap_or_else(|| format!("conv:{}", kopf.wurzel));
     let detail = if offen == 1 {
-        "1 offene Änderung in der Arbeitskopie".to_owned()
+        "1 pending change in the working copy".to_owned()
     } else {
-        format!("{offen} offene Änderungen in der Arbeitskopie")
+        format!("{offen} pending changes in the working copy")
     };
     let kandidat = InboxEintrag {
         kind: InboxArt::PendingApply,
@@ -277,7 +277,7 @@ fn inbox_lauf_verarbeiten(
                 detail: eintrag
                     .offene_freigabe_detail
                     .clone()
-                    .unwrap_or_else(|| "Wartet auf Freigabe oder Eingabe".to_owned()),
+                    .unwrap_or_else(|| "Waiting for approval or input".to_owned()),
             });
             return;
         }
@@ -288,7 +288,7 @@ fn inbox_lauf_verarbeiten(
                 title,
                 project,
                 updated_at,
-                detail: "Plan wartet auf Freigabe".to_owned(),
+                detail: "Plan awaiting approval".to_owned(),
             });
             return;
         }
@@ -329,7 +329,7 @@ fn inbox_lauf_verarbeiten(
             detail: eintrag
                 .fehler_detail
                 .clone()
-                .unwrap_or_else(|| "Lauf fehlgeschlagen".to_owned()),
+                .unwrap_or_else(|| "Run failed".to_owned()),
         });
     }
 }
@@ -637,8 +637,8 @@ mod tests {
                 (r_fail_frisch, InboxArt::Failed),
             ]
         );
-        assert_eq!(res.items[1].detail, "Freigabe nötig: git/push");
-        assert_eq!(res.items[2].detail, "Plan wartet auf Freigabe");
+        assert_eq!(res.items[1].detail, "Approval required: git/push");
+        assert_eq!(res.items[2].detail, "Plan awaiting approval");
         assert_eq!(res.items[0].project.as_deref(), Some("mein-projekt"));
     }
 }

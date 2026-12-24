@@ -154,7 +154,7 @@ pub(super) fn lauf_fortsetzbar(daten: &Path, ereignisse: &[Ereignis], zustand: &
 }
 
 pub(super) fn folge_konflikt(grund: &str) -> Response {
-    folge_konflikt_mit_text(grund, "Lauf nicht fortsetzbar")
+    folge_konflikt_mit_text(grund, "Run cannot be resumed")
 }
 
 pub(super) fn folge_konflikt_mit_text(grund: &str, text: &str) -> Response {
@@ -508,7 +508,7 @@ pub(super) fn arbeitslabel_fuer_aufruf(name: &str, input: &Value) -> String {
             match (aktion, ziel) {
                 ("add", Some(z)) => format!("Schwarm: {z}"),
                 ("title", Some(z)) => format!("Schwarm: {z}"),
-                ("kill", Some(z)) => format!("Beendet {z}"),
+                ("kill", Some(z)) => format!("Exited {z}"),
                 _ => "Schwarm-Aktion".to_owned(),
             }
         }
@@ -535,7 +535,7 @@ pub(super) fn arbeitslabel_fuer_aufruf(name: &str, input: &Value) -> String {
                 .filter(|s| !s.is_empty());
             match cmd {
                 Some(c) => format!("$ {c}"),
-                None => "Befehl läuft".to_owned(),
+                None => "Command running".to_owned(),
             }
         }
         _ => name.to_owned(),
@@ -900,46 +900,46 @@ pub(super) fn letzter_set(ziel: &mut Option<String>, wert: String) {
 pub(super) fn pruefe_cwd(wert: &str, home: &Path, daten: &Path) -> Result<PathBuf, String> {
     let pfad = Path::new(wert);
     if !pfad.is_absolute() {
-        return Err("cwd muss ein absoluter Pfad sein".to_owned());
+        return Err("cwd must be an absolute path".to_owned());
     }
     if pfad
         .components()
         .any(|teil| matches!(teil, std::path::Component::ParentDir))
     {
-        return Err("cwd darf kein .. enthalten".to_owned());
+        return Err("cwd must not contain ..".to_owned());
     }
     let home_kanonisch =
-        std::fs::canonicalize(home).map_err(|_| "HOME ist nicht kanonisierbar".to_owned())?;
+        std::fs::canonicalize(home).map_err(|_| "HOME cannot be canonicalized".to_owned())?;
     let daten_kanonisch = std::fs::canonicalize(daten)
-        .map_err(|_| "KALNOR_DATA ist nicht kanonisierbar".to_owned())?;
-    let kanonisch = std::fs::canonicalize(pfad)
-        .map_err(|_| "cwd ist kein existierendes Verzeichnis".to_owned())?;
+        .map_err(|_| "KALNOR_DATA cannot be canonicalized".to_owned())?;
+    let kanonisch =
+        std::fs::canonicalize(pfad).map_err(|_| "cwd is not an existing directory".to_owned())?;
     if !kanonisch.is_dir() {
-        return Err("cwd ist kein Verzeichnis".to_owned());
+        return Err("cwd is not a directory".to_owned());
     }
     if kanonisch == home_kanonisch {
-        return Err("cwd darf nicht $HOME sein".to_owned());
+        return Err("cwd must not be $HOME".to_owned());
     }
     if !kanonisch.starts_with(&home_kanonisch) {
-        return Err("cwd muss unter $HOME liegen".to_owned());
+        return Err("cwd must be inside $HOME".to_owned());
     }
     let relativ = kanonisch
         .strip_prefix(&home_kanonisch)
-        .map_err(|_| "cwd liegt nicht unter $HOME".to_owned())?;
+        .map_err(|_| "cwd is not inside $HOME".to_owned())?;
     if relativ.components().any(|teil| {
         matches!(teil, std::path::Component::Normal(name) if name.to_string_lossy().starts_with('.'))
     }) {
-        return Err("cwd enthaelt einen versteckten Pfadbestandteil".to_owned());
+        return Err("cwd contains a hidden path component".to_owned());
     }
     if kanonisch == daten_kanonisch || kanonisch.starts_with(&daten_kanonisch) {
-        return Err("cwd darf nicht KALNOR_DATA sein oder darin liegen".to_owned());
+        return Err("cwd must not be or lie inside KALNOR_DATA".to_owned());
     }
     // Dieselben geschuetzten Pfade, an denen `kalnor run` spaeter abbricht (Huelle,
     // Schreibwurzeln): hier vorab, damit der Dialog den Grund nennt statt nur
     // "Start fehlgeschlagen". Abgelehnt wird nur ein cwd in oder gleich einem geschuetzten
     // Pfad; enthaelt der Ordner einen, blendet die Huelle ihn aus.
     let geschuetzt = crate::konfig::geschuetzte_pfade()
-        .map_err(|_| "geschützte Pfade nicht bestimmbar".to_owned())?;
+        .map_err(|_| "cannot determine protected paths".to_owned())?;
     for (name, pfad) in &geschuetzt {
         let pfad = std::fs::canonicalize(pfad).unwrap_or_else(|_| pfad.clone());
         if kanonisch.starts_with(&pfad) {

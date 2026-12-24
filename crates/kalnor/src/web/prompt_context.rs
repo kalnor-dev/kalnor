@@ -120,7 +120,7 @@ pub(super) fn baue_gespraechskontext(
         // Zusammenfassung plus alle spaeteren Zuege weitergeben.
         if lauf.zustand == "succeeded" && ist_compact_auftrag(roh) && !assistent.is_empty() {
             zuege.clear();
-            zuege.push(format!("[Komprimierter Gesprächsstand]\n{assistent}"));
+            zuege.push(format!("[Compressed conversation state]\n{assistent}"));
             continue;
         }
         if nutzer.is_empty() && assistent.is_empty() {
@@ -142,13 +142,13 @@ pub(super) fn baue_gespraechskontext(
     }
     let modell_info = ziel_modell.map(|m| format!(" ({m})")).unwrap_or_default();
     let kopf = format!(
-        "{KONTEXT_KOPF_PRAEFIX}neuer Abschnitt mit {}{modell_info}]",
+        "{KONTEXT_KOPF_PRAEFIX}new section with {}{modell_info}]",
         ziel_backend.name()
     );
     if zuege.is_empty() {
         return Ok(kopf);
     }
-    let hinweis_gekuerzt = "[... ältere Züge gekürzt ...]";
+    let hinweis_gekuerzt = "[... older turns truncated ...]";
     let reserve = kopf.chars().count() + hinweis_gekuerzt.chars().count() + 16;
     let budget = MAX_KONTEXT_ZEICHEN.saturating_sub(reserve);
     let mut ausgewaehlt: Vec<String> = Vec::new();
@@ -228,36 +228,36 @@ pub(super) fn recherche_start_pruefen(
     if !ohne_projekt {
         return Err((
             StatusCode::BAD_REQUEST,
-            "research_browser mit Projekt",
-            "Eingabe ungültig: research_browser gibt es nur in Gesprächen ohne Projekt",
+            "research_browser with project",
+            "Invalid input: research_browser is only available in conversations without a project",
         ));
     }
     if !allgemein::recherche_erlaubt() {
         return Err((
             StatusCode::FORBIDDEN,
-            "recherche ohne projekt ausgeschaltet",
-            "Recherche im Browser ist für Gespräche ohne Projekt ausgeschaltet. Einschalten unter Einstellungen, Bedienung.",
+            "research without project disabled",
+            "Browser research is disabled for conversations without a project. Enable it under Settings -> Interface.",
         ));
     }
     if !matches!(backend, Backend::Claude | Backend::Codex) {
         return Err((
             StatusCode::BAD_REQUEST,
             "research_browser backend",
-            "Eingabe ungültig: Recherche im Browser gibt es nur mit claude und codex",
+            "Invalid input: browser research is only supported with claude and codex",
         ));
     }
     if andere_werkzeuge {
         return Err((
             StatusCode::BAD_REQUEST,
-            "research_browser mit werkzeugen",
-            "Eingabe ungültig: Recherche im Browser geht nicht zusammen mit mcp oder skills",
+            "research_browser with tools",
+            "Invalid input: browser research cannot be combined with mcp or skills",
         ));
     }
     if anhaenge {
         return Err((
             StatusCode::BAD_REQUEST,
-            "research_browser mit anhaengen",
-            "Anhänge und Recherche im Browser gehen nicht zusammen: über Adressen könnten Inhalte der Anhänge abfließen. Entferne die Anhänge oder schalte die Recherche aus.",
+            "research_browser with attachments",
+            "Attachments and browser research cannot be combined: attachment contents could leak through URLs. Remove the attachments or disable browser research.",
         ));
     }
     Ok(())

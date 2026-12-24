@@ -167,29 +167,29 @@ pub(super) fn iso_datum_gueltig(text: &str) -> bool {
 /// Verstoesse gegen das Schema (Wortlaut wie `fmlib.validate`).
 pub(super) fn validieren(kopf: Option<&[String]>) -> Vec<String> {
     let Some(kopf) = kopf else {
-        return vec!["kein Frontmatter".into()];
+        return vec!["missing frontmatter".into()];
     };
     let mut fehler = Vec::new();
     for feld in PFLICHT {
         if wert(kopf, feld).is_none_or(|w| w.is_empty()) {
-            fehler.push(format!("Pflichtfeld fehlt: {feld}"));
+            fehler.push(format!("required field missing: {feld}"));
         }
     }
     if let Some(t) = wert(kopf, "type").filter(|t| !t.is_empty())
         && !TYPEN.contains(&t.as_str())
     {
-        fehler.push(format!("type ungueltig: {t}"));
+        fehler.push(format!("invalid type: {t}"));
     }
     if let Some(s) = wert(kopf, "status").filter(|s| !s.is_empty())
         && !STATUS.contains(&s.as_str())
     {
-        fehler.push(format!("status ungueltig: {s}"));
+        fehler.push(format!("invalid status: {s}"));
     }
     for feld in ["created", "updated", "stale_after"] {
         if let Some(d) = wert(kopf, feld).filter(|d| !d.is_empty())
             && !iso_datum_gueltig(&d)
         {
-            fehler.push(format!("{feld} kein gueltiges Datum: {d}"));
+            fehler.push(format!("{feld} is not a valid date: {d}"));
         }
     }
     fehler
@@ -393,15 +393,15 @@ mod tests {
     fn validieren_wie_fmlib() {
         let k = zerlegen(NOTIZ).kopf.unwrap();
         assert!(validieren(Some(&k)).is_empty());
-        assert_eq!(validieren(None), ["kein Frontmatter"]);
+        assert_eq!(validieren(None), ["missing frontmatter"]);
         let mut schlecht = k.clone();
         setze(&mut schlecht, "type", "memo");
         setze(&mut schlecht, "updated", "2026-02-30");
         entferne(&mut schlecht, "created");
         let f = validieren(Some(&schlecht));
-        assert!(f.contains(&"type ungueltig: memo".to_owned()));
-        assert!(f.contains(&"updated kein gueltiges Datum: 2026-02-30".to_owned()));
-        assert!(f.contains(&"Pflichtfeld fehlt: created".to_owned()));
+        assert!(f.contains(&"invalid type: memo".to_owned()));
+        assert!(f.contains(&"updated is not a valid date: 2026-02-30".to_owned()));
+        assert!(f.contains(&"required field missing: created".to_owned()));
     }
 
     #[test]

@@ -346,7 +346,7 @@ pub(super) fn bestaetigungen_laden() -> BTreeMap<String, Bestaetigung> {
 }
 
 fn bestaetigungen_speichern(m: &BTreeMap<String, Bestaetigung>) -> Result<(), String> {
-    let ordner = daten_wissen().ok_or("Datenordner unbekannt")?;
+    let ordner = daten_wissen().ok_or("Data directory unknown")?;
     ordner_anlegen(&ordner)?;
     let eintraege: serde_json::Map<String, Value> = m
         .iter()
@@ -417,7 +417,7 @@ fn git_fuer(w: &Wurzeln, scope: usize) -> Result<Git, Fehler> {
         .iter()
         .find(|(o, _, _)| *o == ordner)
         .map(|(_, _, wurzel)| Git::neu(wurzel))
-        .ok_or_else(|| Fehler::Verweigert("Dieses Wissen ist nicht freigegeben.".into()))
+        .ok_or_else(|| Fehler::Verweigert("This knowledge repository is not approved.".into()))
 }
 
 fn log_pfad(scope: usize) -> String {
@@ -458,7 +458,7 @@ fn vorpruefung(git: &Git, pfade: &[String]) -> Result<(), Fehler> {
     if oberste.as_deref().map(|o| kanonisch(Path::new(o))) != Some(kanonisch(&git.wurzel)) {
         return Err(Fehler::Repo(
             "repo_missing",
-            "Das Wissens-Repo ist kein eigenes Git-Repository. Nichts wurde geschrieben.".into(),
+            "The knowledge repository is not its own Git repository. Nothing was written.".into(),
         ));
     }
     match git.zweig() {
@@ -467,21 +467,21 @@ fn vorpruefung(git: &Git, pfade: &[String]) -> Result<(), Fehler> {
             return Err(Fehler::Repo(
                 "repo_branch",
                 format!(
-                    "Das Wissens-Repo ist gerade auf Zweig „{z}“. Geschrieben wird nur auf main. Bitte später erneut."
+                    "The knowledge repository is currently on branch \"{z}\". Writes are only allowed on main. Please retry later."
                 ),
             ));
         }
         None => {
             return Err(Fehler::Repo(
                 "repo_branch",
-                "Das Wissens-Repo steht gerade auf keinem Zweig (losgelöster Stand). Bitte später erneut.".into(),
+                "The knowledge repository is in detached HEAD state. Please retry later.".into(),
             ));
         }
     }
     if git.mitten_in_vorgang() {
         return Err(Fehler::Repo(
             "repo_busy",
-            "Im Wissens-Repo läuft gerade ein Git-Vorgang (Merge, Rebase …) oder git sperrt. Bitte später erneut.".into(),
+            "A Git operation (merge, rebase, ...) or lock is active in the knowledge repository. Please retry later.".into(),
         ));
     }
     let offen = git
@@ -491,7 +491,7 @@ fn vorpruefung(git: &Git, pfade: &[String]) -> Result<(), Fehler> {
         return Err(Fehler::Repo(
             "repo_dirty",
             format!(
-                "Das Wissens-Repo hat offene Änderungen in {}. Bitte später erneut.",
+                "The knowledge repository has uncommitted changes in {}. Please retry later.",
                 offen_text(&offen, pfade)
             ),
         ));
@@ -594,7 +594,7 @@ fn lauf_ok(git: &Git, args: &[String], was: &str) -> Result<(), Fehler> {
 fn index_erzeugen(wurzel: &Path) -> Option<String> {
     crate::wissen::index_erzeugen_fuer_pflege(wurzel)
         .err()
-        .map(|e| format!("INDEX nicht neu erzeugt ({e})."))
+        .map(|e| format!("INDEX not regenerated ({e})."))
 }
 
 fn durchfuehren(h: Handlung) -> Result<Ausgang, Fehler> {
@@ -620,7 +620,7 @@ fn durchfuehren(h: Handlung) -> Result<Ausgang, Fehler> {
                 Some(b) => {
                     if let Some(o) = pfad.parent() {
                         std::fs::create_dir_all(o)
-                            .map_err(|e| Fehler::Intern(format!("Ordner: {e}")))?;
+                            .map_err(|e| Fehler::Intern(format!("Directory: {e}")))?;
                     }
                     atomar(&pfad, b).map_err(|e| Fehler::Intern(format!("Schreiben: {e}")))?;
                 }
@@ -671,7 +671,7 @@ fn durchfuehren(h: Handlung) -> Result<Ausgang, Fehler> {
     let commit = h
         .git
         .text(&["rev-parse", "HEAD"])
-        .ok_or_else(|| Fehler::Intern("HEAD unbekannt".into()))?;
+        .ok_or_else(|| Fehler::Intern("HEAD unknown".into()))?;
 
     // Bestaetigungseintraege erst nach dem Commit; fehlt das Schreiben, bleibt eine Warnung.
     let mut neu = store_vorher.clone();
@@ -686,7 +686,7 @@ fn durchfuehren(h: Handlung) -> Result<Ausgang, Fehler> {
         }
     }
     if neu != store_vorher && bestaetigungen_speichern(&neu).is_err() {
-        warnungen.push("Der Bestätigungsvermerk konnte nicht gespeichert werden.".into());
+        warnungen.push("The confirmation marker could not be saved.".into());
     }
     ring_merken(UndoEintrag {
         commit: commit.clone(),
@@ -1048,7 +1048,7 @@ fn verwerfen_vorbereiten(
         ziel = format!("{ordner}/archiv/{basis}-{n}.md");
         n += 1;
         if n > 99 {
-            return Err(Fehler::Intern("Archivname nicht vergeben".into()));
+            return Err(Fehler::Intern("Archive name not assigned".into()));
         }
     }
     vergebene_ziele.insert(ziel.clone());
@@ -1496,7 +1496,7 @@ fn festhalten_rel_pfad(wurzel: &Path, ordner: &str, titel: &str) -> Result<Strin
     if let Ok(m) = std::fs::symlink_metadata(&inbox)
         && (m.file_type().is_symlink() || !m.is_dir())
     {
-        return Err(Fehler::Intern("inbox ist kein Ordner".into()));
+        return Err(Fehler::Intern("inbox is not a directory".into()));
     }
     let slug = {
         let s = ascii_slug(titel, 60);
@@ -1508,7 +1508,7 @@ fn festhalten_rel_pfad(wurzel: &Path, ordner: &str, titel: &str) -> Result<Strin
         rel = format!("{ordner}/inbox/{slug}-{n}.md");
         n += 1;
         if n > 99 {
-            return Err(Fehler::Intern("Dateiname nicht vergeben".into()));
+            return Err(Fehler::Intern("Filename not assigned".into()));
         }
     }
     Ok(rel)
@@ -1521,7 +1521,7 @@ fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
     let ordner = SCOPES[scope].0;
     if !w.schreiben.contains(&ordner) {
         return Err(Fehler::Verweigert(
-            "In dieses Wissen darf auf diesem Rechner nicht geschrieben werden.".into(),
+            "Writing to this knowledge repository is not allowed on this machine.".into(),
         ));
     }
     let git = git_fuer(&w, scope)?;
@@ -1550,7 +1550,7 @@ fn op_festhalten(a: FesthaltenAnfrage) -> Result<Value, Fehler> {
     let fehler = kopf::validieren(Some(&k));
     if !fehler.is_empty() {
         return Err(Fehler::Intern(format!(
-            "Kopfdaten ungültig: {}",
+            "Invalid frontmatter: {}",
             fehler.join("; ")
         )));
     }
@@ -1667,9 +1667,7 @@ fn rueckgaengig_commit_pruefen(
         .lauf(&["merge-base", "--is-ancestor", commit, "HEAD"])
         .is_ok_and(|e| e.ok)
     {
-        return Err(seither(
-            "Die Handlung gehört nicht mehr zum aktuellen Stand.",
-        ));
+        return Err(seither("This action no longer matches the current state."));
     }
     let e = git
         .lauf(&[
@@ -1746,7 +1744,7 @@ fn rueckgaengig_bestaetigungen(wurzel: &Path, commit: &str, notiz_pfade: &[Strin
     }
     let mut warnungen: Vec<String> = Vec::new();
     if bestaetigungen_speichern(&store).is_err() {
-        warnungen.push("Der Bestätigungsvermerk konnte nicht zurückgesetzt werden.".into());
+        warnungen.push("The confirmation marker could not be reset.".into());
     }
     warnungen
 }

@@ -58,7 +58,8 @@ const TAKT: Duration = Duration::from_secs(1);
 const MAX_SPALTEN: u16 = 500;
 const MAX_ZEILEN: u16 = 300;
 /// Meldung bei ausgeschaltetem Terminal.
-const MELDUNG_AUS: &str = "Das Terminal in der App ist ausgeschaltet. Du kannst es in den Einstellungen unter Bedienung erlauben.";
+const MELDUNG_AUS: &str =
+    "The in-app terminal is disabled. You can enable it under Settings -> Interface.";
 
 /// Zaehlt die offenen Terminals (Obergrenze [`MAX_TERMINALS`]).
 #[derive(Clone, Default)]
@@ -337,7 +338,7 @@ fn groesse_setzen(master: &OwnedFd, spalten: u16, zeilen: u16) -> Result<(), Str
             ws_ypixel: 0,
         },
     )
-    .map_err(|fehler| format!("Fenstergröße: {fehler}"))
+    .map_err(|fehler| format!("Window size: {fehler}"))
 }
 
 /// `$SHELL`, wenn es ein absoluter Pfad auf eine Datei ist, sonst `/bin/sh`.

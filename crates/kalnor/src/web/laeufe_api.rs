@@ -39,7 +39,7 @@ pub(super) fn laeufe_json(zustand: &AppState) -> Result<Value, String> {
             lauf_eintrag_aus_cache(zustand, &ledger, lauf, eintrag_cache, &index)?;
         let wurzel = wurzeln
             .get(lauf.run_id.as_str())
-            .ok_or_else(|| "Gesprächszeile fehlt im Lauf-Snapshot".to_owned())?;
+            .ok_or_else(|| "Conversation row missing from run snapshot".to_owned())?;
         eintrag["conversation_id"] = json!(wurzel);
         eintrag["local_only"] = json!(local_only_set.contains(wurzel));
         eintraege.push((start, eintrag));

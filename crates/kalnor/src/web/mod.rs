@@ -141,27 +141,27 @@ const MAX_QUEUE_PRO_KETTE: usize = 10;
 /// Hoechstlaenge des bereinigten Gespraechskontexts bei Backend-/Modellwechsel (Zeichen).
 const MAX_KONTEXT_ZEICHEN: usize = 24_000;
 /// Praefix des Brueckentextes fuer den neuen Abschnitt.
-const KONTEXT_KOPF_PRAEFIX: &str = "[Bisheriger Gesprächsverlauf — ";
+const KONTEXT_KOPF_PRAEFIX: &str = "[Previous conversation history — ";
 /// Trennmarke vor dem neuen Auftrag im Brueckentext.
 const KONTEXT_ANFRAGE_MARKE: &str = "[Aktuelle Anfrage]";
 /// Anweisung fuer Komprimierungs-Auftraege (`/compact`) unmittelbar vor `KONTEXT_ANFRAGE_MARKE`.
-const COMPACT_PROMPT_ANWEISUNG: &str = "\n\n[Komprimierung] Fasse den bisherigen Gesprächsstand kompakt für die Fortsetzung in dieser frischen Sitzung zusammen (1. Ziel & Rahmenbedingungen, 2. Getroffene Entscheidungen, 3. Geänderte Dateien & Stand, 4. Offene nächste Schritte).";
+const COMPACT_PROMPT_ANWEISUNG: &str = "\n\n[Compaction] Summarize the conversation so far concisely to continue in this fresh session (1. Goal & constraints, 2. Decisions made, 3. Modified files & state, 4. Open next steps).";
 /// Hinweis, wenn eine Warteschlange nach Abbruch/Fehler gestoppt wurde.
 const MELDUNG_QUEUE_GESTOPPT: &str =
-    "Warteschlange gestoppt, da der laufende Auftrag nicht regulär abgeschlossen wurde.";
+    "Queue stopped because the running prompt did not finish normally.";
 
 const MELDUNG_NICHT_ANGEMELDET: &str = "Not signed in";
-const MELDUNG_HOST: &str = "ungültiger Host-Header";
+const MELDUNG_HOST: &str = "invalid Host header";
 const MELDUNG_ABGELEHNT: &str = "Aktion abgelehnt";
 const MELDUNG_START_FEHLGESCHLAGEN: &str = "Start fehlgeschlagen";
-const CWD_GESCHUETZT_PRAEFIX: &str = "cwd liegt in Geschütztem";
-const MELDUNG_CWD_GESCHUETZT: &str = "Eingabe ungültig: cwd liegt in geschützten Daten oder ist ein solcher Ordner (Kalnor-Daten, Konfiguration, Registry-Repo mit secrets/ oder Schlüssel). Wähle einen anderen Ordner; Ordner, die sie nur enthalten, sind erlaubt (die Hülle blendet sie aus).";
-const MELDUNG_ALLGEMEIN_GESCHUETZT: &str = "Eingabe ungültig: cwd – der Ordner für Gespräche ohne Projekt (web.v1.json, general_dir) liegt in geschützten Daten (Kalnor-Daten, Konfiguration, Registry-Repo mit secrets/ oder Schlüssel). Wähle einen anderen Ort.";
-const MELDUNG_ALLGEMEIN_UNGUELTIG: &str = "Eingabe ungültig: cwd – der Ordner für Gespräche ohne Projekt ist nicht nutzbar (web.v1.json, general_dir: absoluter Pfad unter $HOME).";
+const CWD_GESCHUETZT_PRAEFIX: &str = "cwd is inside protected data";
+const MELDUNG_CWD_GESCHUETZT: &str = "Invalid input: cwd is inside or equals protected data (Kalnor data, config, registry repo with secrets/, or keys). Choose a different folder; parent folders that merely contain them are allowed (the wrapper hides them).";
+const MELDUNG_ALLGEMEIN_GESCHUETZT: &str = "Invalid input: cwd — the folder for conversations without a project (web.v1.json, general_dir) is inside protected data (Kalnor data, config, registry repo with secrets/, or keys). Choose a different location.";
+const MELDUNG_ALLGEMEIN_UNGUELTIG: &str = "Invalid input: cwd — the folder for conversations without a project is not usable (web.v1.json, general_dir: absolute path under $HOME).";
 const MELDUNG_AKTION_FEHLGESCHLAGEN: &str = "Aktion fehlgeschlagen";
 const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
-const MELDUNG_ZU_VIELE_KINDER: &str = "Zu viele laufende Laeufe";
-const MELDUNG_ANFRAGE_ZU_GROSS: &str = "Anfrage zu groß";
+const MELDUNG_ZU_VIELE_KINDER: &str = "Too many concurrent runs";
+const MELDUNG_ANFRAGE_ZU_GROSS: &str = "Request too large";
 const MELDUNG_ABGEMELDET: &str = "abgemeldet";
 
 const INDEX_HTML: &str = include_str!("index.html");
@@ -326,7 +326,7 @@ impl Sitzungen {
             .try_exists()
             .map_err(|e| e.to_string())?
         {
-            return Err("Sitzungsdatei nach fehlgeschlagenem Widerruf gesperrt".to_owned());
+            return Err("Session file locked after failed revocation".to_owned());
         }
         let mut eintraege = match self.datei_eintraege() {
             Ok(eintraege) => eintraege,
@@ -442,10 +442,7 @@ impl Sitzungen {
         let hash = sha256_hex(kandidat.as_bytes());
         let jetzt = jetzt_secs();
         {
-            let mut liste = self
-                .innere
-                .lock()
-                .map_err(|_| "Sitzungsspeicher gesperrt")?;
+            let mut liste = self.innere.lock().map_err(|_| "Session store locked")?;
             liste.retain(|sitzung| {
                 !kalnor_security::crypto::constant_time_eq(sitzung.hash.as_bytes(), hash.as_bytes())
                     && sitzung.ist_aktiv(jetzt, self.idle_timeout_secs)
@@ -473,7 +470,7 @@ impl Sitzungen {
     }
 
     fn ordner_sichern(&self) -> Result<(), String> {
-        let ordner = self.pfad.parent().ok_or("Sitzungsordner fehlt")?;
+        let ordner = self.pfad.parent().ok_or("Session directory missing")?;
         File::open(ordner)
             .and_then(|datei| datei.sync_all())
             .map_err(|e| e.to_string())
@@ -751,7 +748,7 @@ pub(super) fn lauf_cache_aktualisieren(
         .lauf_cache
         .refresh_sperre
         .lock()
-        .map_err(|_| "Lauf-Cache-Sperre vergiftet".to_owned())?;
+        .map_err(|_| "Run cache lock poisoned".to_owned())?;
     let max_seqs = ledger
         .lauf_max_seqs()
         .map_err(|fehler| fehler.to_string())?;
@@ -764,7 +761,7 @@ pub(super) fn lauf_cache_aktualisieren(
             .lauf_cache
             .innere
             .lock()
-            .map_err(|_| "Lauf-Cache vergiftet".to_owned())?;
+            .map_err(|_| "Run cache poisoned".to_owned())?;
         for lauf in zustaende {
             let id = lauf.run_id.as_str();
             let max_seq = max_seqs.get(id).copied();
@@ -1615,13 +1612,13 @@ fn erzeuge_anmelde_url() -> Result<String, WebFehler> {
     let port_pfad = web_verzeichnis.join("port");
     let port_text = std::fs::read_to_string(&port_pfad).map_err(|_| {
         WebFehler::Sonstiges(format!(
-            "Es läuft kein `kalnor web` (Port-Datei fehlt: {})",
+            "No `kalnor web` instance is running (port file missing: {})",
             port_pfad.display()
         ))
     })?;
     let port: u16 = port_text.trim().parse().map_err(|_| {
         WebFehler::Sonstiges(format!(
-            "Es läuft kein `kalnor web` (Port-Datei ungültig: {})",
+            "No `kalnor web` instance is running (invalid port file: {})",
             port_pfad.display()
         ))
     })?;
@@ -1791,14 +1788,14 @@ fn stelle_web_server_fuer_open_sicher() -> Result<String, WebFehler> {
         .spawn()
         .map_err(|fehler| {
             WebFehler::Sonstiges(format!(
-                "Der lokale Kalnor-Webdienst konnte nicht gestartet werden: {fehler}"
+                "Local Kalnor web service could not be started: {fehler}"
             ))
         })?;
     let frist = std::time::Instant::now() + Duration::from_secs(10);
     while std::time::Instant::now() < frist {
         if let Ok(Some(status)) = kind.try_wait() {
             return Err(WebFehler::Sonstiges(format!(
-                "Der lokale Kalnor-Webdienst wurde beim Start beendet ({status})."
+                "Local Kalnor web service exited during startup ({status})."
             )));
         }
         if aktiver_web_port().is_some() {
@@ -1807,7 +1804,7 @@ fn stelle_web_server_fuer_open_sicher() -> Result<String, WebFehler> {
         std::thread::sleep(Duration::from_millis(100));
     }
     Err(WebFehler::Sonstiges(
-        "Der lokale Kalnor-Webdienst konnte nicht gestartet werden.".to_owned(),
+        "Local Kalnor web service could not be started.".to_owned(),
     ))
 }
 
@@ -1832,14 +1829,14 @@ pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
             cmd.env("KALNOR_BIN", exe);
             cmd.spawn().map_err(|fehler| {
                 WebFehler::Sonstiges(format!(
-                    "Desktop-Shell `{}` konnte nicht gestartet werden: {fehler}",
+                    "Desktop shell `{}` could not be started: {fehler}",
                     electron.display()
                 ))
             })?;
-            println!("Kalnor Desktop wird geöffnet …");
+            println!("Opening Kalnor Desktop …");
             return Ok(0);
         }
-        eprintln!("Hinweis: Electron/desktop-shell nicht gefunden, öffne im App-Browser (--app).");
+        eprintln!("Note: Electron/desktop-shell not found, opening in app browser (--app).");
         true
     } else {
         als_app
@@ -1854,11 +1851,9 @@ pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|fehler| {
-            WebFehler::Sonstiges(format!(
-                "Browser `{prog}` konnte nicht gestartet werden: {fehler}"
-            ))
+            WebFehler::Sonstiges(format!("Browser `{prog}` could not be started: {fehler}"))
         })?;
-    println!("Arbeitsfläche wird geöffnet …");
+    println!("Opening workspace …");
     Ok(0)
 }
 
@@ -1916,9 +1911,9 @@ async fn web_server_vorbereiten(
     let vorschau_port_gewuenscht = match args.vorschau_port {
         Some(gewuenscht) => gewuenscht,
         None if port == 0 => 0,
-        None => port.checked_add(1).ok_or_else(|| {
-            WebFehler::Bedienung("Vorschau-Port außerhalb des Bereichs".to_owned())
-        })?,
+        None => port
+            .checked_add(1)
+            .ok_or_else(|| WebFehler::Bedienung("Preview port out of range".to_owned()))?,
     };
     let vorschau_listener =
         tokio::net::TcpListener::bind(("127.0.0.1", vorschau_port_gewuenscht)).await?;
@@ -2464,7 +2459,7 @@ async fn anmelden(
             if let Ok(mut throttle) = zustand.login_throttle.lock() {
                 throttle.record_failure(now);
             }
-            audit_anmeldung(&zustand, "failed", "Token ungültig oder bereits verwendet");
+            audit_anmeldung(&zustand, "failed", "Token invalid or already used");
             return json_fehler(StatusCode::UNAUTHORIZED, "Login failed");
         }
         TokenPruefung::Gueltig => {
@@ -2530,7 +2525,7 @@ async fn abmelden(State(zustand): State<AppState>, kopf: HeaderMap) -> Response 
 }
 
 async fn fehler_404() -> Response {
-    json_fehler(StatusCode::NOT_FOUND, "Route unbekannt")
+    json_fehler(StatusCode::NOT_FOUND, "Unknown route")
 }
 
 // ---------- Helfer ----------

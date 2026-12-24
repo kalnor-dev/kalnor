@@ -73,7 +73,7 @@ fn aus_wissen_fehler(fehler: WissenFehler) -> NotizAnhangFehler {
     match fehler {
         WissenFehler::NichtEingerichtet => NotizAnhangFehler::Andere {
             status: StatusCode::CONFLICT,
-            grund: "Wissens-Registry nicht eingerichtet".into(),
+            grund: "Knowledge registry not configured".into(),
             meldung: super::MELDUNG_FEHLT.into(),
         },
         WissenFehler::Ungueltig(detail) => NotizAnhangFehler::Andere {
@@ -156,16 +156,14 @@ fn eingaben_pruefen(notes: &[String], withheld_notes: &[String]) -> Result<(), N
     };
     if notes.len() > MAX_NOTIZEN {
         return Err(bad(
-            "zu viele notes",
-            format!("Eingabe ungültig: notes – höchstens {MAX_NOTIZEN} Notizen je Auftrag."),
+            "too many notes",
+            format!("Invalid input: notes - at most {MAX_NOTIZEN} notes per prompt."),
         ));
     }
     if withheld_notes.len() > MAX_NOTIZEN {
         return Err(bad(
-            "zu viele withheld_notes",
-            format!(
-                "Eingabe ungültig: withheld_notes – höchstens {MAX_NOTIZEN} Notizen je Auftrag."
-            ),
+            "too many withheld_notes",
+            format!("Invalid input: withheld_notes - at most {MAX_NOTIZEN} notes per prompt."),
         ));
     }
     let mut gesehen = BTreeSet::new();
@@ -174,7 +172,7 @@ fn eingaben_pruefen(notes: &[String], withheld_notes: &[String]) -> Result<(), N
         if !gesehen.insert(id.as_str()) {
             return Err(bad(
                 "doppelte Notizkennung",
-                "Eingabe ungültig: doppelte Notizkennung.".into(),
+                "Invalid input: duplicate note ID.".into(),
             ));
         }
     }
@@ -206,7 +204,7 @@ fn vorbereiten_mit_wurzeln(
         if !blocked_ids.is_empty() {
             return Err(NotizAnhangFehler::KlasseVerweigert {
                 meldung: format!(
-                    "Notizen aus Firma oder Privat dürfen nicht an {} (externe API) gesendet werden.",
+                    "Notes from work or private scopes must not be sent to {} (external API).",
                     backend.name()
                 ),
                 blocked_ids,
@@ -229,9 +227,9 @@ fn vorbereiten_mit_wurzeln(
     if gesamt_zeichen > MAX_GESAMT_ZEICHEN {
         return Err(NotizAnhangFehler::Andere {
             status: StatusCode::BAD_REQUEST,
-            grund: "Notizen und Anhänge über Zeichenlimit".into(),
+            grund: "Notes and attachments exceed character limit".into(),
             meldung: format!(
-                "Anhänge und Notizen sind zusammen {gesamt_zeichen} Zeichen lang, erlaubt sind höchstens {MAX_GESAMT_ZEICHEN} je Auftrag."
+                "Attachments and notes total {gesamt_zeichen} characters, max {MAX_GESAMT_ZEICHEN} per prompt."
             ),
         });
     }
@@ -240,7 +238,7 @@ fn vorbereiten_mit_wurzeln(
         gelesene_notes.iter().map(|n| n.verweis.clone()).collect();
     let mut body = String::with_capacity(notiz_zeichen + 256);
     if !gelesene_notes.is_empty() {
-        body.push_str("Die folgenden Wissensnotizen hat der Nutzer diesem Auftrag beigefügt; sie gelten nur für diesen Auftrag.\n");
+        body.push_str("The user attached the following knowledge notes to this prompt; they apply only to this prompt.\n");
         for (i, n) in gelesene_notes.iter().enumerate() {
             let nr = i + 1;
             body.push_str(&format!(
@@ -272,9 +270,9 @@ fn vorbereiten_mit_wurzeln(
     {
         return Err(NotizAnhangFehler::Andere {
             status: StatusCode::BAD_REQUEST,
-            grund: "Prompt mit Notizen über CLI-Limit".into(),
+            grund: "Prompt with notes exceeds CLI limit".into(),
             meldung: format!(
-                "Auftrag, Anhänge und Notizen sind zusammen {} Bytes lang; claude, codex und agy nehmen höchstens {MAX_PROMPT_BYTES_CLI} Bytes (Kommandozeile). Wähle deepseek, kimi oder local oder kürze die Auswahl.",
+                "Prompt, attachments, and notes total {} bytes; claude, codex, and agy accept at most {MAX_PROMPT_BYTES_CLI} bytes (command line). Choose deepseek, kimi, or local, or shorten the selection.",
                 voll.len()
             ),
         });

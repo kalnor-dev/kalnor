@@ -26,10 +26,10 @@ pub(super) fn xdg_data_home() -> Result<PathBuf, WebFehler> {
     let home = std::env::var_os("HOME")
         .filter(|w| !w.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| WebFehler::Bedienung("HOME ist nicht gesetzt".to_owned()))?;
+        .ok_or_else(|| WebFehler::Bedienung("HOME is not set".to_owned()))?;
     if !home.is_absolute() {
         return Err(WebFehler::Bedienung(
-            "HOME muss ein absoluter Pfad sein".to_owned(),
+            "HOME must be an absolute path".to_owned(),
         ));
     }
     Ok(home.join(".local").join("share"))
@@ -38,11 +38,11 @@ pub(super) fn xdg_data_home() -> Result<PathBuf, WebFehler> {
 /// Maskiert einen Programmpfad nach der Freedesktop Desktop Entry Specification (`Exec`-Feld).
 pub(super) fn desktop_exec_pfad(pfad: &Path) -> Result<String, WebFehler> {
     let text = pfad.to_str().ok_or_else(|| {
-        WebFehler::Bedienung("Pfad zum kalnor-Binary ist kein gültiges UTF-8".to_owned())
+        WebFehler::Bedienung("Path to kalnor binary is not valid UTF-8".to_owned())
     })?;
     if text.is_empty() || text.contains('\0') || text.contains('\n') || text.contains('\r') {
         return Err(WebFehler::Bedienung(
-            "Pfad zum kalnor-Binary enthält unzulässige Steuerzeichen".to_owned(),
+            "Path to kalnor binary contains invalid control characters".to_owned(),
         ));
     }
     let braucht_quotes = text.chars().any(|c| {
@@ -95,8 +95,8 @@ pub(super) fn desktop_inhalt(programm: &Path) -> Result<String, WebFehler> {
          Type=Application\n\
          Version=1.0\n\
          Name=Kalnor\n\
-         GenericName=KI-Arbeitsfläche\n\
-         Comment=Lokale Kalnor-Arbeitsfläche im App-Fenster öffnen\n\
+         GenericName=AI Workspace\n\
+         Comment=Open local Kalnor workspace in an app window\n\
          Exec={exec_pfad} web open --desktop\n\
          Icon=kalnor\n\
          Terminal=false\n\
@@ -113,14 +113,14 @@ fn sicheren_ordner_anlegen(basis: &Path, ziel: &Path) -> Result<(), WebFehler> {
         && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
     {
         return Err(WebFehler::Bedienung(format!(
-            "Zielbasis ist ein Symlink oder kein Ordner: {}",
+            "Target base is a symlink or not a directory: {}",
             basis.display()
         )));
     }
     fs::create_dir_all(basis)?;
-    let relativ = ziel.strip_prefix(basis).map_err(|_| {
-        WebFehler::Bedienung("Zielpfad liegt außerhalb von XDG_DATA_HOME".to_owned())
-    })?;
+    let relativ = ziel
+        .strip_prefix(basis)
+        .map_err(|_| WebFehler::Bedienung("Target path is outside XDG_DATA_HOME".to_owned()))?;
     let mut aktuell = basis.to_path_buf();
     for teil in relativ.components() {
         aktuell.push(teil);
@@ -128,7 +128,7 @@ fn sicheren_ordner_anlegen(basis: &Path, ziel: &Path) -> Result<(), WebFehler> {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
                     return Err(WebFehler::Bedienung(format!(
-                        "Zielordner ist ein Symlink oder kein Verzeichnis: {}",
+                        "Target directory is a symlink or not a directory: {}",
                         aktuell.display()
                     )));
                 }
@@ -148,7 +148,7 @@ fn atomar_ohne_symlink_schreiben(pfad: &Path, inhalt: &[u8]) -> Result<(), WebFe
     kalnor_security::fs_atomic::atomic_write(pfad, inhalt).map_err(|fehler| {
         if fehler.kind() == std::io::ErrorKind::InvalidInput {
             WebFehler::Bedienung(format!(
-                "Zieldatei ist ein Symlink oder keine reguläre Datei: {}",
+                "Target file is a symlink or not a regular file: {}",
                 pfad.display()
             ))
         } else {
@@ -163,7 +163,7 @@ fn sicher_entfernen(pfad: &Path) -> Result<bool, WebFehler> {
         Ok(meta) => {
             if meta.file_type().is_symlink() || !meta.file_type().is_file() {
                 return Err(WebFehler::Bedienung(format!(
-                    "Zieldatei ist ein Symlink oder keine reguläre Datei: {}",
+                    "Target file is a symlink or not a regular file: {}",
                     pfad.display()
                 )));
             }
@@ -257,7 +257,7 @@ pub fn web_install_desktop(uninstall: bool) -> Result<i32, WebFehler> {
         if geaendert {
             println!("Desktop-Starter entfernt: {}", pfad.display());
         } else {
-            println!("Kein Desktop-Starter installiert: {}", pfad.display());
+            println!("No desktop launcher installed: {}", pfad.display());
         }
     } else {
         println!("Desktop-Starter installiert: {}", pfad.display());

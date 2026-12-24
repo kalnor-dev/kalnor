@@ -92,7 +92,7 @@ impl Zustand {
     }
 
     pub fn speichern(&self) -> Result<(), String> {
-        let ordner = daten_wissen().ok_or("Datenordner unbekannt")?;
+        let ordner = daten_wissen().ok_or("Data directory unknown")?;
         super::pflege::ordner_anlegen(&ordner)?;
         let w = json!({
             "version": 1,
@@ -198,20 +198,20 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
             .bestaetigt_am(n)
             .map(|d| format!(" am {}", datum_de(&d)))
             .unwrap_or_default();
-        gruende.push(("changed", format!("Seit deiner Bestätigung{seit} geändert")));
+        gruende.push(("changed", format!("Modified since your confirmation{seit}")));
     }
     if n.veraltet {
         let tage = tage_zwischen(&n.stale_after, heute).unwrap_or(0);
         gruende.push((
             "stale",
             format!(
-                "Prüfdatum seit {} überschritten",
+                "Review date overdue since {}",
                 mehrzahl(tage as usize, "Tag", "Tagen")
             ),
         ));
     }
     if n.entwurf && !n.widerspruch {
-        gruende.push(("draft", "Entwurf, noch nie bestätigt".into()));
+        gruende.push(("draft", "Draft, never confirmed".into()));
     }
     let rang = match gruende.first().map(|g| g.0) {
         Some("conflict") => 0,
@@ -238,9 +238,9 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
         hinweise.push(format!(
             "{} ins Leere",
             if tot == 1 {
-                "1 Verweis führt".to_owned()
+                "1 link leads".to_owned()
             } else {
-                format!("{tot} Verweise führen")
+                format!("{tot} links lead")
             }
         ));
     }
@@ -248,7 +248,7 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
         hinweise.push("Widerspruch offen".into());
     }
     if !n.kopf_fehler.is_empty() {
-        hinweise.push("Kopfdaten unvollständig".into());
+        hinweise.push("Incomplete frontmatter".into());
     }
     let mut zeile = angereichert_leicht(n, zusatz);
     zeile["why"] = json!(gruende[0].1);

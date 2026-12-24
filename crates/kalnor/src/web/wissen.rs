@@ -114,7 +114,9 @@ fn sources_datei_lesen(konfig: Option<&Path>, home: &Path) -> Option<String> {
 
 fn wurzeln_mit(konfig: Option<&Path>, pfade: &KatalogPfade) -> Result<Wurzeln, WissenFehler> {
     if !pfade.repo.is_dir() {
-        return Err(WissenFehler::Intern("Registry-Ordner nicht lesbar".into()));
+        return Err(WissenFehler::Intern(
+            "Registry directory not readable".into(),
+        ));
     }
     let freigaben = sources_datei_lesen(konfig, &pfade.home);
     let mut aus = Wurzeln {
@@ -178,7 +180,7 @@ pub(super) fn datei_lesen(pfad: &Path, grenze: u64) -> Result<Option<Vec<u8>>, s
         .open(pfad)?;
     let info = datei.metadata()?;
     if !info.is_file() {
-        return Err(std::io::Error::other("keine Datei"));
+        return Err(std::io::Error::other("not a file"));
     }
     if info.len() > grenze {
         return Ok(None);
@@ -491,7 +493,7 @@ fn alle_notizen(wurzeln: &Wurzeln, mit_text: bool) -> Result<Vec<Notiz>, WissenF
                     }
                     dateien += 1;
                     if dateien > MAX_DATEIEN {
-                        return Err(WissenFehler::Intern("zu viele Notizen".into()));
+                        return Err(WissenFehler::Intern("too many notes".into()));
                     }
                     let inhalt = datei_lesen(&eintrag.path(), MAX_NOTIZ).unwrap_or(None);
                     let teile_ref: Vec<&str> = neu.iter().map(String::as_str).collect();

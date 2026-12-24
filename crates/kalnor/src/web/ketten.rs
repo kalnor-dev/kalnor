@@ -459,7 +459,7 @@ fn route_vorgaben_parsen(parameter: &HashMap<String, String>) -> Result<Vorgaben
         match parameter.get(name) {
             Some(t) if !EFFORT_STUFEN.contains(&t.as_str()) => Err(ungueltig(
                 name,
-                format!("erlaubt sind {}", EFFORT_STUFEN.join(", ")),
+                format!("allowed values are {}", EFFORT_STUFEN.join(", ")),
             )),
             Some(t) => Ok(Some(t.clone())),
             None => Ok(None),
@@ -750,7 +750,7 @@ fn rolle_pruefen(
     {
         return Err(ungueltig(
             &format!("roles.{name}.effort"),
-            format!("erlaubt sind {}", EFFORT_STUFEN.join(", ")),
+            format!("allowed values are {}", EFFORT_STUFEN.join(", ")),
         ));
     }
     let backend = form.backend.clone().filter(|b| !b.is_empty());
@@ -760,14 +760,14 @@ fn rolle_pruefen(
         (None, Some(_)) => {
             return Err(ungueltig(
                 &format!("roles.{name}"),
-                "ein Modell braucht ein Backend",
+                "a model requires a backend",
             ));
         }
         (Some(b), m) => {
             if m.as_deref().is_some_and(|m| m.contains('@')) {
                 return Err(ungueltig(
                     &format!("roles.{name}.model"),
-                    "das Modell darf kein „@“ enthalten",
+                    "model must not contain '@'",
                 ));
             }
             let text = match m {
@@ -794,11 +794,11 @@ fn betrag_text(feld: &str, wert: Option<Value>) -> Result<Option<String>, Respon
                 .as_f64()
                 .filter(|w| w.is_finite() && *w >= 0.0 && *w < 1.0e9)
             else {
-                return Err(ungueltig(feld, "ungültiger Betrag"));
+                return Err(ungueltig(feld, "invalid amount"));
             };
             Ok(Some(format!("{wert:.6}")))
         }
-        Some(_) => Err(ungueltig(feld, "Zahl oder Text erwartet")),
+        Some(_) => Err(ungueltig(feld, "expected a number or string")),
     }
 }
 
@@ -922,7 +922,7 @@ fn plan_budgets_pruefen(
         }
         Some(Value::String(t)) => Some(t),
         Some(Value::Number(n)) if n.is_u64() => Some(n.to_string()),
-        Some(_) => return Err(ungueltig("max_tier", "Stufenname oder Nummer erwartet")),
+        Some(_) => return Err(ungueltig("max_tier", "expected tier name or number")),
     };
     Ok((budget, budget_equiv, max_tier))
 }
@@ -936,7 +936,7 @@ fn plan_checks_pruefen(
     if checks_roh.len() > MAX_PRUEFBEFEHLE {
         return Err(ungueltig(
             "checks",
-            format!("höchstens {MAX_PRUEFBEFEHLE} Prüfbefehle"),
+            format!("at most {MAX_PRUEFBEFEHLE} check commands"),
         ));
     }
     let mut checks = Vec::new();
@@ -977,35 +977,35 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
     let cwd = pruefe_cwd(&formular.cwd, &home, &zustand.daten).map_err(|g| ungueltig("cwd", g))?;
     let zeichen = formular.prompt.chars().count();
     if !(1..=20_000).contains(&zeichen) {
-        return Err(ungueltig("prompt", "1 bis 20000 Zeichen"));
+        return Err(ungueltig("prompt", "1 to 20000 characters"));
     }
     if formular.prompt.trim().is_empty() {
-        return Err(ungueltig("prompt", "der Auftrag ist leer"));
+        return Err(ungueltig("prompt", "prompt is empty"));
     }
     if formular.prompt.starts_with('-') {
-        return Err(ungueltig("prompt", "darf nicht mit „-“ beginnen"));
+        return Err(ungueltig("prompt", "must not start with '-'"));
     }
     let klasse = formular.class.unwrap_or_else(|| "subscription".to_owned());
     if !["local", "subscription", "external"].contains(&klasse.as_str()) {
         return Err(ungueltig(
             "class",
-            "erlaubt sind local, subscription und external",
+            "allowed values are local, subscription, and external",
         ));
     }
     let zugriff = formular.access.unwrap_or_else(|| "write".to_owned());
     if !["write", "exec"].contains(&zugriff.as_str()) {
-        return Err(ungueltig("access", "erlaubt sind write und exec"));
+        return Err(ungueltig("access", "allowed values are write and exec"));
     }
     let route = match formular.route.as_deref() {
         None | Some("auto") => Route::Auto,
         Some("fixed") => Route::Fixed,
-        Some(_) => return Err(ungueltig("route", "erlaubt sind auto und fixed")),
+        Some(_) => return Err(ungueltig("route", "allowed values are auto and fixed")),
     };
     let (rollen, efforts) = plan_rollen_pruefen(formular.roles, &klasse, &zugriff, route)?;
     let checks = plan_checks_pruefen(&cwd, formular.checks)?;
     let max_repairs = formular.max_repairs.unwrap_or(1);
     if max_repairs > 1 {
-        return Err(ungueltig("max_repairs", "erlaubt sind 0 und 1"));
+        return Err(ungueltig("max_repairs", "allowed values are 0 and 1"));
     }
     let (budget, budget_equiv, max_tier) = plan_budgets_pruefen(
         formular.budget_usd,
@@ -1021,11 +1021,11 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
     )?;
     let max_steps = formular.max_steps.unwrap_or(MAX_STEPS_STANDARD);
     if !(1..=50).contains(&max_steps) {
-        return Err(ungueltig("max_steps", "1 bis 50"));
+        return Err(ungueltig("max_steps", "1 to 50"));
     }
     let timeout = formular.timeout.unwrap_or(TIMEOUT_STANDARD);
     if !(1..=86_400).contains(&timeout) {
-        return Err(ungueltig("timeout", "1 bis 86400 Sekunden"));
+        return Err(ungueltig("timeout", "1 to 86400 seconds"));
     }
     Ok(KettenPlan {
         cwd,
@@ -1124,9 +1124,9 @@ fn konflikt(grund: &'static str, text: &str, kette: Option<&str>) -> Response {
     antwort
 }
 
-const TEXT_RESERVIERT: &str = "Für diesen Ordner läuft schon eine Kette (oder ihre Aufräumarbeit steht noch aus). Warte auf ihr Ende oder starte `kalnor recover`.";
+const TEXT_RESERVIERT: &str = "A chain is already running (or awaiting cleanup) for this folder. Wait for it to finish or run `kalnor recover`.";
 const TEXT_IN_BENUTZUNG: &str =
-    "Der Ordner wird gerade von einem Lauf oder einer Übernahme genutzt. Starte die Kette danach.";
+    "This folder is currently used by a run or apply operation. Start the chain afterwards.";
 
 fn reservierung_antwort(fehler: &ReservierungFehler) -> Option<Response> {
     match fehler {
@@ -1218,7 +1218,7 @@ async fn kette_kind_starten(
             None,
             "failed",
             Some("stderr"),
-            Some("stderr fehlt"),
+            Some("stderr missing"),
         );
         return Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -1350,10 +1350,7 @@ async fn betreue_kette(
                 None,
                 "failed",
                 Some("run_id_timeout"),
-                Some(&format!(
-                    "keine Lauf-ID-Zeile innerhalb von {} s",
-                    frist.as_secs()
-                )),
+                Some(&format!("no run ID line within {} s", frist.as_secs())),
             );
             beende_kind(&mut kind, &zustand, None).await;
             let _ = sender.send(StartErgebnis::Zeit);
@@ -1500,7 +1497,7 @@ async fn abbrechen(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<Strin
                 &id,
                 "failed",
                 Some("zeitueberschreitung"),
-                Some("chain cancel lief in eine Zeitüberschreitung"),
+                Some("chain cancel timed out"),
             );
             json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,

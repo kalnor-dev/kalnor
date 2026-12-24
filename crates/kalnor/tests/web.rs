@@ -17019,7 +17019,7 @@ fn warteschlange_stoppt_bei_abbruch_und_bei_fehler() {
         assert!(
             detail["queue_notice"]
                 .as_str()
-                .is_some_and(|n| n.contains("Warteschlange gestoppt")),
+                .is_some_and(|n| n.contains("Queue stopped")),
             "{detail}"
         );
         assert_eq!(detail["conversation"].as_array().unwrap().len(), 1);

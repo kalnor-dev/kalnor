@@ -337,7 +337,7 @@ pub(super) fn ist_local_only(
         let Some(eltern) = super::vorgaenger_id(&ereignisse) else {
             return Ok(false);
         };
-        let id = RunId::parse(&eltern).map_err(|_| "Ungültige Vorgänger-ID im Ledger")?;
+        let id = RunId::parse(&eltern).map_err(|_| "Invalid parent ID in ledger")?;
         aktuell = id;
     }
     Err("Cycle in conversation chain")

@@ -122,8 +122,8 @@ fn preis_schluessel(backend: Backend) -> &'static str {
 fn anbieter_texte(backend: Backend) -> (String, String) {
     let Some(a) = backend.eintrag() else {
         return (
-            "Externer Anbieter (API)".to_owned(),
-            "Daten gehen an den Anbieter".to_owned(),
+            "External provider (API)".to_owned(),
+            "Data is sent to the provider".to_owned(),
         );
     };
     let hinweis = a
@@ -189,7 +189,7 @@ fn backend_meta(
                 anbieter.to_owned(),
                 klasse_text.to_owned(),
                 gefunden,
-                (!gefunden).then(|| format!("{name}-Programm nicht gefunden")),
+                (!gefunden).then(|| format!("{name} program not found")),
             )
         }
         Backend::Anbieter(_) => {
@@ -203,12 +203,12 @@ fn backend_meta(
                 anbieter,
                 klasse_text,
                 startbar,
-                (!startbar).then(|| format!("{variable} fehlt")),
+                (!startbar).then(|| format!("{variable} missing")),
             )
         }
         Backend::Lokal => (
             "Lokale Server auf diesem Rechner".to_owned(),
-            "Daten verlassen den Rechner nicht".to_owned(),
+            "Data stays on this machine".to_owned(),
             lokal_erreichbar,
             (!lokal_erreichbar).then(|| lokal_grund.to_owned()),
         ),
@@ -227,7 +227,7 @@ async fn backend_liste_gefiltert(preise: &PreisTabelle, filter: Option<Backend>)
             .any(|status| status.reachable || status.managed_state.as_deref() == Some("gestoppt"))
     });
     let lokal_grund = match &lokal_stati {
-        Ok(_) => "Kein lokaler Server erreichbar".to_owned(),
+        Ok(_) => "No local server reachable".to_owned(),
         Err(fehler) => fehler.clone(),
     };
     let mut eintraege = Vec::new();
@@ -314,7 +314,7 @@ fn claude_modelle() -> Vec<Modell> {
         Modell::neu(
             "claude-fable-5-2".to_owned(),
             "Fable 5.2".to_owned(),
-            "Stärkstes Modell".to_owned(),
+            "Strongest model".to_owned(),
         ),
         Modell::neu(
             "claude-opus-5-5".to_owned(),
@@ -329,7 +329,7 @@ fn claude_modelle() -> Vec<Modell> {
         Modell::neu(
             "claude-haiku-5-5".to_owned(),
             "Haiku 5.5".to_owned(),
-            "Schnell und günstig".to_owned(),
+            "Fast and affordable".to_owned(),
         ),
     ];
     for modell in &mut modelle {
@@ -539,7 +539,7 @@ fn anbieter_modelle(preise: &PreisTabelle, backend: Backend) -> Vec<Modell> {
             if let Some(vorhanden) = modelle.iter_mut().find(|vorhanden| vorhanden.id == m.id) {
                 vorhanden.vision = Some(m.vision);
             } else {
-                let mut neu = Modell::neu(m.id.clone(), m.id.clone(), "Preis unbekannt".to_owned());
+                let mut neu = Modell::neu(m.id.clone(), m.id.clone(), "Pricing unknown".to_owned());
                 neu.vision = Some(m.vision);
                 modelle.push(neu);
             }

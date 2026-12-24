@@ -41,7 +41,7 @@ fn home_pfad() -> Result<PathBuf, &'static str> {
     std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
-        .ok_or("HOME nicht gesetzt")
+        .ok_or("HOME not set")
 }
 
 fn mit_tilde(pfad: &Path, home: &Path) -> String {
@@ -59,10 +59,10 @@ fn sicherer_home_pfad(
 ) -> Result<PathBuf, &'static str> {
     let eingabe = eingabe.trim();
     if eingabe.is_empty() || eingabe.len() > MAX_PFAD || eingabe.contains('\0') {
-        return Err("Pfad ungültig");
+        return Err("Invalid path");
     }
     if eingabe.split('/').any(|teil| teil == "..") {
-        return Err("Pfad darf kein .. enthalten");
+        return Err("Path must not contain ..");
     }
     let absolut = if eingabe == "~" {
         home.to_path_buf()
@@ -71,23 +71,23 @@ fn sicherer_home_pfad(
     } else if eingabe.starts_with('/') {
         PathBuf::from(eingabe)
     } else {
-        return Err("Pfad muss absolut sein oder mit ~/ beginnen");
+        return Err("Path must be absolute or start with ~/");
     };
     let normal: PathBuf = absolut
         .components()
         .filter(|k| !matches!(k, Component::CurDir))
         .collect();
     if normal == home || !normal.starts_with(home) {
-        return Err("Pfad muss unter dem Home-Ordner liegen");
+        return Err("Path must be inside the home directory");
     }
-    let kanonisch_home = fs::canonicalize(home).map_err(|_| "Home-Ordner nicht lesbar")?;
+    let kanonisch_home = fs::canonicalize(home).map_err(|_| "Home directory not readable")?;
     if muss_existieren {
-        let kanonisch = fs::canonicalize(&normal).map_err(|_| "Ordner existiert nicht")?;
+        let kanonisch = fs::canonicalize(&normal).map_err(|_| "Directory does not exist")?;
         if kanonisch == kanonisch_home || !kanonisch.starts_with(&kanonisch_home) {
-            return Err("Pfad muss unter dem Home-Ordner liegen");
+            return Err("Path must be inside the home directory");
         }
         if !kanonisch.is_dir() {
-            return Err("Pfad ist kein Ordner");
+            return Err("Path is not a directory");
         }
     } else {
         let mut pruefe = normal.as_path();
@@ -98,9 +98,10 @@ fn sicherer_home_pfad(
             pruefe = eltern;
         }
         if pruefe.exists() {
-            let kanonisch = fs::canonicalize(pruefe).map_err(|_| "Zielordner nicht lesbar")?;
+            let kanonisch =
+                fs::canonicalize(pruefe).map_err(|_| "Target directory not readable")?;
             if kanonisch != kanonisch_home && !kanonisch.starts_with(&kanonisch_home) {
-                return Err("Pfad muss unter dem Home-Ordner liegen");
+                return Err("Path must be inside the home directory");
             }
         }
     }
@@ -108,7 +109,7 @@ fn sicherer_home_pfad(
 }
 
 fn dir_0700(pfad: &Path) -> Result<(), &'static str> {
-    fs::create_dir_all(pfad).map_err(|_| "Ordner konnte nicht angelegt werden")?;
+    fs::create_dir_all(pfad).map_err(|_| "Directory could not be created")?;
     let _ = fs::set_permissions(pfad, fs::Permissions::from_mode(0o700));
     Ok(())
 }
@@ -117,22 +118,22 @@ fn json_objekt_lesen(pfad: &Path) -> Result<Map<String, Value>, &'static str> {
     if !pfad.exists() {
         return Ok(Map::new());
     }
-    let text = fs::read_to_string(pfad).map_err(|_| "Konfigurationsdatei nicht lesbar")?;
+    let text = fs::read_to_string(pfad).map_err(|_| "Configuration file not readable")?;
     let wert: Value =
-        serde_json::from_str(&text).map_err(|_| "Konfigurationsdatei ist kein gültiges JSON")?;
+        serde_json::from_str(&text).map_err(|_| "Configuration file is not valid JSON")?;
     wert.as_object()
         .cloned()
-        .ok_or("Konfigurationsdatei muss ein JSON-Objekt sein")
+        .ok_or("Configuration file must be a JSON object")
 }
 
 fn json_objekt_schreiben(pfad: &Path, map: &Map<String, Value>) -> Result<(), &'static str> {
-    let parent = pfad.parent().ok_or("Ungültiger Dateipfad")?;
+    let parent = pfad.parent().ok_or("Invalid file path")?;
     dir_0700(parent)?;
     let mut text = serde_json::to_string_pretty(&Value::Object(map.clone()))
-        .map_err(|_| "Konfiguration konnte nicht serialisiert werden")?;
+        .map_err(|_| "Configuration could not be serialized")?;
     text.push('\n');
     atomar_schreiben_modus(pfad, text.as_bytes(), 0o600)
-        .map_err(|_| "Konfigurationsdatei konnte nicht geschrieben werden")
+        .map_err(|_| "Configuration file could not be written")
 }
 
 mod mcps;

@@ -1321,7 +1321,7 @@ fn folge_plan_mit_compact_startet_frische_sitzung_mit_kontext_bruecke() {
     );
     assert!(plan.prompt.contains("Baue das Modul"));
     assert!(plan.prompt.contains("Modul fertig gebaut."));
-    assert!(plan.prompt.contains("[Komprimierung]"));
+    assert!(plan.prompt.contains("[Compaction]"));
     assert!(plan.prompt.contains("Fasse den Stand zusammen"));
 }
 
@@ -1818,7 +1818,7 @@ fn baue_gespraechskontext_kuerzt_aelteste_zuege_unter_limit() {
     assert!(kontext.contains("NEUESTER_PROMPT"));
     assert!(kontext.contains("NEUESTE_ANTWORT"));
     assert!(!kontext.contains("ERSTER_URALT_PROMPT"));
-    assert!(kontext.contains("ältere Züge gekürzt"));
+    assert!(kontext.contains("older turns truncated"));
 }
 
 #[test]
@@ -1918,7 +1918,7 @@ fn sofort_senden_ergaenzt_die_eigentliche_eingabe() {
     );
     assert_eq!(
         auftrag_ergaenzen(&vorher, "Zusatz"),
-        "Originalauftrag\n\nErgänzung:\nZusatz"
+        "Originalauftrag\n\nSupplement:\nZusatz"
     );
     assert_eq!(auftrag_ergaenzen(&vorher, ""), "Originalauftrag");
     assert_eq!(auftrag_ergaenzen("", "Zusatz"), "Zusatz");
@@ -1929,7 +1929,7 @@ fn sofort_senden_behaelt_bisherige_ergaenzungen() {
     let erster_ersatz = auftrag_ergaenzen("Originalauftrag", "Erste Ergänzung");
     assert_eq!(
         auftrag_ergaenzen(&erster_ersatz, "Zweite Ergänzung"),
-        "Originalauftrag\n\nErgänzung:\nErste Ergänzung\n\nErgänzung:\nZweite Ergänzung"
+        "Originalauftrag\n\nSupplement:\nErste Ergänzung\n\nSupplement:\nZweite Ergänzung"
     );
 }
 

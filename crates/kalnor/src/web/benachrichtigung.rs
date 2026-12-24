@@ -40,10 +40,10 @@ impl EreignisArt {
     #[must_use]
     pub(super) fn kopfzeile(self) -> &'static str {
         match self {
-            Self::LaufFertig => "Kalnor — Lauf abgeschlossen",
-            Self::LaufFehlgeschlagen => "Kalnor — Lauf fehlgeschlagen",
-            Self::FreigabeBenoetigt => "Kalnor — Freigabe benötigt",
-            Self::PlanWartetAufFreigabe => "Kalnor — Plan wartet auf Freigabe",
+            Self::LaufFertig => "Kalnor — Run completed",
+            Self::LaufFehlgeschlagen => "Kalnor — Run failed",
+            Self::FreigabeBenoetigt => "Kalnor — Approval required",
+            Self::PlanWartetAufFreigabe => "Kalnor — Plan awaiting approval",
         }
     }
 
@@ -52,8 +52,8 @@ impl EreignisArt {
         match self {
             Self::LaufFertig => "Abgeschlossen",
             Self::LaufFehlgeschlagen => "Fehlgeschlagen",
-            Self::FreigabeBenoetigt => "Wartet auf Freigabe",
-            Self::PlanWartetAufFreigabe => "Plan wartet auf Freigabe",
+            Self::FreigabeBenoetigt => "Waiting for approval",
+            Self::PlanWartetAufFreigabe => "Plan awaiting approval",
         }
     }
 
@@ -213,7 +213,7 @@ pub(super) async fn melde_laufende(daten: PathBuf, run_id_str: String, ist_kette
     match zustand.as_str() {
         "succeeded" => {
             let status = if ist_kette {
-                "Kette bereit"
+                "Chain ready"
             } else {
                 "Abgeschlossen"
             };
@@ -221,7 +221,7 @@ pub(super) async fn melde_laufende(daten: PathBuf, run_id_str: String, ist_kette
         }
         "failed" | "unknown" => {
             let status = if ist_kette {
-                "Kette fehlgeschlagen"
+                "Chain failed"
             } else {
                 "Fehlgeschlagen"
             };
@@ -340,7 +340,7 @@ mod tests {
     fn benachrichtigung_schwaerzt_geheimnisse_und_maskiert_markup_und_steuerzeichen() {
         let boese = "Fix <b>Login</b> mit sk-1234567890abcdef1234567890\n\x1b[31mBearer eyJhbGciOiJIUzI1NiJ9.abcdef123456\u{202e}";
         let meldung = formatiere_meldung(EreignisArt::LaufFertig, Some(boese), None);
-        assert_eq!(meldung.summary, "Kalnor — Lauf abgeschlossen");
+        assert_eq!(meldung.summary, "Kalnor — Run completed");
         assert!(!meldung.body.contains("sk-1234567890"), "{}", meldung.body);
         assert!(!meldung.body.contains("eyJhbGci"), "{}", meldung.body);
         assert!(!meldung.body.contains("<b>"), "{}", meldung.body);
@@ -363,32 +363,29 @@ mod tests {
     fn benachrichtigung_kuerzt_lange_titel_und_handhabt_fehlenden_titel() {
         let lang = "a".repeat(300);
         let meldung = formatiere_meldung(EreignisArt::PlanWartetAufFreigabe, Some(&lang), None);
-        assert_eq!(meldung.summary, "Kalnor — Plan wartet auf Freigabe");
+        assert_eq!(meldung.summary, "Kalnor — Plan awaiting approval");
         assert!(
             meldung.body.chars().count() <= MAX_BODY_ZEICHEN,
             "Laenge: {}",
             meldung.body.chars().count()
         );
         assert!(meldung.body.contains('…'));
-        assert!(meldung.body.contains("Plan wartet auf Freigabe"));
+        assert!(meldung.body.contains("Plan awaiting approval"));
 
         let ohne_titel = formatiere_meldung(EreignisArt::FreigabeBenoetigt, None, None);
-        assert_eq!(ohne_titel.summary, "Kalnor — Freigabe benötigt");
-        assert_eq!(ohne_titel.body, "Wartet auf Freigabe");
+        assert_eq!(ohne_titel.summary, "Kalnor — Approval required");
+        assert_eq!(ohne_titel.body, "Waiting for approval");
     }
 
     #[test]
     fn alle_vier_ereignisarten_haben_klare_deutsche_texte() {
         for (art, erwartet) in [
-            (EreignisArt::LaufFertig, "Kalnor — Lauf abgeschlossen"),
-            (
-                EreignisArt::LaufFehlgeschlagen,
-                "Kalnor — Lauf fehlgeschlagen",
-            ),
-            (EreignisArt::FreigabeBenoetigt, "Kalnor — Freigabe benötigt"),
+            (EreignisArt::LaufFertig, "Kalnor — Run completed"),
+            (EreignisArt::LaufFehlgeschlagen, "Kalnor — Run failed"),
+            (EreignisArt::FreigabeBenoetigt, "Kalnor — Approval required"),
             (
                 EreignisArt::PlanWartetAufFreigabe,
-                "Kalnor — Plan wartet auf Freigabe",
+                "Kalnor — Plan awaiting approval",
             ),
         ] {
             let m = formatiere_meldung(art, Some("Testauftrag"), None);

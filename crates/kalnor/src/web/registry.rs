@@ -76,17 +76,17 @@ fn finde_registry_datei(absolut: &Path) -> Option<PathBuf> {
 fn repo_pruefen(eingabe: &str, home: &Path) -> Result<PathBuf, &'static str> {
     let eingabe = eingabe.trim();
     if eingabe.is_empty() || eingabe.len() > MAX_PFAD || eingabe.contains('\0') {
-        return Err("Pfad ungültig");
+        return Err("Invalid path");
     }
     if eingabe.split('/').any(|teil| teil == "..") {
-        return Err("Pfad darf kein .. enthalten");
+        return Err("Path must not contain ..");
     }
     let absolut = if let Some(rest) = eingabe.strip_prefix("~/") {
         home.join(rest)
     } else if eingabe.starts_with('/') {
         PathBuf::from(eingabe)
     } else {
-        return Err("Pfad muss absolut sein oder mit ~/ beginnen");
+        return Err("Path must be absolute or start with ~/");
     };
     // Normalisieren (doppelte und abschliessende Schraegstriche, `.`).
     let absolut: PathBuf = absolut
@@ -94,47 +94,46 @@ fn repo_pruefen(eingabe: &str, home: &Path) -> Result<PathBuf, &'static str> {
         .filter(|k| !matches!(k, Component::CurDir))
         .collect();
     if absolut == home || !absolut.starts_with(home) {
-        return Err("Pfad muss unter dem Home-Ordner liegen");
+        return Err("Path must be inside the home directory");
     }
     // Symlinks nicht aus dem Home-Ordner heraus folgen lassen.
-    let kanonisch = std::fs::canonicalize(&absolut).map_err(|_| "Ordner existiert nicht")?;
-    let kanonisch_home = std::fs::canonicalize(home).map_err(|_| "Home-Ordner nicht lesbar")?;
+    let kanonisch = std::fs::canonicalize(&absolut).map_err(|_| "Directory does not exist")?;
+    let kanonisch_home = std::fs::canonicalize(home).map_err(|_| "Home directory not readable")?;
     if kanonisch == kanonisch_home || !kanonisch.starts_with(&kanonisch_home) {
-        return Err("Pfad muss unter dem Home-Ordner liegen");
+        return Err("Path must be inside the home directory");
     }
     if !kanonisch.is_dir() {
-        return Err("Pfad ist kein Ordner");
+        return Err("Path is not a directory");
     }
     let registry = finde_registry_datei(&absolut)
-        .ok_or("env/environment.json (oder ai/environment.json) fehlt oder ist nicht lesbar")?;
-    let text = std::fs::read_to_string(&registry).map_err(
-        |_| "env/environment.json (oder ai/environment.json) fehlt oder ist nicht lesbar",
-    )?;
-    serde_json::from_str::<Value>(&text).map_err(|_| "environment.json ist kein gültiges JSON")?;
+        .ok_or("env/environment.json (or ai/environment.json) missing or not readable")?;
+    let text = std::fs::read_to_string(&registry)
+        .map_err(|_| "env/environment.json (or ai/environment.json) missing or not readable")?;
+    serde_json::from_str::<Value>(&text).map_err(|_| "environment.json is not valid JSON")?;
     Ok(absolut)
 }
 
 /// Setzt `registry` in `catalog.v1.json` (atomar, andere Eintraege bleiben). Fehler sind
 /// feste Texte; eine vorhandene, aber ungueltige Datei wird nie ueberschrieben.
 fn eintragen(repo: &Path, home: &Path) -> Result<(), &'static str> {
-    let ordner = crate::konfig::konfig_verzeichnis().ok_or("Konfigurationsordner unbekannt")?;
+    let ordner = crate::konfig::konfig_verzeichnis().ok_or("Configuration directory unknown")?;
     let ziel = ordner.join("catalog.v1.json");
     let mut konfig =
         match crate::konfig::lies_konfig_mit_rueckfall("catalog.v1.json", "katalog.v1.json") {
             Some(text) => serde_json::from_str::<Value>(&text)
                 .ok()
                 .filter(Value::is_object)
-                .ok_or("catalog.v1.json ist ungültig; nichts geschrieben")?,
-            None if ziel.exists() => return Err("catalog.v1.json kann nicht gelesen werden"),
+                .ok_or("catalog.v1.json is invalid; nothing written")?,
+            None if ziel.exists() => return Err("catalog.v1.json cannot be read"),
             None => json!({}),
         };
     let datei = finde_registry_datei(repo).unwrap_or_else(|| repo.join("env/environment.json"));
     konfig["registry"] = json!(mit_tilde(&datei, home));
-    let mut text = serde_json::to_string_pretty(&konfig).map_err(|_| "Konfiguration ungültig")?;
+    let mut text = serde_json::to_string_pretty(&konfig).map_err(|_| "Invalid configuration")?;
     text.push('\n');
-    std::fs::create_dir_all(&ordner).map_err(|_| "Konfigurationsordner nicht schreibbar")?;
+    std::fs::create_dir_all(&ordner).map_err(|_| "Configuration directory not writable")?;
     crate::kette::dateien::atomar_schreiben(&ziel, text.as_bytes())
-        .map_err(|_| "catalog.v1.json konnte nicht geschrieben werden")
+        .map_err(|_| "catalog.v1.json could not be written")
 }
 
 /// `POST /api/settings/registry` `{path}`: 200 `{ok, path}`; 400 bei ungueltigem Pfad.

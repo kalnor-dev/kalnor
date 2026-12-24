@@ -17,8 +17,8 @@ use super::{AppState, audit_abgewiesen, audit_fehler, json_fehler, ledger_lesen,
 
 const MAX_EINTRAEGE: usize = 1000;
 const MAX_ZULETZT: usize = 8;
-const MELDUNG_UNGUELTIG: &str = "Verzeichnis ungültig";
-const MELDUNG_NICHT_LESBAR: &str = "Verzeichnis nicht lesbar";
+const MELDUNG_UNGUELTIG: &str = "Invalid directory";
+const MELDUNG_NICHT_LESBAR: &str = "Directory not readable";
 const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
 
 #[derive(Debug)]
@@ -118,11 +118,11 @@ fn verzeichnis_json(zustand: &AppState, pfad: Option<&str>) -> Result<Value, Ver
     };
     let mut eintraege = Vec::new();
     let gelesen = std::fs::read_dir(&kanonisch).map_err(|fehler| {
-        VerzeichnisFehler::NichtLesbar(format!("Verzeichnis nicht lesbar: {fehler}"))
+        VerzeichnisFehler::NichtLesbar(format!("Directory not readable: {fehler}"))
     })?;
     for eintrag in gelesen {
         let eintrag = eintrag.map_err(|fehler| {
-            VerzeichnisFehler::NichtLesbar(format!("Verzeichniseintrag nicht lesbar: {fehler}"))
+            VerzeichnisFehler::NichtLesbar(format!("Directory entry not readable: {fehler}"))
         })?;
         let name = eintrag.file_name();
         if name.to_string_lossy().starts_with('.') {
@@ -172,12 +172,12 @@ fn zuletzt_json(zustand: &AppState) -> Result<Value, VerzeichnisFehler> {
     };
     let run_ids = ledger
         .lauf_ids()
-        .map_err(|fehler| VerzeichnisFehler::Intern(format!("Lauf-IDs lesen: {fehler}")))?;
+        .map_err(|fehler| VerzeichnisFehler::Intern(format!("Read run IDs: {fehler}")))?;
     let mut starts = Vec::new();
     for run_id in run_ids {
         let ereignisse = ledger
             .ereignisse(&run_id)
-            .map_err(|fehler| VerzeichnisFehler::Intern(format!("Ereignisse lesen: {fehler}")))?;
+            .map_err(|fehler| VerzeichnisFehler::Intern(format!("Read events: {fehler}")))?;
         for ereignis in ereignisse {
             if let Payload::RunStarted(gestartet) = ereignis.payload
                 && let Wert::Bekannt(cwd) = gestartet.cwd

@@ -209,7 +209,8 @@ pub(super) fn mcps_zusammenfassen(
 pub(in crate::web) async fn mcps_lesen() -> Response {
     let antwort = tokio::task::spawn_blocking(|| {
         let home = home_pfad()?;
-        let konfig = crate::konfig::konfig_verzeichnis().ok_or("Konfigurationsordner unbekannt")?;
+        let konfig =
+            crate::konfig::konfig_verzeichnis().ok_or("Configuration directory unknown")?;
         let secrets_dir = crate::konfig::konfig_verzeichnis_fuer_geheimnisse()
             .unwrap_or_else(|| konfig.clone())
             .join("secrets");
@@ -349,7 +350,7 @@ fn mcp_env_und_header_pruefen(
     form: &McpForm,
 ) -> Result<McpEnvUndHeader, (StatusCode, &'static str)> {
     if form.env.len() > MAX_MCP_ENV {
-        return Err((StatusCode::BAD_REQUEST, "Zu viele Env-Verknüpfungen"));
+        return Err((StatusCode::BAD_REQUEST, "Too many env bindings"));
     }
     let mut env_map = Map::new();
     for (k, v) in &form.env {
@@ -358,35 +359,35 @@ fn mcp_env_und_header_pruefen(
         if !gueltiger_secret_name(k_trim) {
             return Err((
                 StatusCode::BAD_REQUEST,
-                "Env-Variablenname ungültig (z. B. GITHUB_TOKEN)",
+                "Invalid env variable name (e.g. GITHUB_TOKEN)",
             ));
         }
         if !gueltiger_platzhalter_ausdruck(v_trim) {
             return Err((
                 StatusCode::BAD_REQUEST,
-                "Env-Werte müssen als Platzhalter ${SCHLUESSEL} auf secrets/mcp.env verweisen",
+                "Env values must reference secrets/mcp.env using a ${KEY} placeholder",
             ));
         }
         env_map.insert(k_trim.to_owned(), json!(v_trim));
     }
 
     if form.headers.len() > MAX_MCP_HEADERS {
-        return Err((StatusCode::BAD_REQUEST, "Zu viele HTTP-Header"));
+        return Err((StatusCode::BAD_REQUEST, "Too many HTTP headers"));
     }
     let mut header_map = Map::new();
     for (k, v) in &form.headers {
         let k_trim = k.trim();
         let v_trim = v.trim();
         if !gueltiger_header_name(k_trim) {
-            return Err((StatusCode::BAD_REQUEST, "HTTP-Header-Name ungültig"));
+            return Err((StatusCode::BAD_REQUEST, "Invalid HTTP header name"));
         }
         if v_trim.is_empty() || v_trim.len() > 256 || v_trim.contains(['\r', '\n', '\0']) {
-            return Err((StatusCode::BAD_REQUEST, "HTTP-Header-Wert ungültig"));
+            return Err((StatusCode::BAD_REQUEST, "Invalid HTTP header value"));
         }
         if header_ist_sensibel(k_trim) && !header_wert_nutzt_platzhalter(v_trim) {
             return Err((
                 StatusCode::BAD_REQUEST,
-                "Sensible HTTP-Header müssen als Platzhalter ${SCHLUESSEL} auf secrets/mcp.env verweisen",
+                "Sensitive HTTP headers must reference secrets/mcp.env using a ${KEY} placeholder",
             ));
         }
         header_map.insert(k_trim.to_owned(), json!(v_trim));
@@ -409,7 +410,7 @@ fn mcp_upsert_eintrag_bauen(
         _ => {
             return Err((
                 StatusCode::BAD_REQUEST,
-                "Transport ungültig (erlaubt: stdio, http, sse)",
+                "Invalid transport (allowed: stdio, http, sse)",
             ));
         }
     };
@@ -457,7 +458,7 @@ fn mcp_upsert_eintrag_bauen(
         if !gueltige_mcp_url(url) {
             return Err((
                 StatusCode::BAD_REQUEST,
-                "URL ungültig (http://, https:// oder ${SCHLUESSEL})",
+                "Invalid URL (http://, https://, or ${KEY})",
             ));
         }
         eintrag.insert("url".to_owned(), json!(url));
@@ -473,7 +474,7 @@ fn mcp_upsert_eintrag_bauen(
     } else {
         let cmd = form.command.trim();
         if cmd.is_empty() || cmd.contains('\0') || cmd.contains("${") || cmd.len() > MAX_PFAD {
-            return Err((StatusCode::BAD_REQUEST, "Befehl ungültig"));
+            return Err((StatusCode::BAD_REQUEST, "Invalid command"));
         }
         if form.args.len() > MAX_MCP_ARGS
             || form
@@ -483,7 +484,7 @@ fn mcp_upsert_eintrag_bauen(
         {
             return Err((
                 StatusCode::BAD_REQUEST,
-                "Argumente ungültig (Geheimnis-Platzhalter gehören in env)",
+                "Invalid arguments (secret placeholders belong in env)",
             ));
         }
         eintrag.insert("command".to_owned(), json!(cmd));
@@ -506,10 +507,7 @@ pub(super) fn mcp_bearbeiten_in(
 ) -> Result<(), (StatusCode, &'static str)> {
     let name = form.name.trim();
     if !gueltiger_mcp_name(name) {
-        return Err((
-            StatusCode::BAD_REQUEST,
-            "MCP-Name ungültig (z. B. mein-mcp)",
-        ));
+        return Err((StatusCode::BAD_REQUEST, "Invalid MCP name (e.g. my-mcp)"));
     }
     let mut obj =
         json_objekt_lesen(env_datei).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -528,7 +526,7 @@ pub(super) fn mcp_bearbeiten_in(
                 .iter()
                 .position(|v| v.get("name").and_then(Value::as_str) == Some(name))
             else {
-                return Err((StatusCode::NOT_FOUND, "MCP-Server nicht gefunden"));
+                return Err((StatusCode::NOT_FOUND, "MCP server not found"));
             };
             if let Some(m) = arr[pos].as_object_mut() {
                 let aktuell = m.get("enabled").and_then(Value::as_bool).unwrap_or(true);
@@ -571,7 +569,7 @@ pub(in crate::web) async fn mcps_setzen(
     let ergebnis = tokio::task::spawn_blocking(move || {
         let konfig = crate::konfig::konfig_verzeichnis().ok_or((
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Konfigurationsordner unbekannt",
+            "Configuration directory unknown",
         ))?;
         let env_datei = aktive_env_datei(&konfig);
         mcp_bearbeiten_in(&env_datei, &form)
