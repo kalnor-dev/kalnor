@@ -48,13 +48,13 @@ pub enum GitWorktreeFehler {
 impl fmt::Display for GitWorktreeFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            GitWorktreeFehler::Io(fehler) => write!(f, "Git-Worktree: {fehler}"),
+            GitWorktreeFehler::Io(fehler) => write!(f, "Git worktree: {fehler}"),
             GitWorktreeFehler::Gesperrt => {
-                write!(f, "Git-Worktree ist durch einen aktiven Lauf gesperrt")
+                write!(f, "Git worktree is locked by an active run")
             }
-            GitWorktreeFehler::Fehlt(id) => write!(f, "Git-Worktree {id} fehlt"),
-            GitWorktreeFehler::Ungueltig(text) => write!(f, "Git-Worktree ungültig: {text}"),
-            GitWorktreeFehler::Git(text) => write!(f, "Git-Fehler: {text}"),
+            GitWorktreeFehler::Fehlt(id) => write!(f, "Git worktree {id} missing"),
+            GitWorktreeFehler::Ungueltig(text) => write!(f, "Invalid git worktree: {text}"),
+            GitWorktreeFehler::Git(text) => write!(f, "Git error: {text}"),
             GitWorktreeFehler::Konflikt(text) => write!(f, "{text}"),
             GitWorktreeFehler::Schmutzig(text) => write!(f, "{text}"),
         }
@@ -225,7 +225,7 @@ fn git_stdout(dir: &Path, args: &[&str]) -> Result<Vec<u8>, GitWorktreeFehler> {
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         let meldung = if stderr.is_empty() {
-            format!("git {} fehlgeschlagen", args.join(" "))
+            format!("git {} failed", args.join(" "))
         } else {
             stderr
         };
@@ -291,7 +291,7 @@ fn aufraeumen_unter_sperre(
     }
     let baum_str = baum
         .to_str()
-        .ok_or_else(|| GitWorktreeFehler::Git("Ungültiger Worktree-Pfad".to_owned()))?;
+        .ok_or_else(|| GitWorktreeFehler::Git("Invalid worktree path".to_owned()))?;
     git_ok(basis, &["worktree", "remove", baum_str])?;
     let _ = git_ok(basis, &["branch", "-d", branch]);
     metadaten_entfernen(wurzel);
@@ -302,7 +302,7 @@ fn aufraeumen_unter_sperre(
 /// Statusspalten, auch ein Leerzeichen darin ist signifikant. Bei Rename
 /// und Copy folgt der alte Name als weiterer Datensatz ohne Status.
 fn status_dateien(bytes: &[u8]) -> Result<Vec<WorktreeDatei>, GitWorktreeFehler> {
-    let ungueltig = || GitWorktreeFehler::Git("Ungültige Git-Statusausgabe".to_owned());
+    let ungueltig = || GitWorktreeFehler::Git("Invalid git status output".to_owned());
     let mut files = Vec::new();
     if bytes.is_empty() {
         return Ok(files);

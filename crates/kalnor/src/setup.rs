@@ -68,7 +68,7 @@ fn vorhandene_version_und_code<'a>(
         Kompatibilitaet::Kompatibel { state } => {
             let _ = writeln!(
                 ausgabe,
-                "Vorhandene Daten gefunden: Version {} (Schema {}) – kompatibel mit {current_app}.",
+                "Existing data found: version {} (schema {}) - compatible with {current_app}.",
                 state.app_version, state.schema_version
             );
             Some((&state.app_version, 0))
@@ -76,7 +76,7 @@ fn vorhandene_version_und_code<'a>(
         Kompatibilitaet::Upgrade { state } => {
             let _ = writeln!(
                 ausgabe,
-                "Vorhandene Daten gefunden: Version {} (Schema {}) – Upgrade auf {current_app} (Schema {current_schema}).",
+                "Existing data found: version {} (schema {}) - upgrading to {current_app} (schema {current_schema}).",
                 state.app_version, state.schema_version
             );
             Some((&state.app_version, 0))
@@ -84,7 +84,7 @@ fn vorhandene_version_und_code<'a>(
         Kompatibilitaet::LegacyUnversioniert => {
             let _ = writeln!(
                 ausgabe,
-                "Vorhandene unversionierte Bestandsdaten gefunden (ohne install-state.json)."
+                "Existing unversioned data found (missing install-state.json)."
             );
             Some(("legacy", 4))
         }
@@ -111,7 +111,7 @@ fn ausfuehren_mit(
     if args.keep && args.reset {
         let _ = writeln!(
             ausgabe,
-            "Fehler: `--keep` und `--reset` schließen sich gegenseitig aus."
+            "Error: `--keep` and `--reset` are mutually exclusive."
         );
         return Ok(2);
     }
@@ -145,7 +145,7 @@ fn ausfuehren_mit(
     speichere_install_state(config_dir, &state)?;
     let _ = writeln!(
         ausgabe,
-        "Installationsstand gespeichert: {}",
+        "Install state saved: {}",
         config_dir.join("install-state.json").display()
     );
     Ok(0)
@@ -180,14 +180,14 @@ fn handle_existing(
 
     match wahl {
         Wahl::Cancel => {
-            let _ = writeln!(ausgabe, "Setup abgebrochen. Vorhandene Daten unverändert.");
+            let _ = writeln!(ausgabe, "Setup aborted. Existing data unchanged.");
             Ok(0)
         }
         Wahl::Keep => {
             if ist_downgrade && !args.force_downgrade {
                 let _ = writeln!(
                     ausgabe,
-                    "Abgebrochen: Übernahme von neuerer Datenversion erfordert `--force-downgrade` (oder `--reset` für Backup + Frischstart)."
+                    "Aborted: adopting a newer data version requires `--force-downgrade` (or `--reset` for backup + fresh start)."
                 );
                 return Ok(3);
             }
@@ -195,7 +195,7 @@ fn handle_existing(
             speichere_install_state(config_dir, &state)?;
             let _ = writeln!(
                 ausgabe,
-                "Vorhandene Daten übernommen und auf Version {current_app} (Schema {current_schema}) registriert."
+                "Existing data adopted and registered as version {current_app} (schema {current_schema})."
             );
             Ok(0)
         }
@@ -228,7 +228,7 @@ fn handle_existing(
             speichere_install_state(config_dir, &state)?;
             let _ = writeln!(
                 ausgabe,
-                "Frischer Konfigurationsstand ({current_app}) angelegt. Dein Wissens-Repo bleibt unberührt."
+                "Fresh configuration ({current_app}) created. Your knowledge repository was left untouched."
             );
             Ok(0)
         }
@@ -247,20 +247,17 @@ fn frage_wahl(
     eingabe: &mut dyn BufRead,
     ausgabe: &mut dyn Write,
 ) -> Result<Wahl, Fehler> {
-    let _ = writeln!(
-        ausgabe,
-        "Wie möchtest du mit den vorhandenen Daten verfahren?"
-    );
+    let _ = writeln!(ausgabe, "How would you like to handle existing data?");
     if ist_downgrade {
         let _ = writeln!(
             ausgabe,
-            "  [1] Trotz Downgrade-Warnung übernehmen\n  [2] Sicherung (Backup) anlegen & frisch starten (Empfohlen)\n  [3] Abbrechen"
+            "  [1] Adopt despite downgrade warning\n  [2] Create backup and start fresh (recommended)\n  [3] Cancel"
         );
         let _ = write!(ausgabe, "Auswahl [2]: ");
     } else {
         let _ = writeln!(
             ausgabe,
-            "  [1] Vorhandene Daten übernehmen (Empfohlen)\n  [2] Sicherung (Backup) anlegen & frisch starten\n  [3] Abbrechen"
+            "  [1] Adopt existing data (recommended)\n  [2] Create backup and start fresh\n  [3] Cancel"
         );
         let _ = write!(ausgabe, "Auswahl [1]: ");
     }
@@ -289,7 +286,7 @@ fn frage_wahl(
 fn backup_pfad(dir: &Path, ver: &str, ts: u64) -> Result<PathBuf, Fehler> {
     let Some(parent) = dir.parent() else {
         return Err(Fehler::Bedienung(format!(
-            "Kann kein Backup-Verzeichnis für {} bestimmen",
+            "Cannot determine backup directory for {}",
             dir.display()
         )));
     };

@@ -89,7 +89,7 @@ pub fn runtime_basis() -> Result<PathBuf, Fehler> {
         Ok(p.join("kalnor"))
     } else {
         Ok(wert("HOME")
-            .ok_or_else(|| Fehler::Bedienung("run: HOME nicht gesetzt".to_owned()))?
+            .ok_or_else(|| Fehler::Bedienung("run: HOME not set".to_owned()))?
             .join(".cache/kalnor/run"))
     }
 }
@@ -107,8 +107,8 @@ pub fn lauf_ordner(run_id: &RunId) -> Result<PathBuf, Fehler> {
     let ordner = basis.join(run_id.as_str());
     if ordner.join("b.sock").as_os_str().len() > SOCKET_PFAD_MAX {
         return Err(Fehler::Bedienung(format!(
-            "run: Socket-Pfad zu lang (über {SOCKET_PFAD_MAX} Zeichen): {}; \
-             KALNOR_RUNTIME_DIR kürzer wählen",
+            "run: socket path too long (over {SOCKET_PFAD_MAX} chars): {}; \
+             choose a shorter KALNOR_RUNTIME_DIR",
             ordner.display()
         )));
     }
@@ -205,10 +205,10 @@ impl Dienst {
     fn tools_call(&self, id: &Value, params: Option<&Value>) -> Value {
         let ergebnis = |text: &str, fehler: bool| json!({"content": [{"type": "text", "text": text}], "isError": fehler});
         let Some(satz) = &self.satz else {
-            return ergebnis("Unbekanntes Werkzeug", true);
+            return ergebnis("Unknown tool", true);
         };
         let Some(name) = params.and_then(|p| p.get("name")).and_then(Value::as_str) else {
-            return ergebnis("Argument name fehlt", true);
+            return ergebnis("Argument name is missing", true);
         };
         let argumente = params
             .and_then(|p| p.get("arguments"))
@@ -229,7 +229,7 @@ impl Dienst {
             input: satz.schwaerzen(&argumente),
         })) {
             return ergebnis(
-                &format!("Ledger nicht beschreibbar, nichts ausgeführt: {text}"),
+                &format!("Ledger not writable, nothing executed: {text}"),
                 true,
             );
         }
@@ -276,7 +276,7 @@ impl Dienst {
                 }
                 Err(grund) => {
                     text.push_str(&format!(
-                        "\n[Bild {} nicht gespeichert und nicht an das Modell uebergeben: {grund}]",
+                        "\n[Image {} not saved and not passed to the model: {grund}]",
                         bild.nr
                     ));
                 }
@@ -294,10 +294,10 @@ impl Dienst {
     ) -> (String, bool, Vec<Bild>) {
         let ohne = |text: String| (text, true, Vec::new());
         let Some(satz) = &self.satz else {
-            return ohne("Unbekanntes Werkzeug".to_owned());
+            return ohne("Unknown tool".to_owned());
         };
         if !satz.gehoert(name) {
-            return ohne(format!("Unbekanntes Werkzeug: {name}"));
+            return ohne(format!("Unknown tool: {name}"));
         }
         if let Some((server, werkzeug)) = satz.freigabe(name) {
             // Schreibende Aufrufe nacheinander: hoechstens eine Freigabe ist offen, und
@@ -321,11 +321,9 @@ impl Dienst {
             match entscheidung {
                 Ok(FreigabeEntscheidung::Allow) => {}
                 Ok(FreigabeEntscheidung::Deny) => {
-                    return ohne(
-                        "Freigabe abgelehnt: der Aufruf wurde nicht ausgeführt.".to_owned(),
-                    );
+                    return ohne("Approval denied: the call was not executed.".to_owned());
                 }
-                Err(text) => return ohne(format!("Freigabe nicht möglich: {text}")),
+                Err(text) => return ohne(format!("Approval not possible: {text}")),
             }
         }
         let (r, bilder) = satz.ausfuehren_mit_bildern(name, argumente, &self.abbruch);
@@ -359,16 +357,16 @@ impl Dienst {
         let (quittung, antwort) = channel();
         self.ereignisse
             .lock()
-            .map_err(|_| "Kanal gesperrt".to_owned())?
+            .map_err(|_| "Channel locked".to_owned())?
             .send(SeitenAnfrage {
                 ereignis: e,
                 quittung,
             })
-            .map_err(|_| "Lauf nimmt keine Ereignisse mehr an".to_owned())?;
+            .map_err(|_| "Run no longer accepts events".to_owned())?;
         match antwort.recv_timeout(QUITTUNG_FRIST) {
             Ok(Ok(())) => Ok(()),
             Ok(Err(text)) => Err(format!("Ledger: {text}")),
-            Err(_) => Err("Ledger hat nicht quittiert".to_owned()),
+            Err(_) => Err("Ledger did not acknowledge".to_owned()),
         }
     }
 
@@ -416,7 +414,7 @@ impl Dienst {
             return None;
         }
         Some(format!(
-            "desktop_start abgelehnt: dieser Lauf darf nur '{}' bedienen (vom Auftrag festgelegt).",
+            "desktop_start rejected: this run may only control '{}' (set by task).",
             d.app_id
         ))
     }
@@ -485,7 +483,7 @@ impl Dienst {
             .map_err(|f| f.to_string())?;
         // Server- und Werkzeugname stammen vom MCP-Server: einzeilig filtern.
         eprintln!(
-            "Freigabe nötig: {} / {}; entscheiden mit: kalnor approve {} {approval_id} --allow|--deny",
+            "Approval required: {} / {}; decide with: kalnor approve {} {approval_id} --allow|--deny",
             crate::terminal::terminal_sicher_zeile(server),
             crate::terminal::terminal_sicher_zeile(werkzeug),
             self.run_id.as_str()
@@ -586,11 +584,11 @@ fn basis_oeffnen(basis: &Path) -> Result<OwnedFd, Fehler> {
         .recursive(true)
         .mode(0o700)
         .create(&absolut)
-        .map_err(|f| io_fehler("Runtime-Ordner nicht anlegbar", f))?;
+        .map_err(|f| io_fehler("Cannot create runtime directory", f))?;
     let kanonisch = std::fs::canonicalize(&absolut).map_err(|f| io_fehler("Pfad", f))?;
     if kanonisch != absolut {
         return Err(io_fehler(
-            "Runtime-Ordner ist oder liegt hinter einem Symlink",
+            "Runtime directory is or lies behind a symlink",
             absolut.display(),
         ));
     }
@@ -600,7 +598,7 @@ fn basis_oeffnen(basis: &Path) -> Result<OwnedFd, Fehler> {
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(|f| io_fehler("Runtime-Ordner nicht offen", f))?;
+    .map_err(|f| io_fehler("Runtime directory is not open", f))?;
     ordner_pruefen(&fd, &absolut)?;
     Ok(fd)
 }
@@ -615,7 +613,7 @@ fn desktop_stand_schreiben(lauf_fd: &OwnedFd, d: &DesktopSitzung) -> Result<(), 
         OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::from_raw_mode(0o600),
     )
-    .map_err(|f| io_fehler("Desktop-Stand nicht anlegbar", f))?;
+    .map_err(|f| io_fehler("Cannot create desktop state directory", f))?;
     let mut datei = std::fs::File::from(fd);
     let stand = json!({"app": d.app_id, "minuten": d.minuten, "ende_epoch_s": d.ende_epoch_s});
     writeln!(datei, "{stand}").map_err(|f| io_fehler("Desktop-Stand", f))
@@ -638,7 +636,7 @@ fn ziel_stand_schreiben(lauf_fd: &OwnedFd, z: &ZielSitzung) -> Result<(), Fehler
         OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::from_raw_mode(0o600),
     )
-    .map_err(|f| io_fehler("Ziel-Stand nicht anlegbar", f))?;
+    .map_err(|f| io_fehler("Cannot create target state directory", f))?;
     let mut datei = std::fs::File::from(fd);
     let stand = json!({
         "server": z.server,
@@ -661,7 +659,7 @@ fn ordner_pruefen(fd: &OwnedFd, pfad: &Path) -> Result<(), Fehler> {
     let st = fstat(fd).map_err(|f| io_fehler("fstat", f))?;
     if st.st_uid != rustix::process::getuid().as_raw() || st.st_mode & 0o777 != 0o700 {
         return Err(io_fehler(
-            "Ordner gehört nicht der eigenen UID oder ist nicht 0700",
+            "Directory is not owned by the current UID or is not mode 0700",
             pfad.display(),
         ));
     }
@@ -677,17 +675,17 @@ impl Broker {
     ) -> Result<(OwnedFd, OwnedFd, UnixListener), Fehler> {
         let basis = ordner
             .parent()
-            .ok_or_else(|| io_fehler("Pfad", "kein Elternordner"))?;
+            .ok_or_else(|| io_fehler("Pfad", "No parent directory"))?;
         let basis_fd = basis_oeffnen(basis)?;
         mkdirat(&basis_fd, run_name, Mode::from_raw_mode(0o700))
-            .map_err(|f| io_fehler("Lauf-Ordner nicht anlegbar", f))?;
+            .map_err(|f| io_fehler("Cannot create run directory", f))?;
         let lauf_fd = openat(
             &basis_fd,
             run_name,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .map_err(|f| io_fehler("Lauf-Ordner nicht offen", f))?;
+        .map_err(|f| io_fehler("Run directory is not open", f))?;
         fchmod(&lauf_fd, Mode::from_raw_mode(0o700)).map_err(|f| io_fehler("chmod", f))?;
         ordner_pruefen(&lauf_fd, ordner)?;
         let aufraeumen = |basis_fd: &OwnedFd| {
@@ -988,26 +986,26 @@ fn verbindung_schleife(
 pub fn proxy(socket: &Path) -> Result<i32, Fehler> {
     if !socket.is_absolute() {
         return Err(Fehler::Bedienung(
-            "mcp-proxy: --socket muss ein absoluter Pfad sein".to_owned(),
+            "mcp-proxy: --socket must be an absolute path".to_owned(),
         ));
     }
     let ordner = socket
         .parent()
-        .ok_or_else(|| Fehler::Bedienung("mcp-proxy: Socket ohne Ordner".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("mcp-proxy: socket has no parent directory".to_owned()))?;
     let meta = std::fs::symlink_metadata(ordner)
-        .map_err(|f| Fehler::Bedienung(format!("mcp-proxy: Socket-Ordner nicht lesbar: {f}")))?;
+        .map_err(|f| Fehler::Bedienung(format!("mcp-proxy: cannot read socket directory: {f}")))?;
     if !meta.is_dir()
         || meta.uid() != rustix::process::getuid().as_raw()
         || meta.mode() & 0o777 != 0o700
     {
         return Err(Fehler::Bedienung(
-            "mcp-proxy: Der Socket-Ordner gehört nicht der eigenen UID oder ist nicht 0700; \
-             keine Verbindung"
+            "mcp-proxy: socket directory is not owned by the current UID or is not mode 0700; \
+             refusing to connect"
                 .to_owned(),
         ));
     }
     let strom = UnixStream::connect(socket)
-        .map_err(|f| Fehler::Bedienung(format!("mcp-proxy: keine Verbindung zum Broker: {f}")))?;
+        .map_err(|f| Fehler::Bedienung(format!("mcp-proxy: cannot connect to broker: {f}")))?;
     let mut zum_broker = strom.try_clone()?;
     let hin = std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
@@ -1133,7 +1131,7 @@ mod tests {
         assert!(abgelehnt("desktop", "desktop_start", json!({})).is_some());
         assert!(abgelehnt("desktop", "desktop_start", json!({"app_id": 7})).is_some());
         let t = abgelehnt("desktop", "desktop_start", json!({"app_id": "firefox"})).unwrap();
-        assert!(t.contains("nur 'org.kde.kcalc'"), "{t}");
+        assert!(t.contains("only control 'org.kde.kcalc'"), "{t}");
         // Die gewaehlte App (auch anders geschrieben) und andere Werkzeuge/Server: nicht beanstandet.
         assert!(
             abgelehnt(
@@ -1220,7 +1218,7 @@ mod tests {
         std::os::unix::fs::symlink(&echt, wurzel.join("link")).unwrap();
         for pfad in [wurzel.join("link"), wurzel.join("link/unter")] {
             let f = basis_oeffnen(&pfad).unwrap_err().to_string();
-            assert!(f.contains("Symlink"), "{f}");
+            assert!(f.contains("symlink"), "{f}");
         }
     }
 
@@ -1241,6 +1239,6 @@ mod tests {
         assert!(f.contains("0700") || f.contains("nicht lesbar"), "{f}");
         // Ohne Broker dahinter: keine Verbindung.
         let f = proxy(&ordner.join("b.sock")).unwrap_err().to_string();
-        assert!(f.contains("keine Verbindung"), "{f}");
+        assert!(f.contains("cannot connect"), "{f}");
     }
 }

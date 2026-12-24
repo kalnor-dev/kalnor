@@ -359,27 +359,27 @@ fn resume_nutzt_exec_resume_mit_config_statt_sandbox_flag() {
 #[test]
 fn bedienfehler_der_backend_optionen_haben_exit_2_ohne_seiteneffekt() {
     let faelle: [(&[&str], &str); 8] = [
-        (&["--backend", "gpt"], "ungültiger Wert: gpt"),
-        (&["--access", "bogus"], "ungültiger Wert: bogus"),
+        (&["--backend", "gpt"], "Invalid value: gpt"),
+        (&["--access", "bogus"], "Invalid value: bogus"),
         (
             &["--backend", "codex", "--sandbox", "read-only"],
-            "unbekanntes Argument: --sandbox",
+            "Unknown argument: --sandbox",
         ),
         (
             &["--backend", "codex", "--read-sandbox"],
-            "unbekanntes Argument: --read-sandbox",
+            "Unknown argument: --read-sandbox",
         ),
         (
             &["--backend", "codex", "--tools", "Read"],
-            "unbekanntes Argument: --tools",
+            "Unknown argument: --tools",
         ),
         (
             &["--backend", "codex", "--allow", "Bash(ls)"],
-            "unbekanntes Argument: --allow",
+            "Unknown argument: --allow",
         ),
         (
             &["--backend", "codex", "--access", "danger-full-access"],
-            "ungültiger Wert: danger-full-access",
+            "Invalid value: danger-full-access",
         ),
         (
             &["--backend", "codex", "--model=-x"],
@@ -546,7 +546,7 @@ fn lese_sandbox_verweigert_cwd_gleich_home() {
     assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
     // cwd gleich Home enthaelt Konfiguration, ~/.ssh und ~/.gnupg: Ueberschneidung der Bindquellen.
     assert!(
-        stderr.contains("Lese-Sandbox") || stderr.contains("überschneidet"),
+        stderr.contains("Lese-Sandbox") || stderr.contains("overlaps"),
         "{stderr}"
     );
     kein_seiteneffekt(&daten);
@@ -567,7 +567,7 @@ fn lese_verboten_aus_der_umgebung_wird_beachtet() {
     let (_stdout, stderr) = text(&ausgang);
     assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
     assert!(
-        stderr.contains("verbotenem Pfad") || stderr.contains("überschneidet"),
+        stderr.contains("verbotenem Pfad") || stderr.contains("overlaps"),
         "{stderr}"
     );
     kein_seiteneffekt(&daten);
@@ -619,7 +619,7 @@ fn datenverzeichnis_im_arbeitsverzeichnis_wird_ausgeblendet_darin_abgelehnt() {
     let (_stdout, stderr) = text(&ausgang);
     assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
     assert!(
-        stderr.contains("verbotenem Pfad") || stderr.contains("überschneidet"),
+        stderr.contains("verbotenem Pfad") || stderr.contains("overlaps"),
         "{stderr}"
     );
 }
@@ -642,7 +642,7 @@ fn versteckter_ordner_unter_home_mit_geschuetztem_wird_abgelehnt() {
             .expect("kalnor run");
         let (_stdout, stderr) = text(&ausgang);
         assert_eq!(ausgang.status.code(), Some(2), "{backend}: {stderr}");
-        assert!(stderr.contains("überschneidet"), "{backend}: {stderr}");
+        assert!(stderr.contains("overlaps"), "{backend}: {stderr}");
         assert!(stderr.contains("versteckten Ordner"), "{backend}: {stderr}");
     }
 }
@@ -671,7 +671,7 @@ fn provider_backend_lehnt_cwd_in_geschuetztem_pfad_ab() {
             .expect("kalnor run");
         let (_stdout, stderr) = text(&ausgang);
         assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
-        assert!(stderr.contains("überschneidet"), "{stderr}");
+        assert!(stderr.contains("overlaps"), "{stderr}");
     }
     let _ = cwd;
 }

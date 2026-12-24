@@ -94,7 +94,7 @@ impl TaskStatus {
             "done" => Ok(TaskStatus::Done),
             "blocked" => Ok(TaskStatus::Blocked),
             anderer => Err(TaskFehler::Bedienung(format!(
-                "ungültiger Status {anderer:?} (erlaubt: open, in_progress, done, blocked)"
+                "Invalid status {anderer:?} (allowed: open, in_progress, done, blocked)"
             ))),
         }
     }
@@ -262,7 +262,7 @@ fn befehl_ready(cwd: &Path, json: bool) -> Result<(), TaskFehler> {
     if json {
         drucke_json(&bereit);
     } else if bereit.is_empty() {
-        println!("keine bereiten Tasks");
+        println!("No ready tasks");
     } else {
         for task in &bereit {
             drucke_task_zeile(task);
@@ -281,7 +281,7 @@ fn befehl_claim(cwd: &Path, args: TasksClaimArgs, json: bool) -> Result<(), Task
         drucke_json(&task);
     } else {
         println!(
-            "übernommen: {} -> {} ({})",
+            "claimed: {} -> {} ({})",
             task.id,
             task.owner.as_deref().unwrap_or("-"),
             task.title
@@ -309,7 +309,7 @@ fn befehl_list(cwd: &Path, args: TasksListArgs, json: bool) -> Result<(), TaskFe
     if json {
         drucke_json(&tasks);
     } else if tasks.is_empty() {
-        println!("keine Tasks");
+        println!("No tasks");
     } else {
         for task in &tasks {
             drucke_task_zeile(task);
@@ -391,7 +391,7 @@ pub fn init(cwd: &Path) -> Result<PathBuf, TaskFehler> {
         fs::create_dir(&kalnor_dir).map_err(|f| TaskFehler::Io(f.to_string()))?;
     } else if !kalnor_dir.is_dir() {
         return Err(TaskFehler::Sicherheit(
-            ".kalnor ist kein Verzeichnis".to_owned(),
+            ".kalnor is not a directory".to_owned(),
         ));
     }
 
@@ -401,7 +401,7 @@ pub fn init(cwd: &Path) -> Result<PathBuf, TaskFehler> {
         fs::create_dir(&tasks_dir).map_err(|f| TaskFehler::Io(f.to_string()))?;
     } else if !tasks_dir.is_dir() {
         return Err(TaskFehler::Sicherheit(
-            ".kalnor/tasks ist kein Verzeichnis".to_owned(),
+            ".kalnor/tasks is not a directory".to_owned(),
         ));
     }
 
@@ -434,14 +434,12 @@ pub fn add(cwd: &Path, eingabe: NeuerTask) -> Result<Task, TaskFehler> {
 
     let titel = bereinige_einzeiler(&eingabe.title, MAX_TITEL_ZEICHEN, "Titel")?;
     if titel.is_empty() {
-        return Err(TaskFehler::Bedienung(
-            "Titel darf nicht leer sein".to_owned(),
-        ));
+        return Err(TaskFehler::Bedienung("Title must not be empty".to_owned()));
     }
     let body = bereinige_body(&eingabe.body)?;
     if eingabe.priority > MAX_PRIORITY {
         return Err(TaskFehler::Bedienung(format!(
-            "priority muss zwischen 0 und {MAX_PRIORITY} liegen"
+            "priority must be between 0 and {MAX_PRIORITY}"
         )));
     }
     let owner = match eingabe.owner {
@@ -454,7 +452,7 @@ pub fn add(cwd: &Path, eingabe: NeuerTask) -> Result<Task, TaskFehler> {
 
     if eingabe.depends_on.len() > MAX_DEPENDS_ON {
         return Err(TaskFehler::Bedienung(format!(
-            "höchstens {MAX_DEPENDS_ON} Abhängigkeiten pro Task"
+            "At most {MAX_DEPENDS_ON} dependencies per task"
         )));
     }
     let mut depends_on = BTreeSet::new();
@@ -466,7 +464,7 @@ pub fn add(cwd: &Path, eingabe: NeuerTask) -> Result<Task, TaskFehler> {
 
     if eingabe.write_paths.len() > MAX_WRITE_PATHS {
         return Err(TaskFehler::Bedienung(format!(
-            "höchstens {MAX_WRITE_PATHS} write_paths pro Task"
+            "At most {MAX_WRITE_PATHS} write_paths per task"
         )));
     }
     let mut write_paths = BTreeSet::new();
@@ -479,14 +477,14 @@ pub fn add(cwd: &Path, eingabe: NeuerTask) -> Result<Task, TaskFehler> {
     let bestehende = lade_alle_tasks_gesperrt(&tasks_dir)?;
     if bestehende.len() >= MAX_TASKS {
         return Err(TaskFehler::Sicherheit(format!(
-            "Task-Limit erreicht (max. {MAX_TASKS})"
+            "Task limit reached (max {MAX_TASKS})"
         )));
     }
     let bekannte_ids: BTreeSet<&str> = bestehende.iter().map(|t| t.id.as_str()).collect();
     for dep in &depends_on {
         if !bekannte_ids.contains(dep.as_str()) {
             return Err(TaskFehler::NichtGefunden(format!(
-                "Abhängigkeit {dep} existiert nicht"
+                "Dependency {dep} does not exist"
             )));
         }
     }
@@ -554,9 +552,7 @@ pub fn claim(cwd: &Path, id: &str, owner: &str) -> Result<Task, TaskFehler> {
     pruefe_task_id(id)?;
     let owner_sauber = bereinige_einzeiler(owner, 80, "owner")?;
     if owner_sauber.is_empty() {
-        return Err(TaskFehler::Bedienung(
-            "owner darf nicht leer sein".to_owned(),
-        ));
+        return Err(TaskFehler::Bedienung("owner must not be empty".to_owned()));
     }
     let tasks_dir = oeffne_tasks_dir(cwd)?;
     let _sperre = Sperre::exklusiv(&tasks_dir)?;

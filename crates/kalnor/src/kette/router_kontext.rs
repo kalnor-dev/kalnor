@@ -1180,7 +1180,7 @@ mod tests {
                 &Probelauf::default()
             ),
             Err(ErklaerFehler::Klasse(
-                "unbekannte Vertraulichkeitsklasse: geheim".to_owned()
+                "Unknown confidentiality class: geheim".to_owned()
             ))
         );
         let fehlt = std::path::Path::new("/nicht/vorhanden/kalnor-probe");

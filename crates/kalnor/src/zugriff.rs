@@ -162,9 +162,7 @@ const BWRAP: &str = "/usr/bin/bwrap";
 #[must_use]
 pub fn gesperrt_grund(_backend: Backend, stufe: Stufe) -> Option<String> {
     if stufe != Stufe::Kein && !std::path::Path::new(BWRAP).is_file() {
-        return Some(format!(
-            "{BWRAP} fehlt: ohne Sandbox laufen keine Werkzeuge"
-        ));
+        return Some(format!("{BWRAP} missing: tools cannot run without sandbox"));
     }
     None
 }
@@ -190,7 +188,7 @@ fn werte_agy(stufe: Stufe) -> ZeilenWerte {
             "Lesen",
             AGY_LESEN_WERKZEUGE.to_vec(),
             None,
-            "Dateien lesen und suchen, nur lesend.",
+            "Read and search files (read-only).",
         ),
         Stufe::Schreiben => {
             let mut werkzeuge = AGY_LESEN_WERKZEUGE.to_vec();
@@ -199,7 +197,7 @@ fn werte_agy(stufe: Stufe) -> ZeilenWerte {
                 "Schreiben",
                 werkzeuge,
                 None,
-                "Zusätzlich Dateien ändern, nur in der Arbeitskopie.",
+                "Also edit files (workcopy only).",
             )
         }
         Stufe::Ausfuehren => {
@@ -207,10 +205,10 @@ fn werte_agy(stufe: Stufe) -> ZeilenWerte {
             werkzeuge.extend(AGY_SCHREIBEN_WERKZEUGE);
             werkzeuge.extend(AGY_AUSFUEHREN_WERKZEUGE);
             (
-                "Ausführen",
+                "Execute",
                 werkzeuge,
                 Some(false),
-                "Zusätzlich Befehle in der Terminal-Sandbox, Befehle ohne Netz.",
+                "Also run commands in the terminal sandbox without network access.",
             )
         }
         Stufe::Kein => unreachable!("Stufe::Kein wird vorher behandelt"),
@@ -220,66 +218,66 @@ fn werte_agy(stufe: Stufe) -> ZeilenWerte {
 fn zeile_ohne_sperre(backend: Backend, stufe: Stufe) -> StufenZeile {
     let (label, werkzeuge, befehle_netz, hinweis): ZeilenWerte = match (backend, stufe) {
         (_, Stufe::Kein) => (
-            "Kein Zugriff",
+            "No access",
             vec![],
             None,
-            "Keine Werkzeuge: reines Gespräch, nichts wird gelesen oder geändert.",
+            "No tools: text-only conversation, nothing is read or modified.",
         ),
         (Backend::Claude, Stufe::Lesen) => (
             "Lesen",
             CLAUDE_LESEN_WERKZEUGE.to_vec(),
             None,
-            "Dateien lesen und suchen, nur lesend.",
+            "Read and search files (read-only).",
         ),
         (Backend::Claude, Stufe::Schreiben) => (
             "Schreiben",
             CLAUDE_SCHREIBEN_WERKZEUGE.to_vec(),
             None,
-            "Zusätzlich Dateien ändern, nur in der Arbeitskopie.",
+            "Also edit files (workcopy only).",
         ),
         (Backend::Claude, Stufe::Ausfuehren) => (
-            "Ausführen",
+            "Execute",
             CLAUDE_AUSFUEHREN_WERKZEUGE.to_vec(),
             Some(false),
-            "Zusätzlich Befehle (Bash) in der Sandbox, Befehle ohne Netz.",
+            "Also run shell commands (Bash) in the sandbox without network access.",
         ),
         (Backend::Codex, Stufe::Lesen) => (
             "Lesen",
-            vec!["Shell (nur lesen)"],
+            vec!["Shell (read-only)"],
             None,
-            "Codex liest über Befehle in einer Nur-Lese-Sandbox.",
+            "Codex reads via commands in a read-only sandbox.",
         ),
         (Backend::Codex, Stufe::Schreiben) => (
-            "Schreiben (Codex schreibt über Befehle)",
-            vec!["Shell (Arbeitskopie, ohne Netz)"],
+            "Write (Codex writes via commands)",
+            vec!["Shell (workcopy, no network)"],
             Some(false),
-            "Codex schreibt nur über Befehle in der Sandbox, Befehle ohne Netz; \
-             Änderungen landen in der Arbeitskopie.",
+            "Codex writes only via commands in the sandbox without network access; \
+             changes land in the workcopy.",
         ),
         (Backend::Codex, Stufe::Ausfuehren) => (
-            "Ausführen (Codex führt über Befehle aus)",
-            vec!["Shell (Arbeitskopie, ohne Netz)"],
+            "Execute (Codex executes via commands)",
+            vec!["Shell (workcopy, no network)"],
             Some(false),
-            "Wie Schreiben: Befehle in der Sandbox ohne Netz (Befehlsnetz nur mit --allow-command-net).",
+            "Same as Write: sandboxed commands without network (command network only with --allow-command-net).",
         ),
         (Backend::Agy, s) => werte_agy(s),
         (_, Stufe::Lesen) => (
             "Lesen",
             PROVIDER_LESEN_WERKZEUGE.to_vec(),
             None,
-            "Dateien lesen und suchen, nur lesend.",
+            "Read and search files (read-only).",
         ),
         (_, Stufe::Schreiben) => (
             "Schreiben",
             PROVIDER_SCHREIBEN_WERKZEUGE.to_vec(),
             None,
-            "Zusätzlich Dateien ändern, nur in der Arbeitskopie.",
+            "Also edit files (workcopy only).",
         ),
         (_, Stufe::Ausfuehren) => (
-            "Ausführen",
+            "Execute",
             PROVIDER_AUSFUEHREN_WERKZEUGE.to_vec(),
             Some(false),
-            "Zusätzlich Befehle in der Sandbox, Befehle ohne Netz.",
+            "Also run commands in the sandbox without network access.",
         ),
     };
     StufenZeile {
@@ -350,9 +348,9 @@ pub fn tabelle_text(backend: Backend) -> String {
     let mut text = String::new();
     for z in tabelle(backend) {
         let netz = match z.befehle_netz {
-            None => "keine Befehle",
-            Some(false) => "Befehle ohne Netz",
-            Some(true) => "Befehle mit Netz",
+            None => "no commands",
+            Some(false) => "commands without network",
+            Some(true) => "commands with network",
         };
         let sperre = z
             .gesperrt
@@ -363,7 +361,7 @@ pub fn tabelle_text(backend: Backend) -> String {
             z.stufe.name(),
             z.label,
             if z.werkzeuge.is_empty() {
-                "keine Werkzeuge".to_owned()
+                "no tools".to_owned()
             } else {
                 format!("{}; {netz}", z.werkzeuge.join(", "))
             },
@@ -417,7 +415,7 @@ mod tests {
         let codex = tabelle(Backend::Codex);
         assert_eq!(codex[2].befehle_netz, Some(false));
         assert_eq!(codex[3].befehle_netz, Some(false));
-        assert!(codex[2].label.contains("Codex schreibt über Befehle"));
+        assert!(codex[2].label.contains("Codex writes via commands"));
     }
 
     #[test]

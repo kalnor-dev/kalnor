@@ -63,7 +63,7 @@ fn check_meldet_nur_archiv_metadaten_und_erzeugt_keinen_index() {
         let out = aufruf(test.path(), befehl, args, datei);
         assert!(!out.status.success());
         assert!(out.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&out.stderr).contains("Verbrauchsindex"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("usage index"));
     }
     assert_eq!(fs::read(pfad).unwrap(), bytes);
     assert_eq!(fs::read_dir(test.path()).unwrap().count(), 1);

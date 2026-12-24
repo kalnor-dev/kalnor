@@ -77,7 +77,7 @@ where
     impl<'de> serde::de::Visitor<'de> for Besucher {
         type Value = Option<Vec<RohZeile>>;
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("eine Liste von Zeilen")
+            f.write_str("an array of rows")
         }
         fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
             Ok(None)
@@ -105,7 +105,7 @@ where
     d.deserialize_option(Besucher)
 }
 
-const ZU_VIELE: &str = "zu viele Zeilen";
+const ZU_VIELE: &str = "too many rows";
 
 /// Eine Rohzeile; Pfad, Branch und Effort werden ohne Kopie uebersprungen.
 #[derive(serde::Deserialize)]
@@ -346,7 +346,7 @@ fn zaehler(wert: f64, spalte: &str, nr: usize) -> Result<u64, String> {
         Ok(wert as u64)
     } else {
         Err(format!(
-            "Zeile {nr}: Spalte {spalte} ist keine ganze Zahl zwischen 0 und 10^12"
+            "Row {nr}: column {spalte} is not an integer between 0 and 10^12"
         ))
     }
 }
@@ -356,15 +356,15 @@ fn aggregiere_zeilen(zeilen: &[RohZeile]) -> Result<Vec<ArchivZeile>, String> {
     for (i, z) in zeilen.iter().enumerate() {
         let nr = i + 1;
         let tag = tag_aus_minute(&z.0)
-            .ok_or_else(|| format!("Zeile {nr}: ts muss das Format JJJJ-MM-TTThh:mm haben"))?;
+            .ok_or_else(|| format!("Row {nr}: ts must have format YYYY-MM-DDThh:mm"))?;
         let agent = AGENTEN
             .iter()
             .copied()
             .find(|a| *a == z.1)
-            .ok_or_else(|| format!("Zeile {nr}: agent muss claude, codex oder kimi sein"))?;
+            .ok_or_else(|| format!("Row {nr}: agent must be claude, codex, or kimi"))?;
         if z.3.chars().count() > 200 || z.3.chars().any(char::is_control) {
             return Err(format!(
-                "Zeile {nr}: model ist zu lang (höchstens 200 Zeichen) oder enthält Steuerzeichen"
+                "Row {nr}: model is too long (max 200 chars) or contains control characters"
             ));
         }
         zaehler(z.6, "sidechain", nr)?;
@@ -392,7 +392,7 @@ fn aggregiere_zeilen(zeilen: &[RohZeile]) -> Result<Vec<ArchivZeile>, String> {
             *summe = summe
                 .checked_add(wert)
                 .filter(|s| i64::try_from(*s).is_ok())
-                .ok_or_else(|| format!("Zeile {nr}: Summe läuft über"))?;
+                .ok_or_else(|| format!("Row {nr}: sum overflow"))?;
         }
     }
     Ok(summen
@@ -418,30 +418,30 @@ fn aggregiere_zeilen(zeilen: &[RohZeile]) -> Result<Vec<ArchivZeile>, String> {
 /// Spaltenkoepfe, Zeilenanzahl oder einzelne Feldwerte ungueltig sind oder Summen ueberlaufen.
 pub fn pruefe(bytes: &[u8]) -> Result<Archiv, String> {
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("Archivdatei ist größer als 64 MiB".to_owned());
+        return Err("Archive file is larger than 64 MiB".to_owned());
     }
     let roh: Roh = serde_json::from_slice(bytes).map_err(|fehler| {
         if fehler.to_string().starts_with(ZU_VIELE) {
-            return format!("Archivdatei hat mehr als {MAX_ZEILEN} Zeilen");
+            return format!("Archive file has more than {MAX_ZEILEN} rows");
         }
         let was = match fehler.classify() {
-            serde_json::error::Category::Eof => "Datei ist abgeschnitten",
-            serde_json::error::Category::Syntax => "kein gültiges JSON",
-            _ => "Felder oder Zeilen haben nicht das erwartete Format",
+            serde_json::error::Category::Eof => "file is truncated",
+            serde_json::error::Category::Syntax => "not valid JSON",
+            _ => "fields or rows do not have the expected format",
         };
         format!(
-            "Archivdatei ungültig: {was} (Zeile {}, Spalte {})",
+            "Invalid archive file: {was} (line {}, column {})",
             fehler.line(),
             fehler.column()
         )
     })?;
     if roh.format_version != Some(2) {
-        return Err("Archivdatei ungültig: format_version muss 2 sein".to_owned());
+        return Err("Invalid archive file: format_version must be 2".to_owned());
     }
     let machine = roh.maschine.unwrap_or_default();
     if !maschinenname_gueltig(&machine) {
         return Err(
-            "Archivdatei ungültig: maschine muss aus a-z, 0-9, ., _ und - bestehen (1 bis 64 Zeichen, Start mit Buchstabe oder Ziffer)"
+            "Invalid archive file: maschine must consist of a-z, 0-9, ., _, and - (1-64 chars, starting with letter or digit)"
                 .to_owned(),
         );
     }
@@ -449,23 +449,23 @@ pub fn pruefe(bytes: &[u8]) -> Result<Archiv, String> {
     if host.is_empty() {
         // Ohne Host laesst sich die eigene Maschine nicht erkennen, und
         // Archiv und Live-Erfassung wuerden doppelt zaehlen.
-        return Err("Archivdatei ungültig: host fehlt".to_owned());
+        return Err("Invalid archive file: host is missing".to_owned());
     }
     if !host_gueltig(&host) {
-        return Err("Archivdatei ungültig: host enthält unzulässige Zeichen".to_owned());
+        return Err("Invalid archive file: host contains invalid characters".to_owned());
     }
     if roh.spalten.as_deref() != Some(&SPALTEN.map(str::to_owned)[..]) {
         return Err(format!(
-            "Archivdatei ungültig: spalten müssen genau {} lauten",
+            "Invalid archive file: spalten must be exactly {}",
             SPALTEN.join(", ")
         ));
     }
     let zeilen = roh.zeilen.unwrap_or_default();
     if zeilen.is_empty() {
-        return Err("Archivdatei enthält keine Zeilen".to_owned());
+        return Err("Archive file contains no rows".to_owned());
     }
     if zeilen.len() > MAX_ZEILEN {
-        return Err(format!("Archivdatei hat mehr als {MAX_ZEILEN} Zeilen"));
+        return Err(format!("Archive file has more than {MAX_ZEILEN} rows"));
     }
     let rows = aggregiere_zeilen(&zeilen)?;
     Ok(Archiv {
@@ -485,36 +485,36 @@ pub fn pruefe(bytes: &[u8]) -> Result<Archiv, String> {
 pub fn lies_datei(pfad: &Path) -> Result<Vec<u8>, String> {
     #[cfg(not(windows))]
     let datei = std::fs::File::open(pfad)
-        .map_err(|e| format!("Archivdatei {} nicht lesbar: {e}", pfad.display()))?;
+        .map_err(|e| format!("Cannot read archive file {}: {e}", pfad.display()))?;
     #[cfg(windows)]
     let datei = {
         let pfad =
-            std::path::absolute(pfad).map_err(|_| "Archivpfad nicht aufloesbar".to_owned())?;
+            std::path::absolute(pfad).map_err(|_| "Cannot resolve archive path".to_owned())?;
         let (ordner, name) = pfad
             .parent()
             .zip(pfad.file_name())
-            .ok_or("Archivpfad ist keine Datei")?;
+            .ok_or("Archive path is not a file")?;
         crate::wissen::windows::Wurzel::oeffnen(ordner)
             .and_then(|wurzel| wurzel.oeffne_datei(Path::new(name)))
-            .map_err(|_| "Archivdatei ist keine sicher lesbare lokale NTFS-Datei".to_owned())?
+            .map_err(|_| "Archive file is not a safely readable local NTFS file".to_owned())?
     };
     let meta = datei.metadata().map_err(|e| e.to_string())?;
     if !meta.is_file() {
-        return Err(format!("{} ist keine Datei", pfad.display()));
+        return Err(format!("{} is not a file", pfad.display()));
     }
     if meta.len() > MAX_BYTES {
-        return Err("Archivdatei ist größer als 64 MiB".to_owned());
+        return Err("Archive file is larger than 64 MiB".to_owned());
     }
     let mut puffer = Vec::new();
     puffer
         .try_reserve_exact(meta.len() as usize)
-        .map_err(|_| "Nicht genug Speicher fuer die Archivdatei".to_owned())?;
+        .map_err(|_| "Not enough memory for archive file".to_owned())?;
     datei
         .take(MAX_BYTES + 1)
         .read_to_end(&mut puffer)
-        .map_err(|e| format!("Archivdatei nicht lesbar: {e}"))?;
+        .map_err(|e| format!("Cannot read archive file: {e}"))?;
     if puffer.len() as u64 > MAX_BYTES {
-        return Err("Archivdatei ist größer als 64 MiB".to_owned());
+        return Err("Archive file is larger than 64 MiB".to_owned());
     }
     Ok(puffer)
 }
@@ -617,7 +617,7 @@ impl ExternIndex {
                 to: m.to,
                 agents: m.agents,
             })
-            .ok_or_else(|| "Archiv nicht gespeichert".to_owned())
+            .ok_or_else(|| "Archive not saved".to_owned())
     }
 
     /// Importierte Maschinen, alphabetisch.
@@ -991,8 +991,8 @@ mod tests {
         assert!(fehler(datei(&gross)).contains("input"));
         let lang = zeile("2026-10-01T10:00", "claude", &"x".repeat(201), [0; 7]);
         assert!(fehler(datei(&lang)).contains("model"));
-        assert!(fehler(datei("")).contains("keine Zeilen"));
-        assert!(fehler("{".to_owned()).contains("Archivdatei ungültig"));
+        assert!(fehler(datei("")).contains("no rows"));
+        assert!(fehler("{".to_owned()).contains("Invalid archive file"));
     }
 
     #[test]
@@ -1001,10 +1001,14 @@ mod tests {
         assert!(
             pruefe(ohne_host.as_bytes())
                 .unwrap_err()
-                .contains("host fehlt")
+                .contains("host is missing")
         );
         let leer = beispiel().replace(r#""host":"Host-Win""#, r#""host":"""#);
-        assert!(pruefe(leer.as_bytes()).unwrap_err().contains("host fehlt"));
+        assert!(
+            pruefe(leer.as_bytes())
+                .unwrap_err()
+                .contains("host is missing")
+        );
         let baum = beispiel().replace(r#""format_version":2"#, r#""format_version":[0,0,0]"#);
         assert!(pruefe(baum.as_bytes()).is_err());
     }
@@ -1016,7 +1020,7 @@ mod tests {
         assert!(
             pruefe(datei(&viele).as_bytes())
                 .unwrap_err()
-                .contains("mehr als")
+                .contains("more than")
         );
     }
 

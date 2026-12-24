@@ -358,7 +358,7 @@ fn skill_datei_verweigert_hardlinks() {
     let s = ort.path().join("skill");
     std::fs::hard_link(ort.path().join("geheim.txt"), s.join("hart.txt")).unwrap();
     let e = skill_datei_lesen(&s, "hart.txt").unwrap_err();
-    assert!(e.contains("Hardlink"), "{e}");
+    assert!(e.contains("hard links"), "{e}");
     assert!(!e.contains("GEHEIM"));
 }
 
@@ -396,7 +396,7 @@ fn skill_datei_grenze_256_kib() {
     assert!(
         skill_datei_lesen(&s, "zu-gross.txt")
             .unwrap_err()
-            .contains("größer")
+            .contains("larger than")
     );
     std::fs::write(s.join("binaer.bin"), [0xff, 0xfe]).unwrap();
     assert!(skill_datei_lesen(&s, "binaer.bin").is_err());

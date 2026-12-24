@@ -43,54 +43,48 @@ struct VerifyBericht {
 fn datei_lesen(wurzel: &Wurzel, name: &str, grenze: u64) -> Result<Vec<u8>, String> {
     let mut datei = wurzel
         .oeffne_datei(Path::new(name))
-        .map_err(|_| format!("{name}: keine sicher lesbare NTFS-Datei"))?;
+        .map_err(|_| format!("{name}: not a safely readable NTFS file"))?;
     let groesse = datei
         .metadata()
-        .map_err(|_| format!("{name}: Groesse unbekannt"))?
+        .map_err(|_| format!("{name}: unknown size"))?
         .len();
     if groesse == 0 || groesse > grenze {
-        return Err(format!(
-            "{name}: ungueltige Dateigroesse (maximal {grenze} Bytes)"
-        ));
+        return Err(format!("{name}: invalid file size (max {grenze} bytes)"));
     }
-    let laenge = usize::try_from(groesse).map_err(|_| format!("{name}: Datei zu gross"))?;
+    let laenge = usize::try_from(groesse).map_err(|_| format!("{name}: file too large"))?;
     let mut daten = Vec::new();
     daten
         .try_reserve_exact(laenge)
-        .map_err(|_| format!("{name}: kein Speicher verfuegbar"))?;
+        .map_err(|_| format!("{name}: out of memory"))?;
     daten.resize(laenge, 0);
     datei
         .read_exact(&mut daten)
-        .map_err(|_| format!("{name}: Datei nicht lesbar"))?;
+        .map_err(|_| format!("{name}: file not readable"))?;
     if datei
         .read(&mut [0])
-        .map_err(|_| format!("{name}: Datei nicht lesbar"))?
+        .map_err(|_| format!("{name}: file not readable"))?
         != 0
     {
-        return Err(format!(
-            "{name}: Dateigroesse hat sich beim Lesen geaendert"
-        ));
+        return Err(format!("{name}: file size changed during read"));
     }
     Ok(daten)
 }
 
 fn pruefsummen(text: &[u8]) -> Result<BTreeMap<&str, &str>, String> {
-    let text = std::str::from_utf8(text).map_err(|_| "SHA256SUMS ist kein UTF-8")?;
+    let text = std::str::from_utf8(text).map_err(|_| "SHA256SUMS is not valid UTF-8")?;
     let mut summen = BTreeMap::new();
     for zeile in text.lines().filter(|s| !s.trim().is_empty()) {
-        let (hash, name) = zeile
-            .split_once("  ")
-            .ok_or("Ungueltige Zeile in SHA256SUMS")?;
+        let (hash, name) = zeile.split_once("  ").ok_or("Invalid line in SHA256SUMS")?;
         if !DB_NAMEN.contains(&name)
             || hash.len() != 64
             || !hash.bytes().all(|b| b.is_ascii_hexdigit())
             || summen.insert(name, hash).is_some()
         {
-            return Err("Ungueltiger oder doppelter Eintrag in SHA256SUMS".to_owned());
+            return Err("Invalid or duplicate entry in SHA256SUMS".to_owned());
         }
     }
     if summen.is_empty() {
-        return Err("SHA256SUMS ist leer".to_owned());
+        return Err("SHA256SUMS is empty".to_owned());
     }
     Ok(summen)
 }
@@ -99,7 +93,7 @@ fn pruefe_sqlite(daten: &[u8]) -> Result<BTreeMap<String, u64>, String> {
     // VACUUM INTO liefert eine eigenstaendige Datenbank ohne WAL. Eine
     // Datei, die WAL benoetigen kann, ist kein vollstaendiges Backup.
     if !daten.starts_with(b"SQLite format 3\0") || daten.get(18..20) != Some(&[1, 1]) {
-        return Err("Keine eigenstaendige SQLite-Sicherung ohne WAL".to_owned());
+        return Err("Not a standalone SQLite backup without WAL".to_owned());
     }
     let pruefe = || -> rusqlite::Result<_> {
         let mut db = Connection::open_in_memory()?;
@@ -145,7 +139,7 @@ fn pruefe_sqlite(daten: &[u8]) -> Result<BTreeMap<String, u64>, String> {
     pruefe()
         .ok()
         .flatten()
-        .ok_or_else(|| "SQLite-Integritaetspruefung fehlgeschlagen".to_owned())
+        .ok_or_else(|| "SQLite integrity check failed".to_owned())
 }
 
 fn sha256(daten: &[u8]) -> String {
@@ -157,9 +151,9 @@ fn verify(wurzel: &Wurzel) -> Result<BTreeMap<String, VerifyBericht>, String> {
     let summen = pruefsummen(&sums)?;
     let manifest: Manifest =
         serde_json::from_slice(&datei_lesen(wurzel, "manifest.json", MAX_METADATEN)?)
-            .map_err(|_| "Ungueltiges manifest.json")?;
+            .map_err(|_| "Invalid manifest.json")?;
     if manifest.schema_version != 1 || manifest.databases.len() != summen.len() {
-        return Err("Manifest und SHA256SUMS stimmen nicht ueberein".to_owned());
+        return Err("Manifest and SHA256SUMS do not match".to_owned());
     }
     let mut eintraege = BTreeMap::new();
     for eintrag in manifest.databases {
@@ -170,7 +164,7 @@ fn verify(wurzel: &Wurzel) -> Result<BTreeMap<String, VerifyBericht>, String> {
             || !hash.eq_ignore_ascii_case(&eintrag.sha256)
             || eintraege.insert(eintrag.name.clone(), eintrag).is_some()
         {
-            return Err("Ungueltiger oder doppelter Datenbankeintrag im Manifest".to_owned());
+            return Err("Invalid or duplicate database entry in manifest".to_owned());
         }
     }
 
@@ -179,11 +173,11 @@ fn verify(wurzel: &Wurzel) -> Result<BTreeMap<String, VerifyBericht>, String> {
         let daten = datei_lesen(wurzel, &name, MAX_DB)?;
         let sha256 = sha256(&daten);
         if daten.len() as u64 != eintrag.size || !sha256.eq_ignore_ascii_case(&eintrag.sha256) {
-            return Err(format!("{name}: Groesse oder SHA-256 weicht ab"));
+            return Err(format!("{name}: size or SHA-256 mismatch"));
         }
         let tables = pruefe_sqlite(&daten)?;
         if tables != eintrag.tables {
-            return Err(format!("{name}: Tabellenzaehler weichen vom Manifest ab"));
+            return Err(format!("{name}: table counts differ from manifest"));
         }
         bericht.insert(
             name,
@@ -198,9 +192,8 @@ fn verify(wurzel: &Wurzel) -> Result<BTreeMap<String, VerifyBericht>, String> {
 }
 
 fn sichere_wurzel(pfad: &Path) -> Result<Wurzel, String> {
-    let pfad = std::path::absolute(pfad).map_err(|_| "Ungueltiger Backup-Pfad")?;
-    Wurzel::oeffnen(&pfad)
-        .map_err(|_| "Backup-Ordner ist kein sicherer lokaler NTFS-Pfad".to_owned())
+    let pfad = std::path::absolute(pfad).map_err(|_| "Invalid backup path")?;
+    Wurzel::oeffnen(&pfad).map_err(|_| "Backup directory is not a safe local NTFS path".to_owned())
 }
 
 fn ist_tagesordner(name: &str) -> bool {
@@ -220,13 +213,13 @@ fn juengster(mut wurzel: Wurzel) -> Result<Wurzel, String> {
     let mut puffer = tarseer_nt::Buffer::default();
     let name = wurzel
         .liste_wurzel(&mut budget, &mut puffer, true)
-        .map_err(|_| "Backup-Wurzel konnte nicht begrenzt aufgelistet werden")?
+        .map_err(|_| "Could not list backup root within limits")?
         .into_iter()
         .filter(|e| e.name.to_str().is_some_and(ist_tagesordner))
         .filter(|e| e.ordner || e.reparse)
         .map(|e| e.name)
         .max()
-        .ok_or("Kein Tagesordner vorhanden")?;
+        .ok_or("No date directory found")?;
     sichere_wurzel(&wurzel.pfad().join(name))
 }
 
@@ -247,7 +240,7 @@ fn pruef_ordner(args: &BackupArgs) -> Result<Wurzel, String> {
                 })
                 .map(|dir| dir.join("backups"))
         })
-        .ok_or("Backup-Verzeichnis angeben oder KALNOR_DATA setzen")?;
+        .ok_or("Specify backup directory or set KALNOR_DATA")?;
     juengster(sichere_wurzel(&root)?)
 }
 
@@ -257,7 +250,7 @@ pub fn ausfuehren(args: BackupArgs) -> Result<i32, Fehler> {
         pruef_ordner(&args)
             .and_then(|wurzel| verify(&wurzel).map(|dbs| (wurzel.pfad().to_path_buf(), dbs)))
     } else {
-        Err("Backup-Erstellung ist unter Windows ohne abgesicherten SQLite-Dateizugriff nicht verfuegbar. Vorhandene Backups lassen sich mit --verify pruefen.".to_owned())
+        Err("Backup creation is unavailable on Windows without safe SQLite file access. Existing backups can be verified with --verify.".to_owned())
     };
     match ergebnis {
         Ok((dir, databases)) => {

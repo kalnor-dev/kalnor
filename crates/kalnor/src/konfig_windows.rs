@@ -8,13 +8,11 @@ pub(crate) fn daten_verzeichnis() -> Result<PathBuf, Fehler> {
         if pfad.is_absolute() {
             return Ok(pfad);
         }
-        return Err(Fehler::Bedienung(
-            "KALNOR_DATA muss absolut sein".to_owned(),
-        ));
+        return Err(Fehler::Bedienung("KALNOR_DATA must be absolute".to_owned()));
     }
     home()
         .map(|pfad| pfad.join(".local/state/kalnor"))
-        .ok_or_else(|| Fehler::Bedienung("USERPROFILE nicht gesetzt".to_owned()))
+        .ok_or_else(|| Fehler::Bedienung("USERPROFILE is not set".to_owned()))
 }
 
 pub fn konfig_verzeichnis() -> Option<PathBuf> {

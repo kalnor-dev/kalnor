@@ -1518,7 +1518,7 @@ fn local_add_remove_list_schreiben_die_konfiguration() {
     assert_eq!(doppelt.status.code(), Some(2));
     let fehler = String::from_utf8_lossy(&doppelt.stderr);
     assert!(
-        fehler.contains("existiert bereits") && fehler.contains("--replace"),
+        fehler.contains("already exists") && fehler.contains("--replace"),
         "{fehler}"
     );
     assert_eq!(
@@ -3144,7 +3144,7 @@ fn toolchain_pfad_der_ein_geheimnis_ort_enthaelt_wird_abgelehnt() {
     drop(server);
     let stderr = String::from_utf8_lossy(&ausgang.stderr).into_owned();
     assert_ne!(ausgang.status.code(), Some(0), "stderr: {stderr}");
-    assert!(stderr.contains("Geheimnis-Ort"), "stderr: {stderr}");
+    assert!(stderr.contains("secrets location"), "stderr: {stderr}");
     assert!(
         anfragen_lesen(&anfragen_pfad).is_empty(),
         "es darf keine Anfrage an den Anbieter gehen"

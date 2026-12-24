@@ -42,18 +42,18 @@ pub fn erlaubt(werkzeug: &str) -> bool {
 pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
     let Some((_, schluessel)) = ERLAUBT.iter().find(|(n, _)| *n == werkzeug) else {
         return Err(format!(
-            "Recherche-Modus: {werkzeug} ist nicht erlaubt (nur Lesen und Navigieren)"
+            "Research mode: {werkzeug} is not allowed (read and navigate only)"
         ));
     };
     let leer = serde_json::Map::new();
     let objekt = match argumente {
         Value::Null => &leer,
         Value::Object(o) => o,
-        _ => return Err("Recherche-Modus: Argumente müssen ein Objekt sein".to_owned()),
+        _ => return Err("Research mode: arguments must be an object".to_owned()),
     };
     if let Some(fremd) = objekt.keys().find(|k| !schluessel.contains(&k.as_str())) {
         return Err(format!(
-            "Recherche-Modus: Argument {fremd} ist bei {werkzeug} nicht erlaubt"
+            "Research mode: argument {fremd} is not allowed for {werkzeug}"
         ));
     }
     match werkzeug {
@@ -61,13 +61,13 @@ pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
             let url = objekt
                 .get("url")
                 .and_then(Value::as_str)
-                .ok_or("Recherche-Modus: url fehlt")?;
+                .ok_or("Research mode: url is missing")?;
             url_pruefen(url)?;
         }
         "browser_tabs" => match objekt.get("action").and_then(Value::as_str) {
             Some("list") => {
                 if objekt.contains_key("index") {
-                    return Err("Recherche-Modus: browser_tabs list hat keinen index".to_owned());
+                    return Err("Research mode: browser_tabs list does not accept index".to_owned());
                 }
             }
             Some("select") => {
@@ -76,14 +76,14 @@ pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
                 }
             }
             _ => {
-                return Err("Recherche-Modus: browser_tabs erlaubt nur list und select".to_owned());
+                return Err("Research mode: browser_tabs only allows list and select".to_owned());
             }
         },
         "browser_wait_for" => {
             if let Some(zeit) = objekt.get("time")
                 && !zeit.as_f64().is_some_and(|z| (0.0..=30.0).contains(&z))
             {
-                return Err("Recherche-Modus: time nur 0 bis 30 Sekunden".to_owned());
+                return Err("Research mode: time must be 0 to 30 seconds".to_owned());
             }
         }
         _ => {}
@@ -96,9 +96,9 @@ pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
 /// Namen. Namen werden aufgeloest und gegen dieselbe Regel geprueft (Best-Effort: Umleitungen und
 /// DNS-Rebinding fangen das nicht ab).
 fn url_pruefen(url: &str) -> Result<(), String> {
-    let fehl = |t: &str| Err(format!("Recherche-Modus: Adresse nicht erlaubt: {t}"));
+    let fehl = |t: &str| Err(format!("Research mode: URL not allowed: {t}"));
     if url.len() > 2048 || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
-        return fehl("Zeichen oder Länge");
+        return fehl("characters or length");
     }
     let lower = url.to_ascii_lowercase();
     let rest = if let Some(r) = lower.strip_prefix("https://") {

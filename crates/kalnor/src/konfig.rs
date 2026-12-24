@@ -275,8 +275,8 @@ pub fn ueberschneidung_pruefen(
             let p = kanonisch_teilweise(p);
             if pfade_ueberschneiden(&g, &p) {
                 return Err(Fehler::Bedienung(format!(
-                    "run: {name} {} überschneidet sich mit {pname} {} ({was}). Datenordner, \
-                     Konfiguration und Geheimnisse müssen außerhalb liegen (KALNOR_DATA, \
+                    "run: {name} {} overlaps with {pname} {} ({was}). Data directories, \
+                     configuration, and secrets must reside outside (KALNOR_DATA, \
                      KALNOR_CONFIG, CODEX_HOME, --cwd)",
                     g.display(),
                     p.display()
@@ -333,9 +333,9 @@ fn hardlinks_pruefen(
                     offen.push(e.path());
                 } else if meta.is_file() && meta.nlink() > 1 {
                     return Err(Fehler::Bedienung(format!(
-                        "run: {pname} {} enthält mit {} eine Datei eines Geheimnis-Ordners mit \
-                         mehreren Hardlinks (st_nlink {}); sie bliebe über den anderen Namen \
-                         lesbar. Hardlink entfernen oder einen anderen Ordner wählen",
+                        "run: {pname} {} contains {}, a file in a secrets directory with \
+                         multiple hard links (st_nlink {}); it would remain readable under the other name. \
+                         Remove the hard link or choose a different directory",
                         quelle.display(),
                         e.path().display(),
                         meta.nlink()
@@ -375,10 +375,9 @@ pub fn bindquellen_pruefen(
             let gk = kanonisch_teilweise(g);
             if pk.starts_with(&gk) {
                 return Err(Fehler::Bedienung(format!(
-                    "run: {pname} {} überschneidet sich mit {name} {}: sie liegt darin oder ist \
-                     gleich ({was}). Ein Ordner darf geschützte Pfade nur enthalten (dann werden \
-                     sie ausgeblendet), nie darin liegen (KALNOR_DATA, KALNOR_CONFIG, \
-                     CODEX_HOME, --cwd)",
+                    "run: {pname} {} overlaps with {name} {}: it lies inside or equals it \
+                     ({was}). A directory may only contain protected paths (which are hidden), \
+                     never reside inside them (KALNOR_DATA, KALNOR_CONFIG, CODEX_HOME, --cwd)",
                     pk.display(),
                     gk.display()
                 )));
@@ -396,9 +395,9 @@ pub fn bindquellen_pruefen(
                 let gk = kanonisch_teilweise(g);
                 if gk.starts_with(&pk) {
                     return Err(Fehler::Bedienung(format!(
-                        "run: {pname} {} überschneidet sich mit {name} {}: die Quelle liegt in \
-                         einem versteckten Ordner unter $HOME und enthält Geschütztes; dort wird \
-                         nicht ausgeblendet ({was})",
+                        "run: {pname} {} overlaps with {name} {}: the source lies inside a \
+                         hidden directory under $HOME and contains protected paths; masking does not \
+                         apply there ({was})",
                         pk.display(),
                         gk.display()
                     )));
@@ -410,9 +409,8 @@ pub fn bindquellen_pruefen(
             && h.starts_with(&pk)
         {
             return Err(Fehler::Bedienung(format!(
-                "run: {pname} {} überschneidet sich mit $HOME {}: sie ist Home selbst oder \
-                 enthält es ({was}). Home bleibt in der Hülle verdeckt; wähle einen Ordner \
-                 darunter",
+                "run: {pname} {} overlaps with $HOME {}: it is Home itself or contains \
+                 it ({was}). Home remains hidden inside the sandbox; choose a subdirectory beneath it",
                 pk.display(),
                 h.display()
             )));
@@ -439,7 +437,7 @@ pub fn schreibwurzeln_pruefen(cwd: &Path) -> Result<(), Fehler> {
         &[("Arbeitsverzeichnis".to_owned(), cwd.to_path_buf())],
         &geschuetzt,
         true,
-        "dort könnte das Modell Freigaben fälschen oder Geheimnisse lesen",
+        "the model could forge approvals or read secrets there",
     )?;
     let mut schreibbar: Vec<(String, PathBuf)> = vec![
         ("/tmp".to_owned(), PathBuf::from("/tmp")),
@@ -452,7 +450,7 @@ pub fn schreibwurzeln_pruefen(cwd: &Path) -> Result<(), Fehler> {
     ueberschneidung_pruefen(
         &schreibbar,
         &geschuetzt,
-        "dort könnte das Modell Freigaben fälschen oder Geheimnisse lesen",
+        "the model could forge approvals or read secrets there",
     )
 }
 
@@ -572,7 +570,7 @@ fn providers_datei_lesen(pfad: &Path) -> Result<Option<String>, std::io::Error> 
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     match std::fs::metadata(pfad) {
         Ok(meta) if !meta.is_file() => {
-            return Err(Error::new(ErrorKind::InvalidData, "keine normale Datei"));
+            return Err(Error::new(ErrorKind::InvalidData, "not a regular file"));
         }
         Ok(_) => {}
         Err(f) if f.kind() == ErrorKind::NotFound => return Ok(None),
@@ -590,18 +588,18 @@ fn providers_datei_lesen(pfad: &Path) -> Result<Option<String>, std::io::Error> 
     };
     let meta = datei.metadata()?;
     if !meta.is_file() {
-        return Err(Error::new(ErrorKind::InvalidData, "keine normale Datei"));
+        return Err(Error::new(ErrorKind::InvalidData, "not a regular file"));
     }
     if meta.uid() != rustix::process::geteuid().as_raw() {
         return Err(Error::new(
             ErrorKind::PermissionDenied,
-            "Datei gehoert einem anderen Nutzer",
+            "file is owned by another user",
         ));
     }
     if meta.mode() & 0o022 != 0 {
         return Err(Error::new(
             ErrorKind::PermissionDenied,
-            "Datei ist fuer Gruppe oder andere schreibbar",
+            "file is writable by group or others",
         ));
     }
     let mut text = String::new();
@@ -611,7 +609,7 @@ fn providers_datei_lesen(pfad: &Path) -> Result<Option<String>, std::io::Error> 
     if text.len() as u64 > PROVIDERS_MAX_BYTES {
         return Err(Error::new(
             ErrorKind::InvalidData,
-            "Datei groesser als 1 MiB",
+            "file is larger than 1 MiB",
         ));
     }
     Ok(Some(text))
@@ -641,18 +639,18 @@ pub fn toolchain_pfade() -> Result<Vec<PathBuf>, Fehler> {
     let roh = wert
         .get("toolchain")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| Fehler::Bedienung("sandbox.v1.json: toolchain fehlt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("sandbox.v1.json: toolchain missing".to_owned()))?;
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("HOME nicht gesetzt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("HOME not set".to_owned()))?;
     let daten = daten_verzeichnis().ok();
 
     let mut eintraege = Vec::new();
     for eintrag in roh {
         let Some(text) = eintrag.as_str() else {
             return Err(Fehler::Bedienung(
-                "sandbox.v1.json: Toolchain-Eintrag ist kein Text".to_owned(),
+                "sandbox.v1.json: toolchain entry is not a string".to_owned(),
             ));
         };
         eintraege.push(text.to_owned());
@@ -672,7 +670,7 @@ pub fn skill_pfade_pruefen(ordner: &[PathBuf], cwd: &Path) -> Result<Vec<PathBuf
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("HOME nicht gesetzt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("HOME not set".to_owned()))?;
     let daten = daten_verzeichnis().ok();
     let cwd_kanonisch = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
     let eintraege: Vec<String> = ordner
@@ -720,7 +718,7 @@ fn pruefe_toolchain(
             .find(|ordner| kanonisch.starts_with(ordner) || expandiert.starts_with(ordner))
         {
             return Err(Fehler::Bedienung(format!(
-                "sandbox.v1.json: Toolchain-Pfad liegt unter dem Systemordner {ordner}: {text}"
+                "sandbox.v1.json: toolchain path is under system directory {ordner}: {text}"
             )));
         }
         // ~/.cargo enthaelt Zugangsdaten (credentials.toml): nur die Ordner
@@ -731,7 +729,7 @@ fn pruefe_toolchain(
         {
             if kanonisch == cargo || expandiert == cargo {
                 return Err(Fehler::Bedienung(format!(
-                    "sandbox.v1.json: Toolchain-Pfad ist ~/.cargo selbst: {text}"
+                    "sandbox.v1.json: toolchain path is ~/.cargo itself: {text}"
                 )));
             }
             let unter = kanonisch
@@ -744,30 +742,30 @@ fn pruefe_toolchain(
                     .is_some_and(|teil| CARGO_ERLAUBT.iter().any(|name| teil.as_os_str() == *name))
             {
                 return Err(Fehler::Bedienung(format!(
-                    "sandbox.v1.json: unter ~/.cargo sind nur bin, registry und git erlaubt: {text}"
+                    "sandbox.v1.json: under ~/.cargo only bin, registry, and git are allowed: {text}"
                 )));
             }
         }
         if kanonisch == home_kanonisch || kanonisch == home {
             return Err(Fehler::Bedienung(format!(
-                "sandbox.v1.json: Toolchain-Pfad ist Home selbst: {text}"
+                "sandbox.v1.json: toolchain path is Home itself: {text}"
             )));
         }
         if home_kanonisch.starts_with(&kanonisch) || home.starts_with(&kanonisch) {
             return Err(Fehler::Bedienung(format!(
-                "sandbox.v1.json: Toolchain-Pfad ist ein Vorfahr von Home: {text}"
+                "sandbox.v1.json: toolchain path is an ancestor of Home: {text}"
             )));
         }
         for daten in daten.iter().copied().chain(daten_kanonisch.as_deref()) {
             if kanonisch.starts_with(daten) || daten.starts_with(&kanonisch) {
                 return Err(Fehler::Bedienung(format!(
-                    "sandbox.v1.json: Toolchain-Pfad kollidiert mit KALNOR_DATA: {text}"
+                    "sandbox.v1.json: toolchain path collides with KALNOR_DATA: {text}"
                 )));
             }
         }
         if enthaelt_geheimnis_komponente(&kanonisch) {
             return Err(Fehler::Bedienung(format!(
-                "sandbox.v1.json: Toolchain-Pfad enthaelt einen Geheimnis-Ort: {text}"
+                "sandbox.v1.json: toolchain path contains a secrets location: {text}"
             )));
         }
         // Liegt ein Geheimnis-Ort UNTER dem Pfad (z. B. ~/.local wegen
@@ -778,7 +776,7 @@ fn pruefe_toolchain(
             .find(|ort| ort.starts_with(&kanonisch) || kanonisch.starts_with(ort))
         {
             return Err(Fehler::Bedienung(format!(
-                "sandbox.v1.json: Toolchain-Pfad {text} deckt den Geheimnis-Ort {} ab",
+                "sandbox.v1.json: toolchain path {text} covers secrets location {}",
                 ort.display()
             )));
         }
@@ -849,7 +847,7 @@ pub fn konfig_pfad_mit_rueckfall(neu: &str, alt: &str) -> Option<PathBuf> {
 fn konfig_pfad_in(ordner: &Path, neu: &str, alt: &str) -> PathBuf {
     let neuer = ordner.join(neu);
     if !neuer.exists() && ordner.join(alt).exists() {
-        eprintln!("Hinweis: veraltete Konfigurationsdatei {alt}; bitte nach {neu} umbenennen.");
+        eprintln!("Note: deprecated config file {alt}; please rename to {neu}.");
         ordner.join(alt)
     } else {
         neuer
@@ -970,7 +968,7 @@ pub fn klasse_parsen(wert: &str) -> Result<Vertraulichkeitsklasse, Fehler> {
         "subscription" => Ok(Vertraulichkeitsklasse::AboCli),
         "external" => Ok(Vertraulichkeitsklasse::ApiExtern),
         _ => Err(Fehler::Bedienung(format!(
-            "unbekannte Vertraulichkeitsklasse: {wert}"
+            "Unknown confidentiality class: {wert}"
         ))),
     }
 }
@@ -1003,7 +1001,7 @@ pub struct ProjektVertraulichkeit {
 /// Gibt [`Fehler::Bedienung`] zurück, wenn die Vertraulichkeitskonfiguration ungültig ist.
 pub fn projekt_vertraulichkeit(cwd_kanonisch: &Path) -> Result<ProjektVertraulichkeit, Fehler> {
     let konfiguration = kalnor_sandbox::Konfiguration::laden(&vertraulichkeit())
-        .map_err(|fehler| Fehler::Bedienung(format!("Vertraulichkeitsdatei kaputt: {fehler}")))?;
+        .map_err(|fehler| Fehler::Bedienung(format!("Corrupted confidentiality file: {fehler}")))?;
     let mindest_klasse = konfiguration.klasse_fuer_pfad(cwd_kanonisch).or_else(|| {
         crate::wissen::quellen_laden_optional()
             .and_then(|quellen| crate::wissen::scope_mindestklasse_aus(&quellen, cwd_kanonisch))
@@ -1142,7 +1140,7 @@ mod tests {
         std::fs::create_dir_all(home.join(".local/share/keyrings")).unwrap();
         std::fs::create_dir_all(home.join(".local/bin")).unwrap();
         let fehler = pruefe_toolchain(&eintraege(&["~/.local"]), &home, None).unwrap_err();
-        assert!(fehler.to_string().contains("Geheimnis-Ort"), "{fehler}");
+        assert!(fehler.to_string().contains("secrets location"), "{fehler}");
         // Auch wenn der Ort (noch) nicht existiert.
         let t2 = tempfile::tempdir().unwrap();
         let home2 = t2.path().canonicalize().unwrap();
@@ -1385,7 +1383,7 @@ mod tests {
             repo.join("nicht/da"),
         ] {
             let fehler = pruefen(p.clone()).expect_err(&p.display().to_string());
-            assert!(fehler.to_string().contains("überschneidet"), "{fehler}");
+            assert!(fehler.to_string().contains("overlaps"), "{fehler}");
         }
     }
 
@@ -1412,7 +1410,7 @@ mod tests {
         assert!(pruefen().is_ok());
         std::fs::hard_link(repo.join("secrets/keys.env"), w.join("dev/projekt/k")).unwrap();
         let fehler = pruefen().expect_err("Hardlink");
-        assert!(fehler.to_string().contains("Hardlinks"), "{fehler}");
+        assert!(fehler.to_string().contains("hard links"), "{fehler}");
     }
 
     #[test]
@@ -1460,7 +1458,7 @@ mod tests {
             "Test",
         )
         .expect_err("Hardlink");
-        assert!(fehler.to_string().contains("Hardlinks"), "{fehler}");
+        assert!(fehler.to_string().contains("hard links"), "{fehler}");
     }
 
     #[test]
@@ -1534,7 +1532,7 @@ mod tests {
 
         std::fs::hard_link(secrets.join("keys.env"), repo.join("leak.env")).unwrap();
         let err = pruefen(repo).expect_err("Hardlink auf secrets/ muss abgelehnt werden");
-        assert!(err.to_string().contains("Hardlinks"), "{err}");
+        assert!(err.to_string().contains("hard links"), "{err}");
     }
 
     #[test]

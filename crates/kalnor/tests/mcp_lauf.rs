@@ -832,7 +832,7 @@ fn skills_index_nur_beschreibung_load_und_pfadangriffe() {
     assert!(ergebnisse[0].0.contains("Skill-Inhalt-ABC") && !ergebnisse[0].1);
     assert_eq!(ergebnisse[1].0.trim(), "Zusatzdatei-XYZ");
     assert!(ergebnisse[2].1 && !ergebnisse[2].0.contains("AUSSERHALB"));
-    assert!(ergebnisse[3].1 && ergebnisse[3].0.contains("absolute"));
+    assert!(ergebnisse[3].1 && ergebnisse[3].0.contains("Absolute"));
     let _ = anfragen;
 }
 
@@ -990,7 +990,7 @@ fn endlose_paginierung_beendet_den_start() {
             _ => None,
         })
         .unwrap();
-    assert!(detail.contains("zu viele Seiten"), "{detail}");
+    assert!(detail.contains("too many pages"), "{detail}");
 }
 
 #[test]

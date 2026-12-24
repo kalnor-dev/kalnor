@@ -207,7 +207,7 @@ fn ohne_registry_pfad_gibt_es_eine_klare_fehlermeldung() {
     let roh = aufruf(ort.path(), &[]);
     assert!(!roh.status.success());
     let stderr = String::from_utf8_lossy(&roh.stderr);
-    assert!(stderr.contains("Registry nicht eingerichtet"), "{stderr}");
+    assert!(stderr.contains("Registry not configured"), "{stderr}");
 }
 
 #[test]
@@ -244,7 +244,7 @@ fn pruefen_expandiert_startwerte_und_zaehlt_werkzeuge_ohne_geheimnisausgabe() {
     assert_eq!(wert["servers"][0]["check"]["status"], "failed");
     let fehler = wert["servers"][0]["check"]["error"].as_str().unwrap();
     assert!(
-        fehler.contains("Platzhalter") && fehler.contains("env"),
+        fehler.contains("placeholder") && fehler.contains("env"),
         "{fehler}"
     );
     assert!(!wert.to_string().contains(GEHEIM));

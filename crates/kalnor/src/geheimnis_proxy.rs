@@ -748,11 +748,11 @@ mod linux {
             .recursive(true)
             .mode(0o700)
             .create(&absolut)
-            .map_err(|f| proxy_fehler("Runtime-Ordner nicht anlegbar", f))?;
+            .map_err(|f| proxy_fehler("Cannot create runtime directory", f))?;
         let kanonisch = std::fs::canonicalize(&absolut).map_err(|f| proxy_fehler("Pfad", f))?;
         if kanonisch != absolut {
             return Err(proxy_fehler(
-                "Runtime-Ordner ist oder liegt hinter einem Symlink",
+                "Runtime directory is or lies behind a symlink",
                 absolut.display(),
             ));
         }
@@ -762,7 +762,7 @@ mod linux {
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .map_err(|f| proxy_fehler("Runtime-Ordner nicht offen", f))?;
+        .map_err(|f| proxy_fehler("Runtime directory is not open", f))?;
         ordner_pruefen(&fd, &absolut)?;
         Ok((fd, absolut))
     }
@@ -771,7 +771,7 @@ mod linux {
         let st = fstat(fd).map_err(|f| proxy_fehler("fstat", f))?;
         if st.st_uid != rustix::process::getuid().as_raw() || st.st_mode & 0o777 != 0o700 {
             return Err(proxy_fehler(
-                "Ordner gehört nicht der eigenen UID oder ist nicht 0700",
+                "Directory is not owned by the current UID or is not mode 0700",
                 pfad.display(),
             ));
         }
@@ -784,14 +784,14 @@ mod linux {
         name: &str,
     ) -> Result<OwnedFd, Fehler> {
         mkdirat(basis_fd, name, Mode::from_raw_mode(0o700))
-            .map_err(|f| proxy_fehler("Unterordner nicht anlegbar", f))?;
+            .map_err(|f| proxy_fehler("Cannot create subdirectory", f))?;
         let fd = openat(
             basis_fd,
             name,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         )
-        .map_err(|f| proxy_fehler("Unterordner nicht offen", f))?;
+        .map_err(|f| proxy_fehler("Subdirectory is not open", f))?;
         fchmod(&fd, Mode::from_raw_mode(0o700)).map_err(|f| proxy_fehler("chmod", f))?;
         ordner_pruefen(&fd, &basis.join(name))?;
         Ok(fd)
@@ -804,12 +804,12 @@ mod linux {
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::from_raw_mode(0o600),
         )
-        .map_err(|f| proxy_fehler("bus.conf nicht anlegbar", f))?;
+        .map_err(|f| proxy_fehler("Cannot create bus.conf", f))?;
         let conf = bus_conf_inhalt(socket_pfad);
         let mut datei = std::fs::File::from(fd);
         datei
             .write_all(conf.as_bytes())
-            .map_err(|f| proxy_fehler("bus.conf schreiben", f))
+            .map_err(|f| proxy_fehler("write bus.conf", f))
     }
 
     fn bus_conf_inhalt(socket_pfad: &Path) -> String {
@@ -842,7 +842,7 @@ mod linux {
         while Instant::now() < ende {
             if let Ok(Some(status)) = daemon.try_wait() {
                 return Err(proxy_fehler(
-                    "dbus-daemon vorzeitig beendet",
+                    "dbus-daemon exited prematurely",
                     format!("status {status}"),
                 ));
             }
@@ -852,7 +852,7 @@ mod linux {
             std::thread::sleep(DAEMON_POLL);
         }
         Err(proxy_fehler(
-            "dbus-daemon Socket nicht rechtzeitig bereit",
+            "dbus-daemon socket not ready in time",
             socket_pfad.display(),
         ))
     }
@@ -903,7 +903,7 @@ mod linux {
             ) else {
                 return Err(proxy_fehler(
                     "Startzustand unvollstaendig",
-                    "socket_dir_fd, control_dir_fd oder daemon fehlt",
+                    "socket_dir_fd, control_dir_fd, or daemon missing",
                 ));
             };
             std::mem::forget(self);
@@ -994,7 +994,7 @@ mod linux {
 
         if socket_pfad.as_os_str().len() > SOCKET_PFAD_MAX {
             return Err(Fehler::Bedienung(format!(
-                "run: Geheimnis-Proxy Socket-Pfad zu lang (über {SOCKET_PFAD_MAX} Zeichen): {}",
+                "run: secret proxy socket path too long (over {SOCKET_PFAD_MAX} chars): {}",
                 socket_pfad.display()
             )));
         }
@@ -1064,7 +1064,7 @@ mod linux {
                 proxy.herunterfahren();
                 Err(proxy_fehler(
                     "D-Bus-Export",
-                    "Proxy-Faden unerwartet beendet",
+                    "Proxy thread exited unexpectedly",
                 ))
             }
         }
@@ -1618,7 +1618,7 @@ mod linux {
             let err = GeheimnisProxy::starten_mit_store_in(&lang, Vec::new())
                 .err()
                 .expect("zu langer Socket-Pfad muss abgelehnt werden");
-            assert!(err.to_string().contains("Socket-Pfad zu lang"), "{err}");
+            assert!(err.to_string().contains("socket path too long"), "{err}");
         }
 
         #[test]

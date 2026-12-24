@@ -89,25 +89,25 @@ pub fn ezb_parsen(xml: &str) -> Result<(String, BTreeMap<String, f64>), &'static
         let tag = tag.split('>').next().unwrap_or("");
         if let Some(t) = attr(tag, "time") {
             if !datum_gueltig(t) {
-                return Err("Kursdatum ungültig");
+                return Err("Invalid exchange rate date");
             }
             if datum.is_none() {
                 datum = Some(t.to_owned());
             }
         }
         if let (Some(w), Some(r)) = (attr(tag, "currency"), attr(tag, "rate")) {
-            let rate: f64 = r.parse().map_err(|_| "Kurs ungültig")?;
+            let rate: f64 = r.parse().map_err(|_| "Invalid exchange rate")?;
             let name_ok = w.len() == 3 && w.bytes().all(|c| c.is_ascii_uppercase());
             if !name_ok || !rate.is_finite() || rate <= 0.0 {
-                return Err("Kurs ungültig");
+                return Err("Invalid exchange rate");
             }
             raten.insert(w.to_owned(), rate);
         }
     }
     if raten.is_empty() || raten.len() > 100 {
-        return Err("keine Kurse");
+        return Err("No exchange rates");
     }
-    Ok((datum.ok_or("Kursdatum fehlt")?, raten))
+    Ok((datum.ok_or("Missing exchange rate date")?, raten))
 }
 
 /// Echter Abruf: GET, 5 s Gesamt-Timeout, keine Weiterleitung, kein Cookie-Speicher, Antwort
@@ -127,9 +127,9 @@ pub fn holen_http(url: &str) -> Result<String, String> {
     let mut antwort = agent
         .get(url)
         .call()
-        .map_err(|_| "Kursquelle nicht erreichbar".to_owned())?;
+        .map_err(|_| "Exchange rate source unreachable".to_owned())?;
     if antwort.status().as_u16() != 200 {
-        return Err("Kursquelle antwortet nicht mit 200".to_owned());
+        return Err("Exchange rate source did not return HTTP 200".to_owned());
     }
     let mut bytes = Vec::new();
     antwort
@@ -137,11 +137,11 @@ pub fn holen_http(url: &str) -> Result<String, String> {
         .as_reader()
         .take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Kursantwort nicht lesbar".to_owned())?;
+        .map_err(|_| "Cannot read exchange rate response".to_owned())?;
     if bytes.len() as u64 > MAX_BYTES {
-        return Err("Kursantwort zu groß".to_owned());
+        return Err("Exchange rate response too large".to_owned());
     }
-    String::from_utf8(bytes).map_err(|_| "Kursantwort kein UTF-8".to_owned())
+    String::from_utf8(bytes).map_err(|_| "Exchange rate response is not valid UTF-8".to_owned())
 }
 
 fn cache_lesen(daten: &Path) -> Option<Kurse> {

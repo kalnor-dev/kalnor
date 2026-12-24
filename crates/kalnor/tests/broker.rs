@@ -356,7 +356,7 @@ fn claude_bekommt_nur_den_proxy_und_ruft_lesewerkzeuge_ueber_den_broker() {
         ("ok:lesen".to_owned(), false)
     );
     let (t, fehler) = text_von(&e["ergebnisse"][1]);
-    assert!(fehler && t.contains("Unbekanntes Werkzeug"), "{t}");
+    assert!(fehler && t.contains("Unknown tool"), "{t}");
     assert_eq!(aufrufe(&umg).len(), 1);
     assert_eq!(aufrufe(&umg)[0]["tool"], "lesen");
     assert!(
@@ -411,7 +411,7 @@ fn claude_bekommt_nur_den_proxy_und_ruft_lesewerkzeuge_ueber_den_broker() {
         .collect();
     assert_eq!(ergebnisse.len(), 2);
     assert_eq!(ergebnisse[0], ("ok:lesen".to_owned(), false));
-    assert!(ergebnisse[1].1 && ergebnisse[1].0.contains("Unbekanntes Werkzeug"));
+    assert!(ergebnisse[1].1 && ergebnisse[1].0.contains("Unknown tool"));
 }
 
 #[test]
@@ -510,7 +510,7 @@ fn fremder_json_rpc_fehler_erzwingt_freigabe_vor_lesendem_versand() {
     let (text, fehler) = text_von(&e["ergebnisse"][1]);
     assert!(fehler && text.contains("kaputt mit") && !text.contains(GEHEIMNIS));
     let (text, fehler) = text_von(&e["ergebnisse"][2]);
-    assert!(fehler && text.contains("Freigabe abgelehnt"), "{text}");
+    assert!(fehler && text.contains("Approval denied"), "{text}");
     assert_eq!(
         aufrufe(&umg),
         [json!({"tool":"lesen","arguments":{"phase":"vorher"}})]
@@ -568,7 +568,7 @@ fn zielbindung_nur_fuer_bekanntes_werkzeug_mit_eindeutigem_argument() {
     );
     for i in 1..=3 {
         let (text, fehler) = text_von(&e["ergebnisse"][i]);
-        assert!(fehler && text.contains("Freigabe abgelehnt"), "{text}");
+        assert!(fehler && text.contains("Approval denied"), "{text}");
     }
     assert_eq!(
         aufrufe(&umg),
@@ -624,7 +624,7 @@ fn schreiben_braucht_freigabe_erlaubt_und_abgelehnt_direkt_im_ledger() {
                 assert_eq!(aufrufe(&umg).len(), 1);
             }
             FreigabeEntscheidung::Deny => {
-                assert!(fehler && t.contains("Freigabe abgelehnt"), "{t}");
+                assert!(fehler && t.contains("Approval denied"), "{t}");
                 assert!(aufrufe(&umg).is_empty());
             }
         }
@@ -685,7 +685,7 @@ fn ohne_externe_freigabe_wird_sofort_abgelehnt_und_fristablauf_lehnt_ab() {
     let (code, stderr) = ausfuehren(b);
     assert_eq!(code, Some(0), "{stderr}");
     let (t, fehler) = text_von(&ergebnis(&erg)["ergebnisse"][0]);
-    assert!(fehler && t.contains("Freigabe abgelehnt"), "{t}");
+    assert!(fehler && t.contains("Approval denied"), "{t}");
     assert!(aufrufe(&umg).is_empty());
     let id = run_id(&stderr);
     let decided_by: Vec<String> = ereignisse(&umg, &id)
@@ -869,7 +869,7 @@ fn datenordner_darf_sich_nicht_mit_schreibbaren_wurzeln_ueberschneiden() {
         b2.stdin(Stdio::null());
         let (code, text) = ausfuehren(b2);
         assert_eq!(code, Some(2), "{text}");
-        assert!(text.contains("überschneidet"), "{text}");
+        assert!(text.contains("overlaps"), "{text}");
         assert!(!daten.join("ledger.sqlite").exists(), "nichts darf starten");
     };
     // Ein Datenordner im Arbeitsverzeichnis ist erlaubt (wird ausgeblendet, siehe
@@ -1053,7 +1053,7 @@ fn registry_repo_selbst_oder_darin_als_arbeitsordner_bleibt_abgelehnt() {
         ));
         assert_eq!(code, Some(2), "{text}");
         assert!(
-            text.contains("überschneidet") && text.contains("Registry"),
+            text.contains("overlaps") && text.contains("Registry"),
             "{text}"
         );
     }
@@ -1229,7 +1229,7 @@ fn geheimnis_in_args_macht_den_server_fehlerhaft() {
     ));
     assert_eq!(code, Some(2), "{text}");
     assert!(
-        text.contains("Platzhalter") && text.contains("env"),
+        text.contains("placeholder") && text.contains("env"),
         "{text}"
     );
     assert!(!text.contains(GEHEIMNIS));
@@ -1247,7 +1247,7 @@ fn geheimnis_in_args_macht_den_server_fehlerhaft() {
         .unwrap();
     let aus = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
-        aus.contains("Platzhalter") && aus.contains("failed"),
+        aus.contains("placeholder") && aus.contains("failed"),
         "{aus}"
     );
     assert!(!aus.contains(GEHEIMNIS));
@@ -1344,7 +1344,7 @@ fn codex_home_auf_geschuetzten_pfaden_bricht_vor_dem_start_ab() {
         b.env("CODEX_HOME", &pfad);
         let (code, text) = ausfuehren(b);
         assert_eq!(code, Some(2), "{name}: {text}");
-        assert!(text.contains("überschneidet"), "{name}: {text}");
+        assert!(text.contains("overlaps"), "{name}: {text}");
         // Nichts gestartet, nichts angelegt.
         assert!(
             !pfad.join("sessions").exists(),
@@ -1373,7 +1373,7 @@ fn claude_regeln_kommen_aus_der_stufe_und_die_alten_optionen_sind_unbekannt() {
         args.extend_from_slice(zusatz);
         let (code, text) = ausfuehren(run_befehl(&umg, "claude", &args, &skript_pfad));
         assert_eq!(code, Some(2), "{zusatz:?}: {text}");
-        assert!(text.contains("unbekanntes Argument"), "{text}");
+        assert!(text.contains("Unknown argument"), "{text}");
     }
     // none und MCP gehen nicht zusammen.
     let (code, text) = ausfuehren(run_befehl(
@@ -1544,7 +1544,7 @@ fn freigabe_wird_erst_nach_der_persistenz_ausgefuehrt_sonst_abgelehnt() {
     // Ein Ledger-Fehler macht den Lauf zu einem Fehler (Exit 1); der Aufruf wurde abgelehnt.
     assert_eq!(code, Some(1), "{stderr}");
     let (t, fehler) = text_von(&ergebnis(&erg)["ergebnisse"][0]);
-    assert!(fehler && t.contains("Freigabe nicht möglich"), "{t}");
+    assert!(fehler && t.contains("Approval not possible"), "{t}");
     // Nichts wurde ausgefuehrt, keine entscheidbare Anfrage liegt herum, kein Ereignis.
     assert!(aufrufe(&umg).is_empty());
     let id = run_id(&stderr);
@@ -1839,7 +1839,7 @@ fn desktop_sitzung_gilt_nur_fuer_den_desktop_server_und_die_gewaehlte_app() {
     assert_eq!(code, Some(0), "{stderr}");
     let e = ergebnis(&erg);
     let (t, fehler) = text_von(&e["ergebnisse"][0]);
-    assert!(fehler && t.contains("nur 'org.kde.kcalc'"), "{t}");
+    assert!(fehler && t.contains("only control 'org.kde.kcalc'"), "{t}");
     assert_eq!(
         text_von(&e["ergebnisse"][1]),
         ("ok:desktop_start".to_owned(), false)
@@ -1849,7 +1849,7 @@ fn desktop_sitzung_gilt_nur_fuer_den_desktop_server_und_die_gewaehlte_app() {
         ("ok:desktop_click".to_owned(), false)
     );
     let (t, fehler) = text_von(&e["ergebnisse"][3]);
-    assert!(fehler && t.contains("Freigabe abgelehnt"), "{t}");
+    assert!(fehler && t.contains("Approval denied"), "{t}");
     let freigaben: Vec<String> = ereignisse(&umg, &run)
         .iter()
         .filter_map(|e| match &e.payload {

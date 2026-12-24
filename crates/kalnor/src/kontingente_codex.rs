@@ -33,7 +33,7 @@ impl Zeilenleser {
             // Die Grenze gilt vor jeder JSON-Verarbeitung: vollstaendige Zeilen im Puffer
             // umgehen sie nicht.
             if self.gesamt > self.grenze {
-                return Err("codex app-server liefert zu viel Ausgabe".to_owned());
+                return Err("codex app-server produced too much output".to_owned());
             }
             while let Some(pos) = self.puffer.iter().position(|byte| *byte == b'\n') {
                 let zeile: Vec<u8> = self.puffer.drain(..=pos).collect();
@@ -42,13 +42,13 @@ impl Zeilenleser {
                 }
             }
             if Instant::now() >= ende {
-                return Err("codex app-server ohne Antwort".to_owned());
+                return Err("codex app-server returned no response".to_owned());
             }
             // Hoechstens das Restbudget plus ein Pruefbyte lesen.
             let rest = (self.grenze + 1).saturating_sub(self.gesamt).min(16384);
             let mut stueck = vec![0u8; rest];
             match self.kanal.read(&mut stueck) {
-                Ok(0) => return Err("codex app-server ohne Antwort".to_owned()),
+                Ok(0) => return Err("codex app-server returned no response".to_owned()),
                 Ok(n) => {
                     self.gesamt += n;
                     self.puffer.extend_from_slice(&stueck[..n]);
@@ -57,7 +57,7 @@ impl Zeilenleser {
                     warte_lesbar(&[self.kanal.as_fd()], ende);
                 }
                 Err(f) if f.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => return Err("codex app-server ohne Antwort".to_owned()),
+                Err(_) => return Err("codex app-server returned no response".to_owned()),
             }
         }
     }
@@ -83,12 +83,14 @@ fn abfragen_mit(
     host: &std::collections::BTreeMap<String, String>,
 ) -> Result<Value, String> {
     let mut sonde = Sonde::starten_mit(Sondenart::CodexAppServer, programm, Some(frist), host)
-        .map_err(|f| format!("codex app-server nicht startbar ({})", f.code()))?;
+        .map_err(|f| format!("Cannot start codex app-server ({})", f.code()))?;
     let ende = sonde.ende();
-    let mut stdin = sonde.stdin_nehmen().ok_or("codex app-server ohne stdin")?;
+    let mut stdin = sonde
+        .stdin_nehmen()
+        .ok_or("codex app-server missing stdin")?;
     let stdout = sonde
         .stdout_nehmen()
-        .ok_or("codex app-server ohne stdout")?;
+        .ok_or("codex app-server missing stdout")?;
     let mut zeilen = Zeilenleser {
         kanal: stdout,
         puffer: Vec::new(),
@@ -98,7 +100,7 @@ fn abfragen_mit(
     let mut senden = |wert: Value| -> Result<(), String> {
         writeln!(stdin, "{wert}")
             .and_then(|()| stdin.flush())
-            .map_err(|_| "codex app-server nicht beschreibbar".to_owned())
+            .map_err(|_| "codex app-server stdin is not writable".to_owned())
     };
     let mut antwort = |id: u64| -> Result<Value, String> {
         loop {
@@ -107,12 +109,12 @@ fn abfragen_mit(
                 && nachricht.get("method").is_none()
             {
                 if nachricht.get("error").is_some() {
-                    return Err("codex app-server meldet Fehler".to_owned());
+                    return Err("codex app-server reported an error".to_owned());
                 }
                 return nachricht
                     .get("result")
                     .cloned()
-                    .ok_or_else(|| "codex app-server ohne Ergebnis".to_owned());
+                    .ok_or_else(|| "codex app-server returned no result".to_owned());
             }
         }
     };
@@ -124,7 +126,8 @@ fn abfragen_mit(
     senden(json!({"id": 2, "method": "account/rateLimits/read"}))?;
     let ergebnis = antwort(2)?;
     sonde.beenden();
-    normalisieren(&ergebnis).ok_or_else(|| "codex app-server Antwort ohne rateLimits".to_owned())
+    normalisieren(&ergebnis)
+        .ok_or_else(|| "codex app-server response missing rateLimits".to_owned())
 }
 
 fn fenster(wert: Option<&Value>) -> Option<Value> {
@@ -388,7 +391,7 @@ done
             &host(t.path()),
         )
         .unwrap_err();
-        assert!(fehler.contains("zu viel Ausgabe"), "{fehler}");
+        assert!(fehler.contains("too much output"), "{fehler}");
         assert!(start.elapsed() < Duration::from_secs(5));
     }
 
@@ -405,7 +408,7 @@ done
             &host(t.path()),
         )
         .unwrap_err();
-        assert!(fehler.contains("zu viel Ausgabe"), "{fehler}");
+        assert!(fehler.contains("too much output"), "{fehler}");
         assert!(
             start.elapsed() < Duration::from_secs(5),
             "{:?}",

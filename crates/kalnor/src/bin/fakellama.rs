@@ -157,11 +157,7 @@ fn bearbeiten(mut strom: TcpStream, args: &[String], aktiv: &AtomicBool) {
             );
             aktiv.store(false, Ordering::Relaxed);
         }
-        _ => antwort(
-            &mut strom,
-            "404 Not Found",
-            &json!({"error": "nicht gefunden"}),
-        ),
+        _ => antwort(&mut strom, "404 Not Found", &json!({"error": "not found"})),
     }
 }
 
@@ -172,7 +168,9 @@ fn main() {
         // Das echte `--help` ist lang: Fuellzeilen (rund 200 KiB, unter der Grenze der
         // Hilfe-Sonde von 512 KiB) halten den Pfad "lange Hilfe" in jedem Test mit Start offen.
         for i in 0..4000 {
-            println!("      --fuell-{i:04}  Fuellzeile, keine echte Option, nur Laenge der Hilfe");
+            println!(
+                "      --fuell-{i:04}  Filler line, not a real option, for help length testing"
+            );
         }
         return;
     }

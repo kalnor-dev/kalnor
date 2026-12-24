@@ -124,7 +124,7 @@ impl Projektion {
         {
             if stufe.schreibt() {
                 return Err(Fehler::Bedienung(format!(
-                    "run: Session-ID {session} ist für eine Arbeitskopie ungültig"
+                    "run: session ID {session} is invalid for a workcopy"
                 )));
             }
             return Ok(Projektion::leer(stufe));
@@ -342,7 +342,7 @@ impl Projektion {
             Some(session) if session_id_gueltig(session) => (session.to_owned(), false),
             Some(session) => {
                 return Err(Fehler::Bedienung(format!(
-                    "run: Session-ID {session} ist ungültig"
+                    "run: session ID {session} is invalid"
                 )));
             }
             None => (
@@ -485,7 +485,7 @@ impl Projektion {
         let ziel = ablage.wurzel.join(session);
         if ziel.exists() {
             return Some(format!(
-                "Hinweis: Sitzungsablage für {session} existiert schon; Verlauf bleibt unter {}",
+                "Note: session storage for {session} already exists; history remains under {}",
                 ablage.pfad.display()
             ));
         }
@@ -496,7 +496,7 @@ impl Projektion {
                 None
             }
             Err(fehler) => Some(format!(
-                "Hinweis: Sitzungsablage konnte nicht auf {session} umbenannt werden: {fehler}"
+                "Note: could not rename session storage to {session}: {fehler}"
             )),
         }
     }
@@ -511,15 +511,14 @@ impl Projektion {
                             None
                         }
                         Err(fehler) => Some(format!(
-                            "Hinweis: Arbeitskopie konnte nicht auf die Session {session} umbenannt \
-                             werden: {fehler}"
+                            "Note: could not rename workcopy to session {session}: {fehler}"
                         )),
                     };
                 }
                 self.abbrechen();
                 match &self.ziel {
                     ProjektionZiel::Overlay(ak) => Some(format!(
-                        "Hinweis: Der Lauf meldete keine Session; die Arbeitskopie bleibt unter {}",
+                        "Note: run reported no session; workcopy remains under {}",
                         ak.wurzel().display()
                     )),
                     _ => None,
@@ -534,15 +533,14 @@ impl Projektion {
                             None
                         }
                         Err(fehler) => Some(format!(
-                            "Hinweis: Git-Worktree konnte nicht auf die Session {session} umbenannt \
-                             werden: {fehler}"
+                            "Note: could not rename git worktree to session {session}: {fehler}"
                         )),
                     };
                 }
                 self.abbrechen();
                 match &self.ziel {
                     ProjektionZiel::GitWorktree(wt) => Some(format!(
-                        "Hinweis: Der Lauf meldete keine Session; der Aufgaben-Branch {} bleibt unter {}",
+                        "Note: run reported no session; task branch {} remains under {}",
                         wt.branch(),
                         wt.baum().display()
                     )),
@@ -599,7 +597,7 @@ fn home_verzeichnis() -> Result<PathBuf, Fehler> {
     std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("run: HOME nicht gesetzt".to_owned()))
+        .ok_or_else(|| Fehler::Bedienung("run: HOME not set".to_owned()))
 }
 
 /// Zusaetzliche Lese-Binds aus [`EXTRA_LESEN_ENV`].
@@ -621,12 +619,12 @@ pub fn extra_lesen() -> Result<Vec<PathBuf>, Fehler> {
         let pfad = PathBuf::from(teil);
         if !pfad.is_absolute() {
             return Err(Fehler::Bedienung(format!(
-                "{EXTRA_LESEN_ENV}: Pfad ist nicht absolut: {teil}"
+                "{EXTRA_LESEN_ENV}: path is not absolute: {teil}"
             )));
         }
         // Kanonisch: ohne `..` und ohne Symlinks, damit die Pruefung den echten Ort sieht.
         let kanonisch = std::fs::canonicalize(&pfad).map_err(|fehler| {
-            Fehler::Bedienung(format!("{EXTRA_LESEN_ENV}: {teil} nicht lesbar: {fehler}"))
+            Fehler::Bedienung(format!("{EXTRA_LESEN_ENV}: cannot read {teil}: {fehler}"))
         })?;
         ergebnis.push(kanonisch);
     }
@@ -790,7 +788,7 @@ pub fn claude_huelle(
 ) -> Result<Huelle, Fehler> {
     if !Path::new(BWRAP).is_file() {
         return Err(Fehler::Bedienung(format!(
-            "run: claude läuft in einer Hülle und braucht {BWRAP}, es fehlt"
+            "run: claude runs inside a sandbox and requires {BWRAP}, which is missing"
         )));
     }
     let home = home_verzeichnis()?;

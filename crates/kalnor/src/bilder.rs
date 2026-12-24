@@ -84,31 +84,29 @@ pub fn mime_aus_inhalt(daten: &[u8]) -> Option<&'static str> {
 /// unterstütztes Format vorliegt oder der Bildcontainer beschädigt ist.
 pub fn bereinigen(bytes: &[u8]) -> Result<(Vec<u8>, &'static str, &'static str), String> {
     if bytes.is_empty() {
-        return Err("Die Bilddatei ist leer.".to_owned());
+        return Err("Image file is empty.".to_owned());
     }
     if bytes.len() > BILD_MAX_BYTES {
-        return Err("Das Bild ist größer als 5 MiB.".to_owned());
+        return Err("Image is larger than 5 MiB.".to_owned());
     }
     let Some(mime) = mime_aus_inhalt(bytes) else {
-        return Err(
-            "Bildformat nicht unterstützt. Erlaubt sind PNG, JPEG, WebP und GIF.".to_owned(),
-        );
+        return Err("Unsupported image format. Allowed: PNG, JPEG, WebP, and GIF.".to_owned());
     };
     let bereinigt = match mime {
         "image/png" => bereinigen_png(bytes)?,
         "image/jpeg" => bereinigen_jpeg(bytes)?,
         "image/webp" => bereinigen_webp(bytes)?,
         "image/gif" => bereinigen_gif(bytes)?,
-        _ => return Err("Bildformat nicht unterstützt.".to_owned()),
+        _ => return Err("Unsupported image format.".to_owned()),
     };
-    let (_, ext) = endung(mime).ok_or_else(|| "Bildformat nicht unterstützt.".to_owned())?;
+    let (_, ext) = endung(mime).ok_or_else(|| "Unsupported image format.".to_owned())?;
     Ok((bereinigt, mime, ext))
 }
 
 fn bereinigen_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     const SIG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
     if !bytes.starts_with(SIG) {
-        return Err("Ungültige PNG-Datei.".to_owned());
+        return Err("Invalid PNG file.".to_owned());
     }
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(SIG);
@@ -118,42 +116,42 @@ fn bereinigen_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
 
     while pos < bytes.len() {
         if iend_gesehen {
-            return Err("Ungültige PNG-Datei: Daten nach IEND.".to_owned());
+            return Err("Invalid PNG file: trailing data after IEND.".to_owned());
         }
         let len_bytes: [u8; 4] = bytes
             .get(pos..pos + 4)
             .and_then(|s| s.try_into().ok())
-            .ok_or_else(|| "Abgeschnittene PNG-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated PNG file.".to_owned())?;
         let data_len = u32::from_be_bytes(len_bytes) as usize;
         if data_len > i32::MAX as usize {
-            return Err("Ungültige PNG-Chunk-Länge.".to_owned());
+            return Err("Invalid PNG chunk length.".to_owned());
         }
         let typ: [u8; 4] = bytes
             .get(pos + 4..pos + 8)
             .and_then(|s| s.try_into().ok())
-            .ok_or_else(|| "Abgeschnittene PNG-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated PNG file.".to_owned())?;
         if !typ.iter().all(u8::is_ascii_alphabetic) {
-            return Err("Ungültiger PNG-Chunk-Typ.".to_owned());
+            return Err("Invalid PNG chunk type.".to_owned());
         }
         let gesamt = 12usize
             .checked_add(data_len)
-            .ok_or_else(|| "Ungültige PNG-Chunk-Länge.".to_owned())?;
+            .ok_or_else(|| "Invalid PNG chunk length.".to_owned())?;
         let ende = pos
             .checked_add(gesamt)
             .filter(|&e| e <= bytes.len())
-            .ok_or_else(|| "Abgeschnittene PNG-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated PNG file.".to_owned())?;
 
         if chunk_idx == 0 {
             if &typ != b"IHDR" || data_len != 13 {
-                return Err("Ungültige PNG-Datei: IHDR fehlt.".to_owned());
+                return Err("Invalid PNG file: missing IHDR.".to_owned());
             }
         } else if &typ == b"IHDR" {
-            return Err("Ungültige PNG-Datei: doppeltes IHDR.".to_owned());
+            return Err("Invalid PNG file: duplicate IHDR.".to_owned());
         }
 
         if &typ == b"IEND" {
             if data_len != 0 {
-                return Err("Ungültige PNG-Datei: IEND nicht leer.".to_owned());
+                return Err("Invalid PNG file: IEND is not empty.".to_owned());
             }
             iend_gesehen = true;
         }
@@ -180,14 +178,14 @@ fn bereinigen_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     }
 
     if !iend_gesehen {
-        return Err("Abgeschnittene PNG-Datei: IEND fehlt.".to_owned());
+        return Err("Truncated PNG file: missing IEND.".to_owned());
     }
     Ok(out)
 }
 
 fn bereinigen_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if !bytes.starts_with(&[0xFF, 0xD8]) {
-        return Err("Ungültige JPEG-Datei.".to_owned());
+        return Err("Invalid JPEG file.".to_owned());
     }
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&[0xFF, 0xD8]);
@@ -197,21 +195,21 @@ fn bereinigen_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
 
     while pos < bytes.len() {
         if bytes[pos] != 0xFF {
-            return Err("Ungültige JPEG-Markerstruktur.".to_owned());
+            return Err("Invalid JPEG marker structure.".to_owned());
         }
         while pos < bytes.len() && bytes[pos] == 0xFF {
             pos += 1;
         }
         let marker = *bytes
             .get(pos)
-            .ok_or_else(|| "Abgeschnittene JPEG-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated JPEG file.".to_owned())?;
         pos += 1;
 
         match marker {
-            0x00 | 0xD8 => return Err("Ungültiger JPEG-Marker.".to_owned()),
+            0x00 | 0xD8 => return Err("Invalid JPEG marker.".to_owned()),
             0xD9 => {
                 if !sof_gesehen || !sos_gesehen {
-                    return Err("Ungültige JPEG-Datei: Bilddaten fehlen.".to_owned());
+                    return Err("Invalid JPEG file: missing image data.".to_owned());
                 }
                 out.extend_from_slice(&[0xFF, 0xD9]);
                 return Ok(out);
@@ -223,19 +221,19 @@ fn bereinigen_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
                 let len_bytes: [u8; 2] = bytes
                     .get(pos..pos + 2)
                     .and_then(|s| s.try_into().ok())
-                    .ok_or_else(|| "Abgeschnittene JPEG-Datei.".to_owned())?;
+                    .ok_or_else(|| "Truncated JPEG file.".to_owned())?;
                 let seg_len = u16::from_be_bytes(len_bytes) as usize;
                 if seg_len < 2 {
-                    return Err("Ungültige JPEG-Segmentlänge.".to_owned());
+                    return Err("Invalid JPEG segment length.".to_owned());
                 }
                 let seg_ende = pos
                     .checked_add(seg_len)
                     .filter(|&e| e <= bytes.len())
-                    .ok_or_else(|| "Abgeschnittene JPEG-Datei.".to_owned())?;
+                    .ok_or_else(|| "Truncated JPEG file.".to_owned())?;
 
                 if marker == 0xDA {
                     if !sof_gesehen {
-                        return Err("Ungültige JPEG-Datei: SOS vor SOF.".to_owned());
+                        return Err("Invalid JPEG file: SOS before SOF.".to_owned());
                     }
                     sos_gesehen = true;
                     out.extend_from_slice(&[0xFF, 0xDA]);
@@ -244,7 +242,7 @@ fn bereinigen_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
                     let scan_start = pos;
                     loop {
                         if pos >= bytes.len() {
-                            return Err("Abgeschnittene JPEG-Datei: Scan ohne EOI.".to_owned());
+                            return Err("Truncated JPEG file: scan without EOI.".to_owned());
                         }
                         if bytes[pos] != 0xFF {
                             pos += 1;
@@ -252,7 +250,7 @@ fn bereinigen_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
                         }
                         let next = *bytes
                             .get(pos + 1)
-                            .ok_or_else(|| "Abgeschnittene JPEG-Datei.".to_owned())?;
+                            .ok_or_else(|| "Truncated JPEG file.".to_owned())?;
                         if next == 0x00 || (0xD0..=0xD7).contains(&next) {
                             pos += 2;
                         } else if next == 0xFF {
@@ -283,48 +281,48 @@ fn bereinigen_jpeg(bytes: &[u8]) -> Result<Vec<u8>, String> {
         }
     }
 
-    Err("Abgeschnittene JPEG-Datei: EOI fehlt.".to_owned())
+    Err("Truncated JPEG file: missing EOI.".to_owned())
 }
 
 fn bereinigen_webp(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
-        return Err("Ungültige WebP-Datei.".to_owned());
+        return Err("Invalid WebP file.".to_owned());
     }
     let riff_size = u32::from_le_bytes(
         bytes[4..8]
             .try_into()
-            .map_err(|_| "Ungültige WebP-Datei.".to_owned())?,
+            .map_err(|_| "Invalid WebP file.".to_owned())?,
     ) as usize;
     if riff_size < 4 || 8usize.checked_add(riff_size) != Some(bytes.len()) {
-        return Err("Ungültige WebP-Dateigröße.".to_owned());
+        return Err("Invalid WebP file size.".to_owned());
     }
     let first_fourcc: [u8; 4] = bytes
         .get(12..16)
         .and_then(|s| s.try_into().ok())
-        .ok_or_else(|| "Abgeschnittene WebP-Datei.".to_owned())?;
+        .ok_or_else(|| "Truncated WebP file.".to_owned())?;
     let first_size = u32::from_le_bytes(
         bytes
             .get(16..20)
             .and_then(|s| s.try_into().ok())
-            .ok_or_else(|| "Abgeschnittene WebP-Datei.".to_owned())?,
+            .ok_or_else(|| "Truncated WebP file.".to_owned())?,
     ) as usize;
     let first_padded = first_size
         .checked_add(first_size & 1)
-        .ok_or_else(|| "Ungültige WebP-Chunk-Größe.".to_owned())?;
+        .ok_or_else(|| "Invalid WebP chunk size.".to_owned())?;
     let first_ende = 20usize
         .checked_add(first_padded)
         .filter(|&e| e <= bytes.len())
-        .ok_or_else(|| "Abgeschnittene WebP-Datei.".to_owned())?;
+        .ok_or_else(|| "Truncated WebP file.".to_owned())?;
 
     if &first_fourcc == b"VP8 " || &first_fourcc == b"VP8L" {
         if first_ende != bytes.len() {
-            return Err("Ungültige WebP-Datei: unerwartete Chunks.".to_owned());
+            return Err("Invalid WebP file: unexpected chunks.".to_owned());
         }
         return Ok(bytes.to_vec());
     }
 
     if &first_fourcc != b"VP8X" || first_size != 10 {
-        return Err("Ungültige WebP-Datei.".to_owned());
+        return Err("Invalid WebP file.".to_owned());
     }
 
     let mut out = Vec::with_capacity(bytes.len());
@@ -337,21 +335,21 @@ fn bereinigen_webp(bytes: &[u8]) -> Result<Vec<u8>, String> {
         let fourcc: [u8; 4] = bytes
             .get(pos..pos + 4)
             .and_then(|s| s.try_into().ok())
-            .ok_or_else(|| "Abgeschnittene WebP-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated WebP file.".to_owned())?;
         let chunk_size = u32::from_le_bytes(
             bytes
                 .get(pos + 4..pos + 8)
                 .and_then(|s| s.try_into().ok())
-                .ok_or_else(|| "Abgeschnittene WebP-Datei.".to_owned())?,
+                .ok_or_else(|| "Truncated WebP file.".to_owned())?,
         ) as usize;
         let padded = chunk_size
             .checked_add(chunk_size & 1)
-            .ok_or_else(|| "Ungültige WebP-Chunk-Größe.".to_owned())?;
+            .ok_or_else(|| "Invalid WebP chunk size.".to_owned())?;
         let ende = pos
             .checked_add(8)
             .and_then(|p| p.checked_add(padded))
             .filter(|&e| e <= bytes.len())
-            .ok_or_else(|| "Abgeschnittene WebP-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated WebP file.".to_owned())?;
         if matches!(
             &fourcc,
             b"VP8 " | b"VP8L" | b"ALPH" | b"ANIM" | b"ANMF" | b"ICCP"
@@ -361,8 +359,8 @@ fn bereinigen_webp(bytes: &[u8]) -> Result<Vec<u8>, String> {
         pos = ende;
     }
 
-    let neue_riff =
-        u32::try_from(out.len().saturating_sub(8)).map_err(|_| "WebP-Datei zu groß.".to_owned())?;
+    let neue_riff = u32::try_from(out.len().saturating_sub(8))
+        .map_err(|_| "WebP file is too large.".to_owned())?;
     out[4..8].copy_from_slice(&neue_riff.to_le_bytes());
     Ok(out)
 }
@@ -371,7 +369,7 @@ fn gif_subbloecke_ende(bytes: &[u8], mut pos: usize) -> Result<usize, String> {
     loop {
         let len = *bytes
             .get(pos)
-            .ok_or_else(|| "Abgeschnittene GIF-Datei.".to_owned())? as usize;
+            .ok_or_else(|| "Truncated GIF file.".to_owned())? as usize;
         pos += 1;
         if len == 0 {
             return Ok(pos);
@@ -379,13 +377,13 @@ fn gif_subbloecke_ende(bytes: &[u8], mut pos: usize) -> Result<usize, String> {
         pos = pos
             .checked_add(len)
             .filter(|&e| e <= bytes.len())
-            .ok_or_else(|| "Abgeschnittene GIF-Datei.".to_owned())?;
+            .ok_or_else(|| "Truncated GIF file.".to_owned())?;
     }
 }
 
 fn bereinigen_gif(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.len() < 13 || (!bytes.starts_with(b"GIF87a") && !bytes.starts_with(b"GIF89a")) {
-        return Err("Ungültige GIF-Datei.".to_owned());
+        return Err("Invalid GIF file.".to_owned());
     }
     let packed = bytes[10];
     let gct_len = if packed & 0x80 != 0 {
@@ -396,7 +394,7 @@ fn bereinigen_gif(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let kopf_ende = 13usize
         .checked_add(gct_len)
         .filter(|&e| e <= bytes.len())
-        .ok_or_else(|| "Abgeschnittene GIF-Datei.".to_owned())?;
+        .ok_or_else(|| "Truncated GIF file.".to_owned())?;
 
     let mut out = Vec::with_capacity(bytes.len());
     out.extend_from_slice(&bytes[..kopf_ende]);
@@ -421,7 +419,7 @@ fn bereinigen_gif(bytes: &[u8]) -> Result<Vec<u8>, String> {
                 let lzw_pos = pos
                     .checked_add(10)
                     .and_then(|p| p.checked_add(lct_len))
-                    .ok_or_else(|| "Abgeschnittene GIF-Datei.".to_owned())?;
+                    .ok_or_else(|| "Truncated GIF file.".to_owned())?;
                 if lzw_pos >= bytes.len() {
                     return Err("Abgeschnittene GIF-Bilddaten.".to_owned());
                 }
@@ -450,11 +448,11 @@ fn bereinigen_gif(bytes: &[u8]) -> Result<Vec<u8>, String> {
                 }
                 pos = ende;
             }
-            _ => return Err("Ungültiger GIF-Block.".to_owned()),
+            _ => return Err("Invalid GIF block.".to_owned()),
         }
     }
 
-    Err("Abgeschnittene GIF-Datei: Trailer fehlt.".to_owned())
+    Err("Truncated GIF file: missing trailer.".to_owned())
 }
 
 /// Ordner der Bilder eines Laufs.
@@ -468,15 +466,15 @@ fn ordner_vorbereiten(ordner: &Path) -> Result<(), String> {
         if let Ok(meta) = std::fs::symlink_metadata(pfad)
             && (meta.file_type().is_symlink() || !meta.is_dir())
         {
-            return Err(format!("Ordner {} ist kein Verzeichnis", pfad.display()));
+            return Err(format!("Path {} is not a directory", pfad.display()));
         }
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(pfad)
-            .map_err(|f| format!("Ordner {} nicht anlegbar: {f}", pfad.display()))?;
+            .map_err(|f| format!("Cannot create directory {}: {f}", pfad.display()))?;
         std::fs::set_permissions(pfad, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-            .map_err(|f| format!("Ordner {} nicht 0700: {f}", pfad.display()))?;
+            .map_err(|f| format!("Cannot set mode 0700 on {}: {f}", pfad.display()))?;
     }
     Ok(())
 }
@@ -490,7 +488,7 @@ fn ordner_vorbereiten(ordner: &Path) -> Result<(), String> {
 /// vorbereitet oder die Bilddatei nicht angelegt bzw. geschrieben werden kann.
 pub fn ablegen(daten: &Path, run_id: &RunId, bild: &Bild) -> Result<BildVerweis, String> {
     let Some((_, ext)) = endung(bild.mime) else {
-        return Err(format!("Medientyp {} nicht erlaubt", bild.mime));
+        return Err(format!("Media type {} is not allowed", bild.mime));
     };
     let ordner = lauf_ordner(daten, run_id);
     ordner_vorbereiten(&ordner)?;
@@ -501,11 +499,11 @@ pub fn ablegen(daten: &Path, run_id: &RunId, bild: &Bild) -> Result<BildVerweis,
         .mode(0o600)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
         .open(ordner.join(&name))
-        .map_err(|f| format!("Bild {name} nicht anlegbar: {f}"))?;
+        .map_err(|f| format!("Cannot create image {name}: {f}"))?;
     datei
         .write_all(&bild.daten)
         .and_then(|()| datei.sync_all())
-        .map_err(|f| format!("Bild {name} nicht schreibbar: {f}"))?;
+        .map_err(|f| format!("Cannot write image {name}: {f}"))?;
     let hex: String = Sha256::digest(&bild.daten)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -532,15 +530,15 @@ pub fn ablegen_eingabe(
     nr: usize,
     bytes: &[u8],
 ) -> Result<EingabeBild, String> {
-    let rid = RunId::parse(run_id).map_err(|_| format!("ungültige Lauf-ID: {run_id}"))?;
+    let rid = RunId::parse(run_id).map_err(|_| format!("Invalid run ID: {run_id}"))?;
     if nr == 0 || nr > BILDER_MAX_JE_LAUF as usize {
-        return Err(format!("Bildnummer {nr} ungültig"));
+        return Err(format!("Invalid image number {nr}"));
     }
     if bytes.is_empty() || bytes.len() > BILD_MAX_BYTES {
-        return Err("Eingabebild leer oder größer als 5 MiB".to_owned());
+        return Err("Input image is empty or larger than 5 MiB".to_owned());
     }
-    let mime = mime_aus_inhalt(bytes).ok_or_else(|| "Bildformat nicht unterstützt.".to_owned())?;
-    let (_, ext) = endung(mime).ok_or_else(|| "Bildformat nicht unterstützt.".to_owned())?;
+    let mime = mime_aus_inhalt(bytes).ok_or_else(|| "Unsupported image format.".to_owned())?;
+    let (_, ext) = endung(mime).ok_or_else(|| "Unsupported image format.".to_owned())?;
     let ordner = lauf_ordner(daten, &rid);
     ordner_vorbereiten(&ordner)?;
     let name = format!("input_{nr}.{ext}");
@@ -551,11 +549,11 @@ pub fn ablegen_eingabe(
         .mode(0o600)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
         .open(&pfad)
-        .map_err(|f| format!("Eingabebild {name} nicht anlegbar: {f}"))?;
+        .map_err(|f| format!("Cannot create input image {name}: {f}"))?;
     datei
         .write_all(bytes)
         .and_then(|()| datei.sync_all())
-        .map_err(|f| format!("Eingabebild {name} nicht schreibbar: {f}"))?;
+        .map_err(|f| format!("Cannot write input image {name}: {f}"))?;
     Ok(EingabeBild {
         nr,
         mime,
@@ -628,7 +626,7 @@ pub fn eingabe_lesen(
     run_id: &str,
     nr: usize,
 ) -> Result<Option<(Vec<u8>, &'static str)>, String> {
-    let rid = RunId::parse(run_id).map_err(|_| format!("ungültige Lauf-ID: {run_id}"))?;
+    let rid = RunId::parse(run_id).map_err(|_| format!("Invalid run ID: {run_id}"))?;
     if nr == 0 || nr > BILDER_MAX_JE_LAUF as usize {
         return Ok(None);
     }

@@ -264,16 +264,16 @@ fn recherche_bietet_nur_die_feste_liste_und_lehnt_alles_andere_hart_ab() {
     assert_eq!(r[0], ("ok:browser_navigate".to_owned(), false));
     // click, type, evaluate: nicht angeboten, nie beim Server.
     for x in &r[1..=3] {
-        assert!(x.1 && x.0.contains("Unbekanntes Werkzeug"), "{x:?}");
+        assert!(x.1 && x.0.contains("Unknown tool"), "{x:?}");
     }
     // file:// und Loopback: hart abgelehnt, nie beim Server.
     for x in &r[4..=5] {
-        assert!(x.1 && x.0.contains("Recherche-Modus"), "{x:?}");
+        assert!(x.1 && x.0.contains("Research mode"), "{x:?}");
     }
     // Bildschirmfoto mit filename abgelehnt, ohne erlaubt; tabs new abgelehnt, list erlaubt.
     assert!(r[6].1 && r[6].0.contains("filename"));
     assert_eq!(r[7], ("ok:browser_take_screenshot".to_owned(), false));
-    assert!(r[8].1 && r[8].0.contains("list und select"));
+    assert!(r[8].1 && r[8].0.contains("list and select"));
     assert_eq!(r[9], ("ok:browser_tabs".to_owned(), false));
     let beim_server: Vec<String> = aufrufe(&umg)
         .iter()
