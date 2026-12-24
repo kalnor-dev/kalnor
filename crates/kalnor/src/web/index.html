@@ -673,13 +673,13 @@
 
         <div id="folge-box" class="folge-box" hidden>
           <div id="d-sprung" class="sprung-leiste">
-            <button id="d-antwort-anfang" class="unten-knopf" type="button" title="Jump to the start of the last reply" hidden data-i18n-title="html.run.jump_last_reply_title">
+            <button id="d-antwort-anfang" class="unten-knopf" type="button" title="Jump to the start of the last reply" aria-label="Last reply" hidden data-i18n-title="html.run.jump_last_reply_title" data-i18n-aria-label="html.run.last_reply">
               <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
-              <span class="knopf-text" data-i18n="html.run.last_reply">Last reply</span>
+              <span class="sr-only" data-i18n="html.run.last_reply">Last reply</span>
             </button>
-            <button id="d-unten" class="unten-knopf" type="button" hidden>
+            <button id="d-unten" class="unten-knopf" type="button" title="Jump to end" aria-label="Jump to end" hidden data-i18n-title="html.run.jump_end" data-i18n-aria-label="html.run.jump_end">
               <svg class="ico" aria-hidden="true"><use href="#i-down"></use></svg>
-              <span class="knopf-text" data-i18n="html.run.jump_end">Jump to end</span>
+              <span class="sr-only" data-i18n="html.run.jump_end">Jump to end</span>
             </button>
           </div>
           <div id="d-freigabe-karte" class="freigabe-karte" role="region" aria-label="Approval needed" data-i18n-aria-label="ui.approval_needed" hidden>
