@@ -309,7 +309,7 @@ impl Ansicht {
             "prices": if preise_ok {
                 json!({ "ok": true })
             } else {
-                json!({ "ok": false, "error": "prices.v3.json nicht ladbar" })
+                json!({ "ok": false, "error": "prices.v3.json cannot be loaded" })
             },
             "hints": hinweise,
         })
@@ -330,13 +330,13 @@ pub fn pruefung_fehler_json(fehler: &str) -> Value {
 #[must_use]
 pub fn hinweis_text(code: &str) -> &str {
     match code {
-        "key_missing" => "Schlüsselvariable nicht gesetzt",
-        "not_in_ladders" => "in keiner Leiter der Router-Politik",
-        "no_price" => "mindestens ein Modell ohne Preis",
-        "free_price" => "ein Modell hat den Inline-Preis 0 bei api_metered (Kosten gelten als 0)",
-        "insecure_http" => "unverschlüsseltes http",
-        "key_env_shadows_cli" => "die Variable schaltet eine Abo-CLI auf API-Abrechnung um",
-        "override_active" => "Umgebungsüberschreibung der Basis-URL aktiv",
+        "key_missing" => "key variable not set",
+        "not_in_ladders" => "not in any router policy ladder",
+        "no_price" => "at least one model lacks pricing",
+        "free_price" => "a model has inline price 0 with api_metered (cost treated as 0)",
+        "insecure_http" => "unencrypted http",
+        "key_env_shadows_cli" => "variable switches a subscription CLI to API billing",
+        "override_active" => "environment base URL override active",
         sonst => sonst,
     }
 }
@@ -368,13 +368,13 @@ pub(super) fn hinweise_text(wert: &Value) -> String {
 
 pub(super) fn schluessel_text(wert: &Value) -> String {
     match wert["key"]["variable"].as_str() {
-        None => "kein Schlüssel".to_owned(),
+        None => "no key".to_owned(),
         Some(v) => format!(
             "{v} ({})",
             if wert["key"]["set"] == true {
                 "gesetzt"
             } else {
-                "nicht gesetzt"
+                "not set"
             }
         ),
     }
@@ -414,7 +414,7 @@ impl Ansicht {
         let a = &e.anbieter;
         let w = self.zeige_json(id)?;
         let mut aus = format!(
-            "{} ({}), Herkunft {}\n  Protokoll    {}\n  Basis-URL    {}\n  Klasse       {}, Abrechnung {}\n  Schlüssel    {}\n  Dialekt      usage {}",
+            "{} ({}), source {}\n  Protocol     {}\n  Base URL     {}\n  Class        {}, billing {}\n  Key          {}\n  Dialect      usage {}",
             z(&a.id),
             z(&a.display_name),
             e.herkunft.name(),
@@ -437,17 +437,17 @@ impl Ansicht {
             }
         }
         aus.push_str(&format!(
-            "\n  Wiederholung {} Versuche, Retry-After bis {} ms\n  Freie Modelle {}\n  Modelle",
+            "\n  Retries {} attempts, Retry-After up to {} ms\n  Unlisted models {}\n  Models",
             a.retry.attempts,
             a.retry.max_retry_after_ms,
             if a.allow_unlisted_models {
                 "erlaubt"
             } else {
-                "nicht erlaubt"
+                "not allowed"
             }
         ));
         if a.models.is_empty() {
-            aus.push_str(": keine");
+            aus.push_str(": none");
         }
         for (m, mw) in a
             .models
@@ -464,9 +464,9 @@ impl Ansicht {
                 zahl(m.context_tokens),
                 zahl(m.max_output_tokens),
                 if mw["priced"] == true {
-                    "mit Preis"
+                    "priced"
                 } else {
-                    "ohne Preis"
+                    "unpriced"
                 },
             ));
         }
@@ -487,7 +487,7 @@ impl Ansicht {
                 format!("{name}: ok{extra}\n")
             } else {
                 format!(
-                    "{name}: FEHLER {}\n",
+                    "{name}: ERROR {}\n",
                     z(wert["error"].as_str().unwrap_or("unbekannt"))
                 )
             }
@@ -496,7 +496,7 @@ impl Ansicht {
             "Registry",
             &w["registry"],
             &format!(
-                " ({} Anbieter, {} eingebettet, {} eigene, sha256 {})",
+                " ({} providers, {} embedded, {} custom, sha256 {})",
                 w["registry"]["providers"],
                 w["registry"]["sources"]["embedded"],
                 w["registry"]["sources"]["config"],
@@ -507,7 +507,7 @@ impl Ansicht {
         aus.push_str(&teil("Preise", &w["prices"], ""));
         for h in w["hints"].as_array().into_iter().flatten() {
             aus.push_str(&format!(
-                "Hinweis {}: {}\n",
+                "Note {}: {}\n",
                 z(h["id"].as_str().unwrap_or_default()),
                 hinweis_text(h["hint"].as_str().unwrap_or_default())
             ));
@@ -515,7 +515,7 @@ impl Ansicht {
         aus.push_str(if w["ok"] == true {
             "Ergebnis: in Ordnung\n"
         } else {
-            "Ergebnis: nicht in Ordnung\n"
+            "Result: not ok\n"
         });
         aus
     }

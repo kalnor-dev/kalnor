@@ -984,7 +984,7 @@ pub fn abdeckung_text(abdeckung: &Abdeckung) -> String {
         (anderes, _) => anderes.to_owned(),
     };
     format!(
-        "Daten seit: {name}: {} bis {}",
+        "Data since: {name}: {} to {}",
         datum_de(&abdeckung.von),
         datum_de(&abdeckung.bis)
     )
@@ -1519,7 +1519,7 @@ mod tests {
         );
         assert_eq!(
             abdeckung_text(archiv),
-            "Daten seit: Archiv eigene: 15.09.2026 bis 02.11.2026"
+            "Data since: Archiv eigene: 15.09.2026 to 02.11.2026"
         );
     }
 

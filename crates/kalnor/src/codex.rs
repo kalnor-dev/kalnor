@@ -198,7 +198,7 @@ pub fn codex_home_fuer_lauf() -> Result<PathBuf, Fehler> {
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("run: HOME nicht gesetzt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("run: HOME is not set".to_owned()))?;
     Ok(codex_home(&home, std::env::var_os("CODEX_HOME").as_deref()))
 }
 
@@ -258,7 +258,7 @@ pub fn verbotene_pfade(daten: &Path, extra: Option<&OsStr>) -> Result<Vec<PathBu
             let pfad = PathBuf::from(teil);
             if !pfad.is_absolute() {
                 return Err(Fehler::Bedienung(format!(
-                    "KALNOR_READ_FORBIDDEN: Pfad ist nicht absolut: {teil}"
+                    "KALNOR_READ_FORBIDDEN: path is not absolute: {teil}"
                 )));
             }
             ergebnis.push(pfad);
@@ -284,7 +284,7 @@ pub fn huelle_bauen(
     };
     let argumente = sandbox
         .bwrap_argumente_mit(haertung, codex_programm, codex_argumente)
-        .map_err(|fehler| Fehler::Bedienung(format!("run: Lese-Sandbox: {fehler}")))?;
+        .map_err(|fehler| Fehler::Bedienung(format!("run: read sandbox: {fehler}")))?;
     Ok(CodexHuelle {
         programm: PathBuf::from(BWRAP),
         argumente,
@@ -310,33 +310,33 @@ pub fn huelle_bauen(
 /// eine Bindquelle gegen die Schutzregeln verstößt.
 pub fn huelle_quellen_pruefen(sandbox: &mut LeseSandbox) -> Result<(), Fehler> {
     let mut quellen: Vec<(String, PathBuf)> = vec![(
-        "Arbeitsverzeichnis der Hülle".to_owned(),
+        "wrapper working directory".to_owned(),
         sandbox.arbeitsverzeichnis.clone(),
     )];
     for p in &sandbox.lesen_schreiben {
         quellen.push((
-            "schreibbarer Bind der Hülle (CODEX_HOME, Socket)".to_owned(),
+            "writable wrapper bind (CODEX_HOME, socket)".to_owned(),
             p.clone(),
         ));
     }
     for p in sandbox.nur_lesen.iter().chain(sandbox.toolchain.iter()) {
-        quellen.push(("lesender Bind der Hülle".to_owned(), p.clone()));
+        quellen.push(("read-only wrapper bind".to_owned(), p.clone()));
     }
     for (p, _) in &sandbox.abbildungen_ro {
-        quellen.push(("nur-lesende Abbildung der Hülle".to_owned(), p.clone()));
+        quellen.push(("read-only wrapper mount".to_owned(), p.clone()));
     }
     // Overlay-Quellen (Arbeitskopie) und beschreibbare Abbildungen (Sitzungsablage) liegen im
     // Datenordner, sind in der Huelle aber nie als Pfad sichtbar; ihre Ziele ersetzen
     // dort nur tmpfs-Pfade (z. B. `~/.claude/projects`) und gehoeren nicht zu den Quellen.
     let geschuetzt = crate::konfig::geschuetzte_pfade()?;
-    crate::konfig::bindquellen_pruefen(&quellen, &geschuetzt, true, "Bindquelle der Lese-Hülle")?;
+    crate::konfig::bindquellen_pruefen(&quellen, &geschuetzt, true, "read-wrapper bind source")?;
     // Die Huelle bindet /usr und /etc immer ein: ein geschuetzter Pfad darin (etwa secrets/
     // eines Registry-Repos unter /etc) wird ausgeblendet; /usr und /etc selbst duerfen nicht
     // in einem geschuetzten Pfad liegen.
     let system: Vec<(String, PathBuf)> = ["/usr", "/etc"]
-        .map(|p| ("Systembind der Hülle".to_owned(), PathBuf::from(p)))
+        .map(|p| ("wrapper system bind".to_owned(), PathBuf::from(p)))
         .to_vec();
-    crate::konfig::bindquellen_pruefen(&system, &geschuetzt, false, "Bindquelle der Lese-Hülle")?;
+    crate::konfig::bindquellen_pruefen(&system, &geschuetzt, false, "read-wrapper bind source")?;
     sandbox.ausblenden = geschuetzt.into_iter().map(|(_, pfad)| pfad).collect();
     Ok(())
 }
@@ -433,28 +433,28 @@ pub fn huelle_fuer_lauf(
 ) -> Result<CodexHuelle, Fehler> {
     if !Path::new(BWRAP).is_file() {
         return Err(Fehler::Bedienung(format!(
-            "run: codex läuft in einer Hülle und braucht {BWRAP}, es fehlt"
+            "run: codex runs in a sandbox wrapper and requires {BWRAP}, which is missing"
         )));
     }
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("run: HOME nicht gesetzt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("run: HOME is not set".to_owned()))?;
     let codex_home = codex_home(&home, std::env::var_os("CODEX_HOME").as_deref());
     // Dieselbe Pfadkettenpruefung wie bei der Sonde (Programm, `auth.json`): sonst bindet die
     // Huelle austauschbare Pfade, die das Modell mit Befehlen ausnutzen koennte.
     let gebunden = huelle_pfade_pruefen(programm, &codex_home).map_err(|f| {
         Fehler::Bedienung(match f {
-            PfadFehler::Fehlt => "run: codex-Programm oder auth.json nicht aufloesbar".to_owned(),
+            PfadFehler::Fehlt => "run: codex binary or auth.json cannot be resolved".to_owned(),
             PfadFehler::Unsicher => format!(
-                "run: Pfadkette von {} oder auth.json ist nicht sicher (Symlink, fremd besessen oder schreibbar, etwa direkt in /tmp oder /run/user)",
+                "run: path chain of {} or auth.json is not safe (symlink, owned by another user, or writable, e.g. directly under /tmp or /run/user)",
                 programm.display()
             ),
         })
     })?;
     if gebunden != codex_home {
         return Err(Fehler::Bedienung(format!(
-            "run: CODEX_HOME muss der kanonische Pfad sein (statt {}: {})",
+            "run: CODEX_HOME must be canonical path (got {}, expected {})",
             codex_home.display(),
             gebunden.display()
         )));
@@ -464,7 +464,7 @@ pub fn huelle_fuer_lauf(
     crate::konfig::ueberschneidung_pruefen(
         &[("CODEX_HOME".to_owned(), codex_home.clone())],
         &crate::konfig::geschuetzte_pfade()?,
-        "Bindquelle der Lese-Hülle",
+        "read-wrapper bind source",
     )?;
     let verboten = verbotene_pfade(
         &crate::konfig::daten_verzeichnis()?,

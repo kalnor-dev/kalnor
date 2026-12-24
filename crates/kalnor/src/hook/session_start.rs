@@ -94,7 +94,7 @@ fn themenkarte(quellen: &Quellen) -> Result<(String, usize), String> {
         out.push(format!("weitere kleine Gruppen: {rest} Notizen"));
     }
     out.push(format!(
-        "Archive ({archiv} Notizen) sind keine aktuelle Quelle."
+        "Archives ({archiv} notes) are not a current source."
     ));
     Ok((out.join("\n"), seen.len()))
 }
@@ -164,19 +164,18 @@ pub fn kontext_mit(quellen: &Quellen) -> Result<String, String> {
             .collect();
         let wurzel_liste: Vec<String> = wurzeln.into_iter().collect();
         format!(
-            "Kein INDEX.md vorhanden; Notizen per rg unter: {}",
+            "No INDEX.md found; search notes with rg under: {}",
             wurzel_liste.join(", ")
         )
     };
     #[cfg(windows)]
-    let suche = "Freigegebene Notizen mit kalnor wissen search durchsuchen und mit kalnor wissen read lesen.".to_owned();
+    let suche =
+        "Search authorized notes with kalnor wissen search and read with kalnor wissen read."
+            .to_owned();
     let abschluss = if pfade.is_empty() {
         suche
     } else {
-        format!(
-            "Voller Index (Read mit absolutem Pfad): {}",
-            pfade.join(", ")
-        )
+        format!("Full index (read with absolute path): {}", pfade.join(", "))
     };
 
     Ok(format!(
@@ -204,7 +203,7 @@ pub fn ausfuehren() -> i32 {
     crate::env_sync::rules::aktualisieren_still();
     match kontext_text() {
         Ok(text) => print!("{text}"),
-        Err(_) => eprintln!("kalnor: Wissensquellen nicht verfügbar; Kontext ausgelassen"),
+        Err(_) => eprintln!("kalnor: knowledge sources unavailable; context omitted"),
     }
     0
 }
@@ -247,11 +246,11 @@ mod tests {
         );
         assert!(text.contains("private: projekte 1, wissen 1"), "{text}");
         assert!(
-            text.contains("Archive (1 Notizen) sind keine aktuelle Quelle."),
+            text.contains("Archives (1 notes) are not a current source."),
             "{text}"
         );
         assert!(
-            text.contains("Voller Index (Read mit absolutem Pfad):"),
+            text.contains("Full index (read with absolute path):"),
             "{text}"
         );
     }

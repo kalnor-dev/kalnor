@@ -1038,12 +1038,12 @@ fn modell_regeln_des_eintrags_gelten_im_lauf() {
     u.registry(&[eigener("mein-fake", raw.port)]);
     let o = u.lauf("mein-fake", &["--model", "anderes-modell"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
-    assert!(text(&o.stderr).contains("steht nicht in der Registry"));
+    assert!(text(&o.stderr).contains("is not in the registry"));
     assert!(text(&o.stderr).contains("m1"));
     u.registry(&[ohne_standard]);
     let o = u.lauf("mein-fake", &[]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
-    assert!(text(&o.stderr).contains("kein Standardmodell"));
+    assert!(text(&o.stderr).contains("has no default model"));
     assert!(raw.gesehen().is_empty());
 }
 
@@ -1057,7 +1057,7 @@ fn selftest_lehnt_eigene_anbieter_ab() {
     let o = u.ausfuehren(&["selftest", "--backend", "mein-fake", "--offline"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o.stderr));
     assert!(
-        text(&o.stderr).contains("keinen Selbsttest"),
+        text(&o.stderr).contains("no self-test"),
         "{}",
         text(&o.stderr)
     );

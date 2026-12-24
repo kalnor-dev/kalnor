@@ -106,7 +106,7 @@ pub fn llama_programm() -> Result<PathBuf, Fehler> {
         return Err(kat(
             Kategorie::ServerStartfehler,
             format!(
-                "local: llama-server fehlt ({}); Paket llama-cpp installieren",
+                "local: llama-server missing ({}); install package llama-cpp",
                 pfad.display()
             ),
         ));
@@ -149,7 +149,7 @@ pub fn plan_bauen(
     let verwaltet = server.managed.as_ref().ok_or_else(|| {
         kat(
             Kategorie::ServerUnbekannt,
-            format!("local: Server {} ist nicht verwaltet", server.name),
+            format!("local: server {} is not managed", server.name),
         )
     })?;
     server
@@ -160,7 +160,7 @@ pub fn plan_bauen(
     if !Path::new(BWRAP).is_file() {
         return Err(kat(
             Kategorie::ServerStartfehler,
-            format!("local: die Hülle braucht {BWRAP}, es fehlt"),
+            format!("local: sandbox wrapper requires {BWRAP}, which is missing"),
         ));
     }
     let (modell, draft, mut lesen, bindquellen) =
@@ -180,7 +180,7 @@ pub fn plan_bauen(
         return Err(kat(
             Kategorie::KonfigUngueltig,
             format!(
-                "local: diese llama-server-Version kennt {} nicht (`llama-server --help`)",
+                "local: this llama-server version does not support {} (`llama-server --help`)",
                 unbekannt.join(", ")
             ),
         ));
@@ -243,7 +243,7 @@ fn modelle_binden_und_pruefen(
     let Some((modell, modell_ident)) = gebunden.next() else {
         return Err(kat(
             Kategorie::Dateisystem,
-            "local: Hauptmodell fehlt nach Bindung".to_owned(),
+            "local: main model missing after bind mount".to_owned(),
         ));
     };
     let draft = gebunden.next();
@@ -261,9 +261,9 @@ fn modelle_binden_und_pruefen(
     }
     let pfade: Vec<(String, PathBuf)> = pruefpfade
         .iter()
-        .map(|p| ("Bindquelle der llama.cpp-Hülle".to_owned(), p.clone()))
+        .map(|p| ("llama.cpp wrapper bind source".to_owned(), p.clone()))
         .collect();
-    konfig::ueberschneidung_pruefen(&pfade, &konfig::geschuetzte_pfade()?, "llama.cpp-Hülle")?;
+    konfig::ueberschneidung_pruefen(&pfade, &konfig::geschuetzte_pfade()?, "llama.cpp wrapper")?;
     Ok((modell, draft, lesen, bindquellen))
 }
 
@@ -280,7 +280,7 @@ fn llama_hilfe_lesen(
     let hilfe = sonde::ausfuehren(Sondenart::LlamaHelp, programm, Some(hilfe_frist), abbruch)
         .map(|a| a.stdout + &a.stderr);
     if abbruch.is_some_and(|a| a.load(Ordering::Relaxed)) {
-        return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
+        return Err(kat(Kategorie::Abgebrochen, "local: start cancelled"));
     }
     // Der Grund kommt aus dem Hilfsprozess selbst, nicht aus einer Zeitmessung danach: die
     // Ausgabegrenze bleibt eine unlesbare Hilfe, auch wenn das Beenden der Gruppe die Frist
@@ -291,16 +291,16 @@ fn llama_hilfe_lesen(
             return Err(kat(
                 Kategorie::Frist,
                 if Instant::now() >= ende {
-                    "local: `llama-server --help` ist innerhalb der Startfrist nicht fertig geworden"
+                    "local: `llama-server --help` did not finish within startup timeout"
                 } else {
-                    "local: `llama-server --help` ist innerhalb der Hilfe-Frist nicht fertig geworden"
+                    "local: `llama-server --help` did not finish within help timeout"
                 },
             ));
         }
         Err(SondeFehler::ProbeRefused) => {
             return Err(kat(
                 Kategorie::KonfigUngueltig,
-                "local: llama-server abgelehnt (probe_refused): ein Glied seines Pfads gehört weder root noch dir oder ist für Gruppe oder alle schreibbar; Start abgelehnt",
+                "local: llama-server rejected (probe_refused): a path component is not owned by root or you, or is writable by group/others; start aborted",
             ));
         }
         // Ein Abbruch ohne gesetztes Flag gibt es nicht; vorsichtshalber wie unlesbar.
@@ -312,7 +312,7 @@ fn llama_hilfe_lesen(
         ) => {
             return Err(kat(
                 Kategorie::KonfigUngueltig,
-                "local: `llama-server --help` lieferte keine lesbare Ausgabe; Optionen nicht prüfbar, Start abgelehnt",
+                "local: `llama-server --help` returned unreadable output; cannot verify options, start aborted",
             ));
         }
     };
@@ -321,7 +321,7 @@ fn llama_hilfe_lesen(
     if hilfe.trim().is_empty() {
         return Err(kat(
             Kategorie::KonfigUngueltig,
-            "local: `llama-server --help` lieferte keine lesbare Ausgabe; Optionen nicht prüfbar, Start abgelehnt",
+            "local: `llama-server --help` returned unreadable output; cannot verify options, start aborted",
         ));
     }
     Ok(hilfe)
@@ -467,7 +467,7 @@ fn cgroup_anlegen(name: &str) -> Result<LaufCgroup, Fehler> {
     if !wurzel.join("cgroup.procs").is_file() {
         return Err(kat(
             Kategorie::ServerStartfehler,
-            "local: kein cgroup-v2-Dateisystem unter /sys/fs/cgroup",
+            "local: no cgroup v2 filesystem under /sys/fs/cgroup",
         ));
     }
     let text = std::fs::read_to_string("/proc/self/cgroup")?;
@@ -477,7 +477,7 @@ fn cgroup_anlegen(name: &str) -> Result<LaufCgroup, Fehler> {
         .ok_or_else(|| {
             kat(
                 Kategorie::ServerStartfehler,
-                "local: eigene cgroup nicht ermittelbar",
+                "local: cannot determine own cgroup",
             )
         })?;
     let relativ = eigene.trim_start_matches('/');
@@ -499,7 +499,7 @@ fn cgroup_anlegen(name: &str) -> Result<LaufCgroup, Fehler> {
             if cg.hat_mitglieder() {
                 return Err(kat(
                     Kategorie::Belegt,
-                    format!("local: cgroup {} ist belegt", lauf.display()),
+                    format!("local: cgroup {} is busy", lauf.display()),
                 ));
             }
         }
@@ -513,7 +513,7 @@ fn cgroup_anlegen(name: &str) -> Result<LaufCgroup, Fehler> {
         let _ = std::fs::remove_dir(&lauf);
         return Err(kat(
             Kategorie::ServerStartfehler,
-            "local: cgroup.kill nicht beschreibbar (cgroup v2 mit Delegation nötig)",
+            "local: cgroup.kill is not writable (requires cgroup v2 with delegation)",
         ));
     }
     Ok(LaufCgroup::aus_pfad(lauf))
@@ -576,11 +576,10 @@ fn huelle_pruefen(cg: &LaufCgroup, plan: &Plan, frist: Duration) -> Result<(), S
                 let in_huelle = format!("/proc/{pid}/root{}", pfad.display());
                 let ist = std::fs::metadata(&in_huelle)
                     .map(|m| Ident::aus_meta(&m))
-                    .map_err(|f| format!("Modell-Datei in der Hülle nicht prüfbar ({f})"))?;
+                    .map_err(|f| format!("Model file cannot be verified inside wrapper ({f})"))?;
                 if ist != *erwartet {
                     return Err(
-                        "Modell-Datei wurde nach der Prüfung ausgetauscht (Hülle abgebrochen)"
-                            .to_owned(),
+                        "Model file was swapped after verification (wrapper aborted)".to_owned(),
                     );
                 }
             }
@@ -588,7 +587,7 @@ fn huelle_pruefen(cg: &LaufCgroup, plan: &Plan, frist: Duration) -> Result<(), S
         }
         if Instant::now() >= ende {
             return Err(
-                "Hülle wurde nicht rechtzeitig bereit (Modell-Datei nicht prüfbar)".to_owned(),
+                "Wrapper did not become ready in time (model file cannot be verified)".to_owned(),
             );
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -618,7 +617,7 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
         return Err(kat(
             Kategorie::Belegt,
             format!(
-                "local: GPU {} ist belegt (anderer verwalteter Server läuft); Start abgebrochen",
+                "local: GPU {} is busy (another managed server is running); start aborted",
                 plan.gpu
             ),
         ));
@@ -629,14 +628,14 @@ pub fn aufsicht(name: &str) -> Result<i32, Fehler> {
     {
         return Err(kat(
             Kategorie::Belegt,
-            format!("local: {name} hat bereits eine Aufsicht"),
+            format!("local: {name} already has a supervisor"),
         ));
     }
     // Port vorab pruefen: sauber scheitern statt im Server.
     if std::net::TcpListener::bind(("127.0.0.1", plan.port)).is_err() {
         return Err(kat(
             Kategorie::Belegt,
-            format!("local: Port {} ist belegt", plan.port),
+            format!("local: port {} is busy", plan.port),
         ));
     }
     let cg = cgroup_anlegen(name)?;
@@ -760,10 +759,7 @@ fn aufsicht_schleife(
                     .and_then(|t| t.elapsed().ok())
                     .unwrap_or(Duration::MAX);
                 if zuletzt_aktiv.elapsed().min(genutzt) >= idle {
-                    eprintln!(
-                        "local: {name} ohne Anfrage seit {} s, wird angehalten",
-                        idle.as_secs()
-                    );
+                    eprintln!("local: {name} idle for {} s, stopping", idle.as_secs());
                     return 0;
                 }
             }
@@ -869,11 +865,11 @@ fn sperre_warten(
     if flock_frist(&datei, ende, abbruch)? {
         Ok(datei)
     } else if abbruch.is_some_and(|a| a.load(Ordering::Relaxed)) {
-        Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"))
+        Err(kat(Kategorie::Abgebrochen, "local: start cancelled"))
     } else {
         Err(kat(
             Kategorie::Frist,
-            format!("local: {was} ist durch einen anderen Start gesperrt, Frist abgelaufen"),
+            format!("local: {was} is locked by another start, timeout expired"),
         ))
     }
 }
@@ -905,7 +901,7 @@ pub fn start_mit(
     let verwaltet = server.managed.as_ref().ok_or_else(|| {
         kat(
             Kategorie::ServerUnbekannt,
-            format!("local: Server {} ist nicht verwaltet", server.name),
+            format!("local: server {} is not managed", server.name),
         )
     })?;
     let _sperre = sperre_warten(&server.name, &server.name, ende, abbruch)?;
@@ -921,7 +917,7 @@ pub fn start_mit(
     }
     gpu_und_port_freimachen(server, verwaltet.gpu, ersetzen)?;
     if ist_abgebrochen() {
-        return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
+        return Err(kat(Kategorie::Abgebrochen, "local: start cancelled"));
     }
     let plan = plan_bauen(server, ende, abbruch)?;
     let mut kind = aufsicht_prozess_starten(&server.name)?;
@@ -977,7 +973,7 @@ fn laufenden_zustand_pruefen(
             let port = zustand.port.unwrap_or(0);
             while Instant::now() < ende {
                 if ist_abgebrochen() {
-                    return Err(kat(Kategorie::Abgebrochen, "local: Start abgebrochen"));
+                    return Err(kat(Kategorie::Abgebrochen, "local: start cancelled"));
                 }
                 if gesund(port) {
                     beruehren(&server.name);
@@ -987,7 +983,7 @@ fn laufenden_zustand_pruefen(
             }
             Err(kat(
                 Kategorie::Frist,
-                format!("local: {} startet noch, Frist abgelaufen", server.name),
+                format!("local: {} is still starting, timeout expired", server.name),
             ))
         }
         Art::Gestoppt => Ok(None),
@@ -1006,7 +1002,7 @@ fn gpu_und_port_freimachen(server: &Server, gpu: u32, ersetzen: bool) -> Result<
                 return Err(kat(
                     Kategorie::Belegt,
                     format!(
-                        "local: {} läuft auf derselben GPU ({gpu}); zuerst `kalnor local stop {}` oder mit --replace starten",
+                        "local: {} is running on the same GPU ({gpu}); stop it with `kalnor local stop {}` or start with --replace",
                         anderer.name, anderer.name
                     ),
                 ));
@@ -1018,14 +1014,14 @@ fn gpu_und_port_freimachen(server: &Server, gpu: u32, ersetzen: bool) -> Result<
     if gesund(port) || std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
         return Err(kat(
             Kategorie::Belegt,
-            format!("local: Port {port} ist belegt"),
+            format!("local: port {port} is busy"),
         ));
     }
     // Haelt ein fremder Prozess die GPU-Sperre, ist die GPU belegt.
     if gpu_sperre(gpu, false)?.is_none() {
         return Err(kat(
             Kategorie::Belegt,
-            format!("local: GPU {gpu} ist belegt (anderer Aufsichtsprozess); zuerst anhalten"),
+            format!("local: GPU {gpu} is busy (another supervisor process); stop it first"),
         ));
     }
     Ok(())
@@ -1090,7 +1086,7 @@ fn bereitschaft_abwarten(
     let frist_fehler = || {
         (
             Kategorie::Frist,
-            format!("Frist von {} s abgelaufen", frist.as_secs()),
+            format!("Timeout of {} s expired", frist.as_secs()),
         )
     };
     loop {
@@ -1100,7 +1096,7 @@ fn bereitschaft_abwarten(
         if let Ok(Some(status)) = kind.try_wait() {
             return Err((
                 Kategorie::ServerStartfehler,
-                format!("Aufsicht beendet (Exit {})", status.code().unwrap_or(-1)),
+                format!("Supervisor exited (exit {})", status.code().unwrap_or(-1)),
             ));
         }
         if bereit() {
@@ -1124,7 +1120,7 @@ fn bereitschaft_abwarten(
 /// einzeilig gefiltert da (wie bei `local status`): sie bringt keine Steuerzeichen mit und kann
 /// keine eigene Kalnor-Zeile vortaeuschen. Das Log selbst bleibt unveraendert.
 fn start_fehlertext(name: &str, grund: &str, log_zeilen: &[String]) -> String {
-    let mut text = format!("local: Start von {name} fehlgeschlagen: {grund}");
+    let mut text = format!("local: failed to start {name}: {grund}");
     for zeile in log_zeilen {
         text.push_str("\n  ");
         text.push_str(&crate::terminal::terminal_sicher_zeile(zeile));
@@ -1177,7 +1173,7 @@ fn aufraeumen(name: &str) -> Result<(), Fehler> {
         }
         andere => Err(kat(
             Kategorie::ServerStartfehler,
-            format!("local: Aufräumen von {name}: {andere}"),
+            format!("local: cleanup for {name}: {andere}"),
         )),
     }
 }
@@ -1240,11 +1236,11 @@ pub fn recover_alle() -> bool {
         // Der Dateiname kommt aus dem Zustandsordner: nur gefiltert anzeigen.
         let anzeige = crate::terminal::terminal_sicher_zeile(&name);
         match runner_recover(&pfad) {
-            Ok(RecoveryAktion::SupervisorLebt) => println!("recover: llama {anzeige} läuft"),
+            Ok(RecoveryAktion::SupervisorLebt) => println!("recover: llama {anzeige} running"),
             Ok(RecoveryAktion::Beendet | RecoveryAktion::CgroupVerschwunden) => {
                 let _ = std::fs::remove_file(&pfad);
                 bindung::klone_entfernen(&name);
-                println!("recover: llama {anzeige} aufgeräumt");
+                println!("recover: llama {anzeige} cleaned up");
             }
             Ok(RecoveryAktion::NichtsZuTun) => {}
             Ok(andere) => {
@@ -1321,7 +1317,7 @@ fn autostart(server: &Server, frist: Duration, abbruch: &AtomicBool) -> Result<(
             return Ok(None);
         }
         eprintln!(
-            "local: verwalteter Server {} ist gestoppt, wird gestartet (Modell laden, bis zu {} s)",
+            "local: managed server {} is stopped, starting (loading model, up to {} s)",
             crate::terminal::terminal_sicher_zeile(&server.name),
             frist.as_secs()
         );
@@ -1332,7 +1328,7 @@ fn autostart(server: &Server, frist: Duration, abbruch: &AtomicBool) -> Result<(
     })?;
     if let Some(StartErgebnis::Gestartet { sekunden }) = ergebnis {
         eprintln!(
-            "local: {} bereit nach {sekunden:.1} s",
+            "local: {} ready after {sekunden:.1} s",
             crate::terminal::terminal_sicher_zeile(&server.name)
         );
     }
@@ -1349,7 +1345,7 @@ pub fn server_laden(name: &str) -> Result<Server, Fehler> {
         .ok_or_else(|| {
             kat(
                 Kategorie::ServerUnbekannt,
-                format!("local: Server {name} nicht in {}", lokal::DATEI),
+                format!("local: server {name} not in {}", lokal::DATEI),
             )
         })
 }
@@ -1363,7 +1359,7 @@ pub fn verwalteten_laden(name: &str) -> Result<(Server, Verwaltet), Fehler> {
     let verwaltet = server.managed.clone().ok_or_else(|| {
         kat(
             Kategorie::ServerUnbekannt,
-            format!("local: Server {name} ist nicht verwaltet (kein managed-Block)"),
+            format!("local: server {name} is not managed (missing managed block)"),
         )
     })?;
     Ok((server, verwaltet))
@@ -1489,7 +1485,7 @@ mod tests {
         let zeilen: Vec<&str> = text.lines().collect();
         assert_eq!(
             zeilen[0],
-            "local: Start von llama fehlgeschlagen: Aufsicht beendet (Exit 1)"
+            "local: failed to start llama: Aufsicht beendet (Exit 1)"
         );
         // Nur der eigene Kopf steht ohne Einrueckung; ein Zeilenumbruch im Log bleibt in
         // seiner Zeile (sichtbar als \n), Steuerzeichen fehlen.

@@ -12,14 +12,14 @@ fn ist_absoluter_pfad(pfad: &&str) -> bool {
 }
 
 fn claude_payload(data: &Value) -> Result<Option<Value>, &'static str> {
-    let aufruf = data.get("toolCall").ok_or("toolCall fehlt")?;
-    let name = aufruf["name"].as_str().ok_or("toolCall.name fehlt")?;
+    let aufruf = data.get("toolCall").ok_or("toolCall missing")?;
+    let name = aufruf["name"].as_str().ok_or("toolCall.name missing")?;
     let args = &aufruf["args"];
     if name == "run_command" {
         let command = args["CommandLine"]
             .as_str()
             .filter(|text| !text.trim().is_empty())
-            .ok_or("toolCall.args.CommandLine fehlt oder ist ungueltig")?;
+            .ok_or("toolCall.args.CommandLine missing or invalid")?;
         // Wenn der Toolaufruf ein explizites Cwd uebergibt, gilt nur dieses
         // (bei ungueltigem Wert fail-closed, kein Rueckfall). Fehlt der
         // Schluessel Cwd im Tool-Schema (z. B. Antigravity run_command), gilt
@@ -31,7 +31,7 @@ fn claude_payload(data: &Value) -> Result<Option<Value>, &'static str> {
         let cwd = rohes_cwd
             .as_str()
             .filter(ist_absoluter_pfad)
-            .ok_or("toolCall.args.Cwd bzw. cwd fehlt oder ist kein absoluter Pfad")?;
+            .ok_or("toolCall.args.Cwd or cwd missing or not an absolute path")?;
         return Ok(Some(json!({
             "hook_event_name": "PreToolUse",
             "cwd": cwd,
@@ -47,7 +47,7 @@ fn claude_payload(data: &Value) -> Result<Option<Value>, &'static str> {
     let path = args["Path"]
         .as_str()
         .filter(ist_absoluter_pfad)
-        .ok_or("toolCall.args.Path fehlt oder ist kein absoluter Pfad")?;
+        .ok_or("toolCall.args.Path missing or not an absolute path")?;
     let cwd = data["cwd"].as_str().unwrap_or("");
     Ok(Some(json!({
         "hook_event_name": "PreToolUse",
@@ -69,14 +69,14 @@ fn verweigerung(grund: &str) -> Value {
 pub(crate) fn lese_antwort(quelle: impl Read, dispatch: impl FnOnce(&Value) -> Value) -> Value {
     let mut input = Vec::new();
     if quelle.take(MAX_INPUT + 1).read_to_end(&mut input).is_err() {
-        return verweigerung("Antigravity-Hook-Eingabe ist unlesbar");
+        return verweigerung("Antigravity hook input is unreadable");
     }
     if input.len() as u64 > MAX_INPUT {
-        return verweigerung("Antigravity-Hook-Eingabe ueberschreitet 1 MiB");
+        return verweigerung("Antigravity hook input exceeds 1 MiB");
     }
     match serde_json::from_slice::<Value>(&input) {
         Ok(data) if data.is_object() => dispatch(&data),
-        _ => verweigerung("Antigravity-Hook-Eingabe ist kein gueltiges JSON-Objekt"),
+        _ => verweigerung("Antigravity hook input is not a valid JSON object"),
     }
 }
 

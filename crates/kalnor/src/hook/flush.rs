@@ -239,7 +239,7 @@ fn read_offset(statefile: &Path) -> (u64, Option<String>) {
 
 fn write_offset(statefile: &Path, offset: u64, token: Option<&str>) -> Result<(), String> {
     if let Some(parent) = statefile.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Offset-Ordner: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| format!("Offset directory: {e}"))?;
     }
     let content = match token {
         Some(t) => json!({"offset": offset, "token": t}).to_string(),
@@ -370,7 +370,7 @@ fn append_atomic(daily: &Path, header: &str, body: &str) -> Result<(), String> {
     let target = pruefe_flush_ziel(&target, &quellen, &profil)?;
 
     if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Daily-Ordner: {e}"))?;
+        fs::create_dir_all(parent).map_err(|e| format!("Daily directory: {e}"))?;
     }
     let target = pruefe_flush_ziel(&target, &quellen, &profil)?;
     let stem = target
@@ -434,7 +434,7 @@ fn load_flush_config_in(
         let val: Value =
             serde_json::from_str(&raw).map_err(|e| format!("Ungueltige flush.json: {e}"))?;
         let Some(obj) = val.as_object() else {
-            return Err("flush.json muss ein JSON-Objekt sein".to_owned());
+            return Err("flush.json must be a JSON object".to_owned());
         };
         if let Some(b) = obj.get("backend").and_then(Value::as_str) {
             cfg.backend = b.to_owned();
@@ -455,7 +455,7 @@ fn load_flush_config_in(
     }
     if !VALID_BACKENDS.contains(&cfg.backend.as_str()) {
         return Err(format!(
-            "Unzulaessiges Flush-Backend '{}' (erlaubt: {})",
+            "Disallowed flush backend '{}' (allowed: {})",
             cfg.backend,
             VALID_BACKENDS.join(", ")
         ));
@@ -466,7 +466,7 @@ fn load_flush_config_in(
 fn load_flush_config() -> Result<FlushConfig, String> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
-        .ok_or_else(|| "HOME nicht gesetzt".to_owned())?;
+        .ok_or_else(|| "HOME is not set".to_owned())?;
     let override_val = std::env::var("AIOS_FLUSH_BACKEND").ok();
     load_flush_config_in(
         konfig_verzeichnis().as_deref(),
@@ -517,7 +517,7 @@ fn run_with_timeout(
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("Timeout nach 600s".to_owned());
+                return Err("Timeout after 600s".to_owned());
             }
             Err(e) => return Err(format!("wait: {e}")),
         }
@@ -529,7 +529,7 @@ fn run_with_timeout(
 
 fn run_codex(prompt: &str, model: &str) -> Result<String, String> {
     let state = hooks_state_dir();
-    fs::create_dir_all(&state).map_err(|e| format!("State-Ordner: {e}"))?;
+    fs::create_dir_all(&state).map_err(|e| format!("State directory: {e}"))?;
     let zufall = zufall_hex(6).map_err(|e| e.to_string())?;
     let out_file =
         std::env::temp_dir().join(format!("kalnor-flush-{}-{zufall}.txt", std::process::id()));
@@ -556,7 +556,7 @@ fn run_codex(prompt: &str, model: &str) -> Result<String, String> {
     let res = run_with_timeout(cmd, prompt, WORKER_TIMEOUT);
     let file_text = fs::read_to_string(&out_file).ok();
     let _ = fs::remove_file(&out_file);
-    let (rc, stdout, stderr) = res.map_err(|e| format!("codex exec abgebrochen: {e}"))?;
+    let (rc, stdout, stderr) = res.map_err(|e| format!("codex exec aborted: {e}"))?;
     if rc != 0 {
         let kurz: String = stderr.chars().take(200).collect();
         return Err(format!("codex exec rc={rc}: {kurz}"));
@@ -566,7 +566,7 @@ fn run_codex(prompt: &str, model: &str) -> Result<String, String> {
 
 fn run_claude(prompt: &str, model: &str) -> Result<String, String> {
     let state = hooks_state_dir();
-    fs::create_dir_all(&state).map_err(|e| format!("State-Ordner: {e}"))?;
+    fs::create_dir_all(&state).map_err(|e| format!("State directory: {e}"))?;
     let mut cmd = Command::new("claude");
     cmd.args([
         "-p",
@@ -584,7 +584,7 @@ fn run_claude(prompt: &str, model: &str) -> Result<String, String> {
     .env_remove("AIOS_FLUSH_SYNC");
 
     let (rc, stdout, stderr) = run_with_timeout(cmd, prompt, WORKER_TIMEOUT)
-        .map_err(|e| format!("claude -p abgebrochen: {e}"))?;
+        .map_err(|e| format!("claude -p aborted: {e}"))?;
     if rc != 0 {
         let kurz: String = stderr.chars().take(200).collect();
         return Err(format!("claude -p rc={rc}: {kurz}"));
@@ -612,9 +612,7 @@ fn extract_with_backend(prompt: &str) -> Result<(String, &'static str), String> 
             Err(e) => {
                 errors.push(format!("{name}: {e}"));
                 if candidates.len() > 1 {
-                    log_msg(&format!(
-                        "Flush-Backend {name} fehlgeschlagen, weiche aus: {e}"
-                    ));
+                    log_msg(&format!("Flush backend {name} failed, falling back: {e}"));
                 }
             }
         }
@@ -629,13 +627,13 @@ fn worker_inner(transcript: &Path, offset: u64, target: &Path, header: &str) -> 
 
     let text = read_since(transcript, offset, None)?;
     if text.chars().count() < MIN_CONTEXT_CHARS {
-        log_msg(&format!("zu wenig Neues fuer {header}"));
+        log_msg(&format!("too little new content for {header}"));
         return Ok(());
     }
     let full_prompt = format!("{PROMPT}{text}");
     let (out, backend) = extract_with_backend(&full_prompt)?;
     if out.is_empty() || out == "NICHTS" {
-        log_msg(&format!("kein Extrakt ({backend}) fuer {header}"));
+        log_msg(&format!("no extract ({backend}) for {header}"));
         return Ok(());
     }
     append_atomic(target, header, &out)?;
@@ -674,7 +672,7 @@ fn run_worker(auftrag: &WorkerAuftrag<'_>) {
             if !restored {
                 let kurz: String = auftrag.token.chars().take(8).collect();
                 log_msg(&format!(
-                    "Rollback uebersprungen: {} Bereich {}..{}, Token {kurz} wurde inzwischen ersetzt",
+                    "Rollback skipped: {} range {}..{}, token {kurz} was modified",
                     auftrag
                         .statefile
                         .file_name()
@@ -685,9 +683,9 @@ fn run_worker(auftrag: &WorkerAuftrag<'_>) {
                 ));
             }
         } else {
-            log_msg("Rollback nicht moeglich");
+            log_msg("Rollback not possible");
         }
-        log_msg(&format!("Worker abgebrochen: {err}"));
+        log_msg(&format!("Worker aborted: {err}"));
     }
 }
 
@@ -695,7 +693,7 @@ fn ermittle_flush_ziel() -> Option<PathBuf> {
     let profil = match profil_lesen() {
         Ok(p) => p,
         Err(_) => {
-            log_msg("keine freigegebene Flush-Quelle - Flush aus");
+            log_msg("no authorized flush source - flush disabled");
             return None;
         }
     };
@@ -705,7 +703,7 @@ fn ermittle_flush_ziel() -> Option<PathBuf> {
     let quellen = match quellen_laden() {
         Ok(q) => q,
         Err(_) => {
-            log_msg("keine freigegebene Flush-Quelle - Flush aus");
+            log_msg("no authorized flush source - flush disabled");
             return None;
         }
     };
@@ -719,12 +717,12 @@ fn ermittle_flush_ziel() -> Option<PathBuf> {
     let target = match quellen.write_roots.get("private") {
         Some(r) => r.join("private").join(&tag_name),
         None => {
-            log_msg("keine freigegebene Flush-Quelle - Flush aus");
+            log_msg("no authorized flush source - flush disabled");
             return None;
         }
     };
     if pruefe_flush_ziel(&target, &quellen, &profil).is_err() {
-        log_msg("keine freigegebene Flush-Quelle - Flush aus");
+        log_msg("no authorized flush source - flush disabled");
         return None;
     }
     Some(target)
@@ -747,7 +745,7 @@ fn starte_flush_worker(
                 r.offset,
                 r.previous_token.as_deref(),
             );
-            log_msg(&format!("Worker nicht gestartet: {e}"));
+            log_msg(&format!("Worker failed to start: {e}"));
             return;
         }
     };
@@ -775,7 +773,7 @@ fn starte_flush_worker(
             r.offset,
             r.previous_token.as_deref(),
         );
-        log_msg(&format!("Worker nicht gestartet: {e}"));
+        log_msg(&format!("Worker failed to start: {e}"));
     }
 }
 
@@ -852,7 +850,7 @@ pub fn verarbeite_payload(data: &Value) {
 pub fn ausfuehren(args: HookFlushArgs) -> i32 {
     if args.worker {
         if args.worker_args.len() < 8 {
-            log_msg("Worker ohne vollstaendige Argumente aufgerufen");
+            log_msg("Worker invoked with incomplete arguments");
             return 0;
         }
         let transcript = Path::new(&args.worker_args[0]);

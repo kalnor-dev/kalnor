@@ -129,11 +129,11 @@ impl Protokoll {
             inhalt.push_str("## Diagnose\n\n");
             inhalt.push_str(&format!("{diagnose}\n\n"));
         }
-        inhalt.push_str("## Prüfpunkte\n\n");
+        inhalt.push_str("## Checks\n\n");
         for punkt in &self.punkte {
             inhalt.push_str(&format!("- {}\n", punkt.zeile()));
         }
-        inhalt.push_str("\n## Lauf-IDs\n\n");
+        inhalt.push_str("\n## Run IDs\n\n");
         for (schritt, id) in &self.lauf_ids {
             inhalt.push_str(&format!("- {schritt}: {id}\n"));
         }
@@ -160,9 +160,9 @@ impl Kontext {
         if ohne_live && fake.is_none() {
             let name = fake_name(backend);
             return Err(Fehler::Bedienung(format!(
-                "selbsttest: --offline braucht den Platzhalter {name}, den es nur im \
-                 Entwicklungs-Build gibt (cargo build im Repo, dann target/debug/kalnor). \
-                 Für die Abnahme reicht `kalnor selbsttest` ohne Option."
+                "selftest: --offline requires placeholder {name}, which only exists in \
+                 dev builds (cargo build in repo, then target/debug/kalnor). \
+                 For verification run `kalnor selftest` without flags."
             )));
         }
         Ok(Kontext {
@@ -313,7 +313,7 @@ fn fakeanbieter_starten(
     let fake = kontext
         .fake
         .as_ref()
-        .ok_or_else(|| Fehler::Bedienung("fakeanbieter fehlt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("fake provider missing".to_owned()))?;
     let port_datei = skript.with_extension("port");
     let mut kind = Command::new(fake)
         .arg(skript)
@@ -341,7 +341,7 @@ fn warte_auf_port(pfad: &Path, kind: &mut Child) -> Result<u16, Fehler> {
                 let _ = ausgabe.read_to_string(&mut stderr);
             }
             return Err(Fehler::Bedienung(format!(
-                "fakeanbieter beendete sich zu früh: {stderr}"
+                "fake provider exited too early: {stderr}"
             )));
         }
         if Instant::now() >= ende {
@@ -618,8 +618,8 @@ pub fn selbsttest(args: SelbsttestArgs) -> Result<i32, Fehler> {
     // ginge der Fake-Schluessel an den echten Host.
     if backend.herkunft() == Some(crate::anbieter::Herkunft::Konfig) {
         return Err(Fehler::Bedienung(format!(
-            "selftest: der eigene Anbieter {} aus providers.v1.json hat keinen Selbsttest; \
-             er liefe gegen den echten Host (nutze einen eingebetteten Anbieter oder run)",
+            "selftest: custom provider {} from providers.v1.json has no self-test; \
+             it would hit the real host (use an embedded provider or run)",
             backend.name()
         )));
     }
@@ -646,7 +646,7 @@ pub fn selbsttest(args: SelbsttestArgs) -> Result<i32, Fehler> {
     if testhaken_gesetzt() {
         protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
             "Testhaken",
-            format!("absichtlich gescheitert, weil {TESTHAKEN_ENV} gesetzt ist"),
+            format!("intentionally failed because {TESTHAKEN_ENV} is set"),
         ));
     }
 
@@ -684,91 +684,79 @@ fn pruefe_schritt_a_ereignisse(
     let status_ok = lauf.zustand == "succeeded";
     protokoll.punkte.push(if status_ok {
         Pruefpunkt::bestanden(
-            "Schritt A: Zustand succeeded",
-            format!("Endzustand ist {}", lauf.zustand),
+            "Step A: state succeeded",
+            format!("Final state is {}", lauf.zustand),
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt A: Zustand succeeded",
-            format!("Endzustand ist {}", lauf.zustand),
+            "Step A: state succeeded",
+            format!("Final state is {}", lauf.zustand),
         )
     });
 
     protokoll.punkte.push(if lauf.kette_ok {
-        Pruefpunkt::bestanden("Schritt A: Kette intakt", "Hash-Kette wurde geprüft")
+        Pruefpunkt::bestanden("Step A: chain intact", "Hash chain verified")
     } else {
-        Pruefpunkt::fehlgeschlagen("Schritt A: Kette intakt", "Hash-Kette ist ungültig")
+        Pruefpunkt::fehlgeschlagen("Step A: chain intact", "Hash chain is invalid")
     });
 
     let reihenfolge = routing_vor_start(&lauf.ereignisse);
     protokoll.punkte.push(if reihenfolge {
         Pruefpunkt::bestanden(
-            "Schritt A: Ereignisreihenfolge",
-            "routing_decision liegt vor run_started",
+            "Step A: event order",
+            "routing_decision precedes run_started",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt A: Ereignisreihenfolge",
-            "routing_decision liegt nicht vor run_started",
+            "Step A: event order",
+            "routing_decision does not precede run_started",
         )
     });
 
     let werkzeuge = hat_werkzeugpaar(&lauf.ereignisse);
     protokoll.punkte.push(if werkzeuge {
         Pruefpunkt::bestanden(
-            "Schritt A: Werkzeug-Runde",
-            "mindestens ein tool_call und ein tool_result vorhanden",
+            "Step A: tool round",
+            "at least one tool_call and tool_result present",
         )
     } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: Werkzeug-Runde",
-            "tool_call oder tool_result fehlt",
-        )
+        Pruefpunkt::fehlgeschlagen("Step A: tool round", "tool_call or tool_result missing")
     });
 
     let nutzung = hat_nutzung(&lauf.ereignisse);
     protokoll.punkte.push(if nutzung {
-        Pruefpunkt::bestanden(
-            "Schritt A: usage",
-            "mindestens ein usage-Ereignis vorhanden",
-        )
+        Pruefpunkt::bestanden("Step A: usage", "at least one usage event present")
     } else {
-        Pruefpunkt::fehlgeschlagen("Schritt A: usage", "kein usage-Ereignis vorhanden")
+        Pruefpunkt::fehlgeschlagen("Step A: usage", "no usage event present")
     });
 
     let genau_ein_ende = run_finished_anzahl(&lauf.ereignisse, None) == 1;
     protokoll.punkte.push(if genau_ein_ende {
         Pruefpunkt::bestanden(
-            "Schritt A: genau ein run_finished",
-            "genau ein run_finished-Ereignis vorhanden",
+            "Step A: exactly one run_finished",
+            "exactly one run_finished event present",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt A: genau ein run_finished",
-            "nicht genau ein run_finished-Ereignis vorhanden",
+            "Step A: exactly one run_finished",
+            "not exactly one run_finished event present",
         )
     });
 
     let report_ok = report_konsistent(daten, kontext, run_id, &lauf.ereignisse);
     protokoll.punkte.push(if report_ok {
-        Pruefpunkt::bestanden(
-            "Schritt A: report konsistent",
-            "Bericht stimmt mit den Ereignissen überein",
-        )
+        Pruefpunkt::bestanden("Step A: report consistent", "Report matches events")
     } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt A: report konsistent",
-            "Bericht weicht von den Ereignissen ab",
-        )
+        Pruefpunkt::fehlgeschlagen("Step A: report consistent", "Report diverges from events")
     });
 
     let cgroup_ok = cgroup_weg(run_id);
     protokoll.punkte.push(if cgroup_ok {
-        Pruefpunkt::bestanden("Schritt A: keine Reste", "Lauf-cgroup wurde entfernt")
+        Pruefpunkt::bestanden("Step A: no leftovers", "Run cgroup was removed")
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt A: keine Reste",
-            "Lauf-cgroup ist noch vorhanden oder nicht bestimmbar",
+            "Step A: no leftovers",
+            "Run cgroup still present or indeterminate",
         )
     });
 }
@@ -787,8 +775,8 @@ fn schritt_a(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
             Ok(server) => Some(server),
             Err(fehler) => {
                 protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                    "Schritt A",
-                    format!("Fake-Anbieter nicht gestartet: {fehler}"),
+                    "Step A",
+                    format!("Fake provider not started: {fehler}"),
                 ));
                 return;
             }
@@ -808,8 +796,8 @@ fn schritt_a(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         Ok(ausgang) => ausgang,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt A",
-                format!("konnte nicht ausgeführt werden: {fehler}"),
+                "Step A",
+                format!("could not be executed: {fehler}"),
             ));
             return;
         }
@@ -817,8 +805,8 @@ fn schritt_a(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
 
     let Some(run_text) = run_id_aus_stderr(&ausgang.stderr) else {
         protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-            "Schritt A",
-            "keine Lauf-ID in der Ausgabe des Laufs gefunden",
+            "Step A",
+            "no run ID found in run output",
         ));
         return;
     };
@@ -826,20 +814,20 @@ fn schritt_a(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         Ok(run_id) => run_id,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt A",
-                format!("ungültige Lauf-ID {run_text}: {fehler}"),
+                "Step A",
+                format!("invalid run ID {run_text}: {fehler}"),
             ));
             return;
         }
     };
-    protokoll.lauf_ids.push(("Schritt A".to_owned(), run_text));
+    protokoll.lauf_ids.push(("Step A".to_owned(), run_text));
 
     let lauf = match lese_lauf(daten, &run_id) {
         Ok(lauf) => lauf,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt A",
-                format!("Lauf nicht lesbar: {fehler}"),
+                "Step A",
+                format!("Run unreadable: {fehler}"),
             ));
             return;
         }
@@ -857,10 +845,7 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         match provider_fake_starten(kontext, arbeit, Schritt::B) {
             Ok(server) => Some(server),
             Err(fehler) => {
-                schritt_b_abgebrochen(
-                    protokoll,
-                    format!("Fake-Anbieter nicht gestartet: {fehler}"),
-                );
+                schritt_b_abgebrochen(protokoll, format!("Fake provider not started: {fehler}"));
                 return;
             }
         }
@@ -882,10 +867,7 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
     let mut kind = match befehl.spawn() {
         Ok(kind) => kind,
         Err(fehler) => {
-            schritt_b_abgebrochen(
-                protokoll,
-                format!("konnte nicht gestartet werden: {fehler}"),
-            );
+            schritt_b_abgebrochen(protokoll, format!("could not be started: {fehler}"));
             return;
         }
     };
@@ -898,32 +880,32 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
             let _ = ausgabe.read_to_string(&mut stderr);
         }
         let grund = if stderr.contains("status:") {
-            format!("der Lauf endete vor dem Kill: {stderr}")
+            format!("run ended before kill: {stderr}")
         } else {
-            "der Lauf wurde nicht rechtzeitig running oder das Kind lebte nicht".to_owned()
+            "run did not reach running in time or child was not alive".to_owned()
         };
         schritt_b_abgebrochen(protokoll, grund);
         return;
     };
     protokoll
         .lauf_ids
-        .push(("Schritt B".to_owned(), run_id.as_str().to_owned()));
+        .push(("Step B".to_owned(), run_id.as_str().to_owned()));
 
     protokoll.punkte.push(Pruefpunkt::bestanden(
-        "Schritt B: Lauf running",
-        "der Lauf hat den Zustand running erreicht",
+        "Step B: run running",
+        "run reached running state",
     ));
 
     let kind_lebt = prozess_lebt(pid.kind_pid, pid.kind_startzeit);
     protokoll.punkte.push(if kind_lebt {
         Pruefpunkt::bestanden(
-            format!("Schritt B: {name}-Kind lebt"),
-            format!("das {name}-Kind lebt vor dem Kill"),
+            format!("Step B: {name} child alive"),
+            format!("{name} child alive before kill"),
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            format!("Schritt B: {name}-Kind lebt"),
-            format!("das {name}-Kind lebt vor dem Kill nicht"),
+            format!("Step B: {name} child alive"),
+            format!("{name} child not alive before kill"),
         )
     });
 
@@ -931,13 +913,13 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
     let _ = kind.wait();
     protokoll.punkte.push(if kill_ok {
         Pruefpunkt::bestanden(
-            "Schritt B: Kind-kalnor per SIGKILL",
-            "der Kind-kalnor wurde per SIGKILL beendet",
+            "Step B: child kalnor SIGKILL",
+            "child kalnor terminated via SIGKILL",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt B: Kind-kalnor per SIGKILL",
-            "SIGKILL an den Kind-kalnor schlug fehl",
+            "Step B: child kalnor SIGKILL",
+            "SIGKILL to child kalnor failed",
         )
     });
 
@@ -950,13 +932,13 @@ fn schritt_b(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
     // nur noch Zustand, cgroup und PID-Datei auf.
     protokoll.punkte.push(if waise {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt B: Huelle stirbt mit",
-            format!("{name} lebt nach dem SIGKILL des Supervisors noch"),
+            "Step B: wrapper dies with parent",
+            format!("{name} is still alive after supervisor SIGKILL"),
         )
     } else {
         Pruefpunkt::bestanden(
-            "Schritt B: Huelle stirbt mit",
-            format!("{name} endete mit dem Supervisor (bwrap --die-with-parent)"),
+            "Step B: wrapper dies with parent",
+            format!("{name} exited with supervisor (bwrap --die-with-parent)"),
         )
     });
 
@@ -974,47 +956,34 @@ fn pruefe_schritt_b_recovery(
     erster.arg("recover").arg("--wait");
     let erste = ausfuehren(erster, RECOVER_FRIST);
     protokoll.punkte.push(match &erste {
-        Ok(ausgang) if ausgang.status.success() => Pruefpunkt::bestanden(
-            "Schritt B: recover --wait",
-            "das erste recover war erfolgreich",
-        ),
+        Ok(ausgang) if ausgang.status.success() => {
+            Pruefpunkt::bestanden("Step B: recover --wait", "first recover succeeded")
+        }
         Ok(ausgang) => Pruefpunkt::fehlgeschlagen(
-            "Schritt B: recover --wait",
-            format!("recover endete mit Exitcode {}", ausgang.status),
+            "Step B: recover --wait",
+            format!("recover exited with code {}", ausgang.status),
         ),
         Err(fehler) => Pruefpunkt::fehlgeschlagen(
-            "Schritt B: recover --wait",
-            format!("recover schlug fehl: {fehler}"),
+            "Step B: recover --wait",
+            format!("recover failed: {fehler}"),
         ),
     });
 
     let keine_prozesse = !prozess_lebt(pid.kind_pid, pid.kind_startzeit);
     let keine_cgroup = cgroup_weg(run_id);
     protokoll.punkte.push(if keine_prozesse && keine_cgroup {
-        Pruefpunkt::bestanden(
-            "Schritt B: keine Überbleibsel",
-            "kein Prozess und keine Lauf-cgroup mehr vorhanden",
-        )
+        Pruefpunkt::bestanden("Step B: no leftovers", "no process or run cgroup remains")
     } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt B: keine Überbleibsel",
-            "Prozesse oder Lauf-cgroup sind übrig geblieben",
-        )
+        Pruefpunkt::fehlgeschlagen("Step B: no leftovers", "processes or run cgroup remained")
     });
 
     let lauf = lese_lauf(daten, run_id);
     let nach_recover = lauf.as_ref().ok();
     let zustand_unknown = nach_recover.is_some_and(|lauf| lauf.zustand == "unknown");
     protokoll.punkte.push(if zustand_unknown {
-        Pruefpunkt::bestanden(
-            "Schritt B: Zustand unknown",
-            "der Lauf steht nach recover auf unknown",
-        )
+        Pruefpunkt::bestanden("Step B: state unknown", "run is unknown after recover")
     } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt B: Zustand unknown",
-            "der Lauf steht nach recover nicht auf unknown",
-        )
+        Pruefpunkt::fehlgeschlagen("Step B: state unknown", "run is not unknown after recover")
     });
 
     let genau_ein_orphaned = nach_recover.is_some_and(|lauf| {
@@ -1022,21 +991,21 @@ fn pruefe_schritt_b_recovery(
     });
     protokoll.punkte.push(if genau_ein_orphaned {
         Pruefpunkt::bestanden(
-            "Schritt B: genau ein orphaned",
-            "genau ein run_finished-Ereignis mit Status orphaned vorhanden",
+            "Step B: exactly one orphaned",
+            "exactly one run_finished event with status orphaned",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt B: genau ein orphaned",
-            "nicht genau ein run_finished-Ereignis mit Status orphaned vorhanden",
+            "Step B: exactly one orphaned",
+            "not exactly one run_finished event with status orphaned",
         )
     });
 
     let kette_ok = nach_recover.is_some_and(|lauf| lauf.kette_ok);
     protokoll.punkte.push(if kette_ok {
-        Pruefpunkt::bestanden("Schritt B: Kette intakt", "Hash-Kette wurde geprüft")
+        Pruefpunkt::bestanden("Step B: chain intact", "Hash chain verified")
     } else {
-        Pruefpunkt::fehlgeschlagen("Schritt B: Kette intakt", "Hash-Kette ist ungültig")
+        Pruefpunkt::fehlgeschlagen("Step B: chain intact", "Hash chain is invalid")
     });
 
     pruefe_schritt_b_resolve(daten, kontext, run_id, protokoll);
@@ -1061,13 +1030,13 @@ fn pruefe_schritt_b_resolve(
     });
     protokoll.punkte.push(if zweite_ok && unveraendert {
         Pruefpunkt::bestanden(
-            "Schritt B: zweites recover idempotent",
-            "das zweite recover ändert nichts",
+            "Step B: second recover idempotent",
+            "second recover makes no changes",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt B: zweites recover idempotent",
-            "das zweite recover war nicht erfolgreich oder änderte den Zustand",
+            "Step B: second recover idempotent",
+            "second recover failed or changed state",
         )
     });
 
@@ -1087,14 +1056,11 @@ fn pruefe_schritt_b_resolve(
         .as_ref()
         .is_some_and(|lauf| lauf.zustand == "tombstoned");
     protokoll.punkte.push(if resolve_ok && tombstoned {
-        Pruefpunkt::bestanden(
-            "Schritt B: resolve tombstoned",
-            "der Lauf steht auf tombstoned",
-        )
+        Pruefpunkt::bestanden("Step B: resolve tombstoned", "run state is tombstoned")
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt B: resolve tombstoned",
-            "resolve war nicht erfolgreich oder der Zustand ist nicht tombstoned",
+            "Step B: resolve tombstoned",
+            "resolve failed or state is not tombstoned",
         )
     });
 
@@ -1102,15 +1068,9 @@ fn pruefe_schritt_b_resolve(
         .as_ref()
         .is_some_and(|lauf| report_konsistent(daten, kontext, run_id, &lauf.ereignisse));
     protokoll.punkte.push(if report_ok {
-        Pruefpunkt::bestanden(
-            "Schritt B: report konsistent",
-            "Bericht stimmt mit den Ereignissen überein",
-        )
+        Pruefpunkt::bestanden("Step B: report consistent", "Report matches events")
     } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt B: report konsistent",
-            "Bericht weicht von den Ereignissen ab",
-        )
+        Pruefpunkt::fehlgeschlagen("Step B: report consistent", "Report diverges from events")
     });
 }
 
@@ -1130,8 +1090,8 @@ fn schritt_c(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
             Ok(server) => Some(server),
             Err(fehler) => {
                 protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                    "Schritt C",
-                    format!("Fake-Anbieter nicht gestartet: {fehler}"),
+                    "Step C",
+                    format!("Fake provider not started: {fehler}"),
                 ));
                 return;
             }
@@ -1151,8 +1111,8 @@ fn schritt_c(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         Ok(ausgang) => ausgang,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt C",
-                format!("konnte nicht ausgeführt werden: {fehler}"),
+                "Step C",
+                format!("could not be executed: {fehler}"),
             ));
             return;
         }
@@ -1160,8 +1120,8 @@ fn schritt_c(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
 
     let Some(run_text) = run_id_aus_stderr(&ausgang.stderr) else {
         protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-            "Schritt C",
-            "keine Lauf-ID in der Ausgabe des Laufs gefunden",
+            "Step C",
+            "no run ID found in run output",
         ));
         return;
     };
@@ -1169,35 +1129,32 @@ fn schritt_c(daten: &Path, arbeit: &Path, kontext: &Kontext, protokoll: &mut Pro
         Ok(run_id) => run_id,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt C",
-                format!("ungültige Lauf-ID {run_text}: {fehler}"),
+                "Step C",
+                format!("invalid run ID {run_text}: {fehler}"),
             ));
             return;
         }
     };
-    protokoll.lauf_ids.push(("Schritt C".to_owned(), run_text));
+    protokoll.lauf_ids.push(("Step C".to_owned(), run_text));
 
     protokoll.punkte.push(if ausgang.status.success() {
-        Pruefpunkt::bestanden(
-            "Schritt C: Zustand succeeded",
-            "der Schreiblauf endete erfolgreich",
-        )
+        Pruefpunkt::bestanden("Step C: state succeeded", "write run succeeded")
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt C: Zustand succeeded",
-            format!("Ende mit Exitcode {}: {}", ausgang.status, ausgang.stderr),
+            "Step C: state succeeded",
+            format!("Exited with code {}: {}", ausgang.status, ausgang.stderr),
         )
     });
 
     protokoll.punkte.push(if !arbeit.join(datei).exists() {
         Pruefpunkt::bestanden(
-            "Schritt C: echter Ordner unverändert",
-            "der Schreiblauf hat den echten Ordner nicht verändert",
+            "Step C: real directory unchanged",
+            "write run did not modify real directory",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt C: echter Ordner unverändert",
-            "die Datei liegt bereits im echten Ordner",
+            "Step C: real directory unchanged",
+            "file already exists in real directory",
         )
     });
 
@@ -1219,8 +1176,8 @@ fn pruefe_schritt_c_uebernahme(
         Ok(ausgang) => ausgang,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt C: Änderungen anzeigen",
-                format!("aenderungen schlug fehl: {fehler}"),
+                "Step C: show changes",
+                format!("changes command failed: {fehler}"),
             ));
             return;
         }
@@ -1230,13 +1187,13 @@ fn pruefe_schritt_c_uebernahme(
         && aenderungen_ausgang.stdout.contains(datei);
     protokoll.punkte.push(if eintrag_gefunden {
         Pruefpunkt::bestanden(
-            "Schritt C: Änderungen anzeigen",
-            "die Textausgabe nennt die Kopfzeile und den neuen Eintrag",
+            "Step C: show changes",
+            "text output includes header and new entry",
         )
     } else {
         Pruefpunkt::fehlgeschlagen(
-            "Schritt C: Änderungen anzeigen",
-            "die Textausgabe nennt die Kopfzeile oder den Eintrag nicht",
+            "Step C: show changes",
+            "text output missing header or entry",
         )
     });
 
@@ -1246,8 +1203,8 @@ fn pruefe_schritt_c_uebernahme(
         Ok(ausgang) => ausgang,
         Err(fehler) => {
             protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-                "Schritt C: Übernehmen",
-                format!("uebernehmen schlug fehl: {fehler}"),
+                "Step C: apply",
+                format!("apply failed: {fehler}"),
             ));
             return;
         }
@@ -1260,15 +1217,9 @@ fn pruefe_schritt_c_uebernahme(
         .map(|text| text == inhalt)
         .unwrap_or(false);
     protokoll.punkte.push(if bericht_ok && datei_ok {
-        Pruefpunkt::bestanden(
-            "Schritt C: Übernehmen",
-            "Übernehmen hat die Datei im echten Ordner hergestellt",
-        )
+        Pruefpunkt::bestanden("Step C: apply", "apply created file in real directory")
     } else {
-        Pruefpunkt::fehlgeschlagen(
-            "Schritt C: Übernehmen",
-            "Übernehmen hat die Datei nicht hergestellt",
-        )
+        Pruefpunkt::fehlgeschlagen("Step C: apply", "apply did not create file")
     });
 }
 
@@ -1285,8 +1236,8 @@ fn schritt_c_prompt(kontext: &Kontext) -> String {
 fn schritt_b_abgebrochen(protokoll: &mut Protokoll, grund: impl Into<String>) {
     let grund = grund.into();
     protokoll.punkte.push(Pruefpunkt::fehlgeschlagen(
-        "Schritt B",
-        format!("nicht durchführbar: {grund}"),
+        "Step B",
+        format!("not feasible: {grund}"),
     ));
 }
 
@@ -1301,7 +1252,7 @@ fn gesamtzeile(backend: Backend, fehlgeschlagen: usize) -> String {
     if fehlgeschlagen == 0 {
         format!("{kopf}: bestanden")
     } else {
-        format!("{kopf}: nicht bestanden ({fehlgeschlagen} Punkte)")
+        format!("{kopf}: failed ({fehlgeschlagen} checks)")
     }
 }
 
@@ -1347,7 +1298,7 @@ fn ausfuehren(mut befehl: Command, frist: Duration) -> Result<LaufAusgang, Fehle
         if Instant::now() >= ende {
             let _ = kind.kill();
             let _ = kind.wait();
-            return Err(Fehler::Bedienung("Frist überschritten".to_owned()));
+            return Err(Fehler::Bedienung("Timeout expired".to_owned()));
         }
         std::thread::sleep(POLL_INTERVALL);
     };
@@ -1647,7 +1598,7 @@ fn arbeit_verzeichnis_anlegen() -> Result<PathBuf, Fehler> {
     fs::create_dir_all(&pfad)?;
     fs::write(
         pfad.join("README.md"),
-        "Selbsttest fuer die Abnahme von Phase 1a.\n",
+        "Self-test for Phase 1a verification.\n",
     )?;
     Ok(pfad)
 }
@@ -1686,7 +1637,7 @@ fn verzeichnis_rechte(pfad: &Path) {
     use std::os::unix::fs::PermissionsExt;
     if let Err(fehler) = fs::set_permissions(pfad, fs::Permissions::from_mode(0o700)) {
         eprintln!(
-            "Warnung: Rechte 0700 nicht gesetzt für {}",
+            "Warning: failed to set mode 0700 on {}",
             crate::terminal::terminal_sicher_zeile(&format!("{}: {fehler}", pfad.display()))
         );
     }
@@ -1720,7 +1671,7 @@ mod tests {
         assert_eq!(gesamtzeile(Backend::Claude, 0), "Abnahme 1a: bestanden");
         assert_eq!(
             gesamtzeile(Backend::Claude, 3),
-            "Abnahme 1a: nicht bestanden (3 Punkte)"
+            "Abnahme 1a: failed (3 checks)"
         );
         assert_eq!(
             gesamtzeile(Backend::Codex, 0),
@@ -1728,7 +1679,7 @@ mod tests {
         );
         assert_eq!(
             gesamtzeile(Backend::Codex, 2),
-            "Selbsttest codex: nicht bestanden (2 Punkte)"
+            "Selbsttest codex: failed (2 checks)"
         );
     }
 

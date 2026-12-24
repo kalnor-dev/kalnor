@@ -37,8 +37,7 @@ impl ZielSitzung {
         let sauber = server.trim();
         if sauber.eq_ignore_ascii_case(DESKTOP_SERVER) {
             return Err(
-                "run: --target-session: für den Server `desktop` bitte `--desktop-session` nutzen"
-                    .to_owned(),
+                "run: --target-session: use `--desktop-session` for server `desktop`".to_owned(),
             );
         }
         if sauber.is_empty()
@@ -48,7 +47,7 @@ impl ZielSitzung {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
         {
-            return Err("run: --target-session: ungültiger Servername".to_owned());
+            return Err("run: --target-session: invalid server name".to_owned());
         }
         Ok(())
     }
@@ -69,7 +68,7 @@ impl ZielSitzung {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b':' | b'-'))
         {
             return Err(
-                "run: --target-session: ungültiges Ziel (erlaubt: A-Za-z0-9._:-, keine Wildcards/Pfade)"
+                "run: --target-session: invalid target (allowed: A-Za-z0-9._:-, no wildcards/paths)"
                     .to_owned(),
             );
         }
@@ -159,7 +158,7 @@ impl DesktopSitzung {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
         {
-            return Err("run: --desktop-session: ungültige App-ID".to_owned());
+            return Err("run: --desktop-session: invalid app ID".to_owned());
         }
         Ok(())
     }
@@ -180,7 +179,7 @@ impl DesktopSitzung {
             Some(k) => kalnor_desktop::sperre::app_pruefen(&k, app),
             None => kalnor_desktop::sperre::fest_gesperrt(app).map_or(Ok(()), Err),
         };
-        ergebnis.map_err(|s| format!("App '{app}' gesperrt: {s}"))
+        ergebnis.map_err(|s| format!("App '{app}' blocked: {s}"))
     }
 
     /// Beginnt jetzt; die Not-Aus-Datei liegt im Lauf-Ordner.

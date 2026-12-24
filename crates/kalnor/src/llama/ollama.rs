@@ -107,12 +107,12 @@ pub fn name_zerlegen(spec: &str) -> Result<(String, String, String, String), Str
         [name] => (STANDARD_HOST, STANDARD_NAMESPACE, *name),
         [namespace, name] => (STANDARD_HOST, *namespace, *name),
         [host, namespace, name] => (*host, *namespace, *name),
-        _ => return Err(format!("Ollama-Name {spec:?} ungültig")),
+        _ => return Err(format!("Invalid Ollama name {spec:?}")),
     };
     for teil in [host, namespace, name, tag] {
         if !teil_gueltig(teil) {
             return Err(format!(
-                "Ollama-Name {spec:?} ungültig (erlaubt: Buchstaben, Ziffern, ., _, -)"
+                "Invalid Ollama name {spec:?} (allowed: letters, digits, ., _, -)"
             ));
         }
     }
@@ -127,9 +127,9 @@ pub fn name_zerlegen(spec: &str) -> Result<(String, String, String, String), Str
 fn blob_pfad(wurzel: &Path, digest: &str) -> Result<PathBuf, String> {
     let hex = digest
         .strip_prefix("sha256:")
-        .ok_or_else(|| format!("Digest {digest:?} nicht unterstützt"))?;
+        .ok_or_else(|| format!("Digest {digest:?} not supported"))?;
     if hex.len() != 64 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(format!("Digest {digest:?} ungültig"));
+        return Err(format!("Invalid digest {digest:?}"));
     }
     Ok(wurzel.join("blobs").join(format!("sha256-{hex}")))
 }
@@ -178,24 +178,23 @@ fn aufloesen_kat(name: &str, wurzel: &Path) -> Result<PathBuf, ModellFehler> {
         .join(&namespace)
         .join(&modell)
         .join(&tag);
-    let meta = std::fs::metadata(&manifest).map_err(|fehler| {
-        nicht_lesbar(format!("Ollama-Modell {name} nicht gefunden ({fehler})"))
-    })?;
+    let meta = std::fs::metadata(&manifest)
+        .map_err(|fehler| nicht_lesbar(format!("Ollama model {name} not found ({fehler})")))?;
     if !meta.is_file() || meta.len() > MANIFEST_GRENZE {
-        return Err(ungueltig(format!("Manifest von {name} unbrauchbar")));
+        return Err(ungueltig(format!("Manifest for {name} is unusable")));
     }
     let text = std::fs::read_to_string(&manifest).map_err(|fehler| {
         io_fehler(
             &fehler,
-            format!("Manifest von {name} nicht lesbar: {fehler}"),
+            format!("Manifest for {name} is unreadable: {fehler}"),
         )
     })?;
     let wert: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|fehler| ungueltig(format!("Manifest von {name} ungültig: {fehler}")))?;
+        .map_err(|fehler| ungueltig(format!("Manifest for {name} is invalid: {fehler}")))?;
     let schichten = wert
         .get("layers")
         .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| ungueltig(format!("Manifest von {name} ohne Schichten")))?;
+        .ok_or_else(|| ungueltig(format!("Manifest for {name} has no layers")))?;
     let mut modell_digest: Option<&str> = None;
     for schicht in schichten {
         let typ = schicht
@@ -205,31 +204,34 @@ fn aufloesen_kat(name: &str, wurzel: &Path) -> Result<PathBuf, ModellFehler> {
         let digest = schicht.get("digest").and_then(serde_json::Value::as_str);
         if typ.contains("projector") || typ.contains("adapter") {
             return Err(ungueltig(format!(
-                "Ollama-Modell {name} hat eine Projektor- oder Adapter-Schicht ({typ}); \
-                 Vision und LoRA sind für verwaltete llama.cpp-Server noch nicht unterstützt"
+                "Ollama model {name} has a projector or adapter layer ({typ}); \
+                 vision and LoRA are not yet supported for managed llama.cpp servers"
             )));
         }
         if typ == MODELL_SCHICHT {
             if modell_digest.is_some() {
                 return Err(ungueltig(format!(
-                    "Manifest von {name} hat mehrere Modell-Schichten"
+                    "Manifest for {name} has multiple model layers"
                 )));
             }
             modell_digest = digest;
         }
     }
     let digest = modell_digest
-        .ok_or_else(|| ungueltig(format!("Manifest von {name} ohne Modell-Schicht")))?;
+        .ok_or_else(|| ungueltig(format!("Manifest for {name} has no model layer")))?;
     let blob = blob_pfad(wurzel, digest).map_err(ungueltig)?;
     // Das Blob muss eine regulaere Datei unter der Wurzel sein (kein Symlink hinaus).
     let kanonisch = std::fs::canonicalize(&blob).map_err(|fehler| {
-        io_fehler(&fehler, format!("Modell-Datei von {name} fehlt ({fehler})"))
+        io_fehler(
+            &fehler,
+            format!("Model file for {name} is missing ({fehler})"),
+        )
     })?;
     let basis = std::fs::canonicalize(wurzel.join("blobs"))
-        .map_err(|fehler| io_fehler(&fehler, format!("blobs-Ordner fehlt ({fehler})")))?;
+        .map_err(|fehler| io_fehler(&fehler, format!("blobs directory missing ({fehler})")))?;
     if !kanonisch.starts_with(&basis) || !kanonisch.is_file() {
         return Err(ungueltig(format!(
-            "Modell-Datei von {name} liegt nicht im blobs-Ordner von Ollama"
+            "Model file for {name} is outside Ollama blobs directory"
         )));
     }
     Ok(kanonisch)
@@ -291,28 +293,22 @@ impl Ident {
 fn ziel_pruefen(angabe: &str, kanonisch: &Path) -> Result<(Ident, std::fs::File), ModellFehler> {
     let gesperrt = gesperrte_pfade().map_err(ungueltig)?;
     crate::konfig::ueberschneidung_pruefen(
-        &[("Modell-Datei".to_owned(), kanonisch.to_path_buf())],
+        &[("model file".to_owned(), kanonisch.to_path_buf())],
         &gesperrt,
-        "Modell der llama.cpp-Hülle",
+        "llama.cpp wrapper model",
     )
     .map_err(|_| {
         ungueltig(format!(
-            "Modell {angabe:?}: Ziel liegt in einem geschützten Ordner"
+            "Model {angabe:?}: target is inside a protected directory"
         ))
     })?;
-    let mut datei = std::fs::File::open(kanonisch).map_err(|fehler| {
-        io_fehler(
-            &fehler,
-            format!("Modell {angabe:?} nicht lesbar ({fehler})"),
-        )
-    })?;
+    let mut datei = std::fs::File::open(kanonisch)
+        .map_err(|fehler| io_fehler(&fehler, format!("Model {angabe:?} unreadable ({fehler})")))?;
     let meta = datei
         .metadata()
         .map_err(|fehler| io_fehler(&fehler, format!("Modell {angabe:?}: {fehler}")))?;
     if !meta.is_file() {
-        return Err(ungueltig(format!(
-            "Modell {angabe:?} ist keine reguläre Datei"
-        )));
+        return Err(ungueltig(format!("Model {angabe:?} is not a regular file")));
     }
     gguf_magic_pruefen(&mut datei, angabe).map_err(ungueltig)?;
     Ok((Ident::aus_meta(&meta), datei))
@@ -326,9 +322,9 @@ fn ziel_pruefen(angabe: &str, kanonisch: &Path) -> Result<(Ident, std::fs::File)
 pub fn gguf_magic_pruefen(datei: &mut std::fs::File, angabe: &str) -> Result<(), String> {
     let mut magic = [0u8; 4];
     std::io::Read::read_exact(datei, &mut magic)
-        .map_err(|_| format!("Modell {angabe:?}: Datei zu kurz"))?;
+        .map_err(|_| format!("Model {angabe:?}: file too short"))?;
     if &magic != b"GGUF" {
-        return Err(format!("Modell {angabe:?}: keine GGUF-Datei (Magic fehlt)"));
+        return Err(format!("Model {angabe:?}: not a GGUF file (missing magic)"));
     }
     Ok(())
 }
@@ -389,23 +385,21 @@ fn modell_datei_roh(angabe: &str) -> Result<PathBuf, ModellFehler> {
         let wurzeln = modelle_wurzeln();
         if wurzeln.is_empty() {
             return Err(nicht_lesbar(
-                "Ollama-Modellordner nicht gefunden (OLLAMA_MODELS, ~/.ollama/models, /usr/share/ollama/.ollama/models, /var/lib/ollama)"
+                "Ollama model directory not found (OLLAMA_MODELS, ~/.ollama/models, /usr/share/ollama/.ollama/models, /var/lib/ollama)"
                     .to_owned(),
             ));
         }
         // Die Wurzel, in der das Manifest liegt, gewinnt; ihr Fehler (kaputtes Manifest,
-        // fehlender Blob) zaehlt mehr als "nicht gefunden" anderer Wurzeln.
+        // fehlender Blob) zaehlt mehr als "not found" anderer Wurzeln.
         let mut fehler: Option<ModellFehler> = None;
         for wurzel in &wurzeln {
             match aufloesen_kat(name, wurzel) {
                 Ok(pfad) => return Ok(pfad),
                 Err(f) => {
-                    let nur_fehlend = f.1.contains("nicht gefunden");
+                    let nur_fehlend = f.1.contains("not found");
                     if fehler.is_none()
                         || (!nur_fehlend
-                            && fehler
-                                .as_ref()
-                                .is_some_and(|e| e.1.contains("nicht gefunden")))
+                            && fehler.as_ref().is_some_and(|e| e.1.contains("not found")))
                     {
                         fehler = Some(f);
                     }
@@ -417,27 +411,27 @@ fn modell_datei_roh(angabe: &str) -> Result<PathBuf, ModellFehler> {
     let pfad = Path::new(angabe);
     if !pfad.is_absolute() {
         return Err(ungueltig(format!(
-            "Modell {angabe:?}: erwartet ollama:NAME:TAG oder einen absoluten Pfad zu einer .gguf-Datei"
+            "Model {angabe:?}: expected ollama:NAME:TAG or an absolute path to a .gguf file"
         )));
     }
     if pfad.extension().is_none_or(|ende| ende != "gguf") {
         return Err(ungueltig(format!(
-            "Modell {angabe:?}: Dateiendung .gguf erwartet"
+            "Model {angabe:?}: expected .gguf extension"
         )));
     }
     let kanonisch = std::fs::canonicalize(pfad).map_err(|fehler| {
         io_fehler(
             &fehler,
-            format!("Modell-Datei {angabe} nicht lesbar ({fehler})"),
+            format!("Model file {angabe} unreadable ({fehler})"),
         )
     })?;
     if !kanonisch.is_file() {
-        return Err(ungueltig(format!("Modell {angabe:?} ist keine Datei")));
+        return Err(ungueltig(format!("Model {angabe:?} is not a file")));
     }
     // Die Endung gilt dem Ziel eines Verweises, nicht seinem Namen.
     if kanonisch.extension().is_none_or(|ende| ende != "gguf") {
         return Err(ungueltig(format!(
-            "Modell {angabe:?}: Ziel hat nicht die Endung .gguf"
+            "Model {angabe:?}: target does not end with .gguf"
         )));
     }
     Ok(kanonisch)
@@ -578,7 +572,7 @@ mod tests {
             ));
             let t = wurzel(&m);
             let fehler = aufloesen("qwen3-coder:30b", t.path()).unwrap_err();
-            assert!(fehler.contains("Projektor- oder Adapter"), "{fehler}");
+            assert!(fehler.contains("projector or adapter"), "{fehler}");
         }
     }
 
@@ -593,7 +587,7 @@ mod tests {
         assert!(
             aufloesen("qwen3-coder:30b", t.path())
                 .unwrap_err()
-                .contains("Digest")
+                .contains("digest")
         );
         let t = wurzel(&manifest(&schicht(
             "application/vnd.ollama.image.model",
@@ -602,13 +596,13 @@ mod tests {
         assert!(
             aufloesen("qwen3-coder:30b", t.path())
                 .unwrap_err()
-                .contains("fehlt")
+                .contains("missing")
         );
         let t = wurzel(&manifest(""));
         assert!(
             aufloesen("qwen3-coder:30b", t.path())
                 .unwrap_err()
-                .contains("Modell-Schicht")
+                .contains("model layer")
         );
         for schlecht in ["../x:1", "a/b/c/d:1", "x:../y", "", "x y:1", "/abs:1"] {
             assert!(name_zerlegen(schlecht).is_err(), "{schlecht}");
@@ -650,7 +644,7 @@ mod tests {
         assert!(
             aufloesen("qwen3-coder:30b", t.path())
                 .unwrap_err()
-                .contains("nicht im blobs")
+                .contains("outside Ollama blobs")
         );
     }
 

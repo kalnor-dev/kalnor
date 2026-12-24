@@ -47,7 +47,7 @@ pub fn politik_fuer_backend(
         Backend::Agy => EgressPolitik::fuer_agy(),
         anderes => {
             return Err(Fehler::Bedienung(format!(
-                "run: --egress-proxy gilt nur für claude, codex und agy (nicht `{}`)",
+                "run: --egress-proxy is only valid for claude, codex, and agy (not `{}`)",
                 anderes.name()
             )));
         }
@@ -148,10 +148,7 @@ pub fn baue_credential_handler(routen: BTreeMap<String, CredentialRoute>) -> Cre
             });
         };
         let Some(secret) = konfig::anbieter_schluessel(&route.env_var) else {
-            return Err(format!(
-                "API-Schlüssel `{}` nicht konfiguriert",
-                route.env_var
-            ));
+            return Err(format!("API key `{}` not configured", route.env_var));
         };
         let ziel_url = format!("{}{}", route.upstream_base_url.trim_end_matches('/'), rest);
         let auth_wert = format!("{}{}", route.header_prefix, secret);
@@ -184,9 +181,7 @@ pub fn baue_credential_handler(routen: BTreeMap<String, CredentialRoute>) -> Cre
                 });
             }
             Err(fehler) => {
-                return Err(schwaerze(&format!(
-                    "Upstream-Aufruf fehlgeschlagen: {fehler}"
-                )));
+                return Err(schwaerze(&format!("Upstream call failed: {fehler}")));
             }
         };
 
@@ -207,9 +202,9 @@ pub fn baue_credential_handler(routen: BTreeMap<String, CredentialRoute>) -> Cre
             .into_reader()
             .take(MAX_ANTWORT_BYTES + 1)
             .read_to_end(&mut body)
-            .map_err(|f| schwaerze(&format!("Upstream-Antwort nicht lesbar: {f}")))?;
+            .map_err(|f| schwaerze(&format!("Upstream response unreadable: {f}")))?;
         if body.len() as u64 > MAX_ANTWORT_BYTES {
-            return Err("Upstream-Antwort überschreitet 16 MiB".to_owned());
+            return Err("Upstream response exceeds 16 MiB".to_owned());
         }
         Ok(ProxyAntwort {
             status,

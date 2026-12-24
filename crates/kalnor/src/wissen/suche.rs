@@ -85,7 +85,7 @@ pub fn suche_notizen(
         .take(MAX_WOERTER)
         .collect();
     if woerter.is_empty() {
-        return Err("Suchanfrage darf nicht leer sein".to_owned());
+        return Err("Search query must not be empty".to_owned());
     }
     let max_treffer = limit.clamp(1, 100);
     #[cfg(not(windows))]
@@ -179,30 +179,30 @@ pub struct GeleseneNotiz {
 /// Symlink-Ziel zeigt, der Scope nicht freigegeben ist oder die Datei nicht sicher lesbar ist.
 pub fn lese_notiz(quellen: &Quellen, id: &str) -> Result<GeleseneNotiz, String> {
     if id.is_empty() || id.len() > 512 {
-        return Err("Notiz-ID ungueltig".to_owned());
+        return Err("Invalid note ID".to_owned());
     }
     let teile: Vec<&str> = id.split('/').collect();
     if teile.len() < 2 || teile.len() > MAX_TIEFE + 1 || !teile.iter().all(|t| teil_zulaessig(t)) {
-        return Err("Notiz-ID ungueltig".to_owned());
+        return Err("Invalid note ID".to_owned());
     }
     let scope = teile[0];
     if !SCOPES.contains(&scope) {
         return Err("Notiz-ID: unbekannter Scope".to_owned());
     }
     let Some(wurzel) = quellen.read_roots.get(scope) else {
-        return Err(format!("Scope {scope} ist nicht zum Lesen freigegeben"));
+        return Err(format!("Scope {scope} is not authorized for reading"));
     };
     let (name, ordner) = teile[1..]
         .split_last()
-        .ok_or_else(|| "Notiz-ID ungueltig".to_owned())?;
+        .ok_or_else(|| "Invalid note ID".to_owned())?;
     if !name.ends_with(".md") || name.len() < 4 {
-        return Err("Notiz-ID muss auf .md enden".to_owned());
+        return Err("Note ID must end with .md".to_owned());
     }
     if ordner.iter().any(|t| ordner_gesperrt(t)) {
-        return Err("Geschuetzter Ordner nicht lesbar".to_owned());
+        return Err("Protected directory not readable".to_owned());
     }
     if teile.len() == 2 && SKIP_ROOT_FILES.iter().any(|f| f.eq_ignore_ascii_case(name)) {
-        return Err("Verwaltungsdatei nicht ueber Notiz-ID lesbar".to_owned());
+        return Err("Management file cannot be read via note ID".to_owned());
     }
 
     #[cfg(not(windows))]
@@ -210,11 +210,10 @@ pub fn lese_notiz(quellen: &Quellen, id: &str) -> Result<GeleseneNotiz, String> 
         let mut pfad = wurzel.clone();
         for (i, teil) in teile.iter().enumerate() {
             pfad.push(teil);
-            let meta =
-                fs::symlink_metadata(&pfad).map_err(|_| format!("Notiz nicht gefunden: {id}"))?;
+            let meta = fs::symlink_metadata(&pfad).map_err(|_| format!("Note not found: {id}"))?;
             let letzte = i + 1 == teile.len();
             if meta.file_type().is_symlink() || (letzte != meta.is_file()) {
-                return Err(format!("Notiz nicht gefunden: {id}"));
+                return Err(format!("Note not found: {id}"));
             }
         }
         let pfad = wurzel.join(id);
@@ -227,7 +226,7 @@ pub fn lese_notiz(quellen: &Quellen, id: &str) -> Result<GeleseneNotiz, String> 
     #[cfg(windows)]
     let roh = windows::Wurzel::oeffnen(wurzel)
         .and_then(|basis| basis.lies(Path::new(id), MAX_DATEI_BYTES))
-        .map_err(|_| format!("Notiz nicht lesbar: {id}"))?
+        .map_err(|_| format!("Note unreadable: {id}"))?
         .ok_or_else(|| "Notiz groesser als 1 MiB".to_owned())?;
     if roh.len() as u64 > MAX_DATEI_BYTES {
         return Err("Notiz groesser als 1 MiB".to_owned());
@@ -290,7 +289,7 @@ pub fn suche_fuer_lauf(
         && !SCOPES.contains(&s)
     {
         return Err(format!(
-            "Unbekannter Scope '{s}' (erlaubt: private, work, public)"
+            "Unknown scope '{s}' (allowed: private, work, public)"
         ));
     }
     let effektiver_scope = if klasse == Vertraulichkeitsklasse::ApiExtern {
@@ -298,7 +297,7 @@ pub fn suche_fuer_lauf(
             && s != "public"
         {
             return Err(format!(
-                "Vertraulichkeit: Scope '{s}' ist fuer Klasse external gesperrt; nur 'public' ist erlaubt"
+                "Confidentiality: scope '{s}' is blocked for class external; only 'public' is allowed"
             ));
         }
         Some("public")
@@ -322,7 +321,7 @@ pub fn suche_fuer_lauf(
 
     if gefiltert.is_empty() {
         return Ok((
-            "Keine passenden aktuellen Wissensnotizen gefunden.".to_owned(),
+            "No matching current knowledge notes found.".to_owned(),
             false,
         ));
     }
@@ -384,12 +383,12 @@ pub fn lese_fuer_lauf(
     let scope = id.split('/').next().unwrap_or("");
     if klasse == Vertraulichkeitsklasse::ApiExtern && scope != "public" {
         return Err(format!(
-            "Vertraulichkeit: Notiz '{id}' liegt nicht im Scope 'public' und ist fuer Klasse external gesperrt"
+            "Confidentiality: note '{id}' is outside scope 'public' and blocked for class external"
         ));
     }
     if ist_archiv_notiz_id(id) {
         return Err(format!(
-            "Aktualitaetsrangfolge: '{id}' liegt im Archiv und darf nicht als aktuelle Quelle verwendet werden"
+            "Freshness rule: '{id}' is archived and must not be used as a current source"
         ));
     }
     let notiz = lese_notiz(quellen, id)?;
@@ -400,15 +399,14 @@ pub fn lese_fuer_lauf(
         .unwrap_or("unbekannt");
     if status == "deprecated" {
         return Err(format!(
-            "Aktualitaetsrangfolge: '{id}' hat status: deprecated und darf nicht als aktuelle Quelle verwendet werden"
+            "Freshness rule: '{id}' has status: deprecated and must not be used as a current source"
         ));
     }
 
     let heute = heute_iso_utc();
     let mut warnungen = Vec::new();
     if status == "draft" {
-        warnungen
-            .push("HINWEIS: status=draft (noch nicht manuell als verified bestaetigt).".to_owned());
+        warnungen.push("NOTE: status=draft (not yet manually verified).".to_owned());
     }
     if let Some(sa) = notiz
         .frontmatter
@@ -418,13 +416,13 @@ pub fn lese_fuer_lauf(
         && sa.as_str() < heute.as_str()
     {
         warnungen.push(format!(
-            "WARNUNG: stale_after ({sa}) ist ueberschritten — vor Uebernahme unbedingt gegen Live-System/Repo pruefen!"
+            "WARNING: stale_after ({sa}) exceeded - verify against live system/repo before use!"
         ));
     }
     let konflikte = offene_konflikte(&notiz.text);
     if konflikte > 0 {
         warnungen.push(format!(
-            "WARNUNG: {konflikte} offener KONFLIKT-Block in dieser Notiz — Widersprueche nicht still aufloesen!"
+            "WARNING: {konflikte} open CONFLICT block(s) in this note - do not resolve silently!"
         ));
     }
 

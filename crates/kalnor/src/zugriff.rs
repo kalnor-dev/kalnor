@@ -355,7 +355,7 @@ pub fn tabelle_text(backend: Backend) -> String {
         let sperre = z
             .gesperrt
             .as_ref()
-            .map_or_else(String::new, |g| format!(" [gesperrt: {g}]"));
+            .map_or_else(String::new, |g| format!(" [denied: {g}]"));
         text.push_str(&format!(
             "  {:<5} {} - {}{}\n",
             z.stufe.name(),

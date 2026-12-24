@@ -201,7 +201,7 @@ fn lebenszyklus_start_status_stop() {
     let j: Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(j["servers"][0]["state"], "bereit");
     // zweiter Start: laeuft bereits
-    assert!(text(&u.lauf(&["local", "start", "llama"])).contains("läuft bereits"));
+    assert!(text(&u.lauf(&["local", "start", "llama"])).contains("already running"));
     // Kommandozeile ist die der Spec
     let (_, sicht) = http(port, "GET", "/_sicht", "").unwrap();
     let sicht: Value = serde_json::from_str(&sicht).unwrap();
@@ -218,7 +218,7 @@ fn lebenszyklus_start_status_stop() {
     assert!(text(&o).contains("angehalten"), "{}", text(&o));
     assert!(warte(Duration::from_secs(5), || !lebt(port)));
     assert!(!u.pid_datei("llama").exists());
-    assert!(text(&u.lauf(&["local", "stop", "llama"])).contains("läuft nicht"));
+    assert!(text(&u.lauf(&["local", "stop", "llama"])).contains("not running"));
 }
 
 #[test]
@@ -318,10 +318,7 @@ fn autostart_beim_lauf_und_leerlauf_stopp() {
         "sag hallo",
     ]);
     let t = text(&o);
-    assert!(
-        t.contains("wird gestartet") && t.contains("bereit nach"),
-        "{t}"
-    );
+    assert!(t.contains("starting") && t.contains("ready after"), "{t}");
     // Leerlauf: nach wenigen Sekunden haelt die Aufsicht den Server an.
     assert!(
         warte(Duration::from_secs(25), || !lebt(port)
@@ -377,7 +374,7 @@ fn autostart_fehler_im_lauf_behaelt_exit_2_marke_und_meldet_den_lauf() {
     let pos = |muster: &str| zeilen.iter().position(|z| z.starts_with(muster));
     let (lauf, gestartet, marke, status) = (
         pos("run: run_"),
-        pos("local: verwalteter Server llama ist gestoppt"),
+        pos("local: managed server llama is stopped"),
         pos("kalnor-llama-kategorie: model_unreadable"),
         pos("status: failed"),
     );
@@ -443,7 +440,7 @@ fn recover_raeumt_nach_kill_der_aufsicht_ab() {
         "Server muss ohne Aufsicht enden"
     );
     let o = u.lauf(&["recover"]);
-    assert!(text(&o).contains("llama llama aufgeräumt"), "{}", text(&o));
+    assert!(text(&o).contains("llama llama cleaned up"), "{}", text(&o));
     assert!(warte(Duration::from_secs(5), || !lebt(port)));
     assert!(!u.pid_datei("llama").exists());
 }
@@ -692,7 +689,7 @@ fn local_suggest_filtert_gguf_name_und_gpu_name() {
     let o = befehl.output().unwrap();
     assert!(o.status.success(), "{}", text(&o));
     let ausgabe = String::from_utf8(o.stdout).unwrap();
-    assert!(ausgabe.contains("Modell: m"), "{ausgabe:?}");
+    assert!(ausgabe.contains("Model: m"), "{ausgabe:?}");
     assert!(
         ausgabe.contains("Hardware: GPU"),
         "GPU-Name fehlt: {ausgabe:?}"
@@ -701,10 +698,10 @@ fn local_suggest_filtert_gguf_name_und_gpu_name() {
         &ausgabe,
         &[
             "Hardware: ",
-            "Modell: ",
-            "Vorschlag:",
+            "Model: ",
+            "Suggestion:",
             "  ",
-            "Begründung:",
+            "Reasoning:",
             "",
         ],
     );
@@ -760,8 +757,9 @@ fn local_suggest_rechnet_mit_zielkontext_und_nennt_die_fremdbelegung() {
     assert_eq!(wert["suggestion"]["ram_mib"], 0);
     let gruende = wert["suggestion"]["reasons"].to_string();
     assert!(
-        gruende
-            .contains("Andere Programme belegen gerade 1,9 GiB, für Modelle bleiben etwa 8,4 GiB."),
+        gruende.contains(
+            "Other programs are currently using 1,9 GiB, leaving about 8,4 GiB for models."
+        ),
         "{gruende}"
     );
     // Zielkontext ausserhalb des erlaubten Bereichs ist ein Bedienfehler.
@@ -839,7 +837,7 @@ fn nvidia_smi_sieht_keine_schluessel_und_laeuft_im_neutralen_verzeichnis() {
 fn ungueltige_konfiguration_wird_abgelehnt() {
     let Some(u) = umfeld() else { return };
     for (extra, hinweis) in [
-        (r#","extra_args":["--host","0.0.0.0"]"#, "nicht erlaubt"),
+        (r#","extra_args":["--host","0.0.0.0"]"#, "not allowed"),
         (r#","cache_type_k":"evil""#, "cache_type_k"),
         (r#","idle_stop_min":99999"#, "idle_stop_min"),
     ] {
@@ -933,7 +931,7 @@ fn modell_mit_projektor_schicht_wird_abgelehnt() {
     u.config(&[("llama", freier_port(), r#"{"model":"ollama:vision:1"}"#)]);
     let o = u.lauf(&["local", "start", "llama"]);
     assert!(!o.status.success());
-    assert!(text(&o).contains("Projektor"), "{}", text(&o));
+    assert!(text(&o).contains("projector"), "{}", text(&o));
 }
 
 // ---------- bench und suggest ----------
@@ -1089,7 +1087,7 @@ fn bench_vergleicht_ollama_und_verwalteten_server() {
         "--servers",
         "llama",
     ]);
-    assert!(text(&o).contains("übersprungen"), "{}", text(&o));
+    assert!(text(&o).contains("skipped"), "{}", text(&o));
     assert_eq!(
         u.lauf(&["local", "bench", "--model", "x", "--runs", "0"])
             .status
@@ -1332,12 +1330,12 @@ fn modell_symlink_auf_zugangsdaten_wird_abgelehnt() {
     // GGUF-Magic in einer Datei unter ~/.codex: Ziel liegt im geschuetzten Ordner.
     fs::write(home.join(".codex/getarnt.gguf"), b"GGUF-getarnt").unwrap();
     let ziele = [
-        ("auth", home.join(".codex/auth.json"), "Endung"),
-        ("cred", home.join(".claude/.credentials.json"), "Endung"),
+        ("auth", home.join(".codex/auth.json"), ".gguf"),
+        ("cred", home.join(".claude/.credentials.json"), ".gguf"),
         (
             "getarnt",
             home.join(".codex/getarnt.gguf"),
-            "geschützten Ordner",
+            "protected directory",
         ),
     ];
     for (name, ziel, hinweis) in ziele {
@@ -1380,7 +1378,7 @@ fn modell_symlink_auf_zugangsdaten_wird_abgelehnt() {
         &format!(r#"{{"model":"{}"}}"#, falsch.display()),
     )]);
     let t = text(&u.lauf(&["local", "start", "llama"]));
-    assert!(t.contains("Magic"), "{t}");
+    assert!(t.contains("magic"), "{t}");
     // Ollama-Blob ohne Magic ebenfalls.
     let blob = u
         .ollama
@@ -1388,7 +1386,7 @@ fn modell_symlink_auf_zugangsdaten_wird_abgelehnt() {
         .join(format!("sha256-{}", "ab".repeat(32)));
     fs::write(&blob, b"kaputt").unwrap();
     u.config(&[("llama", freier_port(), r#"{"model":"ollama:fake:1"}"#)]);
-    assert!(text(&u.lauf(&["local", "start", "llama"])).contains("Magic"));
+    assert!(text(&u.lauf(&["local", "start", "llama"])).contains("magic"));
 }
 
 #[test]
@@ -1407,7 +1405,7 @@ fn leere_hilfe_ist_ein_fehler() {
     c.env("KALNOR_LLAMA_SERVER", &leer);
     let o = c.output().unwrap();
     assert!(!o.status.success());
-    assert!(text(&o).contains("Optionen nicht prüfbar"), "{}", text(&o));
+    assert!(text(&o).contains("cannot verify options"), "{}", text(&o));
     assert!(!u.pid_datei("llama").exists());
 }
 
@@ -1453,8 +1451,8 @@ fn ausgabegrenze_der_hilfe_bleibt_bei_verzoegertem_aufraeumen_unlesbar() {
     let o = c.output().unwrap();
     assert!(!o.status.success(), "{}", text(&o));
     let t = text(&o);
-    assert!(t.contains("keine lesbare Ausgabe"), "{t}");
-    assert!(!t.contains("nicht fertig geworden"), "{t}");
+    assert!(t.contains("unreadable output"), "{t}");
+    assert!(!t.contains("did not finish"), "{t}");
     assert!(!u.pid_datei("llama").exists());
 }
 
@@ -1487,7 +1485,7 @@ fn start_fehler_filtert_das_log_des_fremdprogramms() {
     let fehler = String::from_utf8(o.stderr).unwrap();
     assert!(fehler.contains("llama bereit nach 1.2 s"), "{fehler:?}");
     // Nur der Kopf steht ohne Einrueckung.
-    pruefe_sauber(&fehler, &["local: Start von llama fehlgeschlagen", "  "]);
+    pruefe_sauber(&fehler, &["local: failed to start llama", "  "]);
     assert_eq!(
         fehler.lines().filter(|z| z.starts_with("local: ")).count(),
         1,
@@ -1541,13 +1539,13 @@ fn autostart_im_lauf_filtert_das_log_des_fremdprogramms() {
     pruefe_sauber(
         &fehler,
         &[
-            "Vertraulichkeit: ",
+            "Confidentiality: ",
             "run: ",
-            "local: verwalteter Server llama ist gestoppt",
+            "local: managed server llama is stopped",
             "kalnor-llama-kategorie: ",
-            "local: Start von llama fehlgeschlagen",
+            "local: failed to start llama",
             "status: ",
-            "fehler: ",
+            "error: ",
             "  ",
         ],
     );
@@ -1586,7 +1584,7 @@ fn gpu_sperre_verhindert_zweiten_server_auch_direkt_und_parallel() {
     c.stdin(std::process::Stdio::null());
     let o = c.output().unwrap();
     assert!(!o.status.success());
-    assert!(text(&o).contains("GPU 0 ist belegt"), "{}", text(&o));
+    assert!(text(&o).contains("GPU 0 is busy"), "{}", text(&o));
     assert!(!u.pid_datei(anderer).exists());
     let andere_port = if anderer == "a" { p1 } else { p2 };
     assert!(!lebt(andere_port));
@@ -1614,7 +1612,7 @@ fn bench_grenzen_und_deduplizierung() {
         "a,b,c,d,e",
     ]);
     assert_eq!(o.status.code(), Some(2));
-    assert!(text(&o).contains("höchstens 4"), "{}", text(&o));
+    assert!(text(&o).contains("at most 4"), "{}", text(&o));
     // Doppelte Namen zaehlen einmal.
     let o = u.lauf(&[
         "local",
@@ -1699,7 +1697,7 @@ fn ausgetauschte_modell_datei_wird_nach_dem_huellenstart_erkannt() {
         .env("KALNOR_LLAMA_TEST_KLON", "pfad");
     let o = c.output().unwrap();
     assert!(!o.status.success(), "{}", text(&o));
-    assert!(text(&o).contains("ausgetauscht"), "{}", text(&o));
+    assert!(text(&o).contains("swapped"), "{}", text(&o));
     assert!(
         warte(Duration::from_secs(5), || !lebt(port)),
         "Server darf nicht bereit sein"
@@ -1798,7 +1796,7 @@ fn echter_reflink_klon_und_ablehnung_ohne_reflink() {
         .any(|z| z.split_whitespace().nth(1) == Some("/tmp") && z.contains("tmpfs"));
     if on_tmpfs {
         assert!(!o.status.success());
-        assert!(text(&o).contains("ohne Reflink"), "{}", text(&o));
+        assert!(text(&o).contains("without reflink"), "{}", text(&o));
     }
     let _ = u.lauf(&["local", "stop", "llama"]);
 }
@@ -1895,11 +1893,8 @@ fn fehler_beim_entladen_werden_gemeldet() {
     let j: Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|_| panic!("{}", text(&o)));
     let e = &j["results"][0];
     assert!(
-        e["bereinigung"]
-            .as_str()
-            .unwrap()
-            .contains("nicht entladen"),
+        e["bereinigung"].as_str().unwrap().contains("not unloaded"),
         "{e}"
     );
-    assert!(e["hinweis"].as_str().unwrap().contains("Aufräumen"), "{e}");
+    assert!(e["hinweis"].as_str().unwrap().contains("Cleanup"), "{e}");
 }

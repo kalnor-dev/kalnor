@@ -319,9 +319,13 @@ fn recherche_gilt_nur_mit_none_claude_codex_und_ohne_andere_werkzeuge() {
     pruefe(
         "claude",
         &["--access", "read", "--research-browser"],
-        "nur mit --access none",
+        "only valid with --access none",
     );
-    pruefe("claude", &["--research-browser"], "nur mit --access none");
+    pruefe(
+        "claude",
+        &["--research-browser"],
+        "only valid with --access none",
+    );
     // Keine Mischung mit MCP/Skills/Schreiben/Risiko.
     for extra in [
         &["--mcp", "x"][..],
@@ -331,19 +335,19 @@ fn recherche_gilt_nur_mit_none_claude_codex_und_ohne_andere_werkzeuge() {
     ] {
         let mut a = vec!["--access", "none", "--research-browser"];
         a.extend(extra);
-        pruefe("claude", &a, "geht nicht zusammen");
+        pruefe("claude", &a, "cannot be combined");
     }
     // Nur claude und codex (Gateway).
     pruefe(
         "deepseek",
         &["--access", "none", "--research-browser"],
-        "nur mit claude und codex",
+        "only available with claude and codex",
     );
     // Ohne Recherche bleibt none ohne Server abgelehnt.
     pruefe(
         "claude",
         &["--access", "none", "--mcp", SERVER],
-        "keine Werkzeuge",
+        "disables tools",
     );
 }
 
@@ -369,7 +373,7 @@ fn recherche_braucht_einen_eingestuften_server_ohne_private_daten() {
         ));
         assert_ne!(code, Some(0), "{grund}: {stderr}");
         assert!(
-            stderr.contains("Einstufung") || stderr.contains("privaten"),
+            stderr.contains("Classify") || stderr.contains("private"),
             "{grund}: {stderr}"
         );
         assert!(aufrufe(&umg).is_empty());

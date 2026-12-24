@@ -172,10 +172,10 @@ pub(crate) fn konfig_laden_aus(
     let text = match fs::read_to_string(&pfad) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("sources.json nicht lesbar: {e}")),
+        Err(e) => return Err(format!("sources.json unreadable: {e}")),
     };
     let wert: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("sources.json ungültig: {e}"))?;
+        serde_json::from_str(&text).map_err(|e| format!("sources.json invalid: {e}"))?;
     let Some(sync) = wert.get("usage_sync") else {
         return Ok(None);
     };
@@ -184,7 +184,7 @@ pub(crate) fn konfig_laden_aus(
     }
     let obj = sync
         .as_object()
-        .ok_or_else(|| "sources.json: usage_sync muss ein Objekt sein".to_owned())?;
+        .ok_or_else(|| "sources.json: usage_sync must be an object".to_owned())?;
     let roh_pfad = obj
         .get("path")
         .and_then(serde_json::Value::as_str)
@@ -202,7 +202,7 @@ pub(crate) fn konfig_laden_aus(
         Some(m) => {
             if !maschine_gueltig(m) {
                 return Err(format!(
-                    "sources.json: usage_sync.machine_id '{m}' enthält ungültige Zeichen"
+                    "sources.json: usage_sync.machine_id '{m}' contains invalid characters"
                 ));
             }
             m.to_owned()
@@ -346,13 +346,10 @@ pub fn import_ledger_in_archiv(
     preise: &PreisTabelle,
 ) -> Result<LedgerImportBericht, String> {
     if !maschine_gueltig(machine_id) {
-        return Err(format!("Ungültiger Maschinenname: {machine_id}"));
+        return Err(format!("Invalid machine name: {machine_id}"));
     }
     if !ledger_pfad.is_file() {
-        return Err(format!(
-            "Ledger-Datei nicht gefunden: {}",
-            ledger_pfad.display()
-        ));
+        return Err(format!("Ledger file not found: {}", ledger_pfad.display()));
     }
     let (rows, _) = sammle_ledger_tageszeilen(ledger_pfad, preise)?;
     let requests: u64 = rows.iter().map(|r| r.requests).sum();
@@ -378,11 +375,11 @@ pub fn import_ledger_in_archiv(
 fn schreibe_datei_atomar(ziel: &Path, inhalt: &[u8]) -> Result<(), String> {
     let ordner = ziel
         .parent()
-        .ok_or_else(|| "Zielpfad ohne Elternordner".to_owned())?;
+        .ok_or_else(|| "Target path has no parent directory".to_owned())?;
     fs::create_dir_all(ordner).map_err(|e| e.to_string())?;
     let _ = fs::set_permissions(ordner, fs::Permissions::from_mode(0o700));
     kalnor_security::fs_atomic::atomic_write(ziel, inhalt)
-        .map_err(|e| format!("Sync-Datei nicht schreibbar: {e}"))
+        .map_err(|e| format!("Sync file not writable: {e}"))
 }
 
 fn exportiere_lokale_daten(
@@ -533,7 +530,7 @@ fn lese_fremde_maschinen(
                     continue;
                 }
                 if source_rows as usize >= MAX_SYNC_ZEILEN {
-                    return Err("Zu viele Zeilen in Sync-Datei".to_owned());
+                    return Err("Too many lines in sync file".to_owned());
                 }
                 let geparst: UsageSyncZeile = serde_json::from_str(zeile)
                     .map_err(|e| format!("Invalid sync line in {}: {e}", datei.display()))?;

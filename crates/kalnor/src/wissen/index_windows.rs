@@ -45,7 +45,7 @@ impl IndexPlan {
 
 pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
     if quellen.write_roots.is_empty() {
-        return Err("INDEX-Generierung mangels Schreibfreigabe abgebrochen".to_owned());
+        return Err("INDEX generation aborted due to missing write authorization".to_owned());
     }
     if quellen.legacy && quellen.write_roots.len() != SCOPES.len() {
         return Err("INDEX-Generierung: Legacy-Checkout verlangt drei Schreibfreigaben".to_owned());
@@ -55,7 +55,7 @@ pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>
     let mut wurzeln: Vec<Wissenswurzel<'_>> = Vec::new();
     for (scope, pfad) in &quellen.read_roots {
         let wurzel = Wurzel::schreibend_oeffnen(pfad)
-            .map_err(|e| format!("INDEX-Wurzel {scope} nicht sicher oeffenbar: {e}"))?;
+            .map_err(|e| format!("INDEX root {scope} cannot be safely opened: {e}"))?;
         let id = pfad_id(wurzel.ordner_handle()).map_err(|e| e.to_string())?;
         let vorfahren = wurzel
             .vorfahren()
@@ -66,16 +66,13 @@ pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>
         let schreibbar = quellen.write_roots.contains_key(scope);
         for alt in &wurzeln {
             if quellen.legacy && id != alt.id {
-                return Err("Legacy-INDEX verlangt eine gemeinsame Wissenswurzel".to_owned());
+                return Err("Legacy INDEX requires a shared knowledge root".to_owned());
             }
             if !quellen.legacy
                 && (schreibbar || alt.schreibbar)
                 && (id == alt.id || vorfahren.contains(&alt.id) || alt.vorfahren.contains(&id))
             {
-                return Err(format!(
-                    "Wissenswurzeln {scope} und {} ueberlappen",
-                    alt.scope
-                ));
+                return Err(format!("Knowledge roots {scope} and {} overlap", alt.scope));
             }
         }
         wurzeln.push(Wissenswurzel {
@@ -97,7 +94,7 @@ pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>
         privaten_ordner_pruefen(wurzel).map_err(|e| format!("INDEX-Zielordner {scope}: {e}"))?;
         let pfad = wurzel.pfad().join(INDEX_DATEI);
         let alter_index = private_datei_lesen(&pfad)
-            .map_err(|e| format!("Vorhandener INDEX nicht sicher lesbar: {e}"))?;
+            .map_err(|e| format!("Existing INDEX not safely readable: {e}"))?;
         let scopes: &[&str] = if quellen.legacy {
             &SCOPES
         } else {
@@ -111,9 +108,7 @@ pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>
         let neu = match alter_index {
             Some(alt) if alt == text => None,
             Some(_) => {
-                return Err(format!(
-                    "INDEX ({scope}) weicht ab. Bestehende Datei bleibt erhalten."
-                ));
+                return Err(format!("INDEX ({scope}) differs. Existing file preserved."));
             }
             None => Some(text),
         };
@@ -152,18 +147,18 @@ fn rendere(
         let _scope_handle = match wurzel.oeffne_ordner(Path::new(scope)) {
             Ok(ordner) => ordner,
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(format!("INDEX-Scope {scope} nicht sicher lesbar: {e}")),
+            Err(e) => return Err(format!("INDEX scope {scope} not safely readable: {e}")),
         };
         let namen = sammle_notizen_windows(wurzel, scope)?;
         *datei_budget = datei_budget
             .checked_sub(namen.len())
-            .ok_or("zu viele Notizen fuer INDEX")?;
+            .ok_or("too many notes for INDEX")?;
         notizen.extend(namen);
     }
     rendere_index_eintraege(notizen.into_iter().map(|rel| {
         let roh = wurzel
             .lies(Path::new(&rel), MAX_DATEI_BYTES)
-            .map_err(|e| format!("INDEX-Notiz nicht sicher lesbar: {e}"))?
+            .map_err(|e| format!("INDEX note not safely readable: {e}"))?
             .ok_or("INDEX-Notiz ueberschreitet 1 MiB")?;
         let text = String::from_utf8_lossy(&roh);
         *byte_budget = byte_budget

@@ -36,11 +36,11 @@ pub(super) fn validierer() -> Result<&'static jsonschema::Validator, String> {
     VALIDIERER
         .get_or_init(|| {
             let schema: Value = serde_json::from_str(SCHEMA)
-                .map_err(|f| format!("providers.v1.json: Schema nicht lesbar: {f}"))?;
+                .map_err(|f| format!("providers.v1.json: schema unreadable: {f}"))?;
             jsonschema::options()
                 .offline()
                 .build(&schema)
-                .map_err(|f| format!("providers.v1.json: Schema nicht baubar: {f}"))
+                .map_err(|f| format!("providers.v1.json: schema cannot be compiled: {f}"))
         })
         .as_ref()
         .map_err(Clone::clone)
@@ -66,13 +66,13 @@ pub(super) fn datei_lesen(
 ) -> Result<(Vec<Eintrag>, String), String> {
     let wert: Value = serde_json::from_str(text).map_err(|f| {
         // serde_json meldet bei Syntaxfehlern nur Art, Zeile und Spalte.
-        format!("{name}: kein JSON: {f}")
+        format!("{name}: invalid JSON: {f}")
     })?;
     if pruefen {
         validierer()?.validate(&wert).map_err(|fehler| {
             let ort = fehler.instance_path().to_string();
             format!(
-                "{name}: verletzt das Schema bei {} (Regel {})",
+                "{name}: violates schema at {} (rule {})",
                 if ort.is_empty() { "/" } else { &ort },
                 fehler.schema_path()
             )
@@ -80,7 +80,7 @@ pub(super) fn datei_lesen(
         // R3: nichts, was wie ein Schluessel aussieht (Meldung ohne den Wert).
         if let Some(ort) = schluesselaehnlich(&wert, "") {
             return Err(format!(
-                "{name}: R3 verletzt: ein Wert bei {ort} sieht wie ein Schlüssel aus; Schlüssel stehen nie in der Datei, nur der Name der Umgebungsvariable"
+                "{name}: R3 violated: a value at {ort} looks like a secret key; never store keys in the file, only the environment variable name"
             ));
         }
     }
@@ -90,16 +90,13 @@ pub(super) fn datei_lesen(
     }
     let kanonisch = wert.to_string();
     let roh: Roh = serde_json::from_value(wert)
-        .map_err(|_| format!("{name}: Aufbau nicht lesbar (Zahlen als Ganzzahl schreiben)"))?;
+        .map_err(|_| format!("{name}: unreadable structure (write numbers as integers)"))?;
     let mut ids = BTreeSet::new();
     let mut eintraege = Vec::new();
     for anbieter in roh.providers {
         // R1: id eindeutig (hier je Datei; ueber Dateien ersetzt eine gleiche id).
         if !ids.insert(anbieter.id.clone()) {
-            return Err(format!(
-                "{name}: R1 verletzt: id {} kommt mehrfach vor",
-                anbieter.id
-            ));
+            return Err(format!("{name}: R1 violated: duplicate id {}", anbieter.id));
         }
         if pruefen {
             anbieter_pruefen(&anbieter).map_err(|regel| format!("{name}: {regel}"))?;
@@ -143,12 +140,12 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
     let id = &a.id;
     if RESERVIERTE_IDS.contains(&id.as_str()) {
         return Err(format!(
-            "{id}: id ist reserviert (feste Backends und Systemnamen); lokale Server stehen in local-servers.json"
+            "{id}: id is reserved (built-in backends and system names); configure local servers in local-servers.json"
         ));
     }
     // R12: external ist die einzige Klasse (subscription nur nach F4, local nie).
     if a.class != "external" {
-        return Err(format!("{id}: R12 verletzt: class muss external sein"));
+        return Err(format!("{id}: R12 violated: class must be external"));
     }
     // R5: Abo-CLI-Variablen nur an ihren kanonischen Host.
     if let Some(env) = a.schluessel_variable()
@@ -156,7 +153,7 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
         && a.host() != *host
     {
         return Err(format!(
-            "{id}: R5 verletzt: die Schlüsselvariable {env} ist fest an den Host {host} gebunden"
+            "{id}: R5 violated: key variable {env} is pinned to host {host}"
         ));
     }
     // R4, S1, S2: Basis-URL.
@@ -166,12 +163,12 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
     match (a.auth.kind, a.auth.key_source.is_some()) {
         (AuthArt::Keine, true) => {
             return Err(format!(
-                "{id}: R6 verletzt: auth.kind none darf kein key_source haben"
+                "{id}: R6 violated: auth.kind none must not define key_source"
             ));
         }
         (AuthArt::Bearer | AuthArt::XApiKey, false) => {
             return Err(format!(
-                "{id}: R6 verletzt: bearer und x_api_key brauchen key_source.env"
+                "{id}: R6 violated: bearer and x_api_key require key_source.env"
             ));
         }
         _ => {}
@@ -182,12 +179,12 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
     match (a.billing_mode, a.price_provider.is_some()) {
         (Abrechnung::ApiMetered, false) => {
             return Err(format!(
-                "{id}: price_provider darf nur bei self_hosted null sein"
+                "{id}: price_provider may only be null for self_hosted"
             ));
         }
         (Abrechnung::SelfHosted, true) => {
             return Err(format!(
-                "{id}: self_hosted kostet nichts und hat keinen price_provider"
+                "{id}: self_hosted has no cost and no price_provider"
             ));
         }
         _ => {}
@@ -201,7 +198,7 @@ pub(super) fn anbieter_pruefen(a: &Anbieter) -> Result<(), String> {
         if !erlaubt.contains(&name.to_ascii_lowercase().as_str())
             || a.dialect.extra_headers.len() > 8
         {
-            return Err(format!("{id}: S7 verletzt: Kopfzeile nicht erlaubt"));
+            return Err(format!("{id}: S7 violated: header not allowed"));
         }
     }
     Ok(())
@@ -212,17 +209,17 @@ fn dialekt_pruefen(a: &Anbieter) -> Result<(), String> {
     let anthropic = a.protocol == Protokoll::AnthropicMessages;
     if a.auth.kind == AuthArt::XApiKey && !anthropic {
         return Err(format!(
-            "{id}: R7 verletzt: x_api_key nur mit anthropic_messages"
+            "{id}: R7 violated: x_api_key only valid with anthropic_messages"
         ));
     }
     if anthropic != a.dialect.anthropic_version.is_some() {
         return Err(format!(
-            "{id}: R7 verletzt: dialect.anthropic_version gehört genau zu anthropic_messages"
+            "{id}: R7 violated: dialect.anthropic_version belongs strictly to anthropic_messages"
         ));
     }
     if (a.dialect.usage == "anthropic") != anthropic {
         return Err(format!(
-            "{id}: dialect.usage anthropic gehört genau zu anthropic_messages"
+            "{id}: dialect.usage anthropic belongs strictly to anthropic_messages"
         ));
     }
     if anthropic {
@@ -231,18 +228,18 @@ fn dialekt_pruefen(a: &Anbieter) -> Result<(), String> {
             || a.dialect.max_tokens_field.is_some()
         {
             return Err(format!(
-                "{id}: dialect: reasoning_replay, tool_message und max_tokens_field gelten nur für openai_chat"
+                "{id}: dialect: reasoning_replay, tool_message, and max_tokens_field apply only to openai_chat"
             ));
         }
     } else {
         if a.dialect.cache_ttl.is_some() {
             return Err(format!(
-                "{id}: dialect.cache_ttl gilt nur für anthropic_messages"
+                "{id}: dialect.cache_ttl applies only to anthropic_messages"
             ));
         }
         if a.dialect.reasoning_replay.is_none() || a.dialect.tool_message.is_none() {
             return Err(format!(
-                "{id}: dialect: openai_chat braucht reasoning_replay und tool_message"
+                "{id}: dialect: openai_chat requires reasoning_replay and tool_message"
             ));
         }
     }
@@ -253,33 +250,35 @@ fn modelle_pruefen(a: &Anbieter) -> Result<(), String> {
     let id = &a.id;
     if a.models.iter().filter(|m| m.default).count() > 1 {
         return Err(format!(
-            "{id}: R8 verletzt: höchstens ein Modell mit default"
+            "{id}: R8 violated: at most one model may set default"
         ));
     }
     if a.models.is_empty() && !a.allow_unlisted_models {
         return Err(format!(
-            "{id}: R8 verletzt: ohne Modelle braucht der Eintrag allow_unlisted_models true"
+            "{id}: R8 violated: without models, allow_unlisted_models must be true"
         ));
     }
     let mut modell_ids = BTreeSet::new();
     for m in &a.models {
         if !modell_ids.insert(m.id.as_str()) {
-            return Err(format!("{id}: ein Modell kommt mehrfach vor"));
+            return Err(format!("{id}: duplicate model entry"));
         }
         if let Some(preis) = &m.price {
             // R9: genau ein Fenster ohne Zeitwahl (das Schema erlaubt weder
             // prompt_tokens_over noch mehrere Fenster).
             if a.billing_mode == Abrechnung::SelfHosted {
-                return Err(format!("{id}: self_hosted hat keine Preise"));
+                return Err(format!("{id}: self_hosted has no pricing"));
             }
             let pp = a.price_provider.as_deref().unwrap_or_default();
             if fenster_name(pp, "1970-01-01T00:00:00Z").is_some() {
                 return Err(format!(
-                    "{id}: R9 verletzt: price_provider {pp} wählt sein Preisfenster nach Zeit; Preise gehören in prices.v3.json"
+                    "{id}: R9 violated: price_provider {pp} selects its price window by time; place prices in prices.v3.json"
                 ));
             }
             if preis.windows.len() != 1 {
-                return Err(format!("{id}: R9 verletzt: genau ein Preisfenster"));
+                return Err(format!(
+                    "{id}: R9 violated: expected exactly one price window"
+                ));
             }
         }
     }
@@ -315,31 +314,29 @@ pub(super) fn basis_url_pruefen(url: &str, auth: AuthArt) -> Result<(), String> 
         .chars()
         .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
     {
-        return Err("enthält Leer- oder Steuerzeichen".to_owned());
+        return Err("contains whitespace or control characters".to_owned());
     }
     if url.contains(['?', '#']) {
-        return Err("darf keine Query und kein Fragment haben".to_owned());
+        return Err("must not contain query or fragment".to_owned());
     }
     let (schema, rest) = url
         .split_once("://")
-        .ok_or_else(|| "ist keine absolute URL".to_owned())?;
+        .ok_or_else(|| "is not an absolute URL".to_owned())?;
     if !matches!(schema, "http" | "https") {
-        return Err("muss http oder https sein".to_owned());
+        return Err("must use http or https".to_owned());
     }
     let authority = rest.split('/').next().unwrap_or_default();
     if authority.contains('@') {
-        return Err("darf keine Zugangsdaten enthalten".to_owned());
+        return Err("must not contain credentials".to_owned());
     }
-    let uri: ureq::http::Uri = url
-        .parse()
-        .map_err(|_| "ist keine gültige URL".to_owned())?;
+    let uri: ureq::http::Uri = url.parse().map_err(|_| "is not a valid URL".to_owned())?;
     uri.host()
         .filter(|h| !h.is_empty())
         .ok_or_else(|| "hat keinen Host".to_owned())?;
     if let Some(port) = uri.port_u16()
         && port == 0
     {
-        return Err("hat einen ungültigen Port".to_owned());
+        return Err("has an invalid port".to_owned());
     }
     // http: gleiche Regel wie im Lauf (Loopback, ohne Schluessel auch private Literale).
     externe_url_pruefen(url, auth != AuthArt::Keine).map_err(|e| e.to_string())
@@ -364,14 +361,14 @@ pub(super) fn schluessel_hosts_pruefen(
             && !eingebaut.contains(env)
         {
             return Err(format!(
-                "providers.v1.json: R5 verletzt: Anbieter {}: Schlüsselvariablen mit dem Präfix KALNOR_ sind reserviert",
+                "providers.v1.json: R5 violated: provider {}: key variables prefixed with KALNOR_ are reserved",
                 e.anbieter.id
             ));
         }
         // (e) Guthabenabfragen sind Code und nur fuer eingebettete Eintraege erlaubt.
         if e.anbieter.balance.is_some() {
             return Err(format!(
-                "providers.v1.json: Anbieter {}: balance ist nur für eingebettete Einträge erlaubt",
+                "providers.v1.json: provider {}: balance is only allowed for embedded entries",
                 e.anbieter.id
             ));
         }
@@ -387,11 +384,11 @@ pub(super) fn schluessel_hosts_pruefen(
                 let id = &e.anbieter.id;
                 return Err(if frueher.anbieter.id == *id {
                     format!(
-                        "providers.v1.json: R5 verletzt: der Eintrag {id} ersetzt den eingebetteten Eintrag {id}, aber die Schlüsselvariable {env} bleibt an den eingebetteten Host {bekannt} (Origin: Schema, Host, Port) gebunden; für einen anderen Host braucht es eine neue id mit eigener Schlüsselvariable"
+                        "providers.v1.json: R5 violated: entry {id} overrides embedded entry {id}, but key variable {env} stays pinned to embedded host {bekannt} (origin: scheme, host, port); use a new id and key variable for a different host"
                     )
                 } else {
                     format!(
-                        "providers.v1.json: R5 verletzt: die Schlüsselvariable {env} gehört zu einem anderen Host oder Port (Anbieter {id} und {}); jede Variable darf nur an einen Origin (Schema, Host, Port) gehen",
+                        "providers.v1.json: R5 violated: key variable {env} belongs to a different host or port (providers {id} and {}); each variable may only target one origin (scheme, host, port)",
                         frueher.anbieter.id
                     )
                 });
@@ -424,7 +421,7 @@ pub(super) fn inline_preis_eintrag(
     let preis = m
         .price
         .as_ref()
-        .ok_or_else(|| "kein Inline-Preis".to_owned())?;
+        .ok_or_else(|| "no inline price".to_owned())?;
     let fenster: Vec<FensterEintrag> = preis
         .windows
         .iter()
@@ -438,8 +435,7 @@ pub(super) fn inline_preis_eintrag(
                 "reasoning_micro_usd_per_mtok": f.reasoning_micro_usd_per_mtok,
             }))
             .map_err(|_| {
-                "Preiswerte müssen ganze Zahlen (Mikro-USD je 1 Mio. Tokens) oder \"unknown\" sein"
-                    .to_owned()
+                "price values must be integers (micro-USD per 1M tokens) or \"unknown\"".to_owned()
             })
         })
         .collect::<Result<_, _>>()?;
@@ -465,7 +461,7 @@ pub(super) fn preis_paare_pruefen(
         for m in a.models.iter().filter(|m| m.price.is_some()) {
             inline_preis_eintrag(pp, m).map_err(|grund| {
                 format!(
-                    "providers.v1.json: Anbieter {}: Modell {}: R9 verletzt: {grund}",
+                    "providers.v1.json: provider {}: model {}: R9 violated: {grund}",
                     a.id, m.id
                 )
             })?;
@@ -486,7 +482,7 @@ pub(super) fn preis_paare_pruefen(
                     });
                 if belegt && preise.is_none_or(|p| p.finde_eintrag(pp, &m.id).is_none()) {
                     return Err(format!(
-                        "providers.v1.json: R10 verletzt: Anbieter {}: der price_provider {pp} gehört schon einem vorhandenen Anbieter; Inline-Preise brauchen einen eigenen price_provider (zum Beispiel die eigene id)",
+                        "providers.v1.json: R10 violated: provider {}: price_provider {pp} already belongs to an existing provider; inline prices need a dedicated price_provider (e.g. its own id)",
                         a.id
                     ));
                 }

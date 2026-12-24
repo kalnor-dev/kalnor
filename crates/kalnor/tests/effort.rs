@@ -39,7 +39,7 @@ fn nicht_abbildbarer_effort_ist_bedienfehler() {
                 "--effort",
                 "low",
             ],
-            "kennt keinen Effort",
+            "does not support effort",
         ),
         (
             vec![
@@ -50,15 +50,15 @@ fn nicht_abbildbarer_effort_ist_bedienfehler() {
                 "--effort",
                 "high",
             ],
-            "kennt keinen Effort",
+            "does not support effort",
         ),
         (
             vec!["--backend", "codex", "--effort", "max"],
-            "codex kennt den Effort max nicht",
+            "codex does not support effort max",
         ),
         (
             vec!["--backend", "local", "--effort", "xhigh"],
-            "local kennt den Effort xhigh nicht",
+            "local does not support effort xhigh",
         ),
         (
             vec![
@@ -69,7 +69,7 @@ fn nicht_abbildbarer_effort_ist_bedienfehler() {
                 "--reasoning",
                 "high",
             ],
-            "widersprechen sich",
+            "conflict",
         ),
     ] {
         let o = run(&args);

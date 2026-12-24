@@ -50,7 +50,7 @@ impl Wurzel {
         ];
         let volumen_handle = files
             .last()
-            .ok_or_else(|| io::Error::other("Laufwerk fehlt"))?;
+            .ok_or_else(|| io::Error::other("Drive missing"))?;
         typ_pruefen(volumen_handle, true)?;
         let normalisiert = winx::file::get_file_path(volumen_handle)?;
         if normalisiert.components().count() != 2
@@ -58,7 +58,7 @@ impl Wurzel {
             || winx::winapi_util::file::information(volumen_handle)?.volume_serial_number()
                 != erwartete_serie
         {
-            return Err(io::Error::other("Laufwerksalias wird nicht unterstuetzt"));
+            return Err(io::Error::other("Drive alias is not supported"));
         }
         let mut leseordner = Directory::open(&normalisiert)?;
         let optionen = relativ_optionen();
@@ -71,7 +71,7 @@ impl Wurzel {
             // konkurrierendes Umbenennen und Ersetzen.
             let eltern = files
                 .last()
-                .ok_or_else(|| io::Error::other("Wurzel fehlt"))?;
+                .ok_or_else(|| io::Error::other("Root missing"))?;
             let optionen = if index + 1 == anzahl {
                 &letzte_optionen
             } else {
@@ -84,7 +84,7 @@ impl Wurzel {
         }
         let ordner = files
             .pop()
-            .ok_or_else(|| io::Error::other("Wurzel fehlt"))?;
+            .ok_or_else(|| io::Error::other("Root missing"))?;
         let pfad = winx::file::get_file_path(&ordner)?;
         Ok(Self {
             ordner,
@@ -116,7 +116,7 @@ impl Wurzel {
             typ_pruefen_mit_link(&kind, ist_ordner, einzelner_hardlink)?;
             erwartet.push(teil);
             if winx::file::get_file_path(&kind)? != erwartet {
-                return Err(io::Error::other("Wissenspfad enthaelt einen Alias"));
+                return Err(io::Error::other("Knowledge path contains an alias"));
             }
             aktuell = kind;
         }
@@ -212,7 +212,7 @@ impl Wurzel {
             true
         })?;
         if abgeschnitten {
-            return Err(io::Error::other("zu viele Wissensdateien und Ordner"));
+            return Err(io::Error::other("too many knowledge files and directories"));
         }
         Ok(eintraege)
     }
@@ -221,10 +221,10 @@ impl Wurzel {
         const MAX_INDEX_BYTES: u64 = 8 * 1024 * 1024;
         let _git = self
             .relativ_oeffnen(Path::new(".git"), true)
-            .map_err(|e| format!("Git-Verzeichnis nicht sicher lesbar: {e}"))?;
+            .map_err(|e| format!("Git directory not safely readable: {e}"))?;
         let index = self
             .lies(Path::new(".git/index"), MAX_INDEX_BYTES)
-            .map_err(|e| format!("Git-Index nicht sicher lesbar: {e}"))?
+            .map_err(|e| format!("Git index not safely readable: {e}"))?
             .ok_or("Git-Index ueberschreitet 8 MiB")?;
         parse_index(&index)
     }
@@ -238,12 +238,12 @@ fn parse_index(bytes: &[u8]) -> Result<gix_index::State, String> {
     let version = u32::from_be_bytes([*v0, *v1, *v2, *v3]);
     if !matches!(version, 2..=4) {
         return Err(format!(
-            "Git-Index: Version {version} wird derzeit nicht geprueft"
+            "Git index: version {version} is not currently checked"
         ));
     }
     let anzahl = u32::from_be_bytes([*n0, *n1, *n2, *n3]);
     if anzahl > MAX_DATEIEN {
-        return Err("Git-Index: zu viele Eintraege".to_owned());
+        return Err("Git index: too many entries".to_owned());
     }
     let mut index = None;
     let mut v4_fehler = None;
@@ -288,11 +288,9 @@ fn parse_index(bytes: &[u8]) -> Result<gix_index::State, String> {
         index = Some(zustand);
     }
     let index =
-        index.ok_or_else(|| v4_fehler.unwrap_or("Git-Index: Format oder Pruefsumme ungueltig"))?;
+        index.ok_or_else(|| v4_fehler.unwrap_or("Git index: invalid format or checksum"))?;
     if index.link().is_some() || index.is_sparse() {
-        return Err(
-            "Git-Index: Split- und Sparse-Indizes werden derzeit nicht geprueft".to_owned(),
-        );
+        return Err("Git index: split and sparse indexes are not currently checked".to_owned());
     }
     Ok(index)
 }
@@ -320,7 +318,7 @@ fn pruefe_v4_pfadgroessen(
         vorher = praefix.checked_add(suffix).ok_or(FORMATFEHLER)?;
         gesamt = gesamt.checked_add(vorher).ok_or(FORMATFEHLER)?;
         if vorher > MAX_PFAD_BYTES || gesamt > budget {
-            return Err("Git-Index v4: expandierte Pfade ueberschreiten die Groessengrenze");
+            return Err("Git index v4: expanded paths exceed size limit");
         }
         daten = &rest[suffix + 1..];
     }
@@ -358,20 +356,18 @@ fn laufwerksbuchstabe(pfad: &Path) -> Option<u8> {
 
 fn lokales_volume(pfad: &Path) -> io::Result<(&Path, u64)> {
     if !pfad.is_absolute() || laufwerksbuchstabe(pfad).is_none() {
-        return Err(io::Error::other(
-            "Wissenswurzel braucht einen Laufwerksbuchstaben",
-        ));
+        return Err(io::Error::other("Knowledge root requires a drive letter"));
     }
     let volume = pfad
         .ancestors()
         .last()
-        .ok_or_else(|| io::Error::other("Laufwerk fehlt"))?;
+        .ok_or_else(|| io::Error::other("Drive missing"))?;
     let name = volume
         .to_str()
-        .ok_or_else(|| io::Error::other("Laufwerk fehlt"))?;
+        .ok_or_else(|| io::Error::other("Drive missing"))?;
     if winsafe::GetDriveType(Some(name)) != winsafe::co::DRIVE::FIXED {
         return Err(io::Error::other(
-            "Wissenswurzel braucht ein festes lokales Laufwerk",
+            "Knowledge root requires a fixed local drive",
         ));
     }
     let mut dateisystem = String::new();
@@ -386,7 +382,7 @@ fn lokales_volume(pfad: &Path) -> io::Result<(&Path, u64)> {
     )
     .map_err(|e| io::Error::from_raw_os_error(e.raw() as i32))?;
     if dateisystem != "NTFS" {
-        return Err(io::Error::other("Wissenswurzel braucht ein NTFS-Laufwerk"));
+        return Err(io::Error::other("Knowledge root requires an NTFS drive"));
     }
     Ok((volume, u64::from(serie)))
 }
@@ -446,7 +442,7 @@ fn typ_pruefen_mit_link(datei: &File, ordner: bool, einzelner_hardlink: bool) ->
         || (!ordner && (!meta.is_file() || (einzelner_hardlink && info.number_of_links() != 1)))
     {
         return Err(io::Error::other(
-            "Ungueltiger Dateityp oder mehrfach verlinkte Wissensdatei",
+            "Invalid file type or multiply linked knowledge file",
         ));
     }
     Ok(())

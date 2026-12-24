@@ -71,7 +71,7 @@ pub fn profil_lesen() -> Result<String, String> {
     let home = std::env::var_os("HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| "HOME nicht gesetzt".to_owned())?;
+        .ok_or_else(|| "HOME is not set".to_owned())?;
     profil_lesen_in(konfig_verzeichnis().as_deref(), &home)
 }
 
@@ -81,13 +81,13 @@ pub(crate) fn profil_lesen_in(konfig: Option<&Path>, home: &Path) -> Result<Stri
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 fs::read_to_string(home.join(".config/aios/profile"))
-                    .map_err(|_| "Maschinenprofil fehlt".to_owned())?
+                    .map_err(|_| "Machine profile missing".to_owned())?
             }
             Err(e) => return Err(format!("Profil {} unlesbar: {e}", primaer.display())),
         }
     } else {
         fs::read_to_string(home.join(".config/aios/profile"))
-            .map_err(|_| "Maschinenprofil fehlt".to_owned())?
+            .map_err(|_| "Machine profile missing".to_owned())?
     };
     let profil = raw.trim().to_owned();
     if !PROFILE.contains(&profil.as_str()) {

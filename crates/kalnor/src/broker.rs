@@ -303,7 +303,7 @@ impl Dienst {
             // Schreibende Aufrufe nacheinander: hoechstens eine Freigabe ist offen, und
             // Freigabe plus Ausfuehrung bleiben zusammen. Lesende Aufrufe warten nicht.
             let Ok(_sperre) = self.aufruf_sperre.lock() else {
-                return ohne("Broker gesperrt".to_owned());
+                return ohne("Broker locked".to_owned());
             };
             if let Some(text) = self.desktop_start_abgelehnt(&server, &werkzeug, argumente) {
                 return ohne(text);

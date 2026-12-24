@@ -694,7 +694,7 @@ fn mcp_write_ohne_mcp_und_unbekannter_server_sind_bedienfehler() {
         &["--mcp", "gibtsnicht"],
     ));
     assert_eq!(a.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&a.stderr).contains("unbekannter Server"));
+    assert!(String::from_utf8_lossy(&a.stderr).contains("unknown server"));
     // Nichts darf im Ledger gelandet sein.
     assert!(
         !umg.daten.join("ledger.sqlite").exists() || {
@@ -1036,7 +1036,7 @@ fn werkzeugname_und_beschreibung_mit_geheimnis_werden_nicht_weitergegeben() {
         .to_owned();
     assert!(beschr.contains("[geschwärzt:FAKE_GEHEIM]"), "{beschr}");
     keine_geheimnisse(&umg, &e, &stderr, &anfragen);
-    assert!(stderr.contains("unzulässigem Namen"), "{stderr}");
+    assert!(stderr.contains("disallowed name"), "{stderr}");
     // Auswahl steht im vertrauenswuerdigen Ledger (run_started).
     let gestartet = e
         .iter()
@@ -1118,7 +1118,7 @@ fn api_backends_bekommen_nie_ein_bild_sondern_einen_platzhalter() {
         let (out, fehler) = tool_ergebnis(&e);
         assert!(!fehler);
         assert!(
-            out.contains(&format!("Bild nicht an {backend} uebergeben")),
+            out.contains(&format!("Image not passed to {backend}")),
             "{out}"
         );
         // Weder im Ledger noch in der Anfrage an den Anbieter noch auf der Platte: kein Bild.

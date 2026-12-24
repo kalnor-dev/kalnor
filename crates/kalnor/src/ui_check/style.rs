@@ -133,7 +133,7 @@ fn pruefe_css(pfad: &str, text: &str, profil: &UiProfil, befunde: &mut Vec<Befun
                     regel: "raw_color".to_owned(),
                     ort: ort.clone(),
                     meldung: format!(
-                        "Roher Farbwert `{farbe}` in `{prop_klein}` außerhalb von Token-Dateien; nutze CSS-Variable (`var(--...)`)."
+                        "Raw color value `{farbe}` in `{prop_klein}` outside token files; use a CSS variable (`var(--...)`)."
                     ),
                 });
             }
@@ -166,7 +166,7 @@ fn pruefe_css(pfad: &str, text: &str, profil: &UiProfil, befunde: &mut Vec<Befun
                         kategorie: Kategorie::Style,
                         regel: "generic_gradient".to_owned(),
                         ort,
-                        meldung: "Generischer KI-Farbverlauf (`linear-gradient` mit Standard-Akzentfarbe) erkannt."
+                        meldung: "Generic AI gradient (`linear-gradient` with default accent color) detected."
                             .to_owned(),
                     });
                 }
@@ -222,7 +222,7 @@ fn pruefe_html(pfad: &str, text: &str, profil: &UiProfil, befunde: &mut Vec<Befu
                     regel: "inline_style".to_owned(),
                     ort: format!("{pfad}:{zeile}"),
                     meldung: format!(
-                        "Inline-`style`-Attribut an `<{name}>` verboten; Klassen/Tokens in CSS nutzen."
+                        "Inline `style` attribute on `<{name}>` forbidden; use CSS classes/tokens."
                     ),
                 });
             }
@@ -506,7 +506,7 @@ fn pruefe_dart(pfad: &str, text: &str, profil: &UiProfil, befunde: &mut Vec<Befu
                 regel: "raw_color".to_owned(),
                 ort: ort.clone(),
                 meldung: format!(
-                    "Roher Farbwert `{farbe}` außerhalb der Theme-/Token-Datei; nutze Theme/ColorScheme."
+                    "Raw color value `{farbe}` outside theme/token file; use Theme/ColorScheme."
                 ),
             });
         }
@@ -546,7 +546,7 @@ fn pruefe_dart(pfad: &str, text: &str, profil: &UiProfil, befunde: &mut Vec<Befu
                         kategorie: Kategorie::Style,
                         regel: "generic_gradient".to_owned(),
                         ort: format!("{pfad}:{start_z}"),
-                        meldung: "Generischer KI-Farbverlauf (`LinearGradient` mit Standard-Akzentfarbe) erkannt.".to_owned(),
+                        meldung: "Generic AI gradient (`LinearGradient` with default accent color) detected.".to_owned(),
                     });
                     grad_start_zeile = None;
                     grad_puffer.clear();
@@ -675,7 +675,7 @@ fn pruefe_xaml(pfad: &str, text: &str, profil: &UiProfil, befunde: &mut Vec<Befu
                         kategorie: Kategorie::Style,
                         regel: "generic_gradient".to_owned(),
                         ort: format!("{pfad}:{start_z}"),
-                        meldung: "Generischer KI-Farbverlauf (`LinearGradientBrush` mit Standard-Akzentfarbe) erkannt.".to_owned(),
+                        meldung: "Generic AI gradient (`LinearGradientBrush` with default accent color) detected.".to_owned(),
                     });
                     brush_start = None;
                     brush_puffer.clear();

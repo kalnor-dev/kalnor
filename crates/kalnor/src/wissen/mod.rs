@@ -102,7 +102,7 @@ fn lese_sources_datei(konfig: Option<&Path>, home: &Path) -> Result<String, Stri
     }
     let aios = home.join(".config/aios/sources.json");
     fs::read_to_string(&aios).map_err(|_| {
-        "Wissensquellen nicht freigegeben (`sources.json` fehlt oder ist unlesbar)".to_owned()
+        "Knowledge sources not authorized (`sources.json` missing or unreadable)".to_owned()
     })
 }
 
@@ -142,10 +142,10 @@ fn lese_sources_datei_windows(
         match laden(ordner) {
             Ok(text) => return Ok(text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("Quellenfreigabe nicht sicher lesbar: {e}")),
+            Err(e) => return Err(format!("Source authorization not safely readable: {e}")),
         }
     }
-    laden(&home.join(".config/aios")).map_err(|e| format!("Wissensquellen nicht freigegeben: {e}"))
+    laden(&home.join(".config/aios")).map_err(|e| format!("Knowledge sources not authorized: {e}"))
 }
 
 /// Parst einen Quellenvertrag (`version: 1`, `sources.{private,work,public}`).
@@ -155,13 +155,13 @@ fn lese_sources_datei_windows(
 /// Gibt `Err` zurueck, wenn der Text kein gueltiges JSON-Objekt mit `version: 1` ist,
 /// `sources` fehlt oder ein Scope unbekannt bzw. unvollstaendig ist.
 pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
-    let wert: Value = serde_json::from_str(text)
-        .map_err(|e| format!("sources.json ist kein gueltiges JSON: {e}"))?;
+    let wert: Value =
+        serde_json::from_str(text).map_err(|e| format!("sources.json is not valid JSON: {e}"))?;
     let obj = wert
         .as_object()
-        .ok_or_else(|| "sources.json muss ein Objekt sein".to_owned())?;
+        .ok_or_else(|| "sources.json must be an object".to_owned())?;
     if obj.get("version").and_then(Value::as_u64) != Some(1) {
-        return Err("sources.json: version muss 1 sein".to_owned());
+        return Err("sources.json: version must be 1".to_owned());
     }
     let legacy = obj.get("legacy").and_then(Value::as_bool).unwrap_or(false);
     let full_desktop = obj.get("run").and_then(Value::as_object).is_some_and(|r| {
@@ -171,7 +171,7 @@ pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
     let sources = obj
         .get("sources")
         .and_then(Value::as_object)
-        .ok_or_else(|| "sources.json: Feld sources fehlt".to_owned())?;
+        .ok_or_else(|| "sources.json: missing sources field".to_owned())?;
 
     let mut read_roots = BTreeMap::new();
     let mut write_roots = BTreeMap::new();
@@ -180,10 +180,10 @@ pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
             return Err(format!("sources.json: unbekannter Scope {scope}"));
         }
         let Some(eobj) = eintrag.as_object() else {
-            return Err(format!("sources.json: Scope {scope} ist kein Objekt"));
+            return Err(format!("sources.json: scope {scope} is not an object"));
         };
         let Some(root_str) = eobj.get("root").and_then(Value::as_str) else {
-            return Err(format!("sources.json: root fehlt fuer {scope}"));
+            return Err(format!("sources.json: missing root for {scope}"));
         };
         let root = PathBuf::from(root_str);
         if !root.is_absolute() {
@@ -224,12 +224,12 @@ fn quellen_laden_mit(
     lesen: impl FnOnce(Option<&Path>, &Path) -> Result<String, String>,
 ) -> Result<Quellen, String> {
     #[cfg(windows)]
-    let home = crate::konfig::home().ok_or_else(|| "USERPROFILE nicht gesetzt".to_owned())?;
+    let home = crate::konfig::home().ok_or_else(|| "USERPROFILE is not set".to_owned())?;
     #[cfg(not(windows))]
     let home = std::env::var_os("HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| "HOME nicht gesetzt".to_owned())?;
+        .ok_or_else(|| "HOME is not set".to_owned())?;
     let konfig = konfig_verzeichnis();
     let text = lesen(konfig.as_deref(), &home)?;
     quellen_aus_str(&text)
@@ -330,9 +330,9 @@ fn ordner_gesperrt(name: &str) -> bool {
 #[cfg(not(windows))]
 fn lese_regulaer_begrenzt(pfad: &Path, grenze: u64) -> Result<Option<String>, String> {
     let meta =
-        fs::symlink_metadata(pfad).map_err(|e| format!("{} nicht lesbar: {e}", pfad.display()))?;
+        fs::symlink_metadata(pfad).map_err(|e| format!("{} unreadable: {e}", pfad.display()))?;
     if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err(format!("{} ist keine regulaere Datei", pfad.display()));
+        return Err(format!("{} is not a regular file", pfad.display()));
     }
     if meta.len() > grenze {
         return Ok(None);
@@ -368,7 +368,7 @@ pub fn sammle_notizen(wurzel: &Path, scopes: &[&str]) -> Result<Vec<(String, Pat
         let mut stapel = vec![(scope_dir, vec![(*scope).to_owned()])];
         while let Some((ordner, teile)) = stapel.pop() {
             let eintraege = fs::read_dir(&ordner)
-                .map_err(|e| format!("Ordner {} lesen: {e}", ordner.display()))?;
+                .map_err(|e| format!("read directory {}: {e}", ordner.display()))?;
             for eintrag in eintraege.flatten() {
                 let pfad = eintrag.path();
                 let Ok(meta) = fs::symlink_metadata(&pfad) else {
@@ -397,7 +397,7 @@ pub fn sammle_notizen(wurzel: &Path, scopes: &[&str]) -> Result<Vec<(String, Pat
                     }
                     ergebnis.push((neu.join("/"), pfad));
                     if ergebnis.len() > MAX_DATEIEN {
-                        return Err("zu viele Notizen".to_owned());
+                        return Err("too many notes".to_owned());
                     }
                 }
             }
@@ -430,7 +430,7 @@ fn sammle_aus_quellen(
     }
     gesamt.sort_by(|a, b| a.0.cmp(&b.0));
     if gesamt.len() > MAX_DATEIEN {
-        return Err("zu viele Notizen".to_owned());
+        return Err("too many notes".to_owned());
     }
     Ok(gesamt)
 }
@@ -509,11 +509,11 @@ struct IndexGruppe {
 #[cfg(not(windows))]
 fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
     if quellen.write_roots.is_empty() {
-        return Err("INDEX-Generierung mangels Schreibfreigabe abgebrochen".to_owned());
+        return Err("INDEX generation aborted due to missing write authorization".to_owned());
     }
     if quellen.legacy && quellen.write_roots.len() != SCOPES.len() {
         return Err(
-            "INDEX-Generierung: legacy-Checkout verlangt Schreibfreigabe fuer alle drei Scopes"
+            "INDEX generation: legacy checkout requires write authorization for all three scopes"
                 .to_owned(),
         );
     }
@@ -522,7 +522,7 @@ fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
             .write_roots
             .values()
             .next()
-            .ok_or_else(|| "Keine Schreibwurzel".to_owned())?
+            .ok_or_else(|| "No writable root".to_owned())?
             .clone();
         let notizen = sammle_notizen(&wurzel, &SCOPES)?;
         vec![IndexGruppe {
@@ -549,7 +549,7 @@ fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
     for g in gruppen {
         let ziel = g.root.join("INDEX.md");
         if fs::symlink_metadata(&ziel).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err(format!("INDEX-Ziel {} ist ein Symlink", ziel.display()));
+            return Err(format!("INDEX target {} is a symlink", ziel.display()));
         }
         let (inhalt, count) = rendere_index(&g.notizen)?;
         atomar_schreiben(&ziel, inhalt.as_bytes())
@@ -612,8 +612,8 @@ fn drucke_check_bericht(b: &CheckBericht, als_json: bool) -> Result<i32, Fehler>
         let mut aus = format!("# Wartungsreport ({} Notizen)\n\n", b.notes_total);
         for (titel, liste) in [
             ("Frontmatter-Verstoesse", &b.frontmatter),
-            ("Kaputte oder mehrdeutige Wiki-Links", &b.links),
-            ("stale_after ueberschritten", &b.stale),
+            ("Broken or ambiguous wiki links", &b.links),
+            ("stale_after exceeded", &b.stale),
             ("Drafts (Review ausstehend)", &b.drafts),
             ("Offene KONFLIKT-Bloecke", &b.conflicts),
             ("Klartext-Geheimnisse (versioniert)", &b.secrets),
@@ -686,7 +686,7 @@ pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
             if als_json {
                 let _ = crate::terminal::stdout_zeile(json!({"query": query, "hits": treffer}))?;
             } else if treffer.is_empty() {
-                let _ = crate::terminal::stdout_zeile("Keine Treffer.")?;
+                let _ = crate::terminal::stdout_zeile("No matches.")?;
             } else {
                 for t in treffer {
                     if !crate::terminal::stdout_zeile(format_args!("{}  ({})", t.id, t.title))? {

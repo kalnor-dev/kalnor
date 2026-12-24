@@ -522,7 +522,7 @@ fn codex_direkt_in_tmp_wird_vor_dem_start_abgelehnt() {
     let _ = fs::remove_file(&ziel);
     let (_stdout, stderr) = text(&ausgang);
     assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
-    assert!(stderr.contains("Pfadkette"), "{stderr}");
+    assert!(stderr.contains("path chain"), "{stderr}");
     kein_seiteneffekt(&daten);
 }
 
@@ -725,7 +725,7 @@ fn selbsttest_ohne_live_mit_codex_besteht() {
         Some(0),
         "stdout: {stdout}\nstderr: {stderr}"
     );
-    assert!(stdout.contains("Schritt B: codex-Kind lebt"), "{stdout}");
+    assert!(stdout.contains("Step B: codex child alive"), "{stdout}");
     assert!(
         stdout.contains("Selbsttest codex: bestanden") && !stdout.contains("Abnahme 1a"),
         "{stdout}"

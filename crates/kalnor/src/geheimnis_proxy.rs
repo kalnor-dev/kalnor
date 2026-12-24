@@ -1761,7 +1761,7 @@ mod nicht_linux {
     impl GeheimnisProxy {
         pub fn starten_mit_store(_store: Vec<GeheimnisEintrag>) -> Result<Self, Fehler> {
             Err(Fehler::Bedienung(
-                "Geheimnis-Proxy wird nur unter Linux unterstützt".to_owned(),
+                "Secret proxy is only supported on Linux".to_owned(),
             ))
         }
 
@@ -1770,13 +1770,13 @@ mod nicht_linux {
             _store: Vec<GeheimnisEintrag>,
         ) -> Result<Self, Fehler> {
             Err(Fehler::Bedienung(
-                "Geheimnis-Proxy wird nur unter Linux unterstützt".to_owned(),
+                "Secret proxy is only supported on Linux".to_owned(),
             ))
         }
 
         pub fn starten_fuer_agy() -> Result<Self, Fehler> {
             Err(Fehler::Bedienung(
-                "Geheimnis-Proxy wird nur unter Linux unterstützt".to_owned(),
+                "Secret proxy is only supported on Linux".to_owned(),
             ))
         }
 

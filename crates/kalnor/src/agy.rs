@@ -128,7 +128,7 @@ impl AgyLaufLaufzeit {
         let basis_kanon = std::fs::canonicalize(&basis_abs).map_err(Fehler::Io)?;
         if basis_kanon != basis_abs {
             return Err(Fehler::Bedienung(format!(
-                "run: agy Runtime-Ordner ist oder liegt hinter einem Symlink: {}",
+                "run: agy runtime directory is or sits behind a symlink: {}",
                 basis_abs.display()
             )));
         }
@@ -145,7 +145,7 @@ impl AgyLaufLaufzeit {
         let st = rustix::fs::fstat(&basis_fd).map_err(|f| Fehler::Io(std::io::Error::from(f)))?;
         if st.st_uid != rustix::process::getuid().as_raw() || st.st_mode & 0o777 != 0o700 {
             return Err(Fehler::Bedienung(format!(
-                "run: agy Runtime-Ordner gehoert nicht der eigenen UID oder ist nicht 0700: {}",
+                "run: agy runtime directory is not owned by current UID or not mode 0700: {}",
                 basis_abs.display()
             )));
         }
@@ -298,7 +298,7 @@ fn home_verzeichnis() -> Result<PathBuf, Fehler> {
     std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("run: HOME nicht gesetzt".to_owned()))
+        .ok_or_else(|| Fehler::Bedienung("run: HOME is not set".to_owned()))
 }
 
 /// Baut die `agy`-Huelle samt `AgyProfil` und `AgyLaufLaufzeit` (mit Host-Keyring-Preflight im
@@ -372,12 +372,12 @@ fn huelle_fuer_lauf_mit_proxy(
 ) -> Result<(Huelle, AgyProfil, AgyLaufLaufzeit), Fehler> {
     if !Path::new(BWRAP).is_file() {
         return Err(Fehler::Bedienung(format!(
-            "run: agy läuft in einer Hülle und braucht {BWRAP}, es fehlt"
+            "run: agy runs in a sandbox wrapper and requires {BWRAP}, which is missing"
         )));
     }
     if !kette_sicher(programm) {
         return Err(Fehler::Bedienung(format!(
-            "run: Pfadkette von {} ist nicht sicher (Symlink, fremd besessen oder schreibbar, etwa direkt in /tmp oder /run/user)",
+            "run: path chain of {} is not safe (symlink, owned by another user, or writable, e.g. directly under /tmp or /run/user)",
             programm.display()
         )));
     }
@@ -934,7 +934,7 @@ mod tests {
             AgyLaufLaufzeit::anlegen_in(&link, &run_id, agy_stufe(Stufe::Lesen), None, proxy_link)
                 .err()
                 .expect("Symlink-Basis muss abgelehnt werden");
-        assert!(err_link.to_string().contains("Symlink"), "{err_link}");
+        assert!(err_link.to_string().contains("symlink"), "{err_link}");
 
         let proxy_offen = GeheimnisProxy::starten_mit_store_in(&echt, Vec::new()).unwrap();
         let err_offen = AgyLaufLaufzeit::anlegen_in(

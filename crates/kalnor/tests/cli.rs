@@ -755,8 +755,8 @@ fn selbsttest_ohne_live_besteht_und_schreibt_protokoll() {
     let inhalt = fs::read_to_string(pfad).expect("Protokoll lesen");
     assert!(inhalt.contains("# Selbsttest Abnahme 1a"));
     assert!(inhalt.contains("Abnahme 1a: bestanden"));
-    assert!(inhalt.contains("Schritt A"));
-    assert!(inhalt.contains("Schritt B"));
+    assert!(inhalt.contains("Step A"));
+    assert!(inhalt.contains("Step B"));
 }
 
 /// Der Protokollpfad (`--log`) ist Fremdtext: kein Steuerzeichen, keine vorgetaeuschte Zeile.
@@ -808,7 +808,7 @@ fn selbsttest_testhaken_scheitert_mit_exit_1() {
         "Testhaken muss Exit 1 ergeben, stdout: {stdout}"
     );
     assert!(
-        stdout.contains("nicht bestanden"),
+        stdout.contains("failed"),
         "Gesamtzeile muss 'nicht bestanden' enthalten: {stdout}"
     );
 }
@@ -1130,7 +1130,7 @@ fn report_by_system_month_und_alias_by_model() {
         "{monat}"
     );
     assert!(
-        monat.contains("Daten seit: Archiv host-win: 30.09.2026 bis 01.10.2026"),
+        monat.contains("Data since: Archiv host-win: 30.09.2026 to 01.10.2026"),
         "{monat}"
     );
     let system = text(&["--period", "all", "--by", "system"]);
@@ -1210,7 +1210,7 @@ fn lockere_ordnerrechte_werden_beim_start_repariert() {
     };
     let aus = lauf(&daten, &konfig);
     let stderr = String::from_utf8_lossy(&aus.stderr).into_owned();
-    assert_eq!(stderr.matches("Rechte von").count(), 2, "{stderr}");
+    assert_eq!(stderr.matches("permissions on").count(), 2, "{stderr}");
     let modus = |p: &Path| fs::metadata(p).expect("meta").permissions().mode() & 0o7777;
     assert_eq!(modus(&daten), 0o700);
     assert_eq!(modus(&konfig), 0o700);
@@ -1304,7 +1304,7 @@ fn fremder_datenordner_bricht_mit_exit_2_ab() {
         .output()
         .expect("kalnor starten");
     assert_eq!(aus.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&aus.stderr).contains("gehört nicht"));
+    assert!(String::from_utf8_lossy(&aus.stderr).contains("not owned"));
 }
 
 /// Die feste Werteliste von `--backend` kommt aus der Registry: lauffaehige Anbieter

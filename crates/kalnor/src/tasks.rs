@@ -565,12 +565,12 @@ pub fn claim(cwd: &Path, id: &str, owner: &str) -> Result<Task, TaskFehler> {
     let mut task = tasks
         .into_iter()
         .find(|t| t.id == id)
-        .ok_or_else(|| TaskFehler::NichtGefunden(format!("Task {id} nicht gefunden")))?;
+        .ok_or_else(|| TaskFehler::NichtGefunden(format!("Task {id} not found")))?;
 
     if task.status != TaskStatus::Open {
         let inhaber = task.owner.as_deref().unwrap_or("unbekannt");
         return Err(TaskFehler::Konflikt(format!(
-            "Task {id} kann nicht übernommen werden (status={}, owner={inhaber})",
+            "Task {id} cannot be claimed (status={}, owner={inhaber})",
             task.status
         )));
     }
@@ -583,7 +583,7 @@ pub fn claim(cwd: &Path, id: &str, owner: &str) -> Result<Task, TaskFehler> {
         .collect();
     if !offene_deps.is_empty() {
         return Err(TaskFehler::Konflikt(format!(
-            "Task {id} ist durch offene Abhängigkeiten blockiert: {}",
+            "Task {id} is blocked by open dependencies: {}",
             offene_deps.join(", ")
         )));
     }
@@ -608,9 +608,7 @@ pub fn done(cwd: &Path, id: &str, notiz: Option<&str>) -> Result<Task, TaskFehle
 
     let pfad = task_dateipfad(&tasks_dir, id)?;
     if fs::symlink_metadata(&pfad).is_err() {
-        return Err(TaskFehler::NichtGefunden(format!(
-            "Task {id} nicht gefunden"
-        )));
+        return Err(TaskFehler::NichtGefunden(format!("Task {id} not found")));
     }
     let mut task = lade_task_datei(&pfad, id)?;
     if let Some(text) = notiz {
@@ -622,7 +620,7 @@ pub fn done(cwd: &Path, id: &str, notiz: Option<&str>) -> Result<Task, TaskFehle
             task.body.push_str(&sauber);
             if task.body.len() > MAX_BODY_BYTES {
                 return Err(TaskFehler::Sicherheit(format!(
-                    "Task-Body überschreitet Limit von {MAX_BODY_BYTES} Bytes"
+                    "Task body exceeds limit of {MAX_BODY_BYTES} bytes"
                 )));
             }
         }
@@ -666,9 +664,7 @@ pub fn show(cwd: &Path, id: &str) -> Result<Task, TaskFehler> {
     let tasks_dir = oeffne_tasks_dir(cwd)?;
     let pfad = task_dateipfad(&tasks_dir, id)?;
     if fs::symlink_metadata(&pfad).is_err() {
-        return Err(TaskFehler::NichtGefunden(format!(
-            "Task {id} nicht gefunden"
-        )));
+        return Err(TaskFehler::NichtGefunden(format!("Task {id} not found")));
     }
     lade_task_datei(&pfad, id)
 }
@@ -714,7 +710,7 @@ fn dfs_zyklus<'a>(
                     let mut kette: Vec<&str> = pfad[start..].to_vec();
                     kette.push(dep);
                     return Err(TaskFehler::Zyklus(format!(
-                        "Abhängigkeitszyklus erkannt: {}",
+                        "Dependency cycle detected: {}",
                         kette.join(" -> ")
                     )));
                 }
@@ -754,7 +750,7 @@ pub fn pruefe_task_id(id: &str) -> Result<(), TaskFehler> {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     {
         return Err(TaskFehler::Sicherheit(format!(
-            "ungültige Task-ID {id:?} (erwartet at-<6hex>)"
+            "invalid task ID {id:?} (expected at-<6hex>)"
         )));
     }
     Ok(())
@@ -764,18 +760,18 @@ fn pruefe_schreibpfad(roh: &str) -> Result<String, TaskFehler> {
     let sauber = roh.trim();
     if sauber.is_empty() {
         return Err(TaskFehler::Bedienung(
-            "write_path darf nicht leer sein".to_owned(),
+            "write_path must not be empty".to_owned(),
         ));
     }
     if sauber.contains('\0') || sauber.contains('\n') || sauber.contains('\r') {
         return Err(TaskFehler::Sicherheit(
-            "write_path enthält unzulässige Steuerzeichen".to_owned(),
+            "write_path contains disallowed control characters".to_owned(),
         ));
     }
     let pfad = Path::new(sauber);
     if pfad.is_absolute() {
         return Err(TaskFehler::Sicherheit(format!(
-            "write_path muss relativ sein: {sauber:?}"
+            "write_path must be relative: {sauber:?}"
         )));
     }
     let mut teile = Vec::new();
@@ -783,11 +779,11 @@ fn pruefe_schreibpfad(roh: &str) -> Result<String, TaskFehler> {
         match komp {
             Component::Normal(s) => {
                 let text = s.to_str().ok_or_else(|| {
-                    TaskFehler::Sicherheit("write_path ist kein UTF-8".to_owned())
+                    TaskFehler::Sicherheit("write_path is not valid UTF-8".to_owned())
                 })?;
                 if text == ".git" {
                     return Err(TaskFehler::Sicherheit(
-                        "write_path darf .git nicht enthalten".to_owned(),
+                        "write_path must not contain .git".to_owned(),
                     ));
                 }
                 teile.push(text);
@@ -795,18 +791,18 @@ fn pruefe_schreibpfad(roh: &str) -> Result<String, TaskFehler> {
             Component::CurDir => {}
             Component::ParentDir => {
                 return Err(TaskFehler::Sicherheit(format!(
-                    "write_path darf kein '..' enthalten: {sauber:?}"
+                    "write_path must not contain '..': {sauber:?}"
                 )));
             }
             Component::RootDir | Component::Prefix(_) => {
                 return Err(TaskFehler::Sicherheit(format!(
-                    "write_path muss relativ sein: {sauber:?}"
+                    "write_path must be relative: {sauber:?}"
                 )));
             }
         }
     }
     if teile.is_empty() {
-        return Err(TaskFehler::Bedienung("write_path fehlt".to_owned()));
+        return Err(TaskFehler::Bedienung("missing write_path".to_owned()));
     }
     Ok(teile.join("/"))
 }
@@ -814,7 +810,7 @@ fn pruefe_schreibpfad(roh: &str) -> Result<String, TaskFehler> {
 fn pruefe_cwd(cwd: &Path) -> Result<PathBuf, TaskFehler> {
     if !cwd.is_dir() {
         return Err(TaskFehler::Bedienung(format!(
-            "--cwd ist kein Verzeichnis: {}",
+            "--cwd is not a directory: {}",
             cwd.display()
         )));
     }
@@ -824,7 +820,7 @@ fn pruefe_cwd(cwd: &Path) -> Result<PathBuf, TaskFehler> {
 fn pruefe_kein_symlink(pfad: &Path) -> Result<(), TaskFehler> {
     match fs::symlink_metadata(pfad) {
         Ok(meta) if meta.file_type().is_symlink() => Err(TaskFehler::Sicherheit(format!(
-            "Symlink nicht erlaubt: {}",
+            "Symlink not allowed: {}",
             pfad.display()
         ))),
         Ok(_) => Ok(()),
@@ -841,14 +837,14 @@ fn oeffne_tasks_dir(cwd: &Path) -> Result<PathBuf, TaskFehler> {
     pruefe_kein_symlink(&tasks_dir)?;
     if !tasks_dir.is_dir() {
         return Err(TaskFehler::NichtGefunden(format!(
-            "Task-Store nicht initialisiert ({}); starte zuerst `kalnor tasks init`",
+            "Task store not initialized ({}); run `kalnor tasks init` first",
             tasks_dir.display()
         )));
     }
     let kanonisch = fs::canonicalize(&tasks_dir).map_err(|f| TaskFehler::Io(f.to_string()))?;
     if !kanonisch.starts_with(&basis) {
         return Err(TaskFehler::Sicherheit(
-            "Task-Verzeichnis verlässt das Arbeitsverzeichnis".to_owned(),
+            "Task directory escapes working directory".to_owned(),
         ));
     }
     Ok(kanonisch)
@@ -864,7 +860,7 @@ fn task_dateipfad(tasks_dir: &Path, id: &str) -> Result<PathBuf, TaskFehler> {
 fn bereinige_einzeiler(roh: &str, max_zeichen: usize, feld: &str) -> Result<String, TaskFehler> {
     if roh.contains('\0') {
         return Err(TaskFehler::Sicherheit(format!(
-            "{feld} enthält unzulässige NUL-Bytes"
+            "{feld} contains disallowed NUL bytes"
         )));
     }
     let gefiltert = kalnor_security::filtern(roh);
@@ -875,7 +871,7 @@ fn bereinige_einzeiler(roh: &str, max_zeichen: usize, feld: &str) -> Result<Stri
     let kompakt = sauber.split_whitespace().collect::<Vec<_>>().join(" ");
     if kompakt.chars().count() > max_zeichen {
         return Err(TaskFehler::Sicherheit(format!(
-            "{feld} ist zu lang (max. {max_zeichen} Zeichen)"
+            "{feld} is too long (max {max_zeichen} chars)"
         )));
     }
     Ok(kompakt)
@@ -884,14 +880,14 @@ fn bereinige_einzeiler(roh: &str, max_zeichen: usize, feld: &str) -> Result<Stri
 fn bereinige_body(roh: &str) -> Result<String, TaskFehler> {
     if roh.contains('\0') {
         return Err(TaskFehler::Sicherheit(
-            "Body enthält unzulässige NUL-Bytes".to_owned(),
+            "Body contains disallowed NUL bytes".to_owned(),
         ));
     }
     let gefiltert = kalnor_security::filtern(roh);
     let sauber = gefiltert.trim_end().to_owned();
     if sauber.len() > MAX_BODY_BYTES {
         return Err(TaskFehler::Sicherheit(format!(
-            "Body ist zu groß (max. {MAX_BODY_BYTES} Bytes)"
+            "Body is too large (max {MAX_BODY_BYTES} bytes)"
         )));
     }
     Ok(sauber)
@@ -919,7 +915,7 @@ fn erzeuge_eindeutige_id(
         }
     }
     Err(TaskFehler::Io(
-        "konnte keine eindeutige Task-ID erzeugen".to_owned(),
+        "could not generate a unique task ID".to_owned(),
     ))
 }
 
@@ -938,7 +934,7 @@ fn lade_alle_tasks_gesperrt(tasks_dir: &Path) -> Result<Vec<Task>, TaskFehler> {
 
     if eintraege.len() > MAX_TASKS {
         return Err(TaskFehler::Sicherheit(format!(
-            "zu viele Task-Dateien im Store (max. {MAX_TASKS})"
+            "too many task files in store (max {MAX_TASKS})"
         )));
     }
 
@@ -957,13 +953,13 @@ fn lade_task_datei(pfad: &Path, erwartete_id: &str) -> Result<Task, TaskFehler> 
     let meta = fs::symlink_metadata(pfad).map_err(|f| TaskFehler::Io(f.to_string()))?;
     if !meta.is_file() {
         return Err(TaskFehler::Sicherheit(format!(
-            "Task-Eintrag ist keine reguläre Datei: {}",
+            "Task entry is not a regular file: {}",
             pfad.display()
         )));
     }
     if meta.len() > MAX_TASK_DATEI_BYTES as u64 {
         return Err(TaskFehler::Sicherheit(format!(
-            "Task-Datei {} ist größer als {MAX_TASK_DATEI_BYTES} Bytes",
+            "Task file {} exceeds {MAX_TASK_DATEI_BYTES} bytes",
             pfad.display()
         )));
     }
@@ -977,12 +973,13 @@ fn lade_task_datei(pfad: &Path, erwartete_id: &str) -> Result<Task, TaskFehler> 
         .map_err(|f| TaskFehler::Io(f.to_string()))?;
     if puffer.len() > MAX_TASK_DATEI_BYTES {
         return Err(TaskFehler::Sicherheit(format!(
-            "Task-Datei {} überschreitet {MAX_TASK_DATEI_BYTES} Bytes",
+            "Task file {} exceeds {MAX_TASK_DATEI_BYTES} bytes",
             pfad.display()
         )));
     }
-    let text = String::from_utf8(puffer)
-        .map_err(|_| TaskFehler::Format(format!("Task-Datei {} ist kein UTF-8", pfad.display())))?;
+    let text = String::from_utf8(puffer).map_err(|_| {
+        TaskFehler::Format(format!("Task file {} is not valid UTF-8", pfad.display()))
+    })?;
     parse_task_markdown(&text, erwartete_id)
 }
 
@@ -990,7 +987,7 @@ fn schreibe_task_atomar(tasks_dir: &Path, task: &Task) -> Result<(), TaskFehler>
     let inhalt = serialisiere_task_markdown(task);
     if inhalt.len() > MAX_TASK_DATEI_BYTES {
         return Err(TaskFehler::Sicherheit(format!(
-            "serialisierter Task überschreitet {MAX_TASK_DATEI_BYTES} Bytes"
+            "serialized task exceeds {MAX_TASK_DATEI_BYTES} bytes"
         )));
     }
     let ziel = task_dateipfad(tasks_dir, &task.id)?;
@@ -1074,10 +1071,10 @@ fn parse_frontmatter_feld(
         "priority" => {
             let p: u8 = wert_roh
                 .parse()
-                .map_err(|_| TaskFehler::Format(format!("{erwartete_id}: ungültige priority")))?;
+                .map_err(|_| TaskFehler::Format(format!("{erwartete_id}: invalid priority")))?;
             if p > MAX_PRIORITY {
                 return Err(TaskFehler::Format(format!(
-                    "{erwartete_id}: priority außerhalb 0..={MAX_PRIORITY}"
+                    "{erwartete_id}: priority outside 0..={MAX_PRIORITY}"
                 )));
             }
             entwurf.priority = Some(p);
@@ -1104,7 +1101,7 @@ fn parse_frontmatter_feld(
         "updated_at" => entwurf.updated_at = Some(parse_yaml_skalar(wert_roh)?),
         unbekannt => {
             return Err(TaskFehler::Format(format!(
-                "{erwartete_id}: unbekanntes Frontmatter-Feld {unbekannt:?}"
+                "{erwartete_id}: unknown frontmatter field {unbekannt:?}"
             )));
         }
     }
@@ -1119,16 +1116,16 @@ fn parse_frontmatter_feld(
 /// sind, die ID nicht zu `erwartete_id` passt oder Pfade/Abhaengigkeiten unsicher sind.
 pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskFehler> {
     let norm = text.replace("\r\n", "\n");
-    let rest = norm
-        .strip_prefix("---\n")
-        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Frontmatter-Anfang fehlt")))?;
+    let rest = norm.strip_prefix("---\n").ok_or_else(|| {
+        TaskFehler::Format(format!("{erwartete_id}: missing frontmatter opening"))
+    })?;
     let (kopf, body_roh) = match rest.split_once("\n---\n") {
         Some((k, b)) => (k, b),
         None => match rest.strip_suffix("\n---") {
             Some(k) => (k, ""),
             None => {
                 return Err(TaskFehler::Format(format!(
-                    "{erwartete_id}: Frontmatter-Ende fehlt"
+                    "{erwartete_id}: missing frontmatter closing"
                 )));
             }
         },
@@ -1156,7 +1153,7 @@ pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskF
         entwurf.aktive_liste = None;
         let (schluessel, wert_roh) = trim.split_once(':').ok_or_else(|| {
             TaskFehler::Format(format!(
-                "{erwartete_id}: ungültige Frontmatter-Zeile: {trim:?}"
+                "{erwartete_id}: invalid frontmatter line: {trim:?}"
             ))
         })?;
         parse_frontmatter_feld(
@@ -1169,19 +1166,19 @@ pub fn parse_task_markdown(text: &str, erwartete_id: &str) -> Result<Task, TaskF
 
     let id = entwurf
         .id
-        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld id fehlt")))?;
+        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: missing id field")))?;
     pruefe_task_id(&id)?;
     if id != erwartete_id {
         return Err(TaskFehler::Format(format!(
-            "Task-ID {id} passt nicht zum Dateinamen {erwartete_id}.md"
+            "Task ID {id} does not match filename {erwartete_id}.md"
         )));
     }
     let title = entwurf
         .title
-        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld title fehlt")))?;
+        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: missing title field")))?;
     let status = entwurf
         .status
-        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: Feld status fehlt")))?;
+        .ok_or_else(|| TaskFehler::Format(format!("{erwartete_id}: missing status field")))?;
     for dep in &entwurf.depends_on {
         pruefe_task_id(dep)?;
     }
@@ -1210,7 +1207,7 @@ fn parse_yaml_skalar(roh: &str) -> Result<String, TaskFehler> {
     }
     if roh.starts_with('"') {
         return serde_json::from_str::<String>(roh)
-            .map_err(|f| TaskFehler::Format(format!("ungültiger YAML-String: {f}")));
+            .map_err(|f| TaskFehler::Format(format!("invalid YAML string: {f}")));
     }
     if let Some(innen) = roh.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
         return Ok(innen.replace("''", "'"));
@@ -1228,7 +1225,7 @@ fn parse_yaml_inline_liste(roh: &str) -> Result<Vec<String>, TaskFehler> {
     let innen = roh
         .strip_prefix('[')
         .and_then(|s| s.strip_suffix(']'))
-        .ok_or_else(|| TaskFehler::Format(format!("ungültige YAML-Liste: {roh:?}")))?;
+        .ok_or_else(|| TaskFehler::Format(format!("invalid YAML list: {roh:?}")))?;
     let mut aus = Vec::new();
     for teil in innen.split(',') {
         let t = teil.trim();
@@ -1253,7 +1250,7 @@ impl Sperre {
             .mode(0o600)
             .custom_flags(OFlags::NOFOLLOW.bits() as i32)
             .open(&lock_pfad)
-            .map_err(|f| TaskFehler::Io(format!("Lock-Datei nicht öffenbar: {f}")))?;
+            .map_err(|f| TaskFehler::Io(format!("Cannot open lock file: {f}")))?;
         let frist = Instant::now() + SPERR_FRIST;
         loop {
             match flock(&datei, FlockOperation::NonBlockingLockExclusive) {
@@ -1261,13 +1258,13 @@ impl Sperre {
                 Err(rustix::io::Errno::AGAIN | rustix::io::Errno::INTR) => {
                     if Instant::now() >= frist {
                         return Err(TaskFehler::Konflikt(
-                            "Task-Store ist gesperrt (Timeout)".to_owned(),
+                            "Task store is locked (timeout)".to_owned(),
                         ));
                     }
                     thread::sleep(Duration::from_millis(10));
                 }
                 Err(fehler) => {
-                    return Err(TaskFehler::Io(format!("flock fehlgeschlagen: {fehler}")));
+                    return Err(TaskFehler::Io(format!("flock failed: {fehler}")));
                 }
             }
         }

@@ -34,7 +34,7 @@ pub type BindFehler = (Kategorie, String);
 /// `pfad` bindet immer den Pfad (Test der Nachpruefung).
 pub const KLON_ENV: &str = "KALNOR_LLAMA_TEST_KLON";
 
-const MELDUNG_OHNE_REFLINK: &str = "Modell liegt in einem beschreibbaren Ordner auf einem Dateisystem ohne Reflink; Datei in einen nur lesbaren Ordner legen oder Ollama-Modell nutzen";
+const MELDUNG_OHNE_REFLINK: &str = "Model is in a writable directory on a filesystem without reflink; move it to a read-only directory or use an Ollama model";
 
 /// Kann der Nutzer (uid, Gruppen) die Datei oder den Ordner veraendern? Im Zweifel ja:
 /// Eigentuemer zaehlt immer (chmod), Schreibbit fuer Andere zaehlt auch mit Sticky-Bit.
@@ -80,7 +80,7 @@ pub fn unveraenderlich_fuer_nutzer(pfad: &Path, erwartet: &Ident) -> Result<bool
     let (uid, gruppen) = nutzer();
     let flags = OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let mut aktuell: OwnedFd = rustix::fs::open("/", flags | OFlags::DIRECTORY, Mode::empty())
-        .map_err(|f| format!("Wurzel nicht oeffenbar: {f}"))?;
+        .map_err(|f| format!("Cannot open root: {f}"))?;
     let mut ergebnis = true;
     let pruefen = |fd: &OwnedFd| -> Result<bool, String> {
         let st = fstat(fd).map_err(|f| f.to_string())?;
@@ -89,20 +89,20 @@ pub fn unveraenderlich_fuer_nutzer(pfad: &Path, erwartet: &Ident) -> Result<bool
     ergebnis &= pruefen(&aktuell)?;
     let komponenten: Vec<_> = pfad.components().collect();
     if !matches!(komponenten.first(), Some(Component::RootDir)) {
-        return Err("Pfad nicht absolut".to_owned());
+        return Err("Path is not absolute".to_owned());
     }
     for komponente in &komponenten[1..] {
         let Component::Normal(name) = komponente else {
-            return Err("Pfad nicht kanonisch".to_owned());
+            return Err("Path is not canonical".to_owned());
         };
         let naechster = openat(&aktuell, *name, flags, Mode::empty())
-            .map_err(|f| format!("Pfadkomponente nicht oeffenbar: {f}"))?;
+            .map_err(|f| format!("Cannot open path component: {f}"))?;
         ergebnis &= pruefen(&naechster)?;
         aktuell = naechster;
     }
     let st = fstat(&aktuell).map_err(|f| f.to_string())?;
     if st.st_dev != erwartet.dev || st.st_ino != erwartet.ino {
-        return Err("Modell-Datei wurde waehrend der Pruefung ersetzt".to_owned());
+        return Err("Model file was replaced during verification".to_owned());
     }
     Ok(ergebnis)
 }
@@ -172,7 +172,7 @@ fn mit_sperre<T>(
         .write(true)
         .mode(0o600)
         .open(models.join(format!("{server}.lock")))
-        .map_err(|e| sperrfehler(format!("Klonsperre nicht oeffenbar: {e}")))?;
+        .map_err(|e| sperrfehler(format!("Cannot open clone lock: {e}")))?;
     if !super::lauf::flock_frist(&datei, ende, abbruch).map_err(|e| sperrfehler(e.to_string()))? {
         let kategorie = if abbruch.is_some_and(|a| a.load(std::sync::atomic::Ordering::Relaxed)) {
             Kategorie::Abgebrochen
@@ -181,7 +181,7 @@ fn mit_sperre<T>(
         };
         return Err((
             kategorie,
-            "Klonsperre belegt (Frist abgelaufen oder Start abgebrochen)".to_owned(),
+            "Clone lock busy (timeout or start cancelled)".to_owned(),
         ));
     }
     Ok(f()) // Sperre faellt mit `datei` am Ende
@@ -222,13 +222,13 @@ fn klon_pruefen(ziel: &Path, groesse: u64) -> Result<Ident, String> {
         .read(true)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
         .open(ziel)
-        .map_err(|f| format!("Klon nicht lesbar: {f}"))?;
+        .map_err(|f| format!("Clone unreadable: {f}"))?;
     let meta = datei.metadata().map_err(|f| f.to_string())?;
     if !meta.is_file() {
-        return Err("Klon ist keine regulaere Datei".to_owned());
+        return Err("Clone is not a regular file".to_owned());
     }
     if meta.size() != groesse {
-        return Err("Klon hat nicht die Groesse der Quelle".to_owned());
+        return Err("Clone size does not match source".to_owned());
     }
     super::ollama::gguf_magic_pruefen(&mut datei, "Klon")?;
     Ok(Ident::aus_meta(&meta))
@@ -272,7 +272,7 @@ fn klonen(server: &str, quelle: &Geprueft) -> Result<(PathBuf, Ident), BindFehle
         .create_new(true)
         .mode(0o600)
         .open(&ziel)
-        .map_err(|f| io(format!("Klon nicht anlegbar: {f}")))?;
+        .map_err(|f| io(format!("Cannot create clone: {f}")))?;
     let modus = if cfg!(debug_assertions) {
         std::env::var(KLON_ENV).ok()
     } else {
@@ -429,7 +429,7 @@ mod tests {
         let t0 = Instant::now();
         let ende = t0 + std::time::Duration::from_millis(200);
         let f = mit_sperre(ordner.path(), "llama", ende, None, || ()).unwrap_err();
-        assert!(f.1.contains("Klonsperre belegt"), "{f:?}");
+        assert!(f.1.contains("Clone lock busy"), "{f:?}");
         assert_eq!(f.0, Kategorie::KlonsperreBelegt);
         assert!(t0.elapsed() < std::time::Duration::from_secs(5));
         // Abbruch beendet das Warten vor der Frist.
@@ -460,9 +460,9 @@ mod tests {
         };
         let gut = schreibe("gut.gguf", b"GGUFxxxx");
         assert!(klon_pruefen(&gut, 8).is_ok());
-        assert!(klon_pruefen(&gut, 9).unwrap_err().contains("Groesse"));
+        assert!(klon_pruefen(&gut, 9).unwrap_err().contains("size"));
         let schlecht = schreibe("schlecht.gguf", b"XXXXxxxx");
-        assert!(klon_pruefen(&schlecht, 8).unwrap_err().contains("Magic"));
+        assert!(klon_pruefen(&schlecht, 8).unwrap_err().contains("magic"));
         let link = ordner.path().join("link.gguf");
         std::os::unix::fs::symlink(&gut, &link).unwrap();
         assert!(
@@ -505,7 +505,7 @@ mod tests {
         assert!(
             unveraenderlich_fuer_nutzer(&pfad, &falsch)
                 .unwrap_err()
-                .contains("ersetzt")
+                .contains("replaced")
         );
         assert!(unveraenderlich_fuer_nutzer(Path::new("relativ"), &falsch).is_err());
     }

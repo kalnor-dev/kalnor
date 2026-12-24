@@ -260,7 +260,7 @@ pub fn ausfuehren(args: BackupArgs) -> Result<i32, Fehler> {
                     json!({"ok": true, "backup_dir": dir, "databases": databases})
                 );
             } else {
-                println!("Backup geprueft ({} DBs).", databases.len());
+                println!("Backup verified ({} DBs).", databases.len());
             }
             Ok(0)
         }

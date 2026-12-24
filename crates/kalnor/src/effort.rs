@@ -109,20 +109,20 @@ pub fn pruefen(backend: Backend, stufe: &str) -> Result<(), Fehler> {
 pub fn pruefen_modell(backend: Backend, modell: Option<&str>, stufe: &str) -> Result<(), Fehler> {
     if !STUFEN.contains(&stufe) {
         return Err(Fehler::Bedienung(format!(
-            "run: ungültiger Effort {stufe} (erlaubt: {})",
+            "run: invalid effort {stufe} (allowed: {})",
             STUFEN.join(", ")
         )));
     }
     let erlaubt = stufen_fuer_modell(backend, modell);
     if erlaubt.is_empty() {
         return Err(Fehler::Bedienung(format!(
-            "run: {} kennt keinen Effort; --effort gibt es nur mit claude, codex, agy, local und anthropic-api",
+            "run: {} does not support effort; --effort is only valid for claude, codex, agy, local, and anthropic-api",
             backend.name()
         )));
     }
     if !erlaubt.contains(&stufe) {
         return Err(Fehler::Bedienung(format!(
-            "run: {} kennt den Effort {stufe} nicht (erlaubt: {})",
+            "run: {} does not support effort {stufe} (allowed: {})",
             backend.name(),
             erlaubt.join(", ")
         )));
@@ -143,7 +143,7 @@ pub fn zusammenfuehren(
 ) -> Result<Option<String>, Fehler> {
     match (effort, reasoning) {
         (Some(e), Some(r)) if r != "off" && e != r => Err(Fehler::Bedienung(format!(
-            "run: --effort {e} und --reasoning {r} widersprechen sich (--reasoning ist ein Alias für --effort bei local)"
+            "run: --effort {e} and --reasoning {r} conflict (--reasoning is an alias for --effort on local)"
         ))),
         (Some(e), _) => Ok(Some(e.to_owned())),
         (None, Some(r)) if r != "off" => Ok(Some(r.to_owned())),
@@ -221,7 +221,7 @@ mod tests {
         let f = pruefen(Backend::Codex, "max").unwrap_err();
         assert_eq!(f.exit_code(), 2);
         assert!(
-            f.to_string().contains("codex kennt den Effort max nicht"),
+            f.to_string().contains("codex does not support effort max"),
             "{f}"
         );
         assert!(pruefen(Backend::Lokal, "xhigh").is_err());
@@ -229,13 +229,13 @@ mod tests {
         for b in ["deepseek", "kimi"].map(|n| Backend::anbieter(n).unwrap()) {
             let f = pruefen(b, "low").unwrap_err();
             assert_eq!(f.exit_code(), 2);
-            assert!(f.to_string().contains("kennt keinen Effort"), "{f}");
+            assert!(f.to_string().contains("does not support effort"), "{f}");
         }
         assert!(
             pruefen(Backend::Claude, "ultra")
                 .unwrap_err()
                 .to_string()
-                .contains("ungültiger Effort")
+                .contains("invalid effort")
         );
     }
 

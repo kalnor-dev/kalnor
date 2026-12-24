@@ -188,13 +188,13 @@ fn ausfuehren_mit(
             entferne_verzeichnis_sicher(
                 dir,
                 pfade.home.as_deref(),
-                "Konfiguration & Geheimnisse",
+                "Configuration & Secrets",
                 args.dry_run,
                 ausgabe,
             )?;
         }
     } else {
-        let _ = writeln!(ausgabe, "Konfiguration & Geheimnisse bleiben erhalten.");
+        let _ = writeln!(ausgabe, "Configuration & secrets will be preserved.");
     }
 
     if plan.entferne_lokale_bins {
@@ -279,7 +279,7 @@ fn bestimme_plan(
     let entferne_konfig = frage_ja_nein(
         eingabe,
         ausgabe,
-        "Konfiguration & Geheimnisse (sources.json, secrets/, environment.json) ebenfalls entfernen?",
+        "Also remove configuration & secrets (sources.json, secrets/, environment.json)?",
         false,
     )?;
     let entferne_lokale_bins = frage_ja_nein(
@@ -543,7 +543,7 @@ fn gib_paket_hinweis(ausgabe: &mut dyn Write) {
     {
         let _ = writeln!(
             ausgabe,
-            "Desktop-App unter macOS entfernen: /Applications/Kalnor.app in den Papierkorb verschieben."
+            "To remove the desktop app on macOS: move /Applications/Kalnor.app to the Trash."
         );
     }
     #[cfg(target_os = "windows")]

@@ -151,10 +151,10 @@ pub fn trifecta_pruefen(
         for (name, e) in server {
             if e.liefert_privates {
                 return fehl(format!(
-                    "Server {name} {} private Daten; Klasse external (deepseek, kimi) \
-                     bekommt keinen Server mit provides_private",
+                    "Server {name} {} private data; class external (deepseek, kimi) \
+                     cannot use servers with provides_private",
                     if e.unbekannt {
-                        "ist nicht eingestuft und gilt als Lieferant für"
+                        "is unclassified and treated as providing"
                     } else {
                         "liefert"
                     }
@@ -169,9 +169,9 @@ pub fn trifecta_pruefen(
         .collect();
     if !unbekannt.is_empty() && !risiko_erlauben {
         return fehl(format!(
-            "Server ohne Einstufung gelten als privat, fremd und sendend: {}. \
-             Einstufung in catalog.v1.json eintragen (provides_private, provides_untrusted, can_send) \
-             oder ausdrücklich mit --mcp-allow-risk bestätigen",
+            "Unclassified servers are treated as private, untrusted, and sending: {}. \
+             Classify them in catalog.v1.json (provides_private, provides_untrusted, can_send) \
+             or explicitly allow with --mcp-allow-risk",
             unbekannt.join(", ")
         ));
     }
@@ -196,16 +196,16 @@ pub fn trifecta_pruefen(
     if !privat.is_empty() && hat_fremd && hat_senden {
         let quelle = |namen: &[&str]| {
             if namen.is_empty() {
-                "Netz des Laufs".to_owned()
+                "run network".to_owned()
             } else if lauf_hat_netz {
-                format!("{} und Netz des Laufs", namen.join(", "))
+                format!("{} and run network", namen.join(", "))
             } else {
                 namen.join(", ")
             }
         };
         return fehl(format!(
-            "Trifecta: der Lauf bekäme private Daten ({}), nicht vertrauenswürdigen Inhalt ({}) \
-             und einen Abflussweg ({}) zugleich; mindestens eine Eigenschaft muss wegfallen",
+            "Trifecta: run would combine private data ({}), untrusted content ({}), \
+             and an exfiltration path ({}); at least one must be removed",
             privat.join(", "),
             quelle(&fremd),
             quelle(&senden)
@@ -333,7 +333,7 @@ impl Werkzeugsatz {
             }
             let Some(info) = alle.iter().find(|s| &s.name == name) else {
                 return Err(bedienung(format!(
-                    "run: --mcp {name}: unbekannter Server (verfügbar: {})",
+                    "run: --mcp {name}: unknown server (available: {})",
                     alle.iter()
                         .map(|s| s.name.as_str())
                         .collect::<Vec<_>>()
@@ -342,7 +342,7 @@ impl Werkzeugsatz {
             };
             if info.transport == "unknown" {
                 return Err(bedienung(format!(
-                    "run: --mcp {name}: Transport des Servers wird nicht unterstützt"
+                    "run: --mcp {name}: server transport is not supported"
                 )));
             }
             Katalog::args_pruefen(info)
@@ -366,8 +366,8 @@ impl Werkzeugsatz {
                 .any(|s| s.einstufung.unbekannt || s.einstufung.liefert_privates)
         {
             return Err(Fehler::Vertraulichkeit(
-                "Recherche-Modus: der Server muss eingestuft sein und darf keine privaten \
-                 Daten liefern"
+                "Research mode: server must be classified and must not provide private \
+                 data"
                     .to_owned(),
             ));
         }
@@ -415,7 +415,7 @@ impl Werkzeugsatz {
         for name in &auswahl.mcp_schreiben {
             if !auswahl.mcp.contains(name) {
                 return Err(bedienung(format!(
-                    "run: --mcp-write {name}: der Server ist nicht mit --mcp gewählt"
+                    "run: --mcp-write {name}: server is not selected via --mcp"
                 )));
             }
         }
@@ -427,14 +427,14 @@ impl Werkzeugsatz {
                 || auswahl.wissen.is_some())
         {
             return Err(bedienung(format!(
-                "run: Recherche-Modus erlaubt genau --mcp {} ohne --mcp-write, \
-                 --mcp-allow-risk, Skills und Wissen",
+                "run: research mode only allows --mcp {} without --mcp-write, \
+                 --mcp-allow-risk, skills, or knowledge",
                 crate::recherche::SERVER
             )));
         }
         if auswahl.mcp.is_empty() && auswahl.risiko_erlauben {
             return Err(bedienung(
-                "run: --mcp-allow-risk gibt es nur zusammen mit --mcp".to_owned(),
+                "run: --mcp-allow-risk is only valid with --mcp".to_owned(),
             ));
         }
         let (katalog, server) = Self::server_auswahl_pruefen(auswahl, klasse)?;
@@ -613,13 +613,11 @@ impl Werkzeugsatz {
             exit_code: None,
         };
         let Some(roh_namen) = argumente.get("names").and_then(Value::as_array) else {
-            return fehler(
-                "mcp_schema erwartet names als Array aus 1 bis 8 Werkzeugnamen.".to_owned(),
-            );
+            return fehler("mcp_schema expects names as an array of 1 to 8 tool names.".to_owned());
         };
         if roh_namen.is_empty() || roh_namen.len() > LAZY_MCP_MAX_JE_AUFRUF {
             return fehler(format!(
-                "mcp_schema erwartet zwischen 1 und {LAZY_MCP_MAX_JE_AUFRUF} Werkzeugnamen (erhalten: {}).",
+                "mcp_schema expects between 1 and {LAZY_MCP_MAX_JE_AUFRUF} tool names (got {}).",
                 roh_namen.len()
             ));
         }
@@ -627,23 +625,21 @@ impl Werkzeugsatz {
         let mut gesehen = BTreeSet::new();
         for eintrag in roh_namen {
             let Some(raw) = eintrag.as_str() else {
-                return fehler(
-                    "mcp_schema: jeder Eintrag in names muss ein String sein.".to_owned(),
-                );
+                return fehler("mcp_schema: every entry in names must be a string.".to_owned());
             };
             let name = raw.trim();
             if name.is_empty() {
-                return fehler("mcp_schema: leere Werkzeugnamen sind nicht erlaubt.".to_owned());
+                return fehler("mcp_schema: empty tool names are not allowed.".to_owned());
             }
             if gesehen.insert(name.to_owned()) {
                 angefragt.push(name.to_owned());
             }
         }
         let Ok(zustand) = self.zustand.lock() else {
-            return fehler("MCP-Zustand nicht verfügbar.".to_owned());
+            return fehler("MCP state unavailable.".to_owned());
         };
         if !self.lazy_mcp_aktiv(&zustand) {
-            return fehler("mcp_schema ist in diesem Lauf nicht aktiv.".to_owned());
+            return fehler("mcp_schema is not active in this run.".to_owned());
         }
         let mut gefunden_defs: BTreeMap<String, Value> = BTreeMap::new();
         for def in &zustand.definitionen {
@@ -693,18 +689,18 @@ impl Werkzeugsatz {
             .map(str::trim)
             .filter(|n| !n.is_empty())
         else {
-            return ohne("mcp_call erwartet name als nicht-leeren String.");
+            return ohne("mcp_call expects name as a non-empty string.");
         };
         let ziel_args = match argumente.get("arguments") {
             None | Some(Value::Null) => json!({}),
             Some(wert @ Value::Object(_)) => wert.clone(),
             Some(_) => {
-                return ohne("mcp_call: arguments muss ein JSON-Objekt sein.");
+                return ohne("mcp_call: arguments must be a JSON object.");
             }
         };
         let ist_lazy = self.zustand.lock().is_ok_and(|z| self.lazy_mcp_aktiv(&z));
         if !ist_lazy {
-            return ohne("mcp_call ist in diesem Lauf nicht aktiv.");
+            return ohne("mcp_call is not active in this run.");
         }
         self.mcp_aufrufen(ziel_name, &ziel_args, abbruch)
     }
@@ -753,11 +749,11 @@ impl Werkzeugsatz {
             return Err("Fehlerergebnis".to_owned());
         }
         if !self.bilder_durchreichen {
-            return Err(format!("Bild nicht an {} uebergeben", self.bild_ziel));
+            return Err(format!("Image not passed to {}", self.bild_ziel));
         }
         let Some((mime, _)) = bilder::endung(mime).filter(|(m, _)| *m != "image/gif") else {
             return Err(
-                "Medientyp nicht erlaubt, nur image/png, image/jpeg, image/webp".to_owned(),
+                "Media type not allowed; only image/png, image/jpeg, image/webp".to_owned(),
             );
         };
         // Vor dem Dekodieren: base64 ist rund ein Drittel laenger als die Rohdaten.
@@ -765,13 +761,13 @@ impl Werkzeugsatz {
             return Err("groesser als 5 MiB".to_owned());
         }
         let Ok(daten) = base64::engine::general_purpose::STANDARD.decode(base64) else {
-            return Err("Daten sind kein gueltiges base64".to_owned());
+            return Err("Data is not valid base64".to_owned());
         };
         if daten.len() > BILD_MAX_BYTES {
             return Err("groesser als 5 MiB".to_owned());
         }
         if bilder::mime_aus_inhalt(&daten) != Some(mime) {
-            return Err("Inhalt passt nicht zum Medientyp".to_owned());
+            return Err("Content does not match media type".to_owned());
         }
         #[allow(deprecated)] // MSRV 1.95: try_update erst ab Rust 1.100 stabil.
         let Ok(vorher) = self
@@ -780,9 +776,7 @@ impl Werkzeugsatz {
                 (n < BILDER_MAX_JE_LAUF).then_some(n + 1)
             })
         else {
-            return Err(format!(
-                "mehr als {BILDER_MAX_JE_LAUF} Bilder in diesem Lauf"
-            ));
+            return Err(format!("more than {BILDER_MAX_JE_LAUF} images in this run"));
         };
         Ok(Bild {
             nr: vorher + 1,
@@ -839,12 +833,10 @@ impl Werkzeugsatz {
     fn skill_werkzeug_ausfuehren(&self, name: &str, argumente: &Value) -> WerkzeugErgebnis {
         let text = |schluessel: &str| argumente.get(schluessel).and_then(Value::as_str);
         let Some(skill_name) = text("name") else {
-            return fehler_ergebnis("Argument name fehlt");
+            return fehler_ergebnis("missing argument name");
         };
         let Some(index) = self.skills.iter().position(|s| s.name == skill_name) else {
-            return fehler_ergebnis(&format!(
-                "Skill {skill_name} ist in diesem Lauf nicht verfügbar"
-            ));
+            return fehler_ergebnis(&format!("Skill {skill_name} is not available in this run"));
         };
         let skill = &self.skills[index];
         let pfad = if name == "load_skill" {
@@ -852,14 +844,14 @@ impl Werkzeugsatz {
         } else {
             match text("path") {
                 Some(pfad) => pfad,
-                None => return fehler_ergebnis("Argument path fehlt"),
+                None => return fehler_ergebnis("missing argument path"),
             }
         };
         match skill_datei_lesen_fd(&self.skill_wurzeln[index], pfad) {
             Ok(inhalt) => WerkzeugErgebnis {
                 inhalt: if self.skill_pfade_zeigen && name == "load_skill" {
                     format!(
-                        "Skill-Ordner (nur lesend in der Sandbox): {}\n\n{inhalt}",
+                        "Skill directory (read-only in sandbox): {}\n\n{inhalt}",
                         skill.ordner.display()
                     )
                 } else {
@@ -874,12 +866,12 @@ impl Werkzeugsatz {
 
     fn wissen_werkzeug_ausfuehren(&self, name: &str, argumente: &Value) -> WerkzeugErgebnis {
         let Some(quellen) = &self.wissen else {
-            return fehler_ergebnis("Wissensquelle ist in diesem Lauf nicht aktiv");
+            return fehler_ergebnis("Knowledge source is not active in this run");
         };
         let text = |schluessel: &str| argumente.get(schluessel).and_then(Value::as_str);
         let ergebnis = if name == "wissen_suchen" {
             let Some(anfrage) = text("query") else {
-                return fehler_ergebnis("Argument query fehlt");
+                return fehler_ergebnis("missing argument query");
             };
             let scope = text("scope");
             let limit = argumente
@@ -889,7 +881,7 @@ impl Werkzeugsatz {
             crate::wissen::suche_fuer_lauf(quellen, self.klasse, anfrage, scope, limit)
         } else {
             let Some(id) = text("id") else {
-                return fehler_ergebnis("Argument id fehlt");
+                return fehler_ergebnis("missing argument id");
             };
             crate::wissen::lese_fuer_lauf(quellen, self.klasse, id)
         };
@@ -916,7 +908,7 @@ impl Werkzeugsatz {
     ) -> (WerkzeugErgebnis, Vec<Bild>) {
         let ohne = |text: &str| (fehler_ergebnis(text), Vec::new());
         let Ok(mut zustand) = self.zustand.lock() else {
-            return ohne("MCP-Zustand nicht verfügbar");
+            return ohne("MCP state unavailable");
         };
         let Some((server, werkzeug, einstufung)) = zustand
             .namen
@@ -932,7 +924,7 @@ impl Werkzeugsatz {
             return ohne(&grund);
         }
         let Some(verbunden) = zustand.verbunden.get_mut(server) else {
-            return ohne("MCP-Server nicht verbunden");
+            return ohne("MCP server not connected");
         };
         let fertig = AtomicBool::new(false);
         let handle = self.abbruch_handle.clone();
@@ -969,10 +961,7 @@ impl Werkzeugsatz {
                 })
             }
             Err(fehler) => ohne(&kalnor_mcp::schwaerzen(
-                &format!(
-                    "MCP-Aufruf {} / {werkzeug} fehlgeschlagen: {fehler}",
-                    verbunden.name
-                ),
+                &format!("MCP call {} / {werkzeug} failed: {fehler}", verbunden.name),
                 geheim,
             )),
         }
@@ -1008,7 +997,7 @@ impl Werkzeugsatz {
             // ohne den Namen gemeldet.
             if kalnor_mcp::schwaerzen(&w.name, geheim_paare) != w.name {
                 eprintln!(
-                    "Hinweis: MCP {}: ein Werkzeug mit unzulässigem Namen wurde verworfen",
+                    "Note: MCP {}: tool with disallowed name was discarded",
                     crate::terminal::terminal_sicher_zeile(&info.name)
                 );
                 continue;
@@ -1021,7 +1010,7 @@ impl Werkzeugsatz {
                     .flat_map(char::escape_debug)
                     .collect();
                 eprintln!(
-                    "Hinweis: MCP {} / {kurz}: Werkzeugname unbrauchbar, übersprungen",
+                    "Note: MCP {} / {kurz}: invalid tool name, skipped",
                     crate::terminal::terminal_sicher_zeile(&info.name)
                 );
                 continue;
@@ -1067,7 +1056,7 @@ impl Werkzeugsatz {
         let mut zustand = self
             .zustand
             .lock()
-            .map_err(|_| ProviderFehler::Werkzeug("MCP-Zustand nicht verfügbar".to_owned()))?;
+            .map_err(|_| ProviderFehler::Werkzeug("MCP state unavailable".to_owned()))?;
         zustand.cgroup = cgroup.map(Path::to_path_buf);
         for info in &self.server {
             let angepasst = self.desktop_angepasst(info);
@@ -1134,8 +1123,7 @@ impl LaufErweiterung for Werkzeugsatz {
         } else {
             let Some(cgroup) = cgroup else {
                 return Err(ProviderFehler::Werkzeug(
-                    "MCP-Server brauchen die Lauf-cgroup; ohne sie wird nichts gestartet"
-                        .to_owned(),
+                    "MCP servers require the run cgroup; refusing to start without it".to_owned(),
                 ));
             };
             Some(cgroup)
@@ -1161,9 +1149,9 @@ impl LaufErweiterung for Werkzeugsatz {
             // scheitert das Aufraeumen, gehoert es in die Fehlermeldung.
             return Err(match self.beenden() {
                 Ok(()) => fehler,
-                Err(aufraeumen) => ProviderFehler::Werkzeug(format!(
-                    "{fehler}; Aufräumen fehlgeschlagen: {aufraeumen}"
-                )),
+                Err(aufraeumen) => {
+                    ProviderFehler::Werkzeug(format!("{fehler}; cleanup failed: {aufraeumen}"))
+                }
             });
         }
         ergebnis
@@ -1376,9 +1364,7 @@ impl LaufErweiterung for Werkzeugsatz {
 
     fn beenden(&self) -> Result<(), ProviderFehler> {
         let Ok(mut zustand) = self.zustand.lock() else {
-            return Err(ProviderFehler::Werkzeug(
-                "MCP-Zustand nicht verfügbar".to_owned(),
-            ));
+            return Err(ProviderFehler::Werkzeug("MCP state unavailable".to_owned()));
         };
         for v in &mut zustand.verbunden {
             v.client.beenden();
@@ -1396,18 +1382,17 @@ impl LaufErweiterung for Werkzeugsatz {
         if let Err(fehler) = cg.kill()
             && cg.existiert()
         {
-            meldung = Some(format!("cgroup.kill fehlgeschlagen: {fehler}"));
+            meldung = Some(format!("cgroup.kill failed: {fehler}"));
         }
         match cg.warte_auf_leer(Duration::from_secs(3)) {
             Ok(true) => {}
             Ok(false) if !cg.existiert() => {}
             Ok(false) => {
-                meldung.get_or_insert_with(|| {
-                    "MCP-Prozesse in der Lauf-cgroup leerten sich nicht".to_owned()
-                });
+                meldung
+                    .get_or_insert_with(|| "MCP processes in run cgroup did not exit".to_owned());
             }
             Err(fehler) if cg.existiert() => {
-                meldung.get_or_insert_with(|| format!("cgroup nicht als leer bestätigt: {fehler}"));
+                meldung.get_or_insert_with(|| format!("cgroup not confirmed empty: {fehler}"));
             }
             Err(_) => {}
         }

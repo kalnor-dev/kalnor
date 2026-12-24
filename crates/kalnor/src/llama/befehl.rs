@@ -163,7 +163,7 @@ impl VerwaltetArgs {
             } else {
                 GpuSchichten::Zahl(g.parse().map_err(|_| {
                     Fehler::Bedienung(format!(
-                        "local add: --gpu-layers {g:?}: Zahl oder auto erwartet"
+                        "local add: --gpu-layers {g:?}: expected number or auto"
                     ))
                 })?)
             };
@@ -200,7 +200,7 @@ pub fn freier_port(vorhanden: &[Server]) -> Result<u16, Fehler> {
         .ok_or_else(|| {
             Fehler::Llama(
                 Kategorie::Belegt,
-                "local: kein freier Port 8091..8190".to_owned(),
+                "local: no free port in 8091..8190".to_owned(),
             )
         })
 }
@@ -339,8 +339,7 @@ pub fn empfehlen(
     let _zaehler = Auswertung::nehmen().ok_or_else(|| {
         Fehler::Llama(
             Kategorie::Belegt,
-            "local suggest: zu viele gleichzeitige Auswertungen, später erneut versuchen"
-                .to_owned(),
+            "local suggest: too many concurrent evaluations, retry later".to_owned(),
         )
     })?;
     let angabe = modell_normalisieren(modell);
@@ -379,7 +378,7 @@ pub fn empfehlung_json(e: &Empfehlung) -> serde_json::Value {
 fn empfehlung_text(e: &Empfehlung) -> String {
     let mut t = format!("Hardware: {}\n", sicher(&e.hardware.kennung()));
     t.push_str(&format!(
-        "Modell: {} ({} Schichten, {} Experten, {}, {:.1} GiB)\n\nVorschlag:\n  gpu_layers {}\n  cpu_moe {}\n  ctx {}\n  cache_type_k/v {}\n\nBegründung:\n",
+        "Model: {} ({} layers, {} experts, {}, {:.1} GiB)\n\nSuggestion:\n  gpu_layers {}\n  cpu_moe {}\n  ctx {}\n  cache_type_k/v {}\n\nReasoning:\n",
         sicher(e.modell.name.as_deref().unwrap_or(&e.modell.architektur)),
         e.modell.schichten,
         e.modell.experten,
@@ -408,9 +407,9 @@ pub fn ausfuehren(befehl: crate::cli::LocalBefehl) -> Result<i32, Fehler> {
             let (server, _) = lauf::verwalteten_laden(&a.name)?;
             match lauf::start(&server, a.replace, lauf::START_FRIST)? {
                 StartErgebnis::Gestartet { sekunden } => {
-                    println!("local: {} bereit nach {sekunden:.1} s", a.name);
+                    println!("local: {} ready after {sekunden:.1} s", a.name);
                 }
-                StartErgebnis::SchonAktiv => println!("local: {} läuft bereits", a.name),
+                StartErgebnis::SchonAktiv => println!("local: {} is already running", a.name),
             }
         }
         LocalBefehl::Stop(a) => {
@@ -418,7 +417,7 @@ pub fn ausfuehren(befehl: crate::cli::LocalBefehl) -> Result<i32, Fehler> {
             if lauf::stop(&a.name)? {
                 println!("local: {} angehalten", a.name);
             } else {
-                println!("local: {} läuft nicht", a.name);
+                println!("local: {} is not running", a.name);
             }
         }
         LocalBefehl::Status(a) => {
@@ -440,7 +439,7 @@ pub fn ausfuehren(befehl: crate::cli::LocalBefehl) -> Result<i32, Fehler> {
                     crate::terminal::json_zeile(&json!({"servers": zustaende}))?
                 );
             } else if zustaende.is_empty() {
-                println!("Keine verwalteten Server konfiguriert.");
+                println!("No managed servers configured.");
             }
             if !a.json {
                 for z in &zustaende {
@@ -566,7 +565,7 @@ mod tests {
         ohne_steuerzeichen(&text);
         let kopf: Vec<&str> = text.lines().take(2).collect();
         assert!(kopf[0].starts_with("Hardware: "), "{kopf:?}");
-        assert!(kopf[1].starts_with("Modell: "), "{kopf:?}");
+        assert!(kopf[1].starts_with("Model: "), "{kopf:?}");
         // Der eingeschleuste Zeilenumbruch ist als `\n` sichtbar, keine echte Zeile.
         assert!(
             !text.lines().any(|z| z.starts_with("local: fake")),

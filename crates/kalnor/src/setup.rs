@@ -91,7 +91,7 @@ fn vorhandene_version_und_code<'a>(
         Kompatibilitaet::InkompatibelNeuer { state } => {
             let _ = writeln!(
                 ausgabe,
-                "WARNUNG: Vorhandene Daten stammen von einer neueren Version ({}, Schema {}) als diese Installation ({current_app}, Schema {current_schema}).",
+                "WARNING: Existing data is from a newer version ({}, schema {}) than this installation ({current_app}, schema {current_schema}).",
                 state.app_version, state.schema_version
             );
             Some((&state.app_version, 3))
@@ -217,7 +217,7 @@ fn handle_existing(
             if config_dir.exists() {
                 let ziel = backup_pfad(config_dir, &sicher_ver, ts)?;
                 fs::rename(config_dir, &ziel).map_err(Fehler::Io)?;
-                let _ = writeln!(ausgabe, "  Backup (Konfiguration): {}", ziel.display());
+                let _ = writeln!(ausgabe, "  Backup (configuration): {}", ziel.display());
             }
             if data_dir.exists() {
                 let ziel = backup_pfad(data_dir, &sicher_ver, ts)?;

@@ -596,7 +596,7 @@ fn parallel_abfragen(server: &[Server]) -> Vec<ServerStatus> {
                     kind: eintrag.kind.clone(),
                     base_url: eintrag.base_url.clone(),
                     reachable: false,
-                    error: Some("Abfrage abgebrochen".to_owned()),
+                    error: Some("Request cancelled".to_owned()),
                     models: Vec::new(),
                     managed_state: None,
                 })
@@ -797,7 +797,7 @@ pub fn aufloesen(modell: Option<&str>) -> Result<Ziel, Fehler> {
     let (kopf, rest) = zerlegen(id, &bekannt);
     if rest.is_empty() {
         return Err(Fehler::Bedienung(format!(
-            "run: Modellname fehlt in {id:?}"
+            "run: missing model name in {id:?}"
         )));
     }
     let server = match kopf {
@@ -826,8 +826,8 @@ pub fn aufloesen(modell: Option<&str>) -> Result<Ziel, Fehler> {
             };
             gefunden.ok_or_else(|| {
                 Fehler::Bedienung(format!(
-                    "run: lokaler Server {name} nicht gefunden oder nicht erreichbar \
-                     (siehe `kalnor local list`)"
+                    "run: local server {name} not found or unreachable \
+                     (see `kalnor local list`)"
                 ))
             })?
         }
@@ -850,13 +850,13 @@ pub fn aufloesen(modell: Option<&str>) -> Result<Ziel, Fehler> {
 pub fn reasoning_pruefen(server: &Server, stufe: &str) -> Result<(), Fehler> {
     if !REASONING_STUFEN.contains(&stufe) {
         return Err(Fehler::Bedienung(format!(
-            "run: ungültige Reasoning-Stufe {stufe} (erlaubt: {})",
+            "run: invalid reasoning level {stufe} (allowed: {})",
             REASONING_STUFEN.join(", ")
         )));
     }
     if !server.kennt_reasoning() {
         return Err(Fehler::Bedienung(format!(
-            "run: Server {} (Art {}) kennt kein reasoning_effort",
+            "run: server {} (kind {}) does not support reasoning_effort",
             server.name, server.kind
         )));
     }
@@ -871,14 +871,14 @@ pub fn liste_text(stati: &[ServerStatus]) -> String {
     use crate::terminal::terminal_sicher_zeile as sicher;
     let mut text = String::new();
     if stati.is_empty() {
-        return "Keine lokalen Server gefunden.\n".to_owned();
+        return "No local servers found.\n".to_owned();
     }
     for status in stati {
         let zustand = if status.reachable {
             "erreichbar".to_owned()
         } else {
             format!(
-                "nicht erreichbar ({})",
+                "unreachable ({})",
                 sicher(status.error.as_deref().unwrap_or("unbekannt"))
             )
         };
@@ -896,8 +896,8 @@ pub fn liste_text(stati: &[ServerStatus]) -> String {
         for modell in &status.models {
             let geladen = match modell.loaded {
                 Some(true) => "geladen",
-                Some(false) => "nicht geladen",
-                None => "Ladezustand unbekannt",
+                Some(false) => "not loaded",
+                None => "load state unknown",
             };
             let kontext = modell
                 .context
