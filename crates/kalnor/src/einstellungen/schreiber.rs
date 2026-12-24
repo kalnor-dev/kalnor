@@ -74,7 +74,7 @@ pub enum Kat {
     NothingToChange,
     /// Die angefragte Aenderungskennung ist nicht im Verlauf.
     ChangeUnknown,
-    /// Ein Server mit diesem Namen existiert bereits.
+    /// A server with this name already exists.
     ServerExists,
     /// Der angefragte Server ist nicht eingetragen.
     ServerUnknown,
@@ -147,29 +147,29 @@ impl Kat {
     #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
-            Self::ConfigChanged => "Die Einstellungen haben sich seit der Vorschau geändert.",
-            Self::LockBusy => "Gerade speichert ein anderer Vorgang.",
-            Self::PlanUnknown => "Dieser Vorschlag ist nicht mehr vorhanden.",
-            Self::PlanExpired => "Der Vorschlag ist abgelaufen. Bitte neu ansehen.",
-            Self::PlanMismatch => "Der Vorschlag passt nicht zur Anzeige.",
-            Self::ConfigInvalid => "Die Konfiguration ist ungültig. Details in der CLI.",
-            Self::ConfigSymlink => "Die Datei ist ein Verweis und wird nicht ersetzt.",
-            Self::ConfigUnsafe => "Der Konfigurationsordner ist nicht sicher.",
-            Self::RuleViolation => "Der Vorschlag verletzt eine Regel und wurde verworfen.",
-            Self::BackupFailed => "Sicherung fehlgeschlagen, nichts geändert.",
-            Self::WriteFailed => "Speichern fehlgeschlagen, nichts geändert.",
+            Self::ConfigChanged => "Settings changed since the preview.",
+            Self::LockBusy => "Another operation is currently saving.",
+            Self::PlanUnknown => "This proposal no longer exists.",
+            Self::PlanExpired => "The proposal has expired. Please preview again.",
+            Self::PlanMismatch => "The proposal does not match the displayed state.",
+            Self::ConfigInvalid => "The configuration is invalid. See CLI for details.",
+            Self::ConfigSymlink => "The file is a symlink and will not be replaced.",
+            Self::ConfigUnsafe => "The configuration directory is not secure.",
+            Self::RuleViolation => "The proposal violated a rule and was discarded.",
+            Self::BackupFailed => "Backup failed, nothing changed.",
+            Self::WriteFailed => "Save failed, nothing changed.",
             Self::StartlistNeeded => {
-                "Die Serverliste wird erst angelegt. Bitte die Vorschau ansehen."
+                "The server list has not been created yet. Please review the preview."
             }
             Self::ConfigOverridden => {
-                "Die Serverliste ist per Umgebungsvariable ersetzt und wird nicht geändert."
+                "The server list is overridden by an environment variable and will not be modified."
             }
-            Self::BackupPruned => "Diese Änderung ist nicht mehr zurücknehmbar.",
-            Self::NothingToChange => "Es gibt nichts zu ändern.",
-            Self::ChangeUnknown => "Diese Änderung ist nicht im Verlauf.",
-            Self::ServerExists => "Ein Server mit diesem Namen existiert bereits.",
-            Self::ServerUnknown => "Server nicht in der Konfiguration.",
-            Self::InputInvalid => "Eingabe ungültig.",
+            Self::BackupPruned => "This change can no longer be reverted.",
+            Self::NothingToChange => "Nothing to change.",
+            Self::ChangeUnknown => "This change is not in history.",
+            Self::ServerExists => "A server with this name already exists.",
+            Self::ServerUnknown => "Server not in configuration.",
+            Self::InputInvalid => "Invalid input.",
         }
     }
 }
@@ -412,7 +412,7 @@ pub(crate) fn rfc3339(sekunden: u64) -> String {
 pub(crate) fn ordner() -> Result<(PathBuf, PathBuf), SchreibFehler> {
     let daten = konfig::daten_verzeichnis().map_err(|f| fehler(Kat::WriteFailed, f.to_string()))?;
     let konfig = konfig::konfig_verzeichnis()
-        .ok_or_else(|| fehler(Kat::WriteFailed, "kein Konfigurationsverzeichnis"))?;
+        .ok_or_else(|| fehler(Kat::WriteFailed, "no configuration directory"))?;
     Ok((daten, konfig))
 }
 
@@ -432,13 +432,13 @@ pub(crate) fn ziel_pruefen(konfig_ordner: &Path) -> Result<(), SchreibFehler> {
         if meta.uid() != meine {
             return Err(fehler(
                 Kat::ConfigUnsafe,
-                "Konfigurationsordner gehört nicht dir",
+                "configuration directory is not owned by you",
             ));
         }
         if meta.mode() & 0o002 != 0 {
             return Err(fehler(
                 Kat::ConfigUnsafe,
-                "Konfigurationsordner ist für alle schreibbar",
+                "configuration directory is world-writable",
             ));
         }
     }
@@ -446,7 +446,7 @@ pub(crate) fn ziel_pruefen(konfig_ordner: &Path) -> Result<(), SchreibFehler> {
     if fs::symlink_metadata(&ziel).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err(fehler(
             Kat::ConfigSymlink,
-            "local-servers.json ist ein Verweis",
+            "local-servers.json is a symlink",
         ));
     }
     Ok(())
@@ -481,7 +481,7 @@ pub(crate) fn sperren(konfig_ordner: &Path) -> Result<Sperre, SchreibFehler> {
             Ok(()) => return Ok(Sperre(datei)),
             Err(rustix::io::Errno::WOULDBLOCK) => {
                 if Instant::now() >= ende {
-                    return Err(fehler(Kat::LockBusy, "Sperre nach 5 s nicht erhalten"));
+                    return Err(fehler(Kat::LockBusy, "failed to acquire lock within 5 s"));
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
@@ -511,7 +511,7 @@ pub(crate) fn lies_stand(konfig_ordner: &Path) -> Result<Stand, SchreibFehler> {
     match fs::read(&pfad) {
         Ok(bytes) => {
             let server = std::str::from_utf8(&bytes)
-                .map_err(|_| format!("{}: kein UTF-8", lokal::DATEI))
+                .map_err(|_| format!("{}: invalid UTF-8", lokal::DATEI))
                 .and_then(lokal::parsen)
                 .map(Some);
             Ok(Stand {
@@ -759,7 +759,7 @@ fn aus_plan(
         return Err(fehler(Kat::PlanMismatch, plan_id));
     }
     if !ERLAUBT.contains(&p.file.as_str()) {
-        return Err(fehler(Kat::RuleViolation, "Datei nicht erlaubt"));
+        return Err(fehler(Kat::RuleViolation, "file not allowed"));
     }
     if stand.sha != p.base_sha256 {
         return Err(fehler(Kat::ConfigChanged, plan_id));
@@ -782,11 +782,11 @@ fn aus_plan(
                 }
             };
             if neu.as_deref().map(sha256_hex) != p.target_sha256 {
-                return Err(fehler(Kat::BackupPruned, "Sicherung weicht vom Plan ab"));
+                return Err(fehler(Kat::BackupPruned, "backup does not match plan"));
             }
             if let Some(bytes) = &neu {
                 std::str::from_utf8(bytes)
-                    .map_err(|_| "kein UTF-8".to_owned())
+                    .map_err(|_| "invalid UTF-8".to_owned())
                     .and_then(lokal::parsen)
                     .map_err(|f| fehler(Kat::RuleViolation, f))?;
             }
@@ -821,7 +821,10 @@ fn einzeln(stand: &Stand, absicht: Absicht<'_>) -> Result<Bau, SchreibFehler> {
     match absicht {
         Absicht::ServerHinzu { bauen, ersetzen } => {
             let Some(mut liste) = liste else {
-                return Err(fehler(Kat::StartlistNeeded, "local-servers.json fehlt"));
+                return Err(fehler(
+                    Kat::StartlistNeeded,
+                    "local-servers.json is missing",
+                ));
             };
             let server = bauen(&liste).map_err(|f| SchreibFehler {
                 kat: Kat::InputInvalid,
@@ -865,7 +868,7 @@ fn einzeln(stand: &Stand, absicht: Absicht<'_>) -> Result<Bau, SchreibFehler> {
                 server: None,
             })
         }
-        Absicht::Plan { .. } => Err(fehler(Kat::RuleViolation, "Plan an falscher Stelle")),
+        Absicht::Plan { .. } => Err(fehler(Kat::RuleViolation, "plan in wrong location")),
     }
 }
 
@@ -975,10 +978,7 @@ pub fn aendern(absicht: Absicht<'_>) -> Result<Uebernommen, SchreibFehler> {
         let pruefen = || -> Result<(), SchreibFehler> {
             fremd_haken(&ziel);
             if lies_sha(&konfig_ordner) != stand.sha {
-                return Err(fehler(
-                    Kat::ConfigChanged,
-                    "Datei vor dem Schreiben geaendert",
-                ));
+                return Err(fehler(Kat::ConfigChanged, "file changed before write"));
             }
             Ok(())
         };
@@ -1085,7 +1085,7 @@ fn sicherung_lesen(daten: &Path, name: Option<&str>) -> Result<Vec<Server>, Schr
     let bytes = fs::read(sicherungen_ordner(daten).join(name))
         .map_err(|f| io_fehler(Kat::BackupPruned, "Sicherung", &f))?;
     std::str::from_utf8(&bytes)
-        .map_err(|_| "kein UTF-8".to_owned())
+        .map_err(|_| "invalid UTF-8".to_owned())
         .and_then(lokal::parsen)
         .map_err(|f| fehler(Kat::RuleViolation, f))
 }

@@ -71,7 +71,10 @@ fn pruefe_profil(konfig: Option<&Path>, home: &Path) -> CheckPunkt {
 fn pruefe_anweisung(env_dir: &Path, home: &Path) -> CheckPunkt {
     let quelle_pfad = env_dir.join("AGENTS.md");
     let Ok(quelle) = fs::read(&quelle_pfad) else {
-        return CheckPunkt::fehlt("Globale Anweisung", "AGENTS.md fehlt im env-Ordner");
+        return CheckPunkt::fehlt(
+            "Globale Anweisung",
+            "AGENTS.md is missing from env directory",
+        );
     };
     let ziele = rules::ziel_pfade(home);
     let mut fehlend = Vec::new();
@@ -109,7 +112,7 @@ fn pruefe_anweisung(env_dir: &Path, home: &Path) -> CheckPunkt {
         return CheckPunkt::fehlt(
             "Globale Anweisung",
             format!(
-                "{} fehlt — 'kalnor env rules --bootstrap'",
+                "{} missing - run 'kalnor env rules --bootstrap'",
                 fehlend.join(", ")
             ),
         );
@@ -125,7 +128,7 @@ fn pruefe_anweisung(env_dir: &Path, home: &Path) -> CheckPunkt {
     }
     CheckPunkt::ok(
         "Globale Anweisung",
-        format!("in {vorhanden} Agenten als gleiche Datei"),
+        format!("identical file across {vorhanden} agents"),
     )
 }
 
@@ -152,7 +155,7 @@ fn pruefe_hooks(home: &Path) -> CheckPunkt {
     let Ok((settings, true)) = lese_json_objekt(&path, false) else {
         return CheckPunkt::fehlt(
             "Hooks (Claude/Codex/agy)",
-            "Claude settings.json fehlt/unlesbar",
+            "Claude settings.json missing or unreadable",
         );
     };
     let mut claude_events = 0usize;
@@ -196,7 +199,7 @@ fn pruefe_hooks(home: &Path) -> CheckPunkt {
     if !codex_ok || !agy_ok {
         return CheckPunkt::fehlt(
             "Hooks (Claude/Codex/agy)",
-            "Codex oder agy noch nicht auf native Hooks umgestellt — 'kalnor env hooks'",
+            "Codex or agy not yet switched to native hooks - run 'kalnor env hooks'",
         );
     }
     CheckPunkt::ok(
@@ -208,15 +211,15 @@ fn pruefe_hooks(home: &Path) -> CheckPunkt {
 fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt) {
     let Ok((settings, true)) = lese_json_objekt(&home.join(".claude/settings.json"), false) else {
         return (
-            CheckPunkt::fehlt("Log-Aufbewahrung", "settings.json fehlt"),
-            CheckPunkt::fehlt("Claude-Baseline", "settings.json fehlt"),
+            CheckPunkt::fehlt("Log-Aufbewahrung", "settings.json missing"),
+            CheckPunkt::fehlt("Claude-Baseline", "settings.json missing"),
         );
     };
     let aufbewahrung = match settings.get("cleanupPeriodDays").and_then(Value::as_u64) {
         None | Some(0) => {
             CheckPunkt::fehlt("Log-Aufbewahrung", "Standard 30 Tage — 'kalnor env hooks'")
         }
-        Some(t) if t < 90 => CheckPunkt::hinw("Log-Aufbewahrung", format!("nur {t} Tage")),
+        Some(t) if t < 90 => CheckPunkt::hinw("Log-Aufbewahrung", format!("only {t} days")),
         Some(t) => CheckPunkt::ok("Log-Aufbewahrung", format!("{t} Tage")),
     };
     let mut fehlt = Vec::new();
@@ -232,7 +235,7 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt) {
         fehlt.push("CLAUDE_CODE_SUBAGENT_MODEL=sonnet");
     }
     let baseline = if fehlt.is_empty() {
-        CheckPunkt::ok("Claude-Baseline", "Auto-Memory aus, Subagenten sonnet")
+        CheckPunkt::ok("Claude-Baseline", "auto-memory off, subagents sonnet")
     } else {
         CheckPunkt::fehlt(
             "Claude-Baseline",
@@ -245,10 +248,10 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt) {
 fn pruefe_mcp_sperren(home: &Path) -> CheckPunkt {
     let pfad = home.join(".claude.json");
     if !pfad.is_file() {
-        return CheckPunkt::ok("MCP-Sperren", "keine Claude-Konfiguration");
+        return CheckPunkt::ok("MCP-Sperren", "no Claude configuration");
     }
     let Ok((data, true)) = lese_json_objekt(&pfad, false) else {
-        return CheckPunkt::hinw("MCP-Sperren", "~/.claude.json nicht lesbar");
+        return CheckPunkt::hinw("MCP-Sperren", "~/.claude.json unreadable");
     };
     let mut sperren = Vec::new();
     if let Some(projekte) = data.get("projects").and_then(Value::as_object) {
@@ -262,7 +265,7 @@ fn pruefe_mcp_sperren(home: &Path) -> CheckPunkt {
         }
     }
     if sperren.is_empty() {
-        CheckPunkt::ok("MCP-Sperren", "keine Projekt-Sperren")
+        CheckPunkt::ok("MCP-Sperren", "no project denials")
     } else {
         CheckPunkt::hinw("MCP-Sperren", format!("{} - /mcp", sperren.join("; ")))
     }
@@ -284,7 +287,7 @@ fn pruefe_skills(env_dir: &Path, home: &Path) -> CheckPunkt {
         }
     }
     if erwartet.is_empty() {
-        return CheckPunkt::hinw("Skill-Verlinkung", "keine Skills im env-Ordner");
+        return CheckPunkt::hinw("Skill-Verlinkung", "no skills in env directory");
     }
     let orte = [
         ("claude", home.join(".claude/skills")),
@@ -312,14 +315,14 @@ fn pruefe_skills(env_dir: &Path, home: &Path) -> CheckPunkt {
     } else {
         CheckPunkt::fehlt(
             "Skill-Verlinkung",
-            format!("fehlt: {} — 'kalnor env skills'", fehlend.join(", ")),
+            format!("missing: {} - run 'kalnor env skills'", fehlend.join(", ")),
         )
     }
 }
 
 fn pruefe_git_zugriff(repo: &Path, home: &Path) -> CheckPunkt {
     let Some(git) = which_programm("git") else {
-        return CheckPunkt::hinw("Git-Zugriff", "git fehlt");
+        return CheckPunkt::hinw("Git-Zugriff", "git missing");
     };
     let mail = run_mit_timeout(
         &git,
@@ -330,7 +333,7 @@ fn pruefe_git_zugriff(repo: &Path, home: &Path) -> CheckPunkt {
     .ok()
     .map(|(_, o, _)| o.trim().to_owned())
     .filter(|s| !s.is_empty())
-    .unwrap_or_else(|| "(nicht gesetzt)".to_owned());
+    .unwrap_or_else(|| "(not set)".to_owned());
     let erg = git_identitaet::zugriff_pruefen(repo, home);
     if erg.starts_with("KEIN") {
         CheckPunkt::fehlt("Git-Zugriff", format!("{erg} ({mail})"))
@@ -394,17 +397,17 @@ fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
     let Some(expected_host) = git_host else {
         return CheckPunkt::ok(
             "Default-Branch",
-            "kein privater Git-Host konfiguriert (optional in env/check.v1.json)",
+            "no private Git host configured (optional in env/check.v1.json)",
         );
     };
     let Some(parent) = repo.parent() else {
         return CheckPunkt::ok("Default-Branch", "uebersprungen");
     };
     let Some(git) = which_programm("git") else {
-        return CheckPunkt::hinw("Default-Branch", "git fehlt");
+        return CheckPunkt::hinw("Default-Branch", "git missing");
     };
     let Ok(entries) = fs::read_dir(parent) else {
-        return CheckPunkt::ok("Default-Branch", "keine Geschwister-Checkouts");
+        return CheckPunkt::ok("Default-Branch", "no sibling checkouts");
     };
     let mut checkouts: Vec<PathBuf> = entries
         .flatten()
@@ -413,7 +416,7 @@ fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
         .collect();
     checkouts.sort();
     if checkouts.is_empty() {
-        return CheckPunkt::ok("Default-Branch", "keine Checkouts gefunden");
+        return CheckPunkt::ok("Default-Branch", "no checkouts found");
     }
 
     let ergebnisse: Vec<(String, Option<String>)> = std::thread::scope(|s| {
@@ -439,7 +442,7 @@ fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
     if !abweichend.is_empty() {
         return CheckPunkt::hinw(
             "Default-Branch",
-            format!("nicht main: {}", abweichend.join(", ")),
+            format!("not main: {}", abweichend.join(", ")),
         );
     }
     let unklar: Vec<String> = geprueft
@@ -450,12 +453,12 @@ fn pruefe_default_branch(repo: &Path, git_host: Option<&str>) -> CheckPunkt {
     if !unklar.is_empty() {
         return CheckPunkt::hinw(
             "Default-Branch",
-            format!("{} nicht erreichbar ({})", unklar.len(), unklar.join(", ")),
+            format!("{} unreachable ({})", unklar.len(), unklar.join(", ")),
         );
     }
     CheckPunkt::ok(
         "Default-Branch",
-        format!("alle {} Gitea-Repos auf main", geprueft.len()),
+        format!("all {} Gitea repos on main", geprueft.len()),
     )
 }
 
@@ -465,7 +468,7 @@ fn pruefe_resolver(konfig: Option<&Path>, home: &Path, check_konfig: &CheckKonfi
         return CheckPunkt::ok(
             "Resolver",
             format!(
-                "nicht zutreffend (Profil {})",
+                "not applicable (profile {})",
                 if profil.is_empty() {
                     "unbekannt"
                 } else {
@@ -478,24 +481,21 @@ fn pruefe_resolver(konfig: Option<&Path>, home: &Path, check_konfig: &CheckKonfi
         check_konfig.resolver_host.as_deref(),
         check_konfig.resolver_ip.as_deref(),
     ) else {
-        return CheckPunkt::ok(
-            "Resolver",
-            "nicht konfiguriert (optional in env/check.v1.json)",
-        );
+        return CheckPunkt::ok("Resolver", "not configured (optional in env/check.v1.json)");
     };
     let Ok(addrs) = format!("{probe}:22").to_socket_addrs() else {
-        return CheckPunkt::hinw("Resolver", "nicht aufloesbar");
+        return CheckPunkt::hinw("Resolver", "unresolvable");
     };
     let Some(ip) = addrs.map(|a| a.ip().to_string()).next() else {
-        return CheckPunkt::hinw("Resolver", "nicht aufloesbar");
+        return CheckPunkt::hinw("Resolver", "unresolvable");
     };
     if ip == soll {
         CheckPunkt::ok(
             "Resolver",
-            format!("{probe} -> {ip} ueber konfigurierten Resolver"),
+            format!("{probe} -> {ip} via configured resolver"),
         )
     } else {
-        CheckPunkt::hinw("Resolver", format!("{probe} -> {ip} (erwartet {soll})"))
+        CheckPunkt::hinw("Resolver", format!("{probe} -> {ip} (expected {soll})"))
     }
 }
 
@@ -503,18 +503,18 @@ fn pruefe_bootstrap_alter(konfig: Option<&Path>, home: &Path) -> CheckPunkt {
     let profil = profil_lesen_in(konfig, home).unwrap_or_default();
     let host = inventory::hostname();
     let Ok(daten) = daten_verzeichnis_lesend() else {
-        return CheckPunkt::hinw("Bootstrap-Alter", "Datenordner unbekannt");
+        return CheckPunkt::hinw("Bootstrap-Alter", "data directory unknown");
     };
     let name = format!("{}.json", inventory::inventar_dateiname(&profil, &host));
     let datei = daten.join("inventory").join(&name);
     if !datei.is_file() {
         return CheckPunkt::hinw(
             "Bootstrap-Alter",
-            format!("kein lokales Inventar {name} — 'kalnor env inventory'"),
+            format!("no local inventory {name} - run 'kalnor env inventory'"),
         );
     }
     let Ok(mtime) = fs::metadata(&datei).and_then(|m| m.modified()) else {
-        return CheckPunkt::hinw("Bootstrap-Alter", format!("Inventar {name} nicht lesbar"));
+        return CheckPunkt::hinw("Bootstrap-Alter", format!("inventory {name} unreadable"));
     };
     let tage = SystemTime::now()
         .duration_since(mtime)

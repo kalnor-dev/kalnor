@@ -68,8 +68,7 @@ impl Client {
 pub(super) fn ausfuehren(binary: Option<&Path>, wissen_repo: Option<&Path>) -> Result<i32, Fehler> {
     if wissen_repo.is_some() {
         return Err(Fehler::Bedienung(
-            "--wissen-repo ist bei der lokalen Windows-Hookregistrierung nicht verfuegbar."
-                .to_owned(),
+            "--wissen-repo is unavailable for local Windows hook registration.".to_owned(),
         ));
     }
 
@@ -87,12 +86,10 @@ pub(super) fn ausfuehren(binary: Option<&Path>, wissen_repo: Option<&Path>) -> R
         Duration::from_secs(5),
         &[("PATH", "")],
     )
-    .map_err(|_| {
-        Fehler::Bedienung("Windows-Hook-Binary konnte nicht geprueft werden".to_owned())
-    })?;
+    .map_err(|_| Fehler::Bedienung("Windows hook binary could not be verified".to_owned()))?;
     if code != 0 || !stdout.contains(SUBCOMMAND) {
         return Err(Fehler::Bedienung(
-            "Windows-Hook-Binary bietet session-start nicht an".to_owned(),
+            "Windows hook binary does not support session-start".to_owned(),
         ));
     }
 
@@ -100,11 +97,11 @@ pub(super) fn ausfuehren(binary: Option<&Path>, wissen_repo: Option<&Path>) -> R
     let codex = Client::Codex.konfig(&home);
     if !codex.starts_with(&home) {
         return Err(Fehler::Bedienung(
-            "CODEX_HOME muss im lokalen Benutzerprofil liegen".to_owned(),
+            "CODEX_HOME must be inside the local user profile".to_owned(),
         ));
     }
     registrieren(&home, codex, &pfad)?;
-    println!("OFFEN: PreToolUse-Guards, Flush und agy-Adapter bleiben im bisherigen Bestand.");
+    println!("OPEN: PreToolUse guards, flush, and agy adapter remain unchanged.");
     Ok(1)
 }
 
@@ -112,8 +109,7 @@ pub(super) fn ausfuehren(binary: Option<&Path>, wissen_repo: Option<&Path>) -> R
 fn binary_pruefen(pfad: &Path) -> Result<(String, Wurzel, std::fs::File), Fehler> {
     let ungueltig = || {
         Fehler::Bedienung(
-            "--binary muss auf eine lokale kalnor.exe mit shell-tauglichem Windows-Pfad zeigen"
-                .to_owned(),
+            "--binary must point to a local kalnor.exe with a shell-safe Windows path".to_owned(),
         )
     };
     let text = pfad.to_str().ok_or_else(ungueltig)?;
@@ -149,11 +145,11 @@ fn registrieren(home: &Path, codex: PathBuf, binary: &str) -> Result<(), Fehler>
     ] {
         let parent = pfad
             .parent()
-            .ok_or_else(|| io::Error::other("Hook-Datei ohne Ordner"))?;
+            .ok_or_else(|| io::Error::other("Hook file has no parent directory"))?;
         let ordner = match Wurzel::schreibend_oeffnen(parent) {
             Ok(ordner) => ordner,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                println!("OFFEN: {}-Konfigurationsordner fehlt", client.name());
+                println!("OPEN: {} configuration directory missing", client.name());
                 continue;
             }
             Err(e) => return Err(e.into()),
@@ -163,7 +159,7 @@ fn registrieren(home: &Path, codex: PathBuf, binary: &str) -> Result<(), Fehler>
         let alt = registry_lesen(&pfad)?;
         let mut objekt = parse_json_objekt(alt.as_deref(), false).map_err(|_| {
             Fehler::Bedienung(format!(
-                "{}: Hook-Konfiguration ist kein JSON-Objekt",
+                "{}: hook configuration is not a JSON object",
                 client.name()
             ))
         })?;
@@ -174,12 +170,12 @@ fn registrieren(home: &Path, codex: PathBuf, binary: &str) -> Result<(), Fehler>
             neu.push('\n');
             plaene.push((client, pfad, ordner, alt, neu));
         } else {
-            println!("{}-SessionStart: bereits aktuell", client.name());
+            println!("{}-SessionStart: already up to date", client.name());
         }
     }
     for (client, pfad, _ordner, alt, neu) in plaene {
         atomar_schreiben_modus(&pfad, alt.as_deref(), neu.as_bytes())?;
-        println!("{}-SessionStart: registriert", client.name());
+        println!("{}-SessionStart: registered", client.name());
     }
     Ok(())
 }
@@ -190,27 +186,25 @@ fn merge_session_start(
     binary: &str,
 ) -> Result<bool, &'static str> {
     if hooks_deaktiviert(objekt.get("disableAllHooks"), client) {
-        return Err("Claude-Hooks sind deaktiviert oder disableAllHooks ist ungueltig");
+        return Err("Claude hooks are disabled or disableAllHooks is invalid");
     }
     let hooks = objekt.entry("hooks").or_insert_with(|| json!({}));
-    let hooks = hooks
-        .as_object_mut()
-        .ok_or("'hooks' muss ein Objekt sein")?;
+    let hooks = hooks.as_object_mut().ok_or("'hooks' must be an object")?;
     let start = hooks.entry(START).or_insert_with(|| json!([]));
     let gruppen = start
         .as_array_mut()
-        .ok_or("'SessionStart' muss eine Liste sein")?;
+        .ok_or("'SessionStart' must be a list")?;
     let mut gefunden = None;
     for (i, gruppe) in gruppen.iter().enumerate() {
         let handler = gruppe["hooks"]
             .as_array()
-            .ok_or("SessionStart-Gruppe ohne Hook-Liste")?;
+            .ok_or("SessionStart group missing hooks list")?;
         if !allgemeiner_matcher(gruppe) {
             continue;
         }
         for (j, h) in handler.iter().enumerate() {
             if eigener_start(h, client) && gefunden.replace((i, j)).is_some() {
-                return Err("Mehrere allgemeine Kalnor-SessionStart-Handler gefunden");
+                return Err("Multiple generic Kalnor SessionStart handlers found");
             }
         }
     }
@@ -256,10 +250,12 @@ pub(super) fn pruefe_session_start(home: &Path) -> [(&'static str, Result<(), &'
 fn session_start_vertrauenswuerdig(home: &Path, client: Client) -> Result<(), &'static str> {
     let pfad = client.konfig(home);
     if !pfad.starts_with(home) {
-        return Err("Hook-Konfiguration liegt ausserhalb des Benutzerprofils");
+        return Err("Hook configuration is outside user profile");
     }
-    let unsicher = |_| "Hook-Konfiguration nicht sicher lesbar";
-    let parent = pfad.parent().ok_or("Hook-Konfigurationsordner fehlt")?;
+    let unsicher = |_| "Hook configuration is not safely readable";
+    let parent = pfad
+        .parent()
+        .ok_or("Hook configuration directory missing")?;
     let ordner = Wurzel::oeffnen(parent).map_err(unsicher)?;
     vorfahren_pruefen(&ordner).map_err(unsicher)?;
     acl_pruefen(
@@ -269,19 +265,19 @@ fn session_start_vertrauenswuerdig(home: &Path, client: Client) -> Result<(), &'
     )
     .map_err(unsicher)?;
     let text = registry_lesen(&pfad).map_err(unsicher)?;
-    let settings = parse_json_objekt(text.as_deref(), false).map_err(|_| "Hook-JSON ungueltig")?;
+    let settings = parse_json_objekt(text.as_deref(), false).map_err(|_| "Invalid hook JSON")?;
     if hooks_deaktiviert(settings.get("disableAllHooks"), client) {
-        return Err("Claude-Hooks sind deaktiviert oder disableAllHooks ist ungueltig");
+        return Err("Claude hooks are disabled or disableAllHooks is invalid");
     }
     let start = settings
         .get("hooks")
         .and_then(|hooks| hooks[START].as_array())
-        .ok_or("SessionStart fehlt oder ist ungueltig")?;
+        .ok_or("SessionStart missing or invalid")?;
     let mut nativ = None;
     for gruppe in start.iter().filter(|gruppe| allgemeiner_matcher(gruppe)) {
         let handler = gruppe["hooks"]
             .as_array()
-            .ok_or("SessionStart-Gruppe ohne Hook-Liste")?;
+            .ok_or("SessionStart group missing hooks list")?;
         for hook in handler.iter().filter(|hook| hook["type"] == "command") {
             let befehl = match client {
                 Client::Claude if hook["args"] == json!(["hook", SUBCOMMAND]) => {
@@ -297,9 +293,8 @@ fn session_start_vertrauenswuerdig(home: &Path, client: Client) -> Result<(), &'
             }
         }
     }
-    let binary = nativ.ok_or("Nativer allgemeiner Kalnor-SessionStart-Handler fehlt")?;
-    binary_pruefen(Path::new(binary))
-        .map_err(|_| "Registrierter Binary-Pfad nicht vertrauenswuerdig")?;
+    let binary = nativ.ok_or("Native generic Kalnor SessionStart handler missing")?;
+    binary_pruefen(Path::new(binary)).map_err(|_| "Registered binary path is not trusted")?;
     Ok(())
 }
 

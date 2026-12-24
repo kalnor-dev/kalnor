@@ -68,7 +68,7 @@ fn hooks_registriert_session_start_mit_abgesichertem_binary() {
     let fehlgeschlagen = registrieren();
     assert!(!fehlgeschlagen.status.success());
     assert!(
-        String::from_utf8_lossy(&fehlgeschlagen.stderr).contains("Windows-Pfadvorfahren"),
+        String::from_utf8_lossy(&fehlgeschlagen.stderr).contains("Windows path ancestor"),
         "{}",
         String::from_utf8_lossy(&fehlgeschlagen.stderr)
     );
@@ -85,14 +85,14 @@ fn hooks_registriert_session_start_mit_abgesichertem_binary() {
     let stdout = String::from_utf8_lossy(&registriert.stdout);
     assert_eq!(registriert.status.code(), Some(1), "{stderr}");
     assert!(
-        stdout.contains("Claude-SessionStart: registriert"),
+        stdout.contains("Claude-SessionStart: registered"),
         "{stdout}\n{stderr}"
     );
     assert!(
-        stdout.contains("Codex-SessionStart: registriert"),
+        stdout.contains("Codex-SessionStart: registered"),
         "{stdout}\n{stderr}"
     );
-    assert!(stdout.contains("PreToolUse-Guards"));
+    assert!(stdout.contains("PreToolUse guards"));
     let claude_neu = fs::read(&claude).unwrap();
     let codex_neu = fs::read(&codex).unwrap();
     let c: Value = serde_json::from_slice(&claude_neu).unwrap();
@@ -113,7 +113,8 @@ fn hooks_registriert_session_start_mit_abgesichertem_binary() {
     let wiederholt = registrieren();
     assert_eq!(wiederholt.status.code(), Some(1));
     assert!(
-        String::from_utf8_lossy(&wiederholt.stdout).contains("Codex-SessionStart: bereits aktuell")
+        String::from_utf8_lossy(&wiederholt.stdout)
+            .contains("Codex-SessionStart: already up to date")
     );
     assert_eq!(fs::read(&claude).unwrap(), claude_neu);
     assert_eq!(fs::read(&codex).unwrap(), codex_neu);
@@ -257,7 +258,7 @@ fn windows_varianten_und_idempotentes_json() {
     let stdout = String::from_utf8_lossy(&ausgabe.stdout);
     assert!(stdout.contains("python"));
     assert!(!stdout.contains("/bin/bash"));
-    assert!(!stdout.contains("angelegt: test"));
+    assert!(!stdout.contains("added: test"));
     let alt: Value = serde_json::from_slice(&fs::read(&ziel).unwrap()).unwrap();
     assert!(alt["mcpServers"].get("test").is_none());
 
@@ -767,7 +768,7 @@ fn windows_regeln_erhalten_fremde_datei_und_vorhandenes_backup() {
 
     let ausgabe = regeln(&home, &repo, true).output().unwrap();
     assert!(!ausgabe.status.success());
-    assert!(String::from_utf8_lossy(&ausgabe.stderr).contains("weicht ab"));
+    assert!(String::from_utf8_lossy(&ausgabe.stderr).contains("differs"));
     assert_eq!(fs::read(codex.join("AGENTS.md")).unwrap(), b"Fremde Regeln");
     assert_eq!(
         fs::read(codex.join("AGENTS.md.pre-aios")).unwrap(),

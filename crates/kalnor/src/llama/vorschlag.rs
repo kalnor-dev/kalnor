@@ -144,18 +144,14 @@ mod tests {
         let n = v.gpu_layers.as_u64().unwrap();
         assert!(n > 0 && n < 60, "{n}");
         assert_eq!(v.cpu_moe, 0);
-        assert!(
-            v.begruendung
-                .iter()
-                .any(|z| z.contains("Schichten auf die GPU"))
-        );
+        assert!(v.begruendung.iter().any(|z| z.contains("layers on GPU")));
     }
 
     #[test]
     fn ohne_gpu_alles_cpu() {
         let v = berechnen(&hw(None), &modell(0, 32, 8.0), KvTyp::F16, None);
         assert_eq!(v.gpu_layers, serde_json::json!(0));
-        assert!(v.begruendung.iter().any(|z| z.contains("Keine GPU")));
+        assert!(v.begruendung.iter().any(|z| z.contains("No GPU")));
     }
 
     #[test]
@@ -167,6 +163,6 @@ mod tests {
         let mut knapp = hw(Some(1_000));
         knapp.ram_verfuegbar_mib = 1_000;
         let v = berechnen(&knapp, &modell(0, 60, 40.0), KvTyp::F16, None);
-        assert!(v.begruendung.iter().any(|z| z.starts_with("Warnung")));
+        assert!(v.begruendung.iter().any(|z| z.starts_with("Warning")));
     }
 }

@@ -387,7 +387,7 @@ impl HardwareBild {
         let mut notes: Vec<String> = passung::fremdbelegung_text(&hw).into_iter().collect();
         if g.managed_server_running {
             notes.push(
-                "Auf dieser GPU läuft ein von Kalnor verwalteter Server: sein Anteil zählt hier als Fremdbelegung, der Wert ist zu vorsichtig."
+                "A Kalnor-managed server is running on this GPU: its usage is counted as external, so this estimate is conservative."
                     .to_owned(),
             );
         }
@@ -414,20 +414,20 @@ impl HardwareBild {
         let mut t = String::new();
         match self.gpu_status {
             GpuStatus::Ok => {}
-            GpuStatus::None => t.push_str("GPU: keine erkannt.\n"),
+            GpuStatus::None => t.push_str("GPU: none detected.\n"),
             GpuStatus::ToolMissing => t.push_str(
-                "GPU: NVIDIA erkannt, aber nvidia-smi fehlt oder läuft nicht (Treiber installieren).\n",
+                "GPU: NVIDIA detected, but nvidia-smi is missing or not running (install drivers).\n",
             ),
             GpuStatus::Unsupported => t.push_str(
-                "GPU: nur AMD oder Intel erkannt; deren VRAM liest Kalnor nicht, Modelle laufen auf der CPU.\n",
+                "GPU: only AMD or Intel detected; Kalnor does not read their VRAM, models run on CPU.\n",
             ),
-            GpuStatus::Timeout => t.push_str("GPU: nvidia-smi antwortet nicht rechtzeitig.\n"),
+            GpuStatus::Timeout => t.push_str("GPU: nvidia-smi did not respond in time.\n"),
         }
         for g in &self.gpus {
             let ort = g
                 .index
                 .map_or_else(|| "GPU".to_owned(), |i| format!("GPU {i}"));
-            let name = sicher(g.name.as_deref().unwrap_or("Name unbekannt"));
+            let name = sicher(g.name.as_deref().unwrap_or("unknown name"));
             let name = if g.name.is_none() {
                 format!("{} ({name})", g.vendor)
             } else {
@@ -446,21 +446,21 @@ impl HardwareBild {
                         t.push_str(&format!(", Treiber {}", sicher(d)));
                     }
                     if g.managed_server_running {
-                        t.push_str(", verwalteter Server läuft");
+                        t.push_str(", managed server running");
                     }
                     t.push('\n');
                 }
-                _ => t.push_str(&format!("{ort}: {name}, VRAM nicht lesbar\n")),
+                _ => t.push_str(&format!("{ort}: {name}, VRAM unreadable\n")),
             }
         }
         t.push_str(&format!(
-            "RAM: {} GiB gesamt, {} GiB verfügbar\n",
+            "RAM: {} GiB total, {} GiB available\n",
             gib(self.ram.total_mib),
             gib(self.ram.available_mib)
         ));
         t.push_str(&format!(
             "CPU: {} ({} Kerne, {} Threads)\n",
-            sicher(self.cpu.name.as_deref().unwrap_or("Name unbekannt")),
+            sicher(self.cpu.name.as_deref().unwrap_or("unknown name")),
             self.cpu.cores,
             self.cpu.threads
         ));
@@ -474,7 +474,7 @@ impl HardwareBild {
         }
         if let Some(b) = &self.budget {
             t.push_str(&format!(
-                "Budget für Modelle (GPU {}): freies VRAM minus {} MiB Puffer\n",
+                "Model budget (GPU {}): free VRAM minus {} MiB buffer\n",
                 b.gpu, b.buffer_mib
             ));
             for n in &b.notes {
@@ -603,7 +603,7 @@ mod tests {
         let budget = b.budget.as_ref().unwrap();
         assert_eq!(budget.vram_for_models_mib, 9954 - 1536);
         assert_eq!((budget.buffer_mib, budget.basis), (1536, "free"));
-        assert!(budget.notes[0].starts_with("Andere Programme belegen gerade"));
+        assert!(budget.notes[0].starts_with("Other programs are currently using"));
         assert_eq!(budget.notes.len(), 1);
         let laeuft = bild(Some(9954), true);
         assert_eq!(laeuft.budget.unwrap().notes.len(), 2);

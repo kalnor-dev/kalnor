@@ -451,7 +451,7 @@ fn programmpfad_im_text_ist_fish_quotiert_und_json_form_der_ablehnung_gleich() {
     assert_eq!(j["code"], "check_not_supported");
     let aus = u.settings(&["check", "nope"], &[]);
     assert_eq!(aus.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&aus.stderr).contains("unbekanntes Backend"));
+    assert!(String::from_utf8_lossy(&aus.stderr).contains("unknown backend"));
 }
 
 // ---------------------------------------------------------------------------
@@ -744,7 +744,7 @@ fn probe_ist_bei_jeder_ueberschreibung_gesperrt_und_fragt_nichts_ab() {
             fake.anfragen()
         );
         assert!(
-            j["text"].as_str().unwrap().contains("gesperrt"),
+            j["text"].as_str().unwrap().contains("blocked"),
             "{variable}: {j}"
         );
     }
@@ -859,7 +859,7 @@ fn hardware_zeigt_alle_gpus_mit_treiber_budget_und_ohne_pfade() {
         j["budget"]["notes"][0]
             .as_str()
             .unwrap()
-            .starts_with("Andere Programme belegen gerade 1,9 GiB")
+            .starts_with("Other programs are currently using 1,9 GiB")
     );
     assert_eq!(j["storage"][0]["store"], "ollama");
     // JSON ohne Pfade (Ablage nur als Kennung).
@@ -874,7 +874,7 @@ fn hardware_zeigt_alle_gpus_mit_treiber_budget_und_ohne_pfade() {
     // Text nennt die Ablage mit Pfad, das JSON nie.
     let text = String::from_utf8(u.settings(&["hardware"], &env).stdout).unwrap();
     assert!(text.contains("GPU 0: NVIDIA GeForce RTX 4070"), "{text}");
-    assert!(text.contains("Treiber 620.70.06") && text.contains("Andere Programme"));
+    assert!(text.contains("Treiber 620.70.06") && text.contains("Other programs"));
     assert!(text.contains(modelle.to_str().unwrap()), "{text}");
     // Nur lesend: Konfig- und Datenordner bleiben unberuehrt.
     assert_eq!((abbild(&u.daten), abbild(&u.konfig)), vorher);
@@ -931,5 +931,5 @@ fn hardware_gpu_status_je_lage() {
         .stdout,
     )
     .unwrap();
-    assert!(text.contains("nur AMD oder Intel erkannt"), "{text}");
+    assert!(text.contains("only AMD or Intel detected"), "{text}");
 }

@@ -55,7 +55,7 @@ fn sammle(dir: &Path, result: &mut Skills) -> io::Result<()> {
             )
             .is_some()
         {
-            return Err(io::Error::other("Windows-Skillnamen sind mehrdeutig"));
+            return Err(io::Error::other("Windows skill names are ambiguous"));
         }
     }
     result.extend(neue_skills);
@@ -156,7 +156,7 @@ fn verschiebe(von: &Path, bis: &Path) -> io::Result<()> {
     let unicode = |pfad: &Path| {
         pfad.to_str()
             .map(str::to_owned)
-            .ok_or_else(|| io::Error::other("Skillpfad ist kein Unicode"))
+            .ok_or_else(|| io::Error::other("Skill path is not valid Unicode"))
     };
     winsafe::MoveFileEx(
         &unicode(von)?,
@@ -180,7 +180,7 @@ fn link_verschieben(pfad: &Path, erwartet: &Verbindung, zwischen: &Path) -> io::
         return Ok(());
     }
     verschiebe(zwischen, pfad)?;
-    Err(io::Error::other("Skill-Link wurde gleichzeitig geaendert"))
+    Err(io::Error::other("Skill link was modified concurrently"))
 }
 
 fn wende_link_an(ordner: &Path, name: &str, quelle: &Path, wurzeln: &[String]) -> io::Result<bool> {
@@ -297,7 +297,7 @@ pub(super) fn ausfuehren(env_dir_override: Option<&Path>) -> Result<i32, Fehler>
     let (shared, claude) = skill_quellen(env_dir)?;
     if shared.is_empty() && claude.is_empty() {
         return Err(Fehler::Bedienung(
-            "Keine Skills in der Registry-Umgebung gefunden".to_owned(),
+            "No skills found in registry environment".to_owned(),
         ));
     }
     let managed = [
@@ -317,7 +317,7 @@ pub(super) fn ausfuehren(env_dir_override: Option<&Path>) -> Result<i32, Fehler>
         let pfad = home.join(rel);
         let eltern = pfad
             .parent()
-            .ok_or_else(|| io::Error::other("Skillziel ohne Elternordner"))?;
+            .ok_or_else(|| io::Error::other("Skill target has no parent directory"))?;
         match Wurzel::oeffnen(eltern) {
             Ok(_) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
@@ -363,7 +363,7 @@ pub(super) fn ausfuehren(env_dir_override: Option<&Path>) -> Result<i32, Fehler>
             }
         }
     }
-    println!("Skills: {angelegt} verlinkt, {bereinigt} bereinigt");
+    println!("Skills: {angelegt} linked, {bereinigt} cleaned");
     Ok(0)
 }
 

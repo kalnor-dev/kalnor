@@ -32,8 +32,8 @@ impl Origin {
         match self {
             Self::Github => "GitHub",
             Self::Gitea => "Gitea",
-            Self::Missing => "fehlt",
-            Self::Unknown => "unbekannt oder nicht unterstuetzt",
+            Self::Missing => "missing",
+            Self::Unknown => "unknown or unsupported",
         }
     }
 }
@@ -41,22 +41,23 @@ impl Origin {
 pub(super) fn ausfuehren(args: EnvGitIdentityArgs) -> Result<i32, Fehler> {
     if args.check {
         return Err(Fehler::Bedienung(
-            "Git-Remote-Zugriffspruefung ist unter Windows nicht verfuegbar.              Mit --dry-run ist eine lokale Vorschau moeglich.".to_owned(),
+            "Git remote access check is unavailable on Windows. Use --dry-run for a local preview."
+                .to_owned(),
         ));
     }
     if !args.dry_run {
         return Err(Fehler::Bedienung(
-            "Git-Identitaeten koennen unter Windows mit --dry-run lokal angezeigt werden.              Automatische Aenderungen an Git-Konfiguration, SSH-Alias und Remote sind nicht verfuegbar.".to_owned(),
+            "Git identities can be previewed locally on Windows with --dry-run. Automatic changes to git config, SSH alias, and remote are unavailable.".to_owned(),
         ));
     }
     let env_dir = finde_env_dir(args.env_dir.as_deref())?;
     let text = registry_lesen(&env_dir.join("environment.json"))?
-        .ok_or_else(|| Fehler::Bedienung("environment.json fehlt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("environment.json missing".to_owned()))?;
     let wert: Value = serde_json::from_str(&text)
-        .map_err(|_| Fehler::Bedienung("environment.json ist ungueltig".to_owned()))?;
+        .map_err(|_| Fehler::Bedienung("environment.json is invalid".to_owned()))?;
     let basis = windows_basis(&wert)?;
     Wurzel::oeffnen(Path::new(&basis)).map_err(|_| {
-        Fehler::Bedienung("Windows-Repo-Basis muss ein lokaler NTFS-Ordner sein".to_owned())
+        Fehler::Bedienung("Windows repo base must be a local NTFS directory".to_owned())
     })?;
     let repo = args.repo.unwrap_or_else(|| standard_repo(&env_dir));
     let remote = remote_typ(&std::path::absolute(repo)?)?;
@@ -77,12 +78,12 @@ pub(super) fn ausfuehren(args: EnvGitIdentityArgs) -> Result<i32, Fehler> {
         );
         return Ok(0);
     }
-    println!("Vorschau der includeIf-Regeln (lokal, ohne Konfigurationsaenderung):");
+    println!("Preview of includeIf rules (local, no config changes):");
     for (bedingung, datei) in regeln {
         println!("  includeIf.{bedingung}.path = {datei}");
     }
     println!(
-        "Lokales origin: {}. Remote-Zugriff nicht geprueft.",
+        "Local origin: {}. Remote access not checked.",
         remote.anzeige()
     );
     Ok(0)
@@ -93,14 +94,14 @@ pub(super) fn ausfuehren(args: EnvGitIdentityArgs) -> Result<i32, Fehler> {
 /// Git startet nicht; weitere Dateien und freie Includes werden nicht aufgeloest.
 /// Fehlertexte enthalten keine Werte oder Pfade aus der Benutzerdatei.
 pub(super) fn lokale_regeln_pruefen(registry: &Value, home: &Path) -> Result<usize, &'static str> {
-    let basis = windows_basis(registry).map_err(|_| "Windows-Repo-Basis ist ungueltig")?;
+    let basis = windows_basis(registry).map_err(|_| "Windows repo base is invalid")?;
     let soll = regeln::soll_regeln(&[basis]);
     let bedingungen: BTreeSet<_> = soll.iter().map(|(bed, _)| bed.as_bytes()).collect();
     let text = registry_lesen(&home.join(".gitconfig"))
-        .map_err(|_| "Benutzerdatei .gitconfig ist nicht vertrauenswuerdig lesbar")?
-        .ok_or("Benutzerdatei .gitconfig fehlt")?;
-    let config = gix_config::File::try_from(text.as_str())
-        .map_err(|_| "Benutzerdatei .gitconfig ist ungueltig")?;
+        .map_err(|_| "User .gitconfig is not safely readable")?
+        .ok_or("User .gitconfig is missing")?;
+    let config =
+        gix_config::File::try_from(text.as_str()).map_err(|_| "User .gitconfig is invalid")?;
     let mut ist = Vec::new();
     for section in config.sections() {
         let header = section.header();
@@ -127,7 +128,7 @@ pub(super) fn lokale_regeln_pruefen(registry: &Value, home: &Path) -> Result<usi
             .iter()
             .map(|(bed, pfad)| (bed.as_bytes(), pfad.as_bytes())))
     {
-        return Err("Verwaltete includeIf-Eintraege fehlen, weichen ab oder sind anders sortiert");
+        return Err("Managed includeIf entries are missing, divergent, or reordered");
     }
     Ok(soll.len())
 }

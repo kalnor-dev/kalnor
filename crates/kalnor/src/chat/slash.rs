@@ -47,59 +47,39 @@ pub enum Slash {
 
 /// Name, Argument-Hinweis und Kurzbeschreibung fuer `/help` und die Vervollstaendigung.
 pub const BEFEHLE: &[(&str, &str, &str)] = &[
-    ("/model", "[id]", "Modell wählen (ohne Argument: Liste)"),
-    (
-        "/backend",
-        "[name]",
-        "Backend wählen (ohne Argument: Liste)",
-    ),
-    (
-        "/access",
-        "none|read|write|exec",
-        "Zugriffsstufe der Werkzeuge",
-    ),
+    ("/model", "[id]", "Select model (no arg: list)"),
+    ("/backend", "[name]", "Select backend (no arg: list)"),
+    ("/access", "none|read|write|exec", "Tool access level"),
     (
         "/reasoning",
         "[Stufe|off]",
-        "Reasoning-Aufwand anzeigen oder setzen (auch /effort)",
+        "Show or set reasoning effort (alias /effort)",
     ),
-    ("/changes", "", "Offene Änderungen der Arbeitskopie zeigen"),
-    (
-        "/apply",
-        "[yes]",
-        "Änderungen in den echten Ordner übernehmen",
-    ),
-    ("/discard", "[yes]", "Änderungen verwerfen"),
-    ("/cost", "", "Verbrauch dieser Unterhaltung und heute"),
-    (
-        "/status",
-        "",
-        "Backend, Modell, Zugriff, Ordner, Kontingent",
-    ),
+    ("/changes", "", "Show open workcopy changes"),
+    ("/apply", "[yes]", "Apply changes to working directory"),
+    ("/discard", "[yes]", "Discard changes"),
+    ("/cost", "", "Usage for this conversation and today"),
+    ("/status", "", "Backend, model, access, directory, quota"),
     ("/new", "", "Neue Unterhaltung beginnen"),
-    (
-        "/runs",
-        "[Lauf-ID]",
-        "Gespeicherte Läufe anzeigen und öffnen",
-    ),
+    ("/runs", "[Lauf-ID]", "List and open saved runs"),
     (
         "/mcp",
         "[NAMEN|none|write NAMEN]",
-        "MCP-Server wählen (ohne Argument: Liste)",
+        "Select MCP servers (no arg: list)",
     ),
     (
         "/skills",
         "[all|none|NAMEN]",
-        "Skills wählen (ohne Argument: Liste)",
+        "Select skills (no arg: list)",
     ),
-    ("/image", "", "PNG aus der Zwischenablage anhängen"),
+    ("/image", "", "Attach PNG from clipboard"),
     (
         "/queue",
-        "[Auftrag je Zeile]",
-        "Bis zu zehn Folgeaufträge sammeln und starten",
+        "[one prompt per line]",
+        "Queue and run up to ten follow-up prompts",
     ),
-    ("/help", "", "Diese Übersicht"),
-    ("/exit", "", "Sitzung beenden (auch /quit)"),
+    ("/help", "", "This overview"),
+    ("/exit", "", "Exit session (alias /quit)"),
 ];
 
 const ZUGRIFFE: &[&str] = &["none", "read", "write", "exec"];

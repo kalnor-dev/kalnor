@@ -37,7 +37,7 @@ impl Wochenrest {
         } else {
             format!("{prozent},{zehntel}")
         };
-        Some(format!("Woche {anteil} % frei (letzter Lauf)"))
+        Some(format!("Week {anteil}% free (last run)"))
     }
 }
 
@@ -141,7 +141,7 @@ pub(super) fn text(
     );
     let mut teile = vec![
         terminal_sicher_zeile(zustand).into_owned(),
-        format!("Zugriff {}", terminal_sicher_zeile(&einst.zugriff)),
+        format!("access {}", terminal_sicher_zeile(&einst.zugriff)),
         modell,
         reasoning,
     ];
@@ -196,7 +196,7 @@ mod tests {
         let rest = woche(&[codex(10080, 234), codex(300, 444)]).expect("Wochenfenster");
         assert_eq!(
             rest.anzeige(Backend::Codex, 199).as_deref(),
-            Some("Woche 76,6 % frei (letzter Lauf)")
+            Some("Week 76,6% free (last run)")
         );
         assert!(rest.anzeige(Backend::Codex, 200).is_none());
         assert!(rest.anzeige(Backend::Codex, 201).is_none());
@@ -228,7 +228,7 @@ mod tests {
             woche(&[claude("seven_day", Wert::Bekannt(400))])
                 .and_then(|w| w.anzeige(Backend::Claude, 150))
                 .as_deref(),
-            Some("Woche 60 % frei (letzter Lauf)")
+            Some("Week 60% free (last run)")
         );
         assert!(
             woche(&[
@@ -264,9 +264,8 @@ mod tests {
         };
         let zeile = text(&einst, "Bereit", 1, None, "");
         assert!(
-            zeile.starts_with(
-                "Bereit · Zugriff read · local/meinmodell · Reasoning high · Bilder 1"
-            )
+            zeile
+                .starts_with("Bereit · access read · local/meinmodell · Reasoning high · Bilder 1")
         );
         assert_eq!(projekt(&einst.cwd), "über\\nZeilen / feat/anzeige");
         assert!(!zeile.contains("feat/anzeige"));

@@ -29,7 +29,7 @@ pub(crate) fn home_dir() -> Result<PathBuf, Fehler> {
     std::env::var_os("HOME")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("HOME nicht gesetzt".to_owned()))
+        .ok_or_else(|| Fehler::Bedienung("HOME is not set".to_owned()))
 }
 
 /// Erweitert `~` / `~/...` relativ zu `home`.
@@ -80,7 +80,7 @@ fn finde_env_dir_mit_konfig(
 ) -> Result<PathBuf, Fehler> {
     if let Some(dir) = override_dir {
         let abs = std::path::absolute(dir)
-            .map_err(|e| Fehler::Bedienung(format!("--env-dir ungueltig: {e}")))?;
+            .map_err(|e| Fehler::Bedienung(format!("invalid --env-dir: {e}")))?;
         if abs.join("environment.json").is_file() {
             return Ok(abs);
         }
@@ -91,7 +91,7 @@ fn finde_env_dir_mit_konfig(
             return Ok(abs.join("ai"));
         }
         return Err(Fehler::Bedienung(format!(
-            "Keine environment.json unter {} gefunden",
+            "No environment.json found under {}",
             abs.display()
         )));
     }
@@ -116,7 +116,7 @@ fn finde_env_dir_mit_konfig(
         }
     }
     Err(Fehler::Bedienung(
-        "Umgebungsordner (environment.json) nicht gefunden — in den Einstellungen unter Konfiguration einrichten oder --env-dir angeben"
+        "Environment directory (environment.json) not found - configure it in Settings or pass --env-dir"
             .to_owned(),
     ))
 }
@@ -187,20 +187,20 @@ pub(crate) fn lese_json_objekt(
         return Ok((Map::new(), false));
     }
     let text =
-        fs::read_to_string(pfad).map_err(|e| format!("{} nicht lesbar: {e}", pfad.display()))?;
+        fs::read_to_string(pfad).map_err(|e| format!("{} unreadable: {e}", pfad.display()))?;
     if erlaube_leer && text.trim().is_empty() {
         return Ok((Map::new(), true));
     }
     let val: Value = serde_json::from_str(&text).map_err(|e| {
         format!(
-            "{} ist nicht parsebar ({e}) - nichts geaendert",
+            "{} cannot be parsed ({e}) - nothing changed",
             pfad.display()
         )
     })?;
     match val {
         Value::Object(map) => Ok((map, true)),
         _ => Err(format!(
-            "{} enthaelt kein JSON-Objekt - Abbruch",
+            "{} does not contain a JSON object - aborting",
             pfad.display()
         )),
     }
@@ -240,7 +240,7 @@ pub(crate) fn run_mit_timeout(
     }
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Start {} fehlgeschlagen: {e}", prog.display()))?;
+        .map_err(|e| format!("Failed to start {}: {e}", prog.display()))?;
 
     // Pipes waehrend des Wartens leeren: sonst blockiert ein Kind, dessen
     // Ausgabe die Pipe-Kapazitaet uebersteigt, bis zum Zeitlimit.
@@ -258,11 +258,11 @@ pub(crate) fn run_mit_timeout(
                 if start.elapsed() > timeout {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(format!("Zeitlimit ({}s) ueberschritten", timeout.as_secs()));
+                    return Err(format!("Timeout ({}s) exceeded", timeout.as_secs()));
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
-            Err(e) => return Err(format!("try_wait fehlgeschlagen: {e}")),
+            Err(e) => return Err(format!("try_wait failed: {e}")),
         }
     }
 }
@@ -292,7 +292,7 @@ pub fn bootstrap(
 ) -> Result<i32, Fehler> {
     if !matches!(profil, "desktop" | "server") {
         return Err(Fehler::Bedienung(format!(
-            "Unbekanntes Profil: {profil} (erlaubt: desktop, server)"
+            "Unknown profile: {profil} (allowed: desktop, server)"
         )));
     }
     let home = home_dir()?;
@@ -300,7 +300,7 @@ pub fn bootstrap(
     let repo_root = repo_root_fuer(&env_dir);
 
     let konfig = crate::konfig::konfig_verzeichnis()
-        .ok_or_else(|| Fehler::Bedienung("Konfigurationsordner unbekannt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("Configuration directory unknown".to_owned()))?;
     fs::create_dir_all(&konfig)?;
     let _ = fs::set_permissions(&konfig, fs::Permissions::from_mode(0o700));
     atomar_schreiben_modus(
@@ -309,7 +309,7 @@ pub fn bootstrap(
         0o600,
     )?;
     println!(
-        "Profil:  {} = {profil}",
+        "Profile: {} = {profil}",
         mit_tilde(&konfig.join("profile"), &home)
     );
 

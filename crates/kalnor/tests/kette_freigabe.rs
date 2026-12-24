@@ -250,7 +250,7 @@ fn pruefe_folgelauf_ohne_grant(w: &Welt, port: u16, reserviert: bool) {
             let grund = if reserviert && zugriff == "write" {
                 "reserved"
             } else {
-                "Schrittfreigabe"
+                "step approval"
             };
             assert_eq!(
                 o.status.code(),
@@ -459,7 +459,7 @@ fn abgelehnte_freigaben_enden_mit_exit_2_und_deutscher_meldung() {
         ]);
     let o = ausfuehren(b, None);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("nur 0 (stdin)"), "{}", text(&o));
+    assert!(text(&o).contains("only supports 0 (stdin)"), "{}", text(&o));
 
     // Tote Kette (Owner-Datei fehlt), Abbruch, veraltete Epoche: je eine neue Freigabe.
     let neue = |schritt: &str, epoche: u64| FreigabeInhalt {
@@ -507,7 +507,7 @@ fn ohne_freigabe_oeffnet_kein_lauf_eine_ketten_arbeitskopie() {
         let o = ausfuehren(b, None);
         assert_ne!(o.status.code(), Some(0), "{zugriff}: {}", text(&o));
         assert!(
-            text(&o).contains("ungültige Session-ID"),
+            text(&o).contains("invalid session ID"),
             "{zugriff}: {}",
             text(&o)
         );

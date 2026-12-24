@@ -181,7 +181,7 @@ pub fn fremdbelegung_text(hw: &Hardware) -> Option<String> {
         .vram_belegt_mib
         .or_else(|| hw.vram_gesamt_mib.map(|g| g.saturating_sub(frei)))?;
     Some(format!(
-        "Andere Programme belegen gerade {} GiB, für Modelle bleiben etwa {} GiB.",
+        "Other programs are currently using {} GiB, leaving about {} GiB for models.",
         gib_text(belegt as f64),
         gib_text(budget_mib(hw)? as f64)
     ))
@@ -236,7 +236,7 @@ pub fn rechnen(
     let optionen = speicherwirksame_optionen(eingabe.extra_args);
     if !optionen.is_empty() {
         let text = format!(
-            "Nicht bewertbar: {} in extra_args ändert den Speicherbedarf, den Kalnor (noch) nicht einrechnet.",
+            "Cannot evaluate: {} in extra_args changes memory requirements that Kalnor does not yet account for.",
             optionen.join(", ")
         );
         return Err(NichtBewertbar {
@@ -251,7 +251,7 @@ pub fn rechnen(
             code: "cache_type_unrated",
             options: vec![feld.to_owned()],
             text: format!(
-                "Nicht bewertbar: {feld} {name:?} kennt der Rechenkern nicht (nur f16 und q8_0)."
+                "Cannot evaluate: estimator does not recognize {feld} {name:?} (only f16 and q8_0)."
             ),
         }),
     };
@@ -261,7 +261,7 @@ pub fn rechnen(
         return Err(NichtBewertbar {
             code: "cache_type_unrated",
             options: vec!["cache_type_v".to_owned(), "flash_attn".to_owned()],
-            text: "Nicht bewertbar: ein quantisierter V-Cache braucht flash_attn.".to_owned(),
+            text: "Cannot evaluate: a quantized V cache requires flash_attn.".to_owned(),
         });
     }
     Ok(rechnen_mit_typen(hw, modell, eingabe, k, v))
@@ -288,7 +288,7 @@ pub(crate) fn rechnen_mit_typen(
     let (fit, gpu_layers, cpu_moe, vram, ram, budget) = match budget_mib(hw) {
         None => {
             grund.push(
-                "Keine GPU erkannt (nvidia-smi fehlt oder antwortet nicht): alles auf der CPU."
+                "No GPU detected (nvidia-smi missing or unresponsive): running everything on CPU."
                     .to_owned(),
             );
             let ram = gewichte + kv + entwurf_mib;
@@ -306,7 +306,7 @@ pub(crate) fn rechnen_mit_typen(
             if gewichte + kv <= verfuegbar {
                 // 1. Alles auf der GPU.
                 grund.push(format!(
-                    "Gewichte ({gewichte:.0} MiB) und KV-Cache ({kv:.0} MiB bei Kontext {ctx}) passen vollständig in den VRAM."
+                    "Weights ({gewichte:.0} MiB) and KV cache ({kv:.0} MiB at context {ctx}) fit completely in VRAM."
                 ));
                 (
                     Passung::FullGpu,
@@ -414,7 +414,7 @@ fn modell_und_kv_vorbereiten(
     grund: &mut Vec<String>,
 ) -> (u32, f64, f64, f64) {
     grund.push(format!(
-        "Modell: {} Schichten, {}{} Quantisierung {}, Datei {} GiB.",
+        "Model: {} layers, {}{} quantization {}, file {} GiB.",
         modell.schichten,
         if ist_moe {
             format!(
@@ -431,14 +431,12 @@ fn modell_und_kv_vorbereiten(
     let mut ctx = eingabe.ziel_ctx.max(1);
     if modell.kontext > 0 && u64::from(ctx) > modell.kontext {
         ctx = modell.kontext.min(u64::from(u32::MAX)) as u32;
-        grund.push(format!(
-            "Kontext auf die Grenze des Modells von {ctx} Tokens gekappt."
-        ));
+        grund.push(format!("Context capped to model limit of {ctx} tokens."));
     }
     let kv_je_schicht = kv_mib_gesamt(modell, k, v, ctx) / schichten as f64;
     let kv = kv_je_schicht * schichten as f64;
     grund.push(format!(
-        "KV-Cache etwa {} GiB bei Kontext {ctx} (K {}, V {}).",
+        "KV cache ~{} GiB at context {ctx} (K {}, V {}).",
         gib_text(kv),
         k.name(),
         v.name()
@@ -446,7 +444,7 @@ fn modell_und_kv_vorbereiten(
     let entwurf_mib = eingabe.entwurf.map_or(0.0, |d| {
         let gesamt = d.datei_bytes as f64 / MIB + kv_mib_gesamt(d, KvTyp::F16, KvTyp::F16, ctx);
         grund.push(format!(
-            "Entwurfsmodell: Gewichte und f16-KV-Cache etwa {} GiB im VRAM.",
+            "Draft model: weights and f16 KV cache ~{} GiB in VRAM.",
             gib_text(gesamt)
         ));
         gesamt
@@ -464,14 +462,14 @@ fn vram_budget_pruefen(
         grund.push(satz);
     }
     grund.push(format!(
-        "VRAM frei {} MiB (gesamt {} MiB), davon {PUFFER_MIB} MiB Puffer abgezogen.",
+        "Free VRAM {} MiB (total {} MiB), minus {PUFFER_MIB} MiB buffer.",
         hw.vram_frei_mib.unwrap_or(0),
         hw.vram_gesamt_mib.unwrap_or(0)
     ));
     let budget = budget_voll as f64;
     if entwurf_mib > budget {
         grund.push(
-            "Das Entwurfsmodell allein braucht mehr als das VRAM-Budget; für das Hauptmodell bleibt nichts."
+            "The draft model alone exceeds the VRAM budget; nothing remains for the main model."
                 .to_owned(),
         );
         0.0
@@ -499,9 +497,9 @@ fn rechne_dicht_offload(
         .max(0.0)
         .min(schichten as f64) as u64;
     grund.push(format!(
-        "Dichtes Modell passt nicht ganz in den VRAM: {n} von {modell_schichten} Schichten auf die GPU \
-         (je Schicht etwa {je_schicht:.0} MiB Gewicht plus {kv_je_schicht:.0} MiB KV-Cache bei Kontext {ctx}), \
-         der Rest läuft auf der CPU und ist deutlich langsamer."
+        "Dense model does not fit completely in VRAM: {n} of {modell_schichten} layers on GPU \
+         (~{je_schicht:.0} MiB weights plus {kv_je_schicht:.0} MiB KV cache per layer at context {ctx}), \
+         the rest runs on CPU and is significantly slower."
     ));
     let im_ram = (gewichte - n as f64 * je_schicht) + kv_je_schicht * (schichten - n) as f64;
     let reicht = hw.ram_verfuegbar_mib == 0 || im_ram <= ram_grenze;
@@ -522,12 +520,12 @@ fn rechne_dicht_offload(
 fn schreibe_ram_satz(hw: &Hardware, ram: f64, reicht: bool, grund: &mut Vec<String>) {
     if reicht {
         grund.push(format!(
-            "RAM reicht ({} MiB verfügbar, etwa {ram:.0} MiB nötig); {} Threads vorhanden.",
+            "RAM is sufficient ({} MiB available, ~{ram:.0} MiB required); {} threads available.",
             hw.ram_verfuegbar_mib, hw.threads
         ));
     } else {
         grund.push(format!(
-            "Warnung: etwa {ram:.0} MiB landen im RAM, verfügbar sind {} MiB (höchstens 80 % davon werden eingeplant).",
+            "Warning: ~{ram:.0} MiB will be placed in RAM, {} MiB available (at most 80% is budgeted).",
             hw.ram_verfuegbar_mib
         ));
     }
@@ -557,9 +555,9 @@ fn rechne_moe_offload(
         .min(schichten as f64) as u32;
     let im_ram = f64::from(n) * experten_je_schicht;
     grund.push(format!(
-        "MoE-Modell passt nicht ganz in den VRAM (fehlen {fehlt:.0} MiB bei Kontext {ctx}): \
-         Experten der ersten {n} Schichten (etwa {im_ram:.0} MiB) bleiben im RAM, alle Schichten \
-         auf der GPU (cpu_moe {n})."
+        "MoE model does not fit completely in VRAM (short by {fehlt:.0} MiB at context {ctx}): \
+         experts of the first {n} layers (~{im_ram:.0} MiB) stay in RAM, all layers \
+         on GPU (cpu_moe {n})."
     ));
     let rest_vram = gewichte + kv - im_ram;
     let vram_knapp = u64::from(n) >= schichten && rest_vram > verfuegbar;
@@ -586,9 +584,9 @@ fn rechne_moe_offload(
             };
         if gpu_n >= 1 && ram_reicht(im_ram_gesamt) {
             grund.push(format!(
-                "3-Tier-MoE-Aufteilung: Auch mit --n-cpu-moe {n} (alle Experten im RAM) überschreiten \
-                 restliche Schichten und KV-Cache den freien VRAM; lege {gpu_n} von {schichten} Schichten \
-                 auf die GPU und den Rest ins RAM (optional --draft-model oder strata für MoE-Offload)."
+                "3-tier MoE split: even with --n-cpu-moe {n} (all experts in RAM), \
+                 remaining layers and KV cache exceed free VRAM; place {gpu_n} of {schichten} layers \
+                 on GPU and the rest in RAM (optionally --draft-model or strata for MoE offload)."
             ));
             schreibe_ram_satz(hw, im_ram_gesamt, true, grund);
             return (
@@ -600,7 +598,7 @@ fn rechne_moe_offload(
             );
         }
         grund.push(
-            "Auch mit allen Experten und Teil-Schichten im RAM wird der Speicher knapp; Kontext verkleinern."
+            "Memory is still tight even with all experts and partial layers in RAM; reduce context."
                 .to_owned(),
         );
         schreibe_ram_satz(hw, im_ram_gesamt, ram_reicht(im_ram_gesamt), grund);
@@ -711,7 +709,7 @@ mod tests {
         assert_eq!(r.budget_mib, Some(10_000 - PUFFER_MIB));
         assert_eq!(r.basis, "estimate");
         assert!(r.vram_mib <= r.budget_mib.unwrap());
-        assert!(r.reasons.iter().any(|z| z.starts_with("Andere Programme")));
+        assert!(r.reasons.iter().any(|z| z.starts_with("Other programs")));
     }
 
     #[test]
@@ -726,7 +724,7 @@ mod tests {
         kurz.kontext = 8192;
         let r = rechnen(&h, &kurz, &ein(32768, "f16", "f16")).unwrap();
         assert_eq!(r.ctx, 8192);
-        assert!(r.reasons.iter().any(|z| z.contains("gekappt")));
+        assert!(r.reasons.iter().any(|z| z.contains("capped")));
     }
 
     #[test]
@@ -877,11 +875,7 @@ mod tests {
             "{} {erwartet}",
             r.ram_mib
         );
-        assert!(
-            r.reasons
-                .iter()
-                .any(|z| z.contains("Schichten auf die GPU"))
-        );
+        assert!(r.reasons.iter().any(|z| z.contains("layers on GPU")));
     }
 
     #[test]
@@ -892,13 +886,13 @@ mod tests {
         assert_eq!(r.gpu_layers, serde_json::json!(0));
         assert_eq!(r.budget_mib, None);
         assert!(r.ram_mib >= r.weights_mib + r.kv_mib);
-        assert!(r.reasons.iter().any(|z| z.contains("Keine GPU")));
+        assert!(r.reasons.iter().any(|z| z.contains("No GPU")));
         // 80 % von 9000 sind 7200: 8 GiB Gewichte passen nicht mehr.
         let mut knapp = hw(None);
         knapp.ram_verfuegbar_mib = 9_000;
         let r = rechnen(&knapp, &m, &ein(16384, "f16", "f16")).unwrap();
         assert_eq!(r.fit, Passung::TooLarge);
-        assert!(r.reasons.iter().any(|z| z.starts_with("Warnung")));
+        assert!(r.reasons.iter().any(|z| z.starts_with("Warning")));
     }
 
     #[test]
@@ -907,7 +901,7 @@ mod tests {
         knapp.ram_verfuegbar_mib = 1_000;
         let r = rechnen(&knapp, &modell(0, 60, 40.0), &ein(32768, "f16", "f16")).unwrap();
         assert_eq!(r.fit, Passung::TooLarge);
-        assert!(r.reasons.iter().any(|z| z.starts_with("Warnung")));
+        assert!(r.reasons.iter().any(|z| z.starts_with("Warning")));
     }
 
     #[test]
@@ -962,11 +956,7 @@ mod tests {
         )
         .unwrap();
         assert_ne!(r.fit, Passung::FullGpu);
-        assert!(
-            r.reasons
-                .iter()
-                .any(|z| z.contains("Entwurfsmodell allein"))
-        );
+        assert!(r.reasons.iter().any(|z| z.contains("draft model alone")));
     }
 
     #[test]
@@ -975,7 +965,7 @@ mod tests {
         let t = fremdbelegung_text(&h).unwrap();
         assert_eq!(
             t,
-            "Andere Programme belegen gerade 2,3 GiB, für Modelle bleiben etwa 8,2 GiB."
+            "Other programs are currently using 2,3 GiB, leaving about 8,2 GiB for models."
         );
         assert_eq!(fremdbelegung_text(&hw(None)), None);
     }

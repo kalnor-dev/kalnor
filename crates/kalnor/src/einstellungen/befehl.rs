@@ -28,12 +28,12 @@ fn bestaetigung_pruefen(befehl: &str, yes: bool, json: bool) -> Result<(), Fehle
         return Ok(());
     }
     Err(bedienung(format!(
-        "{befehl}: ohne Terminal braucht der Befehl --yes (übernehmen) oder --json (nur den Plan ausgeben)"
+        "{befehl}: without a terminal, pass --yes (apply) or --json (print plan only)"
     )))
 }
 
 fn frage_ja() -> bool {
-    print!("Übernehmen? [j/N] ");
+    print!("Apply? [y/N] ");
     let _ = std::io::stdout().flush();
     let mut zeile = String::new();
     if std::io::stdin().lock().read_line(&mut zeile).is_err() {
@@ -47,18 +47,18 @@ fn frage_ja() -> bool {
 
 fn ergebnis_text(u: &Uebernommen) -> String {
     if u.keine_aenderung {
-        return "keine Änderung: die Datei bleibt unverändert, nichts im Verlauf.".to_owned();
+        return "no change: file remains unchanged, nothing added to history.".to_owned();
     }
     let mut t = format!(
-        "übernommen: {} ({} Eintrag{}); ein laufender verwalteter Server bekommt die neuen Werte erst beim nächsten Start. Zurücknehmen: kalnor settings undo {}",
+        "applied: {} ({} entr{}); a running managed server will pick up the new values on next restart. Undo: kalnor settings undo {}",
         u.change_id,
         u.felder.len(),
-        if u.felder.len() == 1 { "" } else { "e" },
+        if u.felder.len() == 1 { "y" } else { "ies" },
         u.change_id
     );
     if u.followup_failed {
         t = format!(
-            "Übernommen, Nachbereitung fehlgeschlagen; wird beim nächsten Zugriff nachgeholt. ({})",
+            "Applied, post-processing failed; will be retried on next access. ({})",
             u.change_id
         );
     }
@@ -73,7 +73,7 @@ pub fn plan_uebernehmen(plan: &Plan, yes: bool) -> Result<i32, Fehler> {
     print!("{}", plan.text());
     if !yes && !frage_ja() {
         println!(
-            "Abgebrochen, nichts geändert. Plan {} bleibt 60 Minuten gültig.",
+            "Cancelled, nothing changed. Plan {} remains valid for 60 minutes.",
             plan.plan_id
         );
         return Ok(1);
@@ -201,11 +201,8 @@ fn art_text(zeile: &Value) -> String {
     match zeile["kind"].as_str().unwrap_or_default() {
         "adopt" => "Erkannte Server eingetragen".to_owned(),
         "optimize" => "Optimieren".to_owned(),
-        "undo" => format!(
-            "Zurückgenommen ({})",
-            zeile["undoes"].as_str().unwrap_or("?")
-        ),
-        _ => "Direkt geändert".to_owned(),
+        "undo" => format!("Reverted ({})", zeile["undoes"].as_str().unwrap_or("?")),
+        _ => "Modified directly".to_owned(),
     }
 }
 
@@ -264,7 +261,7 @@ pub fn history(args: &SettingsHistoryArgs) -> Result<i32, Fehler> {
     }
     let zeilen = j["history"].as_array().cloned().unwrap_or_default();
     if zeilen.is_empty() {
-        println!("Noch keine Änderungen.");
+        println!("No changes yet.");
     }
     for z in &zeilen {
         let felder: Vec<&str> = z["fields"]
@@ -282,11 +279,9 @@ pub fn history(args: &SettingsHistoryArgs) -> Result<i32, Fehler> {
             sicher(&felder.join(", "))
         );
         match z["reason"].as_str() {
-            Some("backup_pruned") => {
-                zeile.push_str("  [Sicherung entfernt, nicht mehr zurücknehmbar]")
-            }
+            Some("backup_pruned") => zeile.push_str("  [backup pruned, cannot be undone]"),
             Some("recovered_unknown") => {
-                zeile.push_str("  [nach Absturz nachgetragen, nicht zurücknehmbar]")
+                zeile.push_str("  [reconciled after crash, cannot be undone]")
             }
             _ => {}
         }

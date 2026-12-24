@@ -833,7 +833,7 @@ pub fn ausfuehren(print_only: bool, env_dir_override: Option<&Path>) -> Result<i
     let daten = sammeln(&env_dir, &home);
     if print_only {
         let out = serde_json::to_string_pretty(&daten)
-            .map_err(|e| Fehler::Bedienung(format!("JSON-Ausgabe: {e}")))?;
+            .map_err(|e| Fehler::Bedienung(format!("JSON output: {e}")))?;
         println!("{out}");
         return Ok(0);
     }

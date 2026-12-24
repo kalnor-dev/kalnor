@@ -256,7 +256,7 @@ fn uebernehmen_ueber_den_schreiber_dann_passt_es_und_zuruecknehmen_stellt_bytes_
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let t = text(&o);
     assert!(
-        t.contains("Optimieren (Ausgewogen)") && t.contains("Schätzung"),
+        t.contains("Optimieren (Ausgewogen)") && t.contains("Estimate"),
         "{t}"
     );
     assert!(t.contains("c-0001"), "{t}");

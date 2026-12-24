@@ -50,7 +50,7 @@ impl PcmAufnahme {
             .kind
             .stdout
             .take()
-            .ok_or_else(|| io::Error::other("Aufnahmekanal fehlt"))?;
+            .ok_or_else(|| io::Error::other("Recording channel missing"))?;
         aufnahme.leser = Some(
             thread::Builder::new()
                 .name("diktat-aufnahme".into())
@@ -83,11 +83,10 @@ impl PcmAufnahme {
             .take()
             .and_then(|l| l.join().ok())
             .and_then(Result::ok)
-            .ok_or("Das Mikrofonsignal konnte nicht gelesen werden.")?;
+            .ok_or("Could not read microphone signal.")?;
         if status.is_some_and(|s| !s.success()) && daten.len() < MAX_PCM_BYTES {
             return Err(
-                "PipeWire konnte das Mikrofon nicht aufnehmen. Prüfe Quelle und Berechtigung."
-                    .into(),
+                "PipeWire could not record the microphone. Check source and permissions.".into(),
             );
         }
         Ok(daten)
@@ -138,7 +137,7 @@ impl Phase {
                 let _ = aus.send(text);
             }) {
             Ok(_) => Self::Erkennung(Erkennung { ergebnis, abbruch }),
-            Err(_) => Self::Fertig(Err("Die Spracherkennung konnte nicht starten.".into())),
+            Err(_) => Self::Fertig(Err("Could not start speech recognition.".into())),
         };
     }
 
@@ -146,15 +145,13 @@ impl Phase {
         match self {
             Self::Aufnahme(aufnahme) => match aufnahme.zustand() {
                 Ok(status) if status.is_some() || aufnahme.am_limit() => self.erkennen(status),
-                Err(_) => {
-                    *self = Self::Fertig(Err("Die Mikrofonaufnahme wurde unterbrochen.".into()))
-                }
+                Err(_) => *self = Self::Fertig(Err("Microphone recording was interrupted.".into())),
                 Ok(_) => {}
             },
             Self::Erkennung(lauf) => match lauf.ergebnis.try_recv() {
                 Ok(text) => *self = Self::Fertig(text),
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    *self = Self::Fertig(Err("Die Spracherkennung wurde unterbrochen.".into()));
+                    *self = Self::Fertig(Err("Speech recognition was interrupted.".into()));
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             },
@@ -173,7 +170,9 @@ impl Diktat {
                 cmd.args(["--rate", "16000", "--channels", "1", "--format", "s16", "-"]);
                 *phase = match PcmAufnahme::starten(cmd) {
                     Ok(aufnahme) => Phase::Aufnahme(aufnahme),
-                    Err(_) => Phase::Fertig(Err("Mikrofon nicht verfügbar. Für die Terminalaufnahme wird pw-record benötigt.".into())),
+                    Err(_) => Phase::Fertig(Err(
+                        "Microphone unavailable. Terminal recording requires pw-record.".into(),
+                    )),
                 };
             }
             Phase::Aufnahme(ref mut aufnahme) => {
@@ -188,7 +187,7 @@ impl Diktat {
     pub(super) fn status(&self) -> Option<String> {
         match *self.0.lock().unwrap_or_else(|e| e.into_inner()) {
             Phase::Aufnahme(_) => Some("Mikrofon an · F4 beenden · Esc verwerfen".into()),
-            Phase::Erkennung(_) => Some("Sprache wird erkannt …".into()),
+            Phase::Erkennung(_) => Some("Recognizing speech...".into()),
             _ => None,
         }
     }

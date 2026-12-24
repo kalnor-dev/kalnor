@@ -31,21 +31,24 @@ impl JobBudget {
         };
         let grenze =
             budget_pruefen(roh.to_str().and_then(|s| s.parse().ok()).ok_or_else(|| {
-                Fehler::Bedienung("schedule: ungültiges Budget im Kindprozess".to_owned())
+                Fehler::Bedienung("schedule: invalid budget in child process".to_owned())
             })?)?;
         if router::kostenart(backend) == "local" {
             return Ok(None);
         }
         let politik = router_kontext::politik_laden().map_err(Fehler::Bedienung)?;
         let preise = konfig::preise_geladen()?;
-        let schaetzung = router::profil_schaetzung(
-            &preise, &politik.schaetzprofil().implement, backend, modell,
-        ).ok_or_else(|| Fehler::Bedienung(
-            "unknown_cost: Für den Zeitplan ist ein festes Modell mit bekanntem Listenpreis erforderlich.".to_owned()
-        ))?;
+        let schaetzung =
+            router::profil_schaetzung(&preise, &politik.schaetzprofil().implement, backend, modell)
+                .ok_or_else(|| {
+                    Fehler::Bedienung(
+                        "unknown_cost: schedule requires a fixed model with a known list price."
+                            .to_owned(),
+                    )
+                })?;
         if schaetzung > grenze {
             return Err(Fehler::Bedienung(format!(
-                "budget: Schätzung {schaetzung} Mikro-USD überschreitet das Jobbudget von {grenze} Mikro-USD."
+                "budget: estimate {schaetzung} micro-USD exceeds job budget of {grenze} micro-USD."
             )));
         }
         Ok(Some(Self { grenze, preise }))
@@ -68,11 +71,13 @@ impl JobBudget {
         if kosten.equiv_unbekannt
             || (abgeschlossen && !ev.iter().any(|e| matches!(e.payload, Payload::Usage(_))))
         {
-            return Err("unknown_cost: API-Gegenwert des geplanten Laufs unbekannt.".to_owned());
+            return Err(
+                "unknown_cost: API-equivalent cost of scheduled run is unknown.".to_owned(),
+            );
         }
         if kosten.equiv > self.grenze {
             return Err(format!(
-                "budget: Verbrauch {} Mikro-USD überschreitet das Jobbudget von {} Mikro-USD.",
+                "budget: usage {} micro-USD exceeds job budget of {} micro-USD.",
                 kosten.equiv, self.grenze
             ));
         }
@@ -103,7 +108,7 @@ pub(crate) fn cli_mit_budget<T, E: std::fmt::Display>(
                 {
                     let pruefung = ledger
                         .ereignisse(run)
-                        .map_err(|_| "unknown_cost: Ledger nicht lesbar.".to_owned())
+                        .map_err(|_| "unknown_cost: ledger is unreadable.".to_owned())
                         .and_then(|ev| budget.pruefen(&ev, false));
                     if let Err(grund) = pruefung {
                         abbruch.ausloesen();
@@ -112,12 +117,12 @@ pub(crate) fn cli_mit_budget<T, E: std::fmt::Display>(
                 }
                 Ok(())
             })
-            .map_err(|e| format!("schedule: Budgetprüfung nicht startbar: {e}"))?;
+            .map_err(|e| format!("schedule: failed to start budget check: {e}"))?;
         let ergebnis = ausfuehren();
         drop(ende);
         wache
             .join()
-            .map_err(|_| "schedule: Budgetprüfung abgebrochen".to_owned())??;
+            .map_err(|_| "schedule: budget check aborted".to_owned())??;
         ergebnis
     })
 }

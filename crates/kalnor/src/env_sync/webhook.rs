@@ -21,7 +21,7 @@ pub(super) fn ausfuehren() -> Result<i32, Fehler> {
         .filter(|p| p.symlink_metadata().is_ok_and(|m| m.is_dir()))
         .and_then(|k| lese_env_datei(&k.join("mcp.env")).remove("HA_MCP_URL"))
         .filter(|url| kalnor_provider::externe_url_pruefen(url, true).is_ok())
-        .ok_or_else(|| Fehler::Bedienung("HA_MCP_URL fehlt oder ist ungueltig".into()))?;
+        .ok_or_else(|| Fehler::Bedienung("HA_MCP_URL is missing or invalid".into()))?;
     let mut geheim = vec![("HA_MCP_URL".into(), url.clone())];
     if let Some((_, rest)) = url.split_once("/webhook/")
         && let Some(token) = rest.split(['/', '?', '#']).next()
@@ -47,16 +47,14 @@ pub(super) fn ausfuehren() -> Result<i32, Fehler> {
             msg.get("id").is_some(),
             Duration::from_secs(60),
         )
-        .map_err(|_| {
-            Fehler::Bedienung("MCP-Webhook nicht erreichbar oder ungueltige Antwort".into())
-        })?;
+        .map_err(|_| Fehler::Bedienung("MCP webhook unreachable or invalid response".into()))?;
         if neue_session.is_some() {
             session = neue_session;
         }
         if let Some(antwort) = antwort {
             if antwort.get("id") != msg.get("id") || antwort["jsonrpc"] != "2.0" {
                 return Err(Fehler::Bedienung(
-                    "MCP-Antwort passt nicht zur Anfrage".into(),
+                    "MCP response does not match request".into(),
                 ));
             }
             if msg["method"] == "initialize"
@@ -85,20 +83,18 @@ fn nachricht(eingabe: &mut impl BufRead) -> Result<Option<(String, Value)>, Fehl
         return Ok(None);
     }
     if text.pop() != Some('\n') {
-        return Err(Fehler::Bedienung(
-            "MCP-Zeile zu lang oder unvollstaendig".into(),
-        ));
+        return Err(Fehler::Bedienung("MCP line too long or incomplete".into()));
     }
     if text.ends_with('\r') {
         text.pop();
     }
     if text.len() > NACHRICHT_MAX {
-        return Err(Fehler::Bedienung("MCP-Zeile zu lang".into()));
+        return Err(Fehler::Bedienung("MCP line too long".into()));
     }
-    let msg: Value = serde_json::from_str(&text)
-        .map_err(|_| Fehler::Bedienung("Ungueltige MCP-Nachricht".into()))?;
+    let msg: Value =
+        serde_json::from_str(&text).map_err(|_| Fehler::Bedienung("Invalid MCP message".into()))?;
     if msg["jsonrpc"] != "2.0" || !msg["method"].is_string() {
-        return Err(Fehler::Bedienung("Ungueltige MCP-Anfrage".into()));
+        return Err(Fehler::Bedienung("Invalid MCP request".into()));
     }
     Ok(Some((text, msg)))
 }

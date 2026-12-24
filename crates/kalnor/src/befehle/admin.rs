@@ -22,7 +22,7 @@ pub fn provider(args: crate::cli::ProviderArgs) -> Result<i32, Fehler> {
                     println!("{}", pruefung_fehler_json(&text));
                 } else {
                     println!(
-                        "Registry: FEHLER {}\nErgebnis: nicht in Ordnung",
+                        "Registry: ERROR {}\nResult: not ok",
                         crate::terminal::meldung_sicher(&text)
                     );
                 }
@@ -54,7 +54,7 @@ pub fn provider(args: crate::cli::ProviderArgs) -> Result<i32, Fehler> {
                     .map(|e| e.anbieter.id.as_str())
                     .collect();
                 return Err(Fehler::Bedienung(format!(
-                    "provider show: unbekannter Anbieter (bekannt: {})",
+                    "provider show: unknown provider (known: {})",
                     bekannt.join(", ")
                 )));
             }
@@ -105,7 +105,7 @@ pub fn settings(args: crate::cli::SettingsArgs) -> Result<i32, Fehler> {
         Some(SettingsBefehl::Help(hilfe)) => {
             let unbekannt = || {
                 Fehler::Bedienung(format!(
-                    "settings help: unbekanntes Backend (bekannt: {})",
+                    "settings help: unknown backend (known: {})",
                     uebersicht::hilfe_namen().join(", ")
                 ))
             };
@@ -139,7 +139,7 @@ pub fn settings(args: crate::cli::SettingsArgs) -> Result<i32, Fehler> {
         Some(SettingsBefehl::Check(check)) => {
             if !uebersicht::backend_bekannt(&check.backend) {
                 return Err(Fehler::Bedienung(format!(
-                    "settings check: unbekanntes Backend (bekannt: {})",
+                    "settings check: unknown backend (known: {})",
                     uebersicht::hilfe_namen().join(", ")
                 )));
             }
@@ -223,7 +223,7 @@ pub(crate) fn kontingent_werte_text(werte: &serde_json::Value, jetzt: u64) -> St
     kontingent_guthaben_anhaengen(werte, &mut teile);
     kontingent_server_anhaengen(werte, &mut teile);
     if teile.is_empty() {
-        "keine Werte".to_owned()
+        "no values".to_owned()
     } else {
         teile.join(", ")
     }
@@ -242,7 +242,7 @@ fn kontingent_reset_text(wert: Option<&serde_json::Value>, jetzt: u64) -> String
             }
         }
         Some(_) => "Reset vorbei".to_owned(),
-        None => "Reset unbekannt".to_owned(),
+        None => "Reset unknown".to_owned(),
     }
 }
 
@@ -253,7 +253,7 @@ fn kontingent_betrag_text(wert: Option<&serde_json::Value>, waehrung: &str) -> S
             mikro / 1_000_000,
             (mikro % 1_000_000) / 10_000
         ),
-        None => format!("unbekannt {waehrung}"),
+        None => format!("unknown {waehrung}"),
     }
 }
 
@@ -370,9 +370,9 @@ fn kontingent_server_anhaengen(werte: &serde_json::Value, teile: &mut Vec<String
                     .get("loaded")
                     .and_then(Value::as_array)
                     .map_or(0, Vec::len);
-                teile.push(format!("{name}: erreichbar, {geladen} geladen"));
+                teile.push(format!("{name}: reachable, {geladen} loaded"));
             } else {
-                teile.push(format!("{name}: nicht erreichbar"));
+                teile.push(format!("{name}: unreachable"));
             }
         }
     } else if werte.get("reachable").and_then(Value::as_bool) == Some(true) {
@@ -380,7 +380,7 @@ fn kontingent_server_anhaengen(werte: &serde_json::Value, teile: &mut Vec<String
             .get("models")
             .and_then(Value::as_array)
             .map_or(0, Vec::len);
-        teile.push(format!("erreichbar, {anzahl} Modell(e) geladen"));
+        teile.push(format!("reachable, {anzahl} model(s) loaded"));
     }
 }
 
@@ -414,7 +414,7 @@ pub fn local(args: crate::cli::LocalArgs) -> Result<i32, Fehler> {
             if let Some(verwaltet) = neu.verwaltet.verwaltet()? {
                 if neu.kind.as_deref().is_some_and(|art| art != "llamacpp") {
                     return Err(Fehler::Bedienung(
-                        "local add: --model gibt es nur mit --kind llamacpp".to_owned(),
+                        "local add: --model is only available with --kind llamacpp".to_owned(),
                     ));
                 }
                 if lokal::startliste_noetig() {
@@ -467,7 +467,7 @@ pub fn local(args: crate::cli::LocalArgs) -> Result<i32, Fehler> {
                 println!("local: {} entfernt", weg.name);
             } else {
                 return Err(Fehler::Bedienung(format!(
-                    "local: Server {} nicht in {}",
+                    "local: server {} not in {}",
                     weg.name,
                     lokal::DATEI
                 )));
@@ -521,12 +521,12 @@ fn usage_import(a: crate::cli::UsageImportArgs) -> Result<i32, Fehler> {
     } else {
         println!("Maschine: {}", ergebnis.machine);
         println!(
-            "Zeilen: {} gelesen, {} gespeichert (je Agent, Tag und Modell)",
+            "Rows: {} read, {} saved (per agent, day, and model)",
             crate::bericht::zahl_de(ergebnis.rows),
             crate::bericht::zahl_de(ergebnis.stored_rows)
         );
         println!(
-            "Zeitraum: {} bis {}",
+            "Period: {} to {}",
             tag_de(&ergebnis.from),
             tag_de(&ergebnis.to)
         );
@@ -553,11 +553,11 @@ fn usage_archive(a: crate::cli::UsageArchiveArgs) -> Result<i32, Fehler> {
             serde_json::to_string(&serde_json::json!({"machines": liste}))?
         );
     } else if liste.is_empty() {
-        println!("Kein Archiv importiert.");
+        println!("No archive imported.");
     } else {
         for m in &liste {
             println!(
-                "{}  {} bis {}  {} Zeilen  importiert {}",
+                "{}  {} to {}  {} rows  imported {}",
                 m.machine,
                 tag_de(&m.from),
                 tag_de(&m.to),
@@ -573,24 +573,24 @@ fn usage_forget(a: crate::cli::UsageForgetArgs) -> Result<i32, Fehler> {
     use crate::verbrauch_archiv as archiv;
     let index = usage_index()?;
     if !archiv::maschinenname_gueltig(&a.maschine) {
-        return Err(usage_fehler("Maschinenname ungültig".to_owned()));
+        return Err(usage_fehler("Invalid machine name".to_owned()));
     }
     if !a.yes {
         return Err(usage_fehler(format!(
-            "Archivzeilen von {} werden dauerhaft entfernt; zur Bestätigung --yes angeben",
+            "Archive rows for {} will be permanently removed; pass --yes to confirm",
             a.maschine
         )));
     }
     if !index.is_file() {
         return Err(usage_fehler(format!(
-            "Maschine {} nicht im Archiv",
+            "Machine {} not in archive",
             a.maschine
         )));
     }
     let mut idx = crate::extern_verbrauch::ExternIndex::oeffnen(&index).map_err(usage_fehler)?;
     if idx.archiv_entfernen(&a.maschine).map_err(usage_fehler)? == 0 {
         return Err(usage_fehler(format!(
-            "Maschine {} nicht im Archiv",
+            "Machine {} not in archive",
             a.maschine
         )));
     }
@@ -604,7 +604,7 @@ fn usage_sync(a: crate::cli::UsageSyncArgs) -> Result<i32, Fehler> {
             let machine_id = match maschine {
                 Some(m) => {
                     if !crate::usage_sync::maschine_gueltig(&m) {
-                        return Err(usage_fehler(format!("Maschinenname ungültig: {m}")));
+                        return Err(usage_fehler(format!("Invalid machine name: {m}")));
                     }
                     m
                 }
@@ -625,13 +625,13 @@ fn usage_sync(a: crate::cli::UsageSyncArgs) -> Result<i32, Fehler> {
                 .map_err(usage_fehler)?
                 .ok_or_else(|| {
                     usage_fehler(
-                        "Kein `usage_sync` in `sources.json` konfiguriert und kein `--path` angegeben"
+                        "No `usage_sync` configured in `sources.json` and no `--path` provided"
                             .to_owned(),
                     )
                 })?;
             if let Some(m) = maschine {
                 if !crate::usage_sync::maschine_gueltig(&m) {
-                    return Err(usage_fehler(format!("Maschinenname ungültig: {m}")));
+                    return Err(usage_fehler(format!("Invalid machine name: {m}")));
                 }
                 cfg.machine_id = m;
             }
@@ -652,7 +652,7 @@ fn usage_sync(a: crate::cli::UsageSyncArgs) -> Result<i32, Fehler> {
         println!("{}", serde_json::to_string(&ergebnis)?);
     } else {
         println!(
-            "usage sync ({}): {} Zeilen in {} Datei(en) exportiert; {} fremde Maschine(n) ({} Zeilen) importiert",
+            "usage sync ({}): exported {} rows in {} file(s); imported {} remote machine(s) ({} rows)",
             ergebnis.machine,
             ergebnis.exported_rows,
             ergebnis.exported_files,
@@ -675,7 +675,7 @@ fn usage_import_ledger(a: crate::cli::UsageImportLedgerArgs) -> Result<i32, Fehl
         println!("{}", serde_json::to_string(&ergebnis)?);
     } else {
         println!(
-            "usage import-ledger ({}): {} Anfragen ({} Tageszeilen, {} bis {}) ins Verbrauchsarchiv übernommen",
+            "usage import-ledger ({}): imported {} requests ({} daily rows, {} to {}) into usage archive",
             ergebnis.machine,
             crate::bericht::zahl_de(ergebnis.requests),
             crate::bericht::zahl_de(ergebnis.stored_rows),
@@ -700,16 +700,16 @@ pub(super) fn kontingent_zeile_ausgeben(
     jetzt: u64,
 ) {
     let status = match eintrag.status.as_str() {
-        "ok" => "verfügbar",
+        "ok" => "available",
         "low" => "knapp",
         "empty" => "leer",
-        "exhausted" => "ausgeschöpft",
+        "exhausted" => "exhausted",
         _ => "unbekannt",
     };
     let alter = eintrag
         .age_seconds
         .map(|sekunden| format!("{sekunden} s alt"))
-        .unwrap_or_else(|| "Alter unbekannt".to_owned());
+        .unwrap_or_else(|| "age unknown".to_owned());
     let grund = eintrag
         .error
         .as_deref()

@@ -67,7 +67,7 @@ pub fn letzter_im_ordner(ledger: &SqliteLedger, cwd: &Path) -> Result<RunId, Str
     }
     bester
         .map(|(_, id)| id)
-        .ok_or_else(|| format!("Keine Unterhaltung in {} gefunden.", cwd.display()))
+        .ok_or_else(|| format!("No conversation found in {}.", cwd.display()))
 }
 
 /// Eine sichtbare Zeile der numerischen Laufauswahl.
@@ -133,7 +133,7 @@ pub(super) fn laufliste(
 pub fn laden(ledger: &SqliteLedger, daten: &Path, start: &RunId) -> Result<Fortsetzung, String> {
     ledger
         .zustand(start)
-        .map_err(|_| format!("Lauf {start} ist unbekannt."))?;
+        .map_err(|_| format!("Run {start} is unknown."))?;
     let spitze = crate::unterhaltung::Zweige::laden(ledger)
         .and_then(|zweige| zweige.spitze(start))
         .map_err(|fehler| fehler.to_string())?;
@@ -142,7 +142,7 @@ pub fn laden(ledger: &SqliteLedger, daten: &Path, start: &RunId) -> Result<Forts
         .map_err(|fehler| fehler.to_string())?;
     if !crate::befehle::ist_terminal_zustand(&stand.zustand) {
         return Err(format!(
-            "Lauf {spitze} läuft noch (Zustand {}).",
+            "Run {spitze} is still running (state {}).",
             stand.zustand
         ));
     }
@@ -164,14 +164,14 @@ pub(super) fn laden_am_lauf(
             Payload::RunStarted(gestartet) => Some(gestartet),
             _ => None,
         })
-        .ok_or_else(|| format!("Lauf {spitze} wurde nie gestartet."))?;
+        .ok_or_else(|| format!("Run {spitze} was never started."))?;
     let backend = Backend::parsen(Some(Backend::name_normalisiert(&gestartet.backend)))
         .map_err(|fehler| fehler.to_string())?;
     let cwd = gestartet
         .cwd
         .bekannt()
         .map(PathBuf::from)
-        .ok_or_else(|| format!("Lauf {spitze} hat keinen Arbeitsordner."))?;
+        .ok_or_else(|| format!("Run {spitze} has no working directory."))?;
     let modell = match (&gestartet.server, gestartet.model.bekannt()) {
         (Some(server), Some(modell)) if backend == Backend::Lokal => {
             Some(format!("{server}:{modell}"))

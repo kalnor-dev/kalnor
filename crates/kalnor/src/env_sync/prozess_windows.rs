@@ -45,9 +45,7 @@ pub(crate) fn codex_konto(programm: &Path) -> io::Result<Vec<u8>> {
         Some(EINGABE.as_bytes()),
     )?;
     if code != 0 {
-        return Err(io::Error::other(
-            "Codex-Kontostatus konnte nicht ermittelt werden",
-        ));
+        return Err(io::Error::other("Could not determine Codex account status"));
     }
     Ok(out)
 }
@@ -65,9 +63,7 @@ pub(crate) fn wsl_distributionen() -> io::Result<String> {
         None,
     )?;
     if code != 0 {
-        return Err(io::Error::other(
-            "Windows konnte die WSL-Distributionen nicht auflisten",
-        ));
+        return Err(io::Error::other("Windows could not list WSL distributions"));
     }
     wsl_text(&out)
 }
@@ -78,7 +74,7 @@ fn wsl_text(bytes: &[u8]) -> io::Result<String> {
         .or_else(|| bytes.contains(&0).then_some(bytes));
     if let Some(bytes) = utf16 {
         if !bytes.len().is_multiple_of(2) {
-            return Err(io::Error::other("Unvollstaendige Windows-Ausgabe"));
+            return Err(io::Error::other("Incomplete Windows output"));
         }
         let text: Vec<u16> = bytes
             .as_chunks::<2>()
@@ -107,15 +103,15 @@ fn ausfuehren(
             .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
     {
         return Err(io::Error::other(
-            "Nur absolute Pfade auf Windows-Executables sind erlaubt",
+            "Only absolute paths to Windows executables are allowed",
         ));
     }
     let eltern = programm
         .parent()
-        .ok_or_else(|| io::Error::other("Executable ohne Ordner"))?;
+        .ok_or_else(|| io::Error::other("Executable has no parent directory"))?;
     let dateiname = programm
         .file_name()
-        .ok_or_else(|| io::Error::other("Executable ohne Namen"))?;
+        .ok_or_else(|| io::Error::other("Executable has no filename"))?;
     let basis = Wurzel::oeffnen(eltern)?;
     let _exe = if systemdatei {
         // Systemprogramme koennen einen zweiten WinSxS-Hardlink haben.
@@ -185,19 +181,19 @@ fn ausfuehren(
         let _ = prozess.wait(Some(Duration::from_secs(5)))?;
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
-            "Zeitlimit der Agenten-CLI ueberschritten",
+            "Agent CLI timed out",
         ));
     }
     let code = prozess
         .exit_code()?
-        .ok_or_else(|| io::Error::other("Exitcode fehlt"))?;
+        .ok_or_else(|| io::Error::other("Exit code missing"))?;
     job.terminate(1)?;
     let stdout = stdout
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| io::Error::other("stdout konnte nicht vollstaendig gelesen werden"))??;
+        .map_err(|_| io::Error::other("Could not read full stdout"))??;
     let stderr = stderr
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| io::Error::other("stderr konnte nicht vollstaendig gelesen werden"))??;
+        .map_err(|_| io::Error::other("Could not read full stderr"))??;
     let code = i32::try_from(code).unwrap_or(1);
     Ok((code, stdout, stderr))
 }
@@ -211,7 +207,7 @@ fn lese_pipe(datei: File) -> std::sync::mpsc::Receiver<io::Result<Vec<u8>>> {
             .read_to_end(&mut bytes)
             .and_then(|anzahl| {
                 if anzahl as u64 > MAX_AUSGABE {
-                    return Err(io::Error::other("Ausgabegrenze ueberschritten"));
+                    return Err(io::Error::other("Output limit exceeded"));
                 }
                 Ok(bytes)
             });

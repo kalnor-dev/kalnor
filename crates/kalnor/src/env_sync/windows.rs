@@ -45,7 +45,7 @@ enum Dateischutz {
 }
 
 pub(crate) fn home_dir() -> Result<PathBuf, Fehler> {
-    konfig::home().ok_or_else(|| Fehler::Bedienung("USERPROFILE nicht gesetzt".to_owned()))
+    konfig::home().ok_or_else(|| Fehler::Bedienung("USERPROFILE is not set".to_owned()))
 }
 
 pub(crate) fn expand_home(text: &str, home: &Path) -> String {
@@ -73,7 +73,7 @@ pub(crate) fn finde_env_dir(override_dir: Option<&Path>) -> Result<PathBuf, Fehl
             }
         }
         return Err(Fehler::Bedienung(
-            "environment.json fehlt unter --env-dir".to_owned(),
+            "environment.json missing under --env-dir".to_owned(),
         ));
     }
     let home = home_dir()?;
@@ -101,7 +101,7 @@ pub(crate) fn finde_env_dir(override_dir: Option<&Path>) -> Result<PathBuf, Fehl
             .map(|root| root.join("ai/environment.json"))
             .ok_or_else(|| {
                 Fehler::Bedienung(
-                    "Registry nicht eingerichtet: catalog.v1.json (registry) oder --env-dir setzen"
+                    "Registry not configured: set catalog.v1.json (registry) or --env-dir"
                         .to_owned(),
                 )
             })?,
@@ -114,10 +114,12 @@ pub(crate) fn finde_env_dir(override_dir: Option<&Path>) -> Result<PathBuf, Fehl
                 .is_some_and(|name| name == "environment.json")
         })
         .ok_or_else(|| {
-            Fehler::Bedienung("Registry-Pfad muss auf environment.json zeigen".to_owned())
+            Fehler::Bedienung("Registry path must point to environment.json".to_owned())
         })?;
     if registry_lesen(&registry)?.is_none() {
-        return Err(Fehler::Bedienung("Konfigurierte Registry fehlt".to_owned()));
+        return Err(Fehler::Bedienung(
+            "Configured registry is missing".to_owned(),
+        ));
     }
     Ok(ordner.to_path_buf())
 }
@@ -131,7 +133,7 @@ fn katalog_registry(home: &Path) -> Result<Option<PathBuf>, Fehler> {
         None => registry_lesen(&konfig.join("katalog.v1.json"))?,
     };
     let obj = parse_json_objekt(text.as_deref(), false)
-        .map_err(|_| Fehler::Bedienung("catalog.v1.json ist ungueltig".to_owned()))?;
+        .map_err(|_| Fehler::Bedienung("catalog.v1.json is invalid".to_owned()))?;
     match obj.get("registry") {
         None => Ok(None),
         Some(wert) => wert
@@ -139,7 +141,7 @@ fn katalog_registry(home: &Path) -> Result<Option<PathBuf>, Fehler> {
             .map(|text| PathBuf::from(expand_home(text, home)))
             .filter(|pfad| pfad.is_absolute())
             .map(Some)
-            .ok_or_else(|| Fehler::Bedienung("Registry-Pfad muss absolut sein".to_owned())),
+            .ok_or_else(|| Fehler::Bedienung("Registry path must be absolute".to_owned())),
     }
 }
 
@@ -167,11 +169,11 @@ pub(crate) fn profil_lesen() -> Result<String, String> {
         Some(profil) => profil,
         None => registry_lesen(&home.join(".config/aios/profile"))
             .map_err(|e| e.to_string())?
-            .ok_or("Maschinenprofil fehlt")?,
+            .ok_or("Machine profile missing")?,
     };
     match profil.trim() {
         "desktop" | "server" => Ok(profil.trim().to_owned()),
-        _ => Err("Unbekanntes Maschinenprofil".to_owned()),
+        _ => Err("Unknown machine profile".to_owned()),
     }
 }
 
@@ -196,7 +198,7 @@ pub(crate) fn mcp_geheimnisse(home: &Path) -> io::Result<Option<String>> {
         };
         if roots.any(|andere| andere != root) {
             return Err(io::Error::other(
-                "Wissens-Repo fuer Geheimnis-Fallback ist mehrdeutig",
+                "Knowledge repo for secret fallback is ambiguous",
             ));
         }
         Some(root.clone())
@@ -208,7 +210,7 @@ pub(crate) fn mcp_geheimnisse(home: &Path) -> io::Result<Option<String>> {
     };
     if registry_lesen(&repo.join("_meta/frontmatter-schema.md"))?.is_none() {
         return Err(io::Error::other(
-            "Geheimnis-Fallback erwartet ein Wissens-Repo",
+            "Secret fallback requires a knowledge repo",
         ));
     }
     private_datei_lesen(&repo.join(pfad))
@@ -221,10 +223,10 @@ pub(crate) fn lies_optionale_datei(pfad: &Path) -> io::Result<Option<String>> {
 fn lies_datei(pfad: &Path, schutz: Dateischutz) -> io::Result<Option<String>> {
     let ordner = pfad
         .parent()
-        .ok_or_else(|| io::Error::other("Datei ohne Ordner"))?;
+        .ok_or_else(|| io::Error::other("File has no parent directory"))?;
     let name = pfad
         .file_name()
-        .ok_or_else(|| io::Error::other("Datei ohne Namen"))?;
+        .ok_or_else(|| io::Error::other("File has no filename"))?;
     let basis = match Wurzel::oeffnen(ordner) {
         Ok(basis) => basis,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -259,7 +261,7 @@ pub(crate) fn parse_json_objekt(
         return Ok(Map::new());
     }
     serde_json::from_str(text)
-        .map_err(|_| "Konfigurationsdatei enthaelt kein gueltiges JSON-Objekt".to_owned())
+        .map_err(|_| "Configuration file does not contain a valid JSON object".to_owned())
 }
 
 pub(crate) fn lese_json_objekt(
@@ -284,13 +286,13 @@ pub(crate) fn privates_verzeichnis_anlegen(pfad: &Path) -> io::Result<()> {
                 fehlend.push(
                     kandidat
                         .file_name()
-                        .ok_or_else(|| io::Error::other("Ungueltiger Ordnername"))?,
+                        .ok_or_else(|| io::Error::other("Invalid directory name"))?,
                 );
             }
             Err(e) => return Err(e),
         }
     }
-    let mut root = vorhanden.ok_or_else(|| io::Error::other("Daten-Laufwerk fehlt"))?;
+    let mut root = vorhanden.ok_or_else(|| io::Error::other("Data drive missing"))?;
     for name in fehlend.into_iter().rev() {
         acl_pruefen(root.ordner_handle(), &vertraut, false)?;
         let name = Path::new(name);
@@ -324,22 +326,19 @@ pub(crate) fn cli_bestand(
         };
         let daten = text
             .parse::<toml::Table>()
-            .map_err(|_| "Ungueltige Codex-Konfiguration".to_owned())?;
+            .map_err(|_| "Invalid Codex configuration".to_owned())?;
         return match daten.get("mcp_servers") {
             None => Ok(BTreeSet::new()),
             Some(value) => value
                 .as_table()
                 .map(|map| map.keys().cloned().collect())
-                .ok_or_else(|| "mcp_servers ist keine TOML-Tabelle".to_owned()),
+                .ok_or_else(|| "mcp_servers is not a TOML table".to_owned()),
         };
     }
     let default_claude = home.join(".claude.json");
     let pfad = if agent == "claude" {
         if std::env::var_os("CLAUDE_CONFIG_DIR").is_some_and(|wert| !wert.is_empty()) {
-            return Err(
-                "CLAUDE_CONFIG_DIR wird fuer die sichere Bestandspruefung nicht unterstuetzt"
-                    .to_owned(),
-            );
+            return Err("CLAUDE_CONFIG_DIR is not supported for safe inventory checks".to_owned());
         }
         &default_claude
     } else {
@@ -352,7 +351,7 @@ pub(crate) fn cli_bestand(
         Some(value) => value
             .as_object()
             .map(|map| map.keys().cloned().collect())
-            .ok_or_else(|| "mcpServers ist kein JSON-Objekt".to_owned()),
+            .ok_or_else(|| "mcpServers is not a JSON object".to_owned()),
     }
 }
 
@@ -404,7 +403,7 @@ pub(crate) fn sync_sperre() -> io::Result<NamedMutex> {
         MutexAcquisition::Acquired | MutexAcquisition::Abandoned => Ok(mutex),
         MutexAcquisition::TimedOut => Err(io::Error::new(
             io::ErrorKind::TimedOut,
-            "Eine andere env-sync-Instanz ist noch aktiv",
+            "Another env-sync instance is still active",
         )),
     }
 }
@@ -419,16 +418,16 @@ pub(crate) fn atomar_schreiben_modus(
     }
     let parent = pfad
         .parent()
-        .ok_or_else(|| io::Error::other("Datei ohne Ordner"))?;
+        .ok_or_else(|| io::Error::other("File has no parent directory"))?;
     let name = pfad
         .file_name()
-        .ok_or_else(|| io::Error::other("Datei ohne Namen"))?;
+        .ok_or_else(|| io::Error::other("File has no filename"))?;
     let name = Path::new(name);
     let wurzel = Wurzel::schreibend_oeffnen(parent)?;
     let ziel = wurzel.pfad().join(name);
     let ziel = ziel
         .to_str()
-        .ok_or_else(|| io::Error::other("Konfigurationspfad ist kein Unicode"))?;
+        .ok_or_else(|| io::Error::other("Configuration path is not valid Unicode"))?;
     let vertraut = vertraute_konten()?;
     acl_pruefen(wurzel.ordner_handle(), &vertraut, true)
         .map_err(|err| io::Error::other(format!("Zielordner: {err}")))?;
@@ -437,7 +436,7 @@ pub(crate) fn atomar_schreiben_modus(
     let tmp = wurzel.pfad().join(format!(".kalnor-{}.tmp", id.as_str()));
     let tmp_text = tmp
         .to_str()
-        .ok_or_else(|| io::Error::other("Temporaerpfad ist kein Unicode"))?;
+        .ok_or_else(|| io::Error::other("Temporary path is not valid Unicode"))?;
     let mut datei = OpenOptions::new()
         .read(true)
         .write(true)
@@ -465,7 +464,7 @@ pub(crate) fn atomar_schreiben_modus(
             alt.take(MAX_KONFIG_BYTES + 1).read_to_end(&mut bestand)?;
             if bestand != erwartet.as_bytes() {
                 return Err(io::Error::other(
-                    "Client-Konfiguration wurde inzwischen geaendert",
+                    "Client configuration was modified concurrently",
                 ));
             }
             flags = winsafe::co::MOVEFILE::REPLACE_EXISTING;
@@ -514,7 +513,7 @@ pub(crate) fn vorfahren_pruefen(ordner: &Wurzel) -> io::Result<()> {
     let vertraut = [benutzer, system, administratoren, trusted_installer];
     for vorfahr in ordner.vorfahren() {
         acl_rechte_pruefen(vorfahr, &vertraut, Some(gesperrt)).map_err(|e| {
-            io::Error::new(e.kind(), format!("ACL eines Windows-Pfadvorfahren: {e}"))
+            io::Error::new(e.kind(), format!("ACL of a Windows path ancestor: {e}"))
         })?;
     }
     Ok(())
@@ -546,7 +545,7 @@ fn acl_rechte_pruefen(
     {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "ACL der Client-Konfiguration kann nicht sicher verwendet werden",
+            "ACL of client configuration cannot be used safely",
         ));
     }
     Ok(())
