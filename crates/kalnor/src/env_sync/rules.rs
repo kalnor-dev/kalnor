@@ -11,7 +11,7 @@ use crate::katalog::KatalogPfade;
 
 use super::{atomar_schreiben_modus, finde_env_dir, home_dir, repo_root_fuer, run_mit_timeout};
 
-const ALTER_VERWEIS: &[u8] = b"# Globale Regeln: Verweis auf Kalnor";
+const ALTER_VERWEIS: &[u8] = b"# Global Rules: Reference to Kalnor";
 const ZIELE: [&str; 4] = [
     ".claude/CLAUDE.md",
     ".codex/AGENTS.md",
@@ -131,8 +131,7 @@ pub fn aktualisieren_in(
     bootstrap: bool,
 ) -> Result<Vec<String>, String> {
     let quelle = env_dir.join("AGENTS.md");
-    let inhalt =
-        fs::read(&quelle).map_err(|e| format!("Nicht gefunden: {} ({e})", quelle.display()))?;
+    let inhalt = fs::read(&quelle).map_err(|e| format!("Not found: {} ({e})", quelle.display()))?;
     let mut meldungen = Vec::new();
     for ziel in ziel_pfade(home) {
         let Some(parent) = ziel.parent() else {
@@ -143,7 +142,7 @@ pub fn aktualisieren_in(
                 continue;
             }
             if let Err(e) = fs::create_dir_all(parent) {
-                meldungen.push(format!("Fehler: {}: {e}", ziel.display()));
+                meldungen.push(format!("Error: {}: {e}", ziel.display()));
                 continue;
             }
         }
@@ -152,7 +151,7 @@ pub fn aktualisieren_in(
             Ok(m) => (m.file_type().is_symlink(), true),
             Err(e) if e.kind() == io::ErrorKind::NotFound => (false, false),
             Err(e) => {
-                meldungen.push(format!("Fehler: {}: {e}", ziel.display()));
+                meldungen.push(format!("Error: {}: {e}", ziel.display()));
                 continue;
             }
         };
@@ -163,7 +162,7 @@ pub fn aktualisieren_in(
                 Ok(alt) if alt == inhalt => continue,
                 Ok(alt) => alt.starts_with(ALTER_VERWEIS) || fruehere_fassung(repo, &ziel),
                 Err(e) => {
-                    meldungen.push(format!("Fehler: {}: {e}", ziel.display()));
+                    meldungen.push(format!("Error: {}: {e}", ziel.display()));
                     continue;
                 }
             }
@@ -173,7 +172,7 @@ pub fn aktualisieren_in(
 
         if !eigen {
             if !bootstrap {
-                meldungen.push(format!("Fremd:  {} (unveraendert)", ziel.display()));
+                meldungen.push(format!("External: {} (unchanged)", ziel.display()));
                 continue;
             }
             match sichern_exklusiv(&ziel) {
@@ -184,24 +183,24 @@ pub fn aktualisieren_in(
                 )),
                 Ok(None) => {
                     meldungen.push(format!(
-                        "Backup existiert schon: {}.pre-aios (Datei bleibt liegen)",
+                        "Backup already exists: {}.pre-aios (file left untouched)",
                         ziel.display()
                     ));
                     continue;
                 }
                 Err(e) => {
-                    meldungen.push(format!("Fehler: {}: {e}", ziel.display()));
+                    meldungen.push(format!("Error: {}: {e}", ziel.display()));
                     continue;
                 }
             }
         } else if is_link && let Err(e) = fs::remove_file(&ziel) {
-            meldungen.push(format!("Fehler: {}: {e}", ziel.display()));
+            meldungen.push(format!("Error: {}: {e}", ziel.display()));
             continue;
         }
 
         match atomar_schreiben_modus(&ziel, &inhalt, 0o644) {
             Ok(()) => meldungen.push(format!("Regeln: {} aktualisiert", ziel.display())),
-            Err(e) => meldungen.push(format!("Fehler: {}: {e}", ziel.display())),
+            Err(e) => meldungen.push(format!("Error: {}: {e}", ziel.display())),
         }
     }
     Ok(meldungen)
@@ -260,7 +259,7 @@ mod tests {
         fs::write(home.join(".claude/CLAUDE.md"), b"Fremder Inhalt").unwrap();
 
         let meld = aktualisieren_in(&env_dir, &t.path().join("repo"), &home, false).unwrap();
-        assert!(meld.iter().any(|m| m.starts_with("Fremd:")));
+        assert!(meld.iter().any(|m| m.starts_with("External:")));
         assert_eq!(
             fs::read(home.join(".claude/CLAUDE.md")).unwrap(),
             b"Fremder Inhalt"

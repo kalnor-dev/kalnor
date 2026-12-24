@@ -251,10 +251,7 @@ fn resume_ohne_bekannte_sitzung_meldet_hinweis_und_unknown() {
 
     let (_stdout, stderr) = text(&ausgang);
     assert!(ausgang.status.success(), "stderr: {stderr}");
-    assert!(
-        stderr.contains("Hinweis: kein bekannter Usage-Stand"),
-        "{stderr}"
-    );
+    assert!(stderr.contains("Note: no known usage baseline"), "{stderr}");
     let run_id = run_id_aus_stderr(&stderr);
     let ereignisse = ledger(&daten).ereignisse(&run_id).unwrap();
     assert!(ereignisse.iter().any(|e| matches!(
@@ -383,7 +380,7 @@ fn bedienfehler_der_backend_optionen_haben_exit_2_ohne_seiteneffekt() {
         ),
         (
             &["--backend", "codex", "--model=-x"],
-            "Modell darf nicht mit '-' beginnen",
+            "must not start with '-'",
         ),
     ];
     for (zusatz, meldung) in faelle {
@@ -567,7 +564,7 @@ fn lese_verboten_aus_der_umgebung_wird_beachtet() {
     let (_stdout, stderr) = text(&ausgang);
     assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
     assert!(
-        stderr.contains("verbotenem Pfad") || stderr.contains("overlaps"),
+        stderr.contains("forbidden path") || stderr.contains("overlaps"),
         "{stderr}"
     );
     kein_seiteneffekt(&daten);
@@ -619,7 +616,7 @@ fn datenverzeichnis_im_arbeitsverzeichnis_wird_ausgeblendet_darin_abgelehnt() {
     let (_stdout, stderr) = text(&ausgang);
     assert_eq!(ausgang.status.code(), Some(2), "{stderr}");
     assert!(
-        stderr.contains("verbotenem Pfad") || stderr.contains("overlaps"),
+        stderr.contains("forbidden path") || stderr.contains("overlaps"),
         "{stderr}"
     );
 }
@@ -643,7 +640,7 @@ fn versteckter_ordner_unter_home_mit_geschuetztem_wird_abgelehnt() {
         let (_stdout, stderr) = text(&ausgang);
         assert_eq!(ausgang.status.code(), Some(2), "{backend}: {stderr}");
         assert!(stderr.contains("overlaps"), "{backend}: {stderr}");
-        assert!(stderr.contains("versteckten Ordner"), "{backend}: {stderr}");
+        assert!(stderr.contains("hidden directory"), "{backend}: {stderr}");
     }
 }
 

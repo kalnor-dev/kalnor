@@ -155,7 +155,7 @@ impl Laufeditor {
         self.pausieren();
         self.diktat.abbrechen();
         self.diktiert = false;
-        self.meldung = Some("Live-Eingabe nicht verfügbar. Dein Entwurf bleibt erhalten.".into());
+        self.meldung = Some("Live input unavailable. Your draft is preserved.".into());
     }
 
     pub(super) fn verwerfen(&mut self) {
@@ -246,7 +246,7 @@ impl Laufeditor {
             }
             KeyCode::Enter if alt || self.text.ends_with('\\') => self.einsetzen("\n"),
             KeyCode::Enter if self.diktiert => {
-                self.meldung = Some("Diktat mit F4 abschließen oder mit Esc verwerfen.".into());
+                self.meldung = Some("Press F4 to finish dictation or Esc to discard.".into());
             }
             KeyCode::Enter if !self.text.trim().is_empty() && platz => {
                 self.meldung = None;

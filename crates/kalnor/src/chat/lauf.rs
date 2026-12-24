@@ -288,7 +288,7 @@ impl LaufStarter<'_> {
             .process_group(0);
         let mut kind = befehl
             .spawn()
-            .map_err(|fehler| format!("Lauf nicht gestartet: {fehler}"))?;
+            .map_err(|fehler| format!("Run failed to start: {fehler}"))?;
         if let Some(mut stdin) = kind.stdin.take() {
             let text = auftrag.to_owned();
             thread::spawn(move || {
@@ -325,9 +325,9 @@ impl LaufStarter<'_> {
                     let _ = kill_process(pid, Signal::INT);
                 }
                 self.anzeige.hinweis(if gesendet == 0 {
-                    "Abbruch angefordert (erneut Strg+C: hart beenden)"
+                    "Cancellation requested (press Ctrl+C again to force stop)"
                 } else {
-                    "Harter Abbruch angefordert"
+                    "Force stop requested"
                 });
                 gesendet += 1;
             }
@@ -338,7 +338,7 @@ impl LaufStarter<'_> {
             match kind.try_wait() {
                 Ok(Some(status)) => break status,
                 Ok(None) => thread::sleep(Duration::from_millis(40)),
-                Err(fehler) => return Err(format!("Lauf nicht beobachtbar: {fehler}")),
+                Err(fehler) => return Err(format!("Run cannot be observed: {fehler}")),
             }
         };
         frager.eingaben_abholen();
@@ -350,7 +350,7 @@ impl LaufStarter<'_> {
         }
         let Some(run_id) = ergebnis.run_id.clone() else {
             return Err(format!(
-                "Der Lauf wurde nicht gestartet (Exitcode {}).",
+                "The run did not start (exit code {}).",
                 status
                     .code()
                     .map_or("?".to_owned(), |code| code.to_string())
@@ -380,7 +380,7 @@ impl LaufStarter<'_> {
         self.ereignisse_zeigen(run_id, strom, frager);
         self.live_abschliessen(strom);
         for (name, ziel, _) in strom.offen.values() {
-            self.anzeige.werkzeug(name, ziel, "ohne Ergebnis", false);
+            self.anzeige.werkzeug(name, ziel, "no result", false);
         }
         ergebnis.zustand = self
             .ledger
@@ -412,12 +412,12 @@ impl LaufStarter<'_> {
                 let grund = beendet.detail.bekannt().cloned().unwrap_or_default();
                 let text = match (&beendet.failure, beendet.status) {
                     (Some(ursache), _) => crate::fehlermeldung::meldung_jetzt(ursache),
-                    (None, LaufEndStatus::Killed) => "Lauf abgebrochen.".to_owned(),
-                    (None, LaufEndStatus::Timeout) => "Zeitlimit des Laufs erreicht.".to_owned(),
+                    (None, LaufEndStatus::Killed) => "Run cancelled.".to_owned(),
+                    (None, LaufEndStatus::Timeout) => "Run timed out.".to_owned(),
                     (None, LaufEndStatus::RateLimited) => {
-                        "Lauf vom Anbieter gebremst (Ratenlimit).".to_owned()
+                        "Run throttled by provider (rate limit).".to_owned()
                     }
-                    (None, status) => format!("Lauf endete mit {status:?}: {grund}"),
+                    (None, status) => format!("Run ended with {status:?}: {grund}"),
                 };
                 self.anzeige.fehler(&text);
             }
@@ -515,7 +515,7 @@ impl LaufStarter<'_> {
             LiveEreignis::Ende { seg, grund } => {
                 self.anzeige.absatz_schliessen();
                 if grund != "fertig" {
-                    self.anzeige.hinweis("[Antwort unvollständig]");
+                    self.anzeige.hinweis("[Response incomplete]");
                 }
                 if let Some(segment) = strom.segmente.iter_mut().rfind(|s| s.seg == seg) {
                     segment.ende = Some(grund);
@@ -537,7 +537,7 @@ impl LaufStarter<'_> {
             .iter()
             .any(|s| s.ende.is_none() && !s.text.trim().is_empty())
         {
-            self.anzeige.hinweis("[Antwort unvollständig]");
+            self.anzeige.hinweis("[Response incomplete]");
         }
     }
 
@@ -599,12 +599,12 @@ impl LaufStarter<'_> {
                         }
                     }
                     if hinweis_noetig {
-                        self.anzeige.hinweis("[Antwort unvollständig]");
+                        self.anzeige.hinweis("[Response incomplete]");
                     }
                 } else {
                     self.anzeige.antwort(&text, !strom.text_gezeigt);
                     if teil {
-                        self.anzeige.hinweis("[Antwort unvollständig]");
+                        self.anzeige.hinweis("[Response incomplete]");
                     }
                 }
                 strom.text_gezeigt = true;
@@ -630,7 +630,7 @@ impl LaufStarter<'_> {
                 }
             }
             Payload::RateLimit(limit) if limit.status == RatenlimitStatus::Rejected => {
-                self.anzeige.fehler("Ratenlimit des Anbieters erreicht");
+                self.anzeige.fehler("Provider rate limit reached");
             }
             Payload::ApprovalRequested(angefragt) => {
                 self.freigabe_fragen(&ereignis.run_id, angefragt, frager);
@@ -641,13 +641,13 @@ impl LaufStarter<'_> {
                     FreigabeEntscheidung::Deny => "abgelehnt",
                 };
                 self.anzeige.hinweis(&format!(
-                    "Freigabe {text} ({})",
+                    "Approval {text} ({})",
                     match entschieden.decided_by.as_str() {
-                        "timeout" => "Frist abgelaufen",
-                        "policy" => "ohne Entscheider",
+                        "timeout" => "timed out",
+                        "policy" => "no approver",
                         "terminal" => "im Chat",
                         "cli" => "kalnor approve",
-                        "web" => "Arbeitsfläche",
+                        "web" => "web UI",
                         anderer => anderer,
                     }
                 ));
@@ -687,7 +687,7 @@ impl LaufStarter<'_> {
             }
             _ => {
                 self.anzeige
-                    .fehler("Freigabe abgelehnt. Die Argumente sind nicht vollständig sichtbar.");
+                    .fehler("Approval denied. Arguments are not fully visible.");
                 FreigabeAntwort::Ablehnen
             }
         };
@@ -708,10 +708,10 @@ impl LaufStarter<'_> {
                 | kalnor_provider::freigabe::FreigabeFehler::Abgelaufen,
             ) => self
                 .anzeige
-                .hinweis("Die Freigabe war schon entschieden oder abgelaufen."),
+                .hinweis("The approval was already decided or expired."),
             Err(fehler) => self
                 .anzeige
-                .fehler(&format!("Freigabe nicht gespeichert: {fehler}")),
+                .fehler(&format!("Failed to save approval: {fehler}")),
         }
     }
 

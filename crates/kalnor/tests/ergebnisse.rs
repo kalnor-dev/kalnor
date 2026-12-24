@@ -574,7 +574,7 @@ fn cli_files_export_und_open() {
     // files (Text) nennt Zustand, absoluten Pfad und den Hinweis auf apply.
     let aus = kalnor(&u.daten).args(["files", id]).output().unwrap();
     let text = String::from_utf8_lossy(&aus.stdout);
-    assert!(text.contains("offen (Arbeitskopie)"), "{text}");
+    assert!(text.contains("open (workcopy)"), "{text}");
     assert!(
         text.contains(&u.projekt.join("ok.txt").to_string_lossy().into_owned()),
         "{text}"

@@ -116,17 +116,17 @@ pub fn run(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
     }
     if args.max_tier.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --max-tier gilt nur mit --route auto".to_owned(),
+            "run: --max-tier is only valid with --route auto".to_owned(),
         ));
     }
     if args.budget_equiv_usd.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --budget-equiv-usd gilt nur mit --route auto".to_owned(),
+            "run: --budget-equiv-usd is only valid with --route auto".to_owned(),
         ));
     }
     if args.explain {
         return Err(Fehler::Bedienung(
-            "run: --explain gilt nur mit --route auto".to_owned(),
+            "run: --explain is only valid with --route auto".to_owned(),
         ));
     }
     run_einzelversuch(args, None, None, abbruch).map(|erg| erg.exit_code)
@@ -148,12 +148,12 @@ fn run_auto(args: RunArgs, abbruch: &Abbruch) -> Result<i32, Fehler> {
         };
         if p.trim().is_empty() && args.bild_dateien.is_empty() && args.bild_anhaenge.is_empty() {
             return Err(Fehler::Bedienung(
-                "run: Prompt oder Bildanhang fehlt".to_owned(),
+                "run: missing prompt or image attachment".to_owned(),
             ));
         }
         if p.starts_with('-') {
             return Err(Fehler::Bedienung(
-                "run: Prompt darf nicht mit '-' beginnen".to_owned(),
+                "run: prompt must not start with '-'".to_owned(),
             ));
         }
         let (_, angehaengte_notizen, _) = crate::web::wissen::notiz_anhaenge::trennen_notizen(&p);
@@ -204,29 +204,27 @@ fn run_auto_validieren(
 ) -> Result<(PathBuf, Stufe, Option<u64>, Vertraulichkeitsklasse), Fehler> {
     if args.backend.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --route auto wählt das Backend selbst; --backend nicht zusätzlich angeben"
-                .to_owned(),
+            "run: --route auto selects the backend automatically; do not pass --backend".to_owned(),
         ));
     }
     if args.modell.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --route auto wählt das Modell selbst; --model nicht zusätzlich angeben"
-                .to_owned(),
+            "run: --route auto selects the model automatically; do not pass --model".to_owned(),
         ));
     }
     if args.step_grant_fd.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --route auto ist nicht mit --step-grant-fd kombinierbar".to_owned(),
+            "run: --route auto cannot be combined with --step-grant-fd".to_owned(),
         ));
     }
     if args.resume.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --route auto ist nicht mit --resume kombinierbar (Session gehört zu festem Backend/Modell)".to_owned(),
+            "run: --route auto cannot be combined with --resume (session belongs to a fixed backend/model)".to_owned(),
         ));
     }
     if !args.cwd.is_dir() {
         return Err(Fehler::Bedienung(format!(
-            "run: --cwd ist kein Verzeichnis: {}",
+            "run: --cwd is not a directory: {}",
             args.cwd.display()
         )));
     }
@@ -238,7 +236,7 @@ fn run_auto_validieren(
         Some("exec") => Stufe::Ausfuehren,
         Some(wert) => {
             return Err(Fehler::Bedienung(format!(
-                "run: ungültige Zugriffsstufe: {wert}"
+                "run: invalid access level: {wert}"
             )));
         }
     };
@@ -256,8 +254,8 @@ fn run_auto_validieren(
             && !gewaehlt.darf_klasse(*mindest)
         {
             return Err(Fehler::Vertraulichkeit(format!(
-                "run: Arbeitsordner {} verlangt mindestens Klasse {} ({}); \
-                 --class {wert} darf sie nicht herabstufen",
+                "run: working directory {} requires at least class {} ({}); \
+                 --class {wert} cannot downgrade it",
                 cwd_kanonisch.display(),
                 konfig::klasse_name(*mindest),
                 quelle
@@ -326,7 +324,7 @@ fn run_auto_schleife(
             .map_err(|f| Fehler::Bedienung(format!("run: {f}")))?;
         if let Some(neu) = &naechste.wahl {
             schreibe_stderr(&format!(
-                "run: Ausfall ({}) bei {} -> Ausweichen (Sidestep) auf {}",
+                "run: failure ({}) on {} -> sidestep to {}",
                 fehler_klasse.name(),
                 wahl.id(),
                 neu.id()
@@ -338,7 +336,7 @@ fn run_auto_schleife(
                 .as_deref()
                 .unwrap_or("no_candidate");
             schreibe_stderr(&format!(
-                "run: Ausfall ({}) bei {}; kein Ausweichen möglich: {grund} ({})",
+                "run: failure ({}) on {}; no sidestep possible: {grund} ({})",
                 fehler_klasse.name(),
                 wahl.id(),
                 crate::kette::router_kontext::grund_text(grund)
@@ -539,7 +537,7 @@ fn run_folge_sperre_beginnen(
         return Ok(None);
     }
     let vorgaenger = vor.folgt_auf.as_ref().ok_or_else(|| {
-        Fehler::Bedienung("run: Für die Fortsetzung fehlt der Vorgänger.".to_owned())
+        Fehler::Bedienung("run: missing predecessor run for continuation.".to_owned())
     })?;
     let daten = daten_oeffnen_unter(&vor.daten_pfad)?;
     Ok(Some(crate::unterhaltung::folge_beginnen(
@@ -779,7 +777,7 @@ fn run_klasse_aufloesen(
     };
     if !args.cwd.is_dir() {
         return Err(Fehler::Bedienung(format!(
-            "run: --cwd ist kein Verzeichnis: {}",
+            "run: --cwd is not a directory: {}",
             args.cwd.display()
         )));
     }
@@ -791,8 +789,8 @@ fn run_klasse_aufloesen(
             && !ziel.darf_klasse(*mindest)
         {
             return Err(Fehler::Vertraulichkeit(format!(
-                "run: Arbeitsordner {} verlangt mindestens Klasse {} ({}); \
-                 --backend {} (Klasse external) ist hier unzulässig",
+                "run: working directory {} requires at least class {} ({}); \
+                 --backend {} (class external) is not allowed here",
                 cwd_kanonisch.display(),
                 konfig::klasse_name(*mindest),
                 quelle,
@@ -806,8 +804,8 @@ fn run_klasse_aufloesen(
             && !gewaehlt.darf_klasse(*mindest)
         {
             return Err(Fehler::Vertraulichkeit(format!(
-                "run: Arbeitsordner {} verlangt mindestens Klasse {} ({}); \
-                 --class {wert} darf sie nicht herabstufen",
+                "run: working directory {} requires at least class {} ({}); \
+                 --class {wert} cannot downgrade it",
                 cwd_kanonisch.display(),
                 konfig::klasse_name(*mindest),
                 quelle
@@ -836,12 +834,12 @@ fn run_prompt_und_kontext(
     };
     if prompt.trim().is_empty() && args.bild_dateien.is_empty() && args.bild_anhaenge.is_empty() {
         return Err(Fehler::Bedienung(
-            "run: Prompt oder Bildanhang fehlt".to_owned(),
+            "run: missing prompt or image attachment".to_owned(),
         ));
     }
     if prompt.starts_with('-') {
         return Err(Fehler::Bedienung(
-            "run: Prompt darf nicht mit '-' beginnen".to_owned(),
+            "run: prompt must not start with '-'".to_owned(),
         ));
     }
     let (_, angehaengte_notizen, _) = crate::web::wissen::notiz_anhaenge::trennen_notizen(&prompt);
@@ -850,20 +848,20 @@ fn run_prompt_und_kontext(
         .any(|n| n.visibility != "oeffentlich" && !n.id.starts_with("public/"));
     if hat_private_notizen && backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
         return Err(Fehler::Vertraulichkeit(format!(
-            "run: --backend {} (Klasse external) darf keine privaten oder internen Wissensnotizen erhalten",
+            "run: --backend {} (class external) must not receive private or internal knowledge notes",
             backend.name()
         )));
     }
-    let folgt_auf =
-        match &args.folgt_auf {
-            Some(wert) => Some(RunId::parse(wert).map_err(|_| {
-                Fehler::Bedienung(format!("run: ungültige --follows-Lauf-ID: {wert}"))
-            })?),
-            None => None,
-        };
+    let folgt_auf = match &args.folgt_auf {
+        Some(wert) => Some(
+            RunId::parse(wert)
+                .map_err(|_| Fehler::Bedienung(format!("run: invalid --follows run ID: {wert}")))?,
+        ),
+        None => None,
+    };
     if matches!(args.stream.as_deref(), Some("on" | "always")) && !backend.ist_provider() {
         return Err(Fehler::Bedienung(format!(
-            "run: --stream=on gibt es nur mit deepseek, kimi, local und Anbietern der Registry, nicht mit {}",
+            "run: --stream=on is only available for deepseek, kimi, local, and registry providers, not {}",
             backend.name()
         )));
     }
@@ -881,7 +879,7 @@ fn run_prompt_und_kontext(
     let entscheidung = backend_zulaessig(backend.klasse(), &deklaration)
         .map_err(|fehler| Fehler::Vertraulichkeit(fehler.to_string()))?;
     if entscheidung == Entscheidung::Nachfragen {
-        schreibe_stderr("Vertraulichkeit: keine Klasse gesetzt; nachfragen (nutze subscription)");
+        schreibe_stderr("Confidentiality: no class set; ask (use subscription)");
     }
     Ok((prompt, hat_private_notizen, folgt_auf))
 }
@@ -936,7 +934,7 @@ fn run_projektion_bauen(
             .any(|e| matches!(&e.payload, Payload::RunStarted(g) if g.workcopy_id.is_some()))
         {
             return Err(Fehler::Bedienung(
-                "run: --follows darf keine Ketten-Arbeitskopie ohne Schrittfreigabe übernehmen"
+                "run: --follows must not take over a chain workcopy without step approval"
                     .to_owned(),
             ));
         }
@@ -997,13 +995,13 @@ fn run_modell_prompt(
 ) -> String {
     let mut modell_prompt = crate::web::wissen::notiz_anhaenge::prompt_fuer_modell(prompt);
     if modell_prompt.trim().is_empty() && !geladene_bilder.is_empty() {
-        modell_prompt = "Beschreibe die angehängten Bilder.".to_owned();
+        modell_prompt = "Describe the attached images.".to_owned();
     }
     if backend == Backend::Agy
         && let Some(bild_temp) = bild_temp
     {
         modell_prompt
-            .push_str("\n\n--- KALNOR-BILDANHAENGE (nur lesend, per read_file lesbar) ---\n");
+            .push_str("\n\n--- KALNOR IMAGE ATTACHMENTS (read-only, readable via read_file) ---\n");
         for pfad in bild_temp.pfade() {
             modell_prompt.push_str(&format!("- {}\n", pfad.display()));
         }
@@ -1023,7 +1021,7 @@ fn run_provider_resume_laden(plan: &mut LaufPlan, resume: Option<&str>) -> Resul
     {
         if !session_id_gueltig(session) {
             return Err(Fehler::Bedienung(format!(
-                "run: ungültige Session-ID: {session}"
+                "run: invalid session ID: {session}"
             )));
         }
         let verzeichnis = sitzungs_verzeichnis(&konfig::daten_verzeichnis()?);
@@ -1031,13 +1029,13 @@ fn run_provider_resume_laden(plan: &mut LaufPlan, resume: Option<&str>) -> Resul
             .map_err(|fehler| Fehler::Bedienung(format!("run: Session {session}: {fehler}")))?;
         if Backend::name_normalisiert(&gespeichert.anbieter) != profil.name {
             return Err(Fehler::Bedienung(format!(
-                "run: Session {session} gehört zu {}, nicht zu {}",
+                "run: session {session} belongs to {}, not {}",
                 gespeichert.anbieter, profil.name
             )));
         }
         if gespeichert.modell != profil.modell {
             return Err(Fehler::Bedienung(format!(
-                "run: Session {session} gehört zu Modell {}, nicht zu {}",
+                "run: session {session} belongs to model {}, not {}",
                 gespeichert.modell, profil.modell
             )));
         }
@@ -1239,7 +1237,7 @@ fn run_provider_arm(plan: LaufPlan, ctx: RunLaufKontext<'_>) -> Result<Result<()
     } = plan
     else {
         return Err(Fehler::Bedienung(
-            "interner Fehler: Provider-Plan erwartet".to_owned(),
+            "internal error: expected provider plan".to_owned(),
         ));
     };
     run_provider_plan_ausfuehren(
@@ -1354,8 +1352,8 @@ fn run_codex_ausfuehren(
         let stand = codex::usage_stand(daten.ledger.as_ref(), session);
         if stand.is_none() {
             schreibe_stderr(&format!(
-                "Hinweis: kein bekannter Usage-Stand fuer Sitzung {session}; \
-                 die Verbrauchswerte dieses Laufs sind unknown"
+                "Note: no known usage baseline for session {session}; \
+                 usage metrics for this run are unknown"
             ));
         }
         stand
@@ -1515,7 +1513,7 @@ fn run_provider_plan_ausfuehren(
             Ok(g) => g.standards,
             Err(fehler) => {
                 eprintln!(
-                    "Hinweis: Standards nicht ladbar ({}); Standardregeln aktiv.",
+                    "Note: failed to load standards ({}); default rules active.",
                     crate::terminal::terminal_sicher_zeile(&fehler)
                 );
                 crate::standards::Standards::default()
@@ -1680,7 +1678,7 @@ fn run_ergebnis_ausgeben(
         Ok(()) => match daten.ledger.zustand(&run_id) {
             Ok(zustand) => zustand.zustand,
             Err(fehler) => {
-                schreibe_stderr(&format!("run: Zustand nicht lesbar: {fehler}"));
+                schreibe_stderr(&format!("run: failed to read state: {fehler}"));
                 "unbekannt".to_owned()
             }
         },
@@ -1713,7 +1711,7 @@ fn run_ergebnis_ausgeben(
     let ereignisse = match daten.ledger.ereignisse(&run_id) {
         Ok(ereignisse) => ereignisse,
         Err(fehler) => {
-            schreibe_stderr(&format!("run: Ereignisse nicht lesbar: {fehler}"));
+            schreibe_stderr(&format!("run: failed to read events: {fehler}"));
             schreibe_stderr(&format!("run: {run_id}"));
             schreibe_stderr(&format!("status: {endzustand}"));
             return Ok(RunVersuchErgebnis {
@@ -1727,10 +1725,7 @@ fn run_ergebnis_ausgeben(
     schreibe_stderr(&format!("status: {endzustand}"));
     let fehlerursache = letzte_fehlerursache(&ereignisse);
     if let Some(ursache) = &fehlerursache {
-        schreibe_stderr(&format!(
-            "fehler: {}",
-            fehlermeldung::meldung_jetzt(ursache)
-        ));
+        schreibe_stderr(&format!("error: {}", fehlermeldung::meldung_jetzt(ursache)));
     }
     schreibe_arbeitskopie_hinweis(daten, &run_id);
     if let Some(text) = letzter_assistent_text(&ereignisse) {
@@ -1772,11 +1767,11 @@ fn freigabe_fuer_run(
     use crate::kette::freigabe::{Startwerte, freigabe_einloesen};
     let fehler = |text: &str| Fehler::Bedienung(format!("run: Schrittfreigabe: {text}"));
     if fd != 0 {
-        return Err(fehler("--step-grant-fd unterstützt nur 0 (stdin)"));
+        return Err(fehler("--step-grant-fd only supports 0 (stdin)"));
     }
     if args.resume.is_some() || args.folgt_auf.is_some() {
         return Err(fehler(
-            "ein Schrittlauf ist frisch (weder --resume noch --follows)",
+            "a step run must be fresh (neither --resume nor --follows)",
         ));
     }
     if !args.mcp.is_empty()
@@ -1787,11 +1782,11 @@ fn freigabe_fuer_run(
         || args.skills.as_deref() != Some("none")
     {
         return Err(fehler(
-            "ein Schrittlauf läuft ohne MCP, ohne --allow-command-net, ohne --wissen und mit --skills none",
+            "a step run executes without MCP, without --allow-command-net, without --wissen, and with --skills none",
         ));
     }
     let (Some(klasse), Some(zugriff)) = (args.klasse.as_deref(), args.zugriff.as_deref()) else {
-        return Err(fehler("--class und --access sind Pflicht"));
+        return Err(fehler("--class and --access are required"));
     };
     let start = Startwerte {
         basis: cwd.to_string_lossy().into_owned(),
@@ -1923,12 +1918,12 @@ fn stufe_parsen(backend: Backend, wert: Option<&str>) -> Result<Stufe, Fehler> {
     };
     let stufe = Stufe::parsen(text).ok_or_else(|| {
         Fehler::Bedienung(format!(
-            "ungültiger Zugriff: {text} (erlaubt: none, read, write, exec)"
+            "invalid access: {text} (allowed: none, read, write, exec)"
         ))
     })?;
     if let Some(grund) = zugriff::gesperrt_grund(backend, stufe) {
         return Err(Fehler::Bedienung(format!(
-            "run: --access {text} ist für {} nicht verfügbar: {grund}",
+            "run: --access {text} is not available for {}: {grund}",
             backend.name()
         )));
     }
@@ -1943,17 +1938,18 @@ pub(super) fn pruefe_backend_optionen(
 ) -> Result<(), Fehler> {
     if args.befehle_netz && (backend != Backend::Codex || stufe != Stufe::Ausfuehren) {
         return Err(Fehler::Bedienung(
-            "run: --allow-command-net gilt nur für --backend codex mit --access exec".to_owned(),
+            "run: --allow-command-net is only valid for --backend codex with --access exec"
+                .to_owned(),
         ));
     }
     if backend != Backend::Agy && args.agent.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --agent gilt nur für --backend agy".to_owned(),
+            "run: --agent is only valid for --backend agy".to_owned(),
         ));
     }
     if backend != Backend::Agy && args.stream_input {
         return Err(Fehler::Bedienung(
-            "run: --stream-input gilt nur für --backend agy".to_owned(),
+            "run: --stream-input is only valid for --backend agy".to_owned(),
         ));
     }
     if let Some(tier) = args.service_tier.as_deref() {
@@ -1961,13 +1957,13 @@ pub(super) fn pruefe_backend_optionen(
             (Backend::Codex, "fast" | "flex") | (Backend::Claude, "fast") => {}
             (Backend::Claude, "flex") => {
                 return Err(Fehler::Bedienung(
-                    "run: --service-tier flex gilt nur für --backend codex (claude kennt nur fast)"
+                    "run: --service-tier flex is only valid for --backend codex (claude only supports fast)"
                         .to_owned(),
                 ));
             }
             _ => {
                 return Err(Fehler::Bedienung(format!(
-                    "run: --service-tier {tier} wird von {} nicht unterstützt",
+                    "run: --service-tier {tier} is not supported by {}",
                     backend.name()
                 )));
             }
@@ -1975,23 +1971,23 @@ pub(super) fn pruefe_backend_optionen(
     }
     if backend != Backend::Claude && args.fallback_model.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --fallback-model gilt nur für --backend claude".to_owned(),
+            "run: --fallback-model is only valid for --backend claude".to_owned(),
         ));
     }
     if backend != Backend::Claude && args.max_budget_usd.is_some() {
         return Err(Fehler::Bedienung(
-            "run: --max-budget-usd gilt nur für --backend claude".to_owned(),
+            "run: --max-budget-usd is only valid for --backend claude".to_owned(),
         ));
     }
     if let Some(budget) = args.max_budget_usd.as_deref() {
         kalnor_runner::claude_pruefe_budget("max-budget-usd", budget)
-            .map_err(|_| Fehler::Bedienung(format!("run: --max-budget-usd ungültig: {budget}")))?;
+            .map_err(|_| Fehler::Bedienung(format!("run: invalid --max-budget-usd: {budget}")))?;
     }
     if let Some(fallback) = args.fallback_model.as_deref()
         && (fallback.is_empty() || fallback.starts_with('-'))
     {
         return Err(Fehler::Bedienung(format!(
-            "run: --fallback-model ungültig: {fallback}"
+            "run: invalid --fallback-model: {fallback}"
         )));
     }
     if backend == Backend::Agy
@@ -1999,7 +1995,7 @@ pub(super) fn pruefe_backend_optionen(
         && stufe == Stufe::Kein
     {
         return Err(Fehler::Bedienung(
-            "run: Bildanhänge bei agy erfordern mindestens Lesezugriff (--access read, write oder exec)."
+            "run: image attachments with agy require at least read access (--access read, write, or exec)."
                 .to_owned(),
         ));
     }
@@ -2017,21 +2013,21 @@ pub(super) fn pruefe_backend_optionen(
     }
     if !backend.ist_provider() && !args.mcp_schreiben.is_empty() && !args.freigabe_extern {
         return Err(Fehler::Bedienung(
-            "run: --mcp-write mit claude, codex oder agy braucht --approval-external: Freigaben \
-             entscheidet kalnor approve, die Arbeitsfläche oder der Chat"
+            "run: --mcp-write with claude, codex, or agy requires --approval-external: approvals \
+             are decided by kalnor approve, the web UI, or chat"
                 .to_owned(),
         ));
     }
     if !stufe.schreibt() && !args.mcp_schreiben.is_empty() {
         return Err(Fehler::Bedienung(format!(
-            "run: --mcp-write braucht --access write oder exec; {} ist eine Schreibobergrenze \
-             (schreibende MCP-Werkzeuge wären sonst ein Weg an der Stufe vorbei)",
+            "run: --mcp-write requires --access write or exec; {} is a write ceiling \
+             (writing MCP tools would otherwise bypass the level)",
             stufe.name()
         )));
     }
     if stufe == Stufe::Kein && (gateway_benutzt(args) || !args.mcp.is_empty()) {
         return Err(Fehler::Bedienung(
-            "run: --access none heißt keine Werkzeuge; --mcp und --skills gehen erst ab read"
+            "run: --access none disables tools; --mcp and --skills require at least read"
                 .to_owned(),
         ));
     }
@@ -2041,12 +2037,12 @@ pub(super) fn pruefe_backend_optionen(
 fn pruefe_recherche_optionen(backend: Backend, args: &RunArgs, stufe: Stufe) -> Result<(), Fehler> {
     if !matches!(backend, Backend::Claude | Backend::Codex) {
         return Err(Fehler::Bedienung(
-            "run: --research-browser gibt es nur mit claude und codex".to_owned(),
+            "run: --research-browser is only available with claude and codex".to_owned(),
         ));
     }
     if stufe != Stufe::Kein {
         return Err(Fehler::Bedienung(
-            "run: --research-browser gilt nur mit --access none".to_owned(),
+            "run: --research-browser is only valid with --access none".to_owned(),
         ));
     }
     if !args.mcp.is_empty()
@@ -2058,8 +2054,8 @@ fn pruefe_recherche_optionen(backend: Backend, args: &RunArgs, stufe: Stufe) -> 
         || !args.bild_dateien.is_empty()
     {
         return Err(Fehler::Bedienung(
-            "run: --research-browser geht nicht zusammen mit --mcp, --mcp-write, \
-             --mcp-allow-risk, --wissen, Skills oder Bildanhängen"
+            "run: --research-browser cannot be combined with --mcp, --mcp-write, \
+             --mcp-allow-risk, --wissen, skills, or image attachments"
                 .to_owned(),
         ));
     }
@@ -2069,25 +2065,25 @@ fn pruefe_recherche_optionen(backend: Backend, args: &RunArgs, stufe: Stufe) -> 
 fn pruefe_desktop_optionen(backend: Backend, args: &RunArgs, app: &str) -> Result<(), Fehler> {
     if !matches!(backend, Backend::Claude | Backend::Codex) {
         return Err(Fehler::Bedienung(
-            "run: --desktop-session gibt es nur mit claude und codex (Gateway)".to_owned(),
+            "run: --desktop-session is only available with claude and codex (gateway)".to_owned(),
         ));
     }
     if backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
         return Err(Fehler::Vertraulichkeit(
-            "run: --desktop-session nie für die Klasse external".to_owned(),
+            "run: --desktop-session is never allowed for class external".to_owned(),
         ));
     }
     crate::werkzeugsatz::DesktopSitzung::app_pruefen(app).map_err(Fehler::Bedienung)?;
     crate::werkzeugsatz::DesktopSitzung::sperre_pruefen(app).map_err(Fehler::Bedienung)?;
     if !matches!(args.desktop_minuten, Some(1..=60)) {
         return Err(Fehler::Bedienung(
-            "run: --desktop-minutes muss 1 bis 60 sein".to_owned(),
+            "run: --desktop-minutes must be between 1 and 60".to_owned(),
         ));
     }
     let server = crate::werkzeugsatz::DESKTOP_SERVER;
     if !args.mcp.iter().any(|m| m == server) || !args.mcp_schreiben.iter().any(|m| m == server) {
         return Err(Fehler::Bedienung(format!(
-            "run: --desktop-session braucht --mcp {server} und --mcp-write {server}"
+            "run: --desktop-session requires --mcp {server} and --mcp-write {server}"
         )));
     }
     Ok(())
@@ -2096,24 +2092,24 @@ fn pruefe_desktop_optionen(backend: Backend, args: &RunArgs, app: &str) -> Resul
 fn pruefe_target_optionen(backend: Backend, args: &RunArgs, spec: &str) -> Result<(), Fehler> {
     if backend.ist_provider() {
         return Err(Fehler::Bedienung(
-            "run: --target-session gibt es nur mit Gateway-Backends (claude, codex, agy)"
+            "run: --target-session is only available with gateway backends (claude, codex, agy)"
                 .to_owned(),
         ));
     }
     if backend.klasse() == Vertraulichkeitsklasse::ApiExtern {
         return Err(Fehler::Vertraulichkeit(
-            "run: --target-session nie für die Klasse external".to_owned(),
+            "run: --target-session is never allowed for class external".to_owned(),
         ));
     }
     let (server, _) = crate::werkzeugsatz::ZielSitzung::parsen(spec).map_err(Fehler::Bedienung)?;
     if !matches!(args.target_minuten, Some(1..=60)) {
         return Err(Fehler::Bedienung(
-            "run: --target-minutes muss 1 bis 60 sein".to_owned(),
+            "run: --target-minutes must be between 1 and 60".to_owned(),
         ));
     }
     if !args.mcp.iter().any(|m| m == &server) || !args.mcp_schreiben.iter().any(|m| m == &server) {
         return Err(Fehler::Bedienung(format!(
-            "run: --target-session braucht --mcp {server} und --mcp-write {server}"
+            "run: --target-session requires --mcp {server} and --mcp-write {server}"
         )));
     }
     Ok(())
@@ -2123,7 +2119,7 @@ fn pruefe_target_optionen(backend: Backend, args: &RunArgs, spec: &str) -> Resul
 fn programm_pruefen(programm: &Path, name: &str) -> Result<PathBuf, Fehler> {
     codex::programm_aufloesen(programm, std::env::var_os("PATH").as_deref()).ok_or_else(|| {
         Fehler::Bedienung(format!(
-            "run: {name}-Programm nicht gefunden: {}",
+            "run: {name} binary not found: {}",
             programm.display()
         ))
     })
@@ -2213,8 +2209,8 @@ fn lauf_plan_claude(
     pruefe_profilwerte(&profil)?;
     let cwd = std::fs::canonicalize(&args.cwd)?;
     let programm = programm_pruefen(&claude_programm(), "claude")?;
-    let projektion =
-        projektion.ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (claude)".to_owned()))?;
+    let projektion = projektion
+        .ok_or_else(|| Fehler::Bedienung("run: projection missing (claude)".to_owned()))?;
     let huelle = crate::huelle::claude_huelle(
         &profil,
         prompt,
@@ -2267,10 +2263,10 @@ fn lauf_plan_codex(
     };
     pruefe_codex_profilwerte(&profil)?;
     let cwd = std::fs::canonicalize(&args.cwd)?;
-    let projektion =
-        projektion.ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (codex)".to_owned()))?;
+    let projektion = projektion
+        .ok_or_else(|| Fehler::Bedienung("run: projection missing (codex)".to_owned()))?;
     let ablage = codex_ablage
-        .ok_or_else(|| Fehler::Bedienung("run: Sitzungsablage fehlt (codex)".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("run: session store missing (codex)".to_owned()))?;
     let huelle = codex::huelle_fuer_lauf(
         &profil,
         prompt,
@@ -2311,7 +2307,7 @@ fn lauf_plan_agy(
     let cwd = std::fs::canonicalize(&args.cwd)?;
     let programm = programm_pruefen(&agy::agy_programm(), "agy")?;
     let projektion =
-        projektion.ok_or_else(|| Fehler::Bedienung("run: Projektion fehlt (agy)".to_owned()))?;
+        projektion.ok_or_else(|| Fehler::Bedienung("run: projection missing (agy)".to_owned()))?;
     let stream_input = args.stream_input || prompt.starts_with('-') || prompt.len() > 32 * 1024;
     let (huelle, profil, laufzeit) = agy::huelle_fuer_lauf(
         run_id,
@@ -2352,7 +2348,7 @@ fn lauf_plan_provider(
     });
     if modell.starts_with('-') {
         return Err(Fehler::Bedienung(
-            "run: Modell darf nicht mit '-' beginnen".to_owned(),
+            "run: model must not start with '-'".to_owned(),
         ));
     }
     kalnor_provider::basis_url_ueberschreibung_pruefen()
@@ -2362,7 +2358,7 @@ fn lauf_plan_provider(
     let profil = match backend {
         Backend::Anbieter(_) => {
             let eintrag = backend.eintrag().ok_or_else(|| {
-                Fehler::Bedienung(format!("run: Anbieter {} fehlt", backend.name()))
+                Fehler::Bedienung(format!("run: provider {} is missing", backend.name()))
             })?;
             modell_pruefen(eintrag, args.modell.as_deref(), &modell)?;
             if let Some(tokens) = eintrag
@@ -2383,7 +2379,7 @@ fn lauf_plan_provider(
                     .is_some_and(|m| m.vision);
                 if !vision {
                     return Err(Fehler::Bedienung(
-                        "Das gewählte Modell unterstützt keine Bilder.".to_owned(),
+                        "The selected model does not support images.".to_owned(),
                     ));
                 }
             }
@@ -2413,16 +2409,16 @@ fn lauf_plan_provider(
     };
     if args.reasoning.is_some() && backend != Backend::Lokal {
         return Err(Fehler::Bedienung(
-            "run: --reasoning gibt es nur mit --backend local".to_owned(),
+            "run: --reasoning is only available with --backend local".to_owned(),
         ));
     }
     let schluessel = provider_schluessel_fuer(&profil)?;
     let cwd = std::fs::canonicalize(&args.cwd)?;
     konfig::bindquellen_pruefen(
-        &[("Arbeitsverzeichnis der Hülle".to_owned(), cwd.clone())],
+        &[("wrapper working directory".to_owned(), cwd.clone())],
         &konfig::geschuetzte_pfade()?,
         true,
-        "Bindquelle der Lese-Hülle",
+        "read-wrapper bind source",
     )?;
     let programm = std::env::current_exe()?;
     let zugriff = zugriff_fuer_provider(stufe);
@@ -2499,14 +2495,14 @@ pub(super) fn modell_pruefen(
 ) -> Result<(), Fehler> {
     if gewaehlt.is_none() && eintrag.standard_modell().is_none() {
         return Err(Fehler::Bedienung(format!(
-            "run: Anbieter {} hat kein Standardmodell; gib --model an",
+            "run: provider {} has no default model; specify --model",
             eintrag.id
         )));
     }
     if !eintrag.allow_unlisted_models && !eintrag.models.iter().any(|m| m.id == modell) {
         let bekannt: Vec<&str> = eintrag.models.iter().map(|m| m.id.as_str()).collect();
         return Err(Fehler::Bedienung(format!(
-            "run: Modell {modell} steht nicht in der Registry von {} (bekannt: {})",
+            "run: model {modell} is not in the registry for {} (known: {})",
             eintrag.id,
             bekannt.join(", ")
         )));
@@ -2522,7 +2518,7 @@ pub(super) fn pruefe_codex_profilwerte(profil: &CodexProfil) -> Result<(), Fehle
             && wert.starts_with('-')
         {
             return Err(Fehler::Bedienung(format!(
-                "run: {name} darf nicht mit '-' beginnen: {wert}"
+                "run: {name} must not start with '-': {wert}"
             )));
         }
     }
@@ -2546,7 +2542,7 @@ pub(super) fn pruefe_agy_profilwerte(
             && wert.starts_with('-')
         {
             return Err(Fehler::Bedienung(format!(
-                "run: {name} darf nicht mit '-' beginnen: {wert}"
+                "run: {name} must not start with '-': {wert}"
             )));
         }
     }
@@ -2557,7 +2553,7 @@ pub(super) fn pruefe_agy_profilwerte(
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')))
     {
         return Err(Fehler::Bedienung(
-            "run: Agent darf höchstens 64 ASCII-Zeichen (A-Z, 0-9, ., _, -) enthalten".to_owned(),
+            "run: agent must contain at most 64 ASCII characters (A-Z, 0-9, ., _, -)".to_owned(),
         ));
     }
     Ok(())
@@ -2614,20 +2610,16 @@ pub(super) fn schreibe_arbeitskopie_hinweis(daten: &Daten, run_id: &RunId) {
         && (st.commits_ahead > 0 || st.dirty_files > 0)
     {
         schreibe_stderr(&format!(
-            "Hinweis: Aufgaben-Branch {} ({} Commits, {} geändert) - `kalnor worktree merge {run_id}` zum Übernehmen",
+            "Note: task branch {} ({} commits, {} changed) - run `kalnor worktree merge {run_id}` to apply",
             st.branch, st.commits_ahead, st.dirty_files
         ));
         return;
     }
     let offen = offene_aenderungen_anzahl(daten, run_id);
     if offen > 0 {
-        let einzel = if offen == 1 {
-            "Änderung"
-        } else {
-            "Änderungen"
-        };
+        let einzel = if offen == 1 { "change" } else { "changes" };
         schreibe_stderr(&format!(
-            "Hinweis: {offen} offene {einzel} - `kalnor changes {run_id}` zum Ansehen, `kalnor apply {run_id}` zum Übernehmen"
+            "Note: {offen} open {einzel} - run `kalnor changes {run_id}` to inspect, `kalnor apply {run_id}` to apply"
         ));
     }
 }
@@ -2674,11 +2666,11 @@ pub(super) fn provider_klasse(
     match klasse_flag {
         Some("external") => Ok(Some(Vertraulichkeitsklasse::ApiExtern)),
         Some(wert) => Err(Fehler::Vertraulichkeit(format!(
-            "run: --backend {} verlangt --class external; gesetzt ist {wert}",
+            "run: --backend {} requires --class external; got {wert}",
             backend.name()
         ))),
         None => Err(Fehler::Vertraulichkeit(format!(
-            "run: --backend {} verlangt --class external; ohne --class wird abgelehnt",
+            "run: --backend {} requires --class external; rejected without --class",
             backend.name()
         ))),
     }
@@ -2693,8 +2685,8 @@ pub(super) fn provider_schluessel_aus(
         .map(str::to_owned)
         .ok_or_else(|| {
             Fehler::Provider(kalnor_provider::ProviderFehler::Bedienung(format!(
-                "Umgebungsvariable {} fehlt oder ist leer; \
-                 setze den Anbieter-Schluessel, bevor du kalnor run startest",
+                "Environment variable {} is missing or empty; \
+                 set the provider key before starting kalnor run",
                 profil.schluessel_variable
             )))
         })
@@ -2719,7 +2711,7 @@ fn provider_schluessel_fuer(profil: &AnbieterProfil) -> Result<String, Fehler> {
     {
         return Err(Fehler::Provider(
             kalnor_provider::ProviderFehler::Bedienung(format!(
-                "Anbieter {}: S7 verletzt: ein Wert in dialect.extra_headers enthält den Schlüssel aus {}",
+                "Provider {}: S7 violated: a value in dialect.extra_headers contains the key from {}",
                 profil.name, profil.schluessel_variable
             )),
         ));
@@ -2738,7 +2730,7 @@ pub(crate) const MAX_BILD_ANHAENGE: usize = 10;
 pub(super) fn bild_anzahl_pruefen(anzahl: usize) -> Result<(), Fehler> {
     if anzahl > MAX_BILD_ANHAENGE {
         return Err(Fehler::Bedienung(format!(
-            "run: höchstens {MAX_BILD_ANHAENGE} Bildanhänge je Auftrag"
+            "run: at most {MAX_BILD_ANHAENGE} image attachments per prompt"
         )));
     }
     Ok(())
@@ -2757,7 +2749,7 @@ fn lade_bild_anhaenge(daten: &Path, ids: &[String]) -> Result<Vec<GeladenesBild>
                 || !einmalig.insert(id.as_str())
             {
                 return Err(Fehler::Bedienung(format!(
-                    "run: ungültige oder doppelte --image-attachment-ID: {id}"
+                    "run: invalid or duplicate --image-attachment ID: {id}"
                 )));
             }
             lade_bild_datei(&dir.join(format!("{id}.orig")))
@@ -2780,7 +2772,7 @@ fn lade_bild_datei(pfad: &Path) -> Result<GeladenesBild, Fehler> {
     let max = crate::bilder::BILD_MAX_BYTES as u64;
     let meta = datei.metadata()?;
     if !meta.is_file() || meta.len() > max {
-        return Err(fehler(&"keine reguläre Datei oder größer als 5 MiB"));
+        return Err(fehler(&"not a regular file or larger than 5 MiB"));
     }
     let mut roh = Vec::new();
     datei.take(max + 1).read_to_end(&mut roh)?;
@@ -2806,7 +2798,7 @@ pub(super) fn pruefe_profilwerte(profil: &ClaudeProfil) -> Result<(), Fehler> {
     for (name, wert) in werte {
         if wert.starts_with('-') {
             return Err(Fehler::Bedienung(format!(
-                "run: {name} darf nicht mit '-' beginnen: {wert}"
+                "run: {name} must not start with '-': {wert}"
             )));
         }
     }

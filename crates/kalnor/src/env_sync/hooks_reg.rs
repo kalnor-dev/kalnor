@@ -344,7 +344,7 @@ pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, S
         })
         .unwrap_or_default();
 
-    let flush_h = claude_handler(bin, "flush", "Kalnor: Sitzung im Daily festhalten", None);
+    let flush_h = claude_handler(bin, "flush", "Kalnor: record session in daily log", None);
     let ss_h = claude_handler(bin, "session-start", "Kalnor: Wissen laden", None);
     let sg_h = claude_handler(
         bin,
@@ -563,7 +563,7 @@ pub fn codex_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, Strin
             "*",
             "flush.py",
             "flush",
-            "Kalnor: Sitzung im Daily festhalten",
+            "Kalnor: record session in daily log",
             None,
         ),
         (
@@ -571,7 +571,7 @@ pub fn codex_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, Strin
             "*",
             "flush.py",
             "flush",
-            "Kalnor: Sitzung im Daily festhalten",
+            "Kalnor: record session in daily log",
             None,
         ),
     ];
@@ -597,7 +597,7 @@ pub fn codex_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, Strin
         .map_err(|e| format!("hooks.json Serialisierung: {e}"))?;
     text.push('\n');
     atomar_schreiben_modus(&path, text.as_bytes(), 0o600)
-        .map_err(|e| format!("hooks.json schreiben: {e}"))?;
+        .map_err(|e| format!("write hooks.json: {e}"))?;
     Ok("Codex-Hooks: auf native Hooks aktualisiert".to_owned())
 }
 
@@ -659,7 +659,7 @@ pub fn codex_config_aktualisieren(
         .unwrap_or_default();
     if !pfade.is_empty() {
         let wurzeln = serde_json::to_string(&pfade)
-            .map_err(|e| format!("Schreibpfade nicht darstellbar: {e}"))?;
+            .map_err(|e| format!("Cannot represent writable paths: {e}"))?;
         let wurzel_zeile = format!("writable_roots = {wurzeln}");
         let mut in_sektion = false;
         let mut sektion_idx = None;
@@ -687,7 +687,7 @@ pub fn codex_config_aktualisieren(
                 meldungen.push("writable_roots: Wissens-Repo eingetragen".to_owned());
             } else {
                 meldungen.push(
-                    "HINWEIS: writable_roots bereits belegt und enthaelt Wissens-Repo nicht"
+                    "NOTE: writable_roots is already set and does not include the knowledge repo"
                         .to_owned(),
                 );
             }
@@ -709,10 +709,10 @@ pub fn codex_config_aktualisieren(
             .map(|m| m.permissions().mode() & 0o777)
             .unwrap_or(0o600);
         atomar_schreiben_modus(&config, neu.as_bytes(), modus)
-            .map_err(|e| format!("config.toml schreiben: {e}"))?;
+            .map_err(|e| format!("write config.toml: {e}"))?;
     }
     if meldungen.is_empty() {
-        Ok("Codex-Config: bereits aktuell".to_owned())
+        Ok("Codex config: already up to date".to_owned())
     } else {
         Ok(format!("Codex-Config: {}", meldungen.join("; ")))
     }
@@ -727,7 +727,7 @@ pub fn codex_config_aktualisieren(
 pub fn agy_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
     let dir = home.join(".gemini/config");
     if !dir.is_dir() {
-        return Ok("agy-Hooks: ~/.gemini/config fehlt (uebersprungen)".to_owned());
+        return Ok("agy hooks: ~/.gemini/config missing (skipped)".to_owned());
     }
     let path = dir.join("hooks.json");
     let (mut data, _) = lese_json_objekt(&path, true)?;
@@ -741,12 +741,12 @@ pub fn agy_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String>
         ("SessionStart", "Kalnor: Wissen laden", json!([handler])),
         (
             "PreToolUse",
-            "Kalnor: Secrets und Archivschutz pruefen",
+            "Kalnor: check secrets and archive protection",
             json!([{"matcher": AGY_MATCHER, "hooks": [handler]}]),
         ),
         (
             "Stop",
-            "Kalnor: Sitzung im Daily festhalten",
+            "Kalnor: record session in daily log",
             json!([handler]),
         ),
     ];
@@ -766,14 +766,14 @@ pub fn agy_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String>
         }
     }
     if !changed {
-        return Ok("agy-Hooks: bereits aktuell".to_owned());
+        return Ok("agy hooks: already up to date".to_owned());
     }
     let mut text = serde_json::to_string_pretty(&Value::Object(data))
         .map_err(|e| format!("hooks.json Serialisierung: {e}"))?;
     text.push('\n');
     atomar_schreiben_modus(&path, text.as_bytes(), 0o600)
-        .map_err(|e| format!("hooks.json schreiben: {e}"))?;
-    Ok("agy-Hooks: auf native Hooks aktualisiert".to_owned())
+        .map_err(|e| format!("write hooks.json: {e}"))?;
+    Ok("agy hooks: updated to native hooks".to_owned())
 }
 
 /// CLI-Einstieg fuer `kalnor env hooks`.
@@ -800,7 +800,7 @@ pub fn ausfuehren(
         match res {
             Ok(msg) => println!("{msg}"),
             Err(e) => {
-                eprintln!("FEHLER: {e}");
+                eprintln!("ERROR: {e}");
                 hat_fehler = true;
             }
         }

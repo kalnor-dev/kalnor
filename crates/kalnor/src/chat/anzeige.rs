@@ -192,7 +192,7 @@ impl Anzeige {
             zeile.push_str(&format!("  ({dauer})"));
         }
         if fehler {
-            zeile.push_str("  [Fehler]");
+            zeile.push_str("  [Error]");
         }
         self.stderr(if fehler { Stil::Fehler } else { Stil::Leise }, &zeile);
     }

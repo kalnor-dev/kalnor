@@ -66,18 +66,18 @@ fn marken(text: &str) -> Vec<String> {
 /// Zerlegt einen Pfad lexikalisch und lehnt `..` ab.
 fn relativ_im_arbeitsordner(roh: &str, wurzel: &Path) -> Result<PathBuf, String> {
     if roh.contains('\0') {
-        return Err(format!("@{roh}: ungültiges Zeichen im Pfad"));
+        return Err(format!("@{roh}: invalid character in path"));
     }
     let pfad = Path::new(roh);
     if pfad.components().any(|teil| teil == Component::ParentDir) {
-        return Err(format!("@{roh}: `..` ist nicht erlaubt"));
+        return Err(format!("@{roh}: `..` is not allowed"));
     }
     if pfad.is_absolute() {
         // Absolute Pfade nur, wenn sie lexikalisch im Arbeitsordner liegen.
         return pfad
             .strip_prefix(wurzel)
             .map(Path::to_path_buf)
-            .map_err(|_| format!("@{roh}: außerhalb des Arbeitsordners"));
+            .map_err(|_| format!("@{roh}: outside working directory"));
     }
     Ok(pfad.to_path_buf())
 }
@@ -99,7 +99,7 @@ fn aufloesen_einzeln(roh: &str, wurzel: &Path) -> Result<Ziel, String> {
     let kanonisch = fs::canonicalize(&voll).map_err(|fehler| format!("@{roh}: {fehler}"))?;
     if !kanonisch.starts_with(wurzel) {
         return Err(format!(
-            "@{roh}: außerhalb des Arbeitsordners (Symlink hinaus?)"
+            "@{roh}: outside working directory (symlink escape?)"
         ));
     }
     Ok(Ziel::Da(kanonisch))
@@ -109,18 +109,18 @@ fn aufloesen_einzeln(roh: &str, wurzel: &Path) -> Result<Ziel, String> {
 fn datei_lesen(pfad: &Path, anzeige: &str, rest: u64) -> Result<String, String> {
     let meta = fs::metadata(pfad).map_err(|fehler| format!("@{anzeige}: {fehler}"))?;
     if !meta.is_file() {
-        return Err(format!("@{anzeige}: keine reguläre Datei"));
+        return Err(format!("@{anzeige}: not a regular file"));
     }
     if meta.len() > DATEI_MAX {
         return Err(format!(
-            "@{anzeige}: zu groß ({} KiB, erlaubt {} KiB je Datei)",
+            "@{anzeige}: too large ({} KiB, limit {} KiB per file)",
             meta.len().div_ceil(1024),
             DATEI_MAX / 1024
         ));
     }
     if meta.len() > rest {
         return Err(format!(
-            "@{anzeige}: Anhänge überschreiten zusammen {} KiB",
+            "@{anzeige}: attachments exceed {} KiB total",
             GESAMT_MAX / 1024
         ));
     }
@@ -129,12 +129,12 @@ fn datei_lesen(pfad: &Path, anzeige: &str, rest: u64) -> Result<String, String> 
         .and_then(|datei| datei.take(DATEI_MAX + 1).read_to_end(&mut bytes))
         .map_err(|fehler| format!("@{anzeige}: {fehler}"))?;
     if bytes.len() as u64 > DATEI_MAX {
-        return Err(format!("@{anzeige}: zu groß"));
+        return Err(format!("@{anzeige}: too large"));
     }
     let text =
-        String::from_utf8(bytes).map_err(|_| format!("@{anzeige}: keine UTF-8-Textdatei"))?;
+        String::from_utf8(bytes).map_err(|_| format!("@{anzeige}: not a UTF-8 text file"))?;
     if text.contains('\0') {
-        return Err(format!("@{anzeige}: keine Textdatei"));
+        return Err(format!("@{anzeige}: not a text file"));
     }
     Ok(text)
 }
@@ -160,7 +160,7 @@ fn ordner_liste(pfad: &Path, anzeige: &str) -> Result<String, String> {
     namen.truncate(ORDNER_MAX);
     let mut text = namen.join("\n");
     if mehr > 0 {
-        text.push_str(&format!("\n... und {mehr} weitere"));
+        text.push_str(&format!("\n... and {mehr} more"));
     }
     Ok(text)
 }
@@ -214,7 +214,7 @@ pub fn aufloesen(eingabe: &str, wurzel: &Path) -> Result<Aufloesung, String> {
         if pfad.is_dir() {
             let liste = ordner_liste(&pfad, &anzeige)?;
             auftrag.push_str(&format!(
-                "\n\n--- Anhang: Ordner {anzeige}/ ---\n{liste}\n--- Ende Anhang ---"
+                "\n\n--- Attachment: directory {anzeige}/ ---\n{liste}\n--- End Attachment ---"
             ));
         } else if pfad
             .extension()
@@ -281,7 +281,7 @@ pub fn zwischenablage() -> Result<tempfile::NamedTempFile, String> {
         });
         if bytes.len() > crate::bilder::BILD_MAX_BYTES {
             let _ = kind.wait();
-            return Err("Das Bild in der Zwischenablage ist größer als 5 MiB.".to_owned());
+            return Err("Clipboard image is larger than 5 MiB.".to_owned());
         }
         let status = kind.wait();
         if matches!(lesen, Some(Ok(_))) && status.is_ok_and(|status| status.success()) {
@@ -293,7 +293,10 @@ pub fn zwischenablage() -> Result<tempfile::NamedTempFile, String> {
             return Ok(datei);
         }
     }
-    Err("Kein PNG aus der Zwischenablage lesbar. Benötigt wl-paste oder xclip. Alternativ @bild.png verwenden.".to_owned())
+    Err(
+        "Could not read PNG from clipboard. Requires wl-paste or xclip, or use @image.png."
+            .to_owned(),
+    )
 }
 
 #[cfg(test)]
@@ -323,7 +326,7 @@ mod tests {
         let ergebnis = aufloesen("prüfe @src/main.rs und @src", &wurzel).expect("ok");
         assert_eq!(ergebnis.angehaengt, vec!["src/main.rs", "src"]);
         assert!(ergebnis.auftrag.contains("fn main() {}"));
-        assert!(ergebnis.auftrag.contains("Ordner src/"));
+        assert!(ergebnis.auftrag.contains("directory src/"));
         assert!(ergebnis.auftrag.contains("main.rs"));
     }
 
@@ -374,7 +377,7 @@ mod tests {
         ] {
             let fehler = aufloesen(&eingabe, &wurzel).expect_err(&eingabe);
             assert!(
-                fehler.contains("außerhalb") || fehler.contains(".."),
+                fehler.contains("outside") || fehler.contains(".."),
                 "{eingabe}: {fehler}"
             );
         }
@@ -394,7 +397,7 @@ mod tests {
         )
         .expect("gross");
         let fehler = aufloesen("@gross.txt", &wurzel).expect_err("zu groß");
-        assert!(fehler.contains("zu groß"), "{fehler}");
+        assert!(fehler.contains("too large"), "{fehler}");
         // Gesamtgrenze: fuenf Dateien knapp unter der Dateigrenze.
         for i in 0..5 {
             fs::write(
@@ -405,7 +408,7 @@ mod tests {
         }
         let fehler = aufloesen("@t0.txt @t1.txt @t2.txt @t3.txt @t4.txt", &wurzel)
             .expect_err("Gesamtgrenze");
-        assert!(fehler.contains("zusammen"), "{fehler}");
+        assert!(fehler.contains("total"), "{fehler}");
         fs::write(wurzel.join("bin.dat"), [0xff_u8, 0xfe, 0x00]).expect("bin");
         assert!(aufloesen("@bin.dat", &wurzel).is_err());
     }
@@ -418,6 +421,6 @@ mod tests {
             fs::write(wurzel.join(format!("viele/f{i:04}")), "").expect("f");
         }
         let ergebnis = aufloesen("@viele", &wurzel).expect("ok");
-        assert!(ergebnis.auftrag.contains("... und 5 weitere"));
+        assert!(ergebnis.auftrag.contains("... and 5 more"));
     }
 }

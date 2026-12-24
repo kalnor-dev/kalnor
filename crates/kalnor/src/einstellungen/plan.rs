@@ -213,17 +213,17 @@ impl Plan {
         use crate::terminal::terminal_sicher_zeile as sicher;
         let art = match self.kind.as_str() {
             "adopt" => "Erkannte Server eintragen".to_owned(),
-            "undo" => "Änderung zurücknehmen".to_owned(),
+            "undo" => "Revert change".to_owned(),
             _ => match self.goal.as_deref().and_then(Ziel::parse) {
                 Some(z) => format!("Optimieren ({})", z.titel()),
                 None => "Optimieren".to_owned(),
             },
         };
         let mut t = format!(
-            "{art}: {} ({} Änderung{}), Plan {}\n",
+            "{art}: {} ({} change{}), plan {}\n",
             self.file,
             self.changes.len(),
-            if self.changes.len() == 1 { "" } else { "en" },
+            if self.changes.len() == 1 { "" } else { "s" },
             self.plan_id
         );
         for c in &self.changes {
@@ -251,10 +251,10 @@ impl Plan {
             }
         }
         for h in self.unchanged.iter().chain(&self.warnings) {
-            t.push_str(&format!("Nicht geändert: {}\n", sicher(&h.text)));
+            t.push_str(&format!("Unchanged: {}\n", sicher(&h.text)));
         }
         t.push_str(
-            "Wirkt beim nächsten Start und ist jederzeit zurücknehmbar (kalnor settings undo).\n",
+            "Takes effect on next start and can be reverted anytime (kalnor settings undo).\n",
         );
         t
     }
@@ -262,19 +262,19 @@ impl Plan {
 
 fn flag_text(flag: &str) -> Option<&'static str> {
     Some(match flag {
-        "estimate_only" => "Schätzung, nicht gemessen.",
+        "estimate_only" => "Estimate, not measured.",
         "ends_autodetect" => {
-            "Kalnor legt die Serverliste an. Ab dann gilt nur diese Liste, die automatische Erkennung endet."
+            "Kalnor will create the server list. From then on only this list applies; auto-detection stops."
         }
-        "starts_autodetect" => "Die Datei wird entfernt, die automatische Erkennung gilt wieder.",
+        "starts_autodetect" => "The file will be removed and auto-detection will resume.",
         "foreign_change_seen" => {
-            "Die Datei wurde außerhalb von Kalnor geändert; die Sicherung bewahrt diese Fassung."
+            "The file was modified outside Kalnor; the backup preserves that version."
         }
         "restarts_needed" => {
-            "Der Server läuft: die neuen Werte gelten erst nach einem Neustart (kalnor local stop, dann local start)."
+            "The server is running: the new values only take effect after a restart (kalnor local stop, then local start)."
         }
         "later_changes" => {
-            "Die Datei wurde danach erneut geändert. Zurücknehmen setzt auch diese Änderungen zurück."
+            "The file was modified again afterwards. Reverting will also undo those changes."
         }
         _ => return None,
     })
@@ -388,7 +388,7 @@ fn blatt_diff(
         op,
         alt.clone(),
         neu.clone(),
-        format!("{quelle}: {pfad} wird {op_text}.", op_text = op_wort(op)),
+        format!("{quelle}: {pfad} will be {op_text}.", op_text = op_wort(op)),
     ));
 }
 
@@ -396,7 +396,7 @@ fn op_wort(op: &str) -> &'static str {
     match op {
         "add" => "gesetzt",
         "remove" => "entfernt",
-        _ => "geändert",
+        _ => "modified",
     }
 }
 
@@ -442,7 +442,7 @@ pub fn diff_server(alt: &[Server], neu: &[Server], quelle: &str) -> Vec<Aenderun
                 "remove",
                 wert(a),
                 Value::Null,
-                format!("{quelle}: Server {} wird entfernt.", a.name),
+                format!("{quelle}: server {} will be removed.", a.name),
             )),
             Some(n) => blatt_diff(&a.name, "", &wert(a), &wert(n), quelle, &mut zeilen),
         }
@@ -454,7 +454,7 @@ pub fn diff_server(alt: &[Server], neu: &[Server], quelle: &str) -> Vec<Aenderun
             "add",
             Value::Null,
             wert(n),
-            format!("{quelle}: Server {} wird eingetragen.", n.name),
+            format!("{quelle}: server {} will be added.", n.name),
         ));
     }
     nummerieren(zeilen)
@@ -462,18 +462,18 @@ pub fn diff_server(alt: &[Server], neu: &[Server], quelle: &str) -> Vec<Aenderun
 
 fn pfad_setzen(wurzel: &mut Value, pfad: &str, wert: Option<&Value>) -> Result<(), String> {
     let teile: Vec<&str> = pfad.split('.').collect();
-    let (letzter, vorn) = teile.split_last().ok_or("leerer Pfad")?;
+    let (letzter, vorn) = teile.split_last().ok_or("empty path")?;
     let mut knoten = wurzel;
     for t in vorn {
         if !knoten.get(*t).is_some_and(Value::is_object) {
             knoten
                 .as_object_mut()
-                .ok_or("kein Objekt")?
+                .ok_or("not an object")?
                 .insert((*t).to_owned(), Value::Object(Map::new()));
         }
         knoten = knoten.get_mut(*t).ok_or("Pfad")?;
     }
-    let objekt = knoten.as_object_mut().ok_or("kein Objekt")?;
+    let objekt = knoten.as_object_mut().ok_or("not an object")?;
     match wert {
         Some(w) if !w.is_null() => {
             objekt.insert((*letzter).to_owned(), w.clone());
@@ -507,12 +507,12 @@ pub fn anwenden(liste: &mut Vec<Server>, changes: &[Aenderung]) -> Result<(), Sc
                 let vorher = liste.len();
                 liste.retain(|s| s.name != c.server);
                 if liste.len() == vorher {
-                    return Err(verletzt(format!("Server {} fehlt", c.server)));
+                    return Err(verletzt(format!("Server {} is missing", c.server)));
                 }
             }
             (Some(feld), "add" | "replace" | "remove") => {
                 let Some(pos) = liste.iter().position(|s| s.name == c.server) else {
-                    return Err(verletzt(format!("Server {} fehlt", c.server)));
+                    return Err(verletzt(format!("Server {} is missing", c.server)));
                 };
                 let mut v =
                     serde_json::to_value(&liste[pos]).map_err(|f| verletzt(f.to_string()))?;
@@ -521,7 +521,7 @@ pub fn anwenden(liste: &mut Vec<Server>, changes: &[Aenderung]) -> Result<(), Sc
                 liste[pos] = serde_json::from_value(v)
                     .map_err(|f| verletzt(format!("{}: {f}", c.server)))?;
             }
-            _ => return Err(verletzt("unbekannte Änderung".to_owned())),
+            _ => return Err(verletzt("unknown change".to_owned())),
         }
     }
     Ok(())
@@ -907,7 +907,7 @@ impl Keine {
             sicher(&self.text)
         );
         for h in self.unchanged.iter().chain(&self.warnings) {
-            t.push_str(&format!("Nicht geändert: {}\n", sicher(&h.text)));
+            t.push_str(&format!("Unchanged: {}\n", sicher(&h.text)));
         }
         t
     }

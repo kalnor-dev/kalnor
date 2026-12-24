@@ -11695,7 +11695,7 @@ fn einstellungen_pruefung_ist_bei_ueberschreibung_gesperrt() {
     assert_eq!(antwort.status().as_u16(), 409);
     let j = json_antwort(antwort);
     assert_eq!(j["code"], "override_active");
-    assert!(j["error"].as_str().unwrap().contains("gesperrt"), "{j}");
+    assert!(j["error"].as_str().unwrap().contains("blocked"), "{j}");
     assert!(fremd.anfragen().is_empty(), "{:?}", fremd.anfragen());
     assert!(!daten.join("ledger.sqlite").exists());
     let lage = json_antwort(get_cookie(&server, &cookie, "/api/settings"));

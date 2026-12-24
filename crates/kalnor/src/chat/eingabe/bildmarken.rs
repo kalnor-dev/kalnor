@@ -29,7 +29,7 @@ impl Entwurf {
     ) -> Cmd {
         if self.bilder.len() >= MAX_BILD_ANHAENGE {
             self.fehler = Some(format!(
-                "Höchstens {MAX_BILD_ANHAENGE} Bildanhänge je Auftrag."
+                "At most {MAX_BILD_ANHAENGE} image attachments per prompt."
             ));
             return Cmd::Repaint;
         }
@@ -109,7 +109,7 @@ impl Bildtaste {
             _ => Err(entwurf
                 .fehler
                 .take()
-                .unwrap_or_else(|| "Bild konnte nicht eingefügt werden.".into())),
+                .unwrap_or_else(|| "Could not insert image.".into())),
         }
     }
 

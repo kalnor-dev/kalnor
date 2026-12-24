@@ -153,7 +153,7 @@ impl Ansicht {
         if !self.editieren && self.entwurf.is_none() && laeuft {
             let text = if self.serie_laeuft {
                 format!(
-                    "Auftrag {}/{} · Folgeauftrag eingeben",
+                    "Prompt {}/{} · Enter follow-up",
                     self.begonnen,
                     self.begonnen + self.titel.len()
                 )
@@ -180,13 +180,13 @@ impl Ansicht {
         if let Some(hinweis) = self.entwurf.as_ref().and_then(|e| e.hinweis.as_deref()) {
             hinweis
         } else if self.rueckfrage {
-            "Enter bestätigen  ·  Strg+C abbrechen"
+            "Enter confirm  ·  Ctrl+C cancel"
         } else if (self.lauf || self.serie_laeuft) && !self.editieren {
             "Enter einreihen  ·  F4 Diktat  ·  Strg+C abbrechen"
         } else if self.entwurf.is_some() {
             "F4 Diktat beenden  ·  Esc verwerfen"
         } else {
-            "Strg+V Bild  ·  Tab ergänzen  ·  F4 Diktat  ·  /queue  ·  /help  ·  Bild↑↓ Verlauf"
+            "Ctrl+V image  ·  Tab complete  ·  F4 dictate  ·  /queue  ·  /help  ·  PgUp/Dn history"
         }
     }
 
@@ -209,7 +209,7 @@ impl Ansicht {
         }
         let kopf = format!("Warteliste {}/{MAX_AUFTRAEGE}", self.titel.len());
         let zusatz = if self.angehalten && !self.titel.is_empty() {
-            "Nicht gestartet"
+            "Not started"
         } else if self.titel.is_empty() && !self.serie_laeuft {
             "/queue"
         } else {
@@ -217,7 +217,7 @@ impl Ansicht {
         };
         let erste = if hoehe == 1 && !self.titel.is_empty() {
             let markierung = if self.angehalten {
-                "Nicht gestartet · "
+                "Not started · "
             } else {
                 ""
             };
@@ -234,7 +234,7 @@ impl Ansicht {
         let mut zeilen = vec![self.text(Stil::Akzent, &vorschau(&erste, breite))];
         if rechts && !zusatz.is_empty() {
             let hinweis = if zusatz == "/queue" {
-                "/queue  Aufträge sammeln"
+                "/queue  queue prompts"
             } else {
                 zusatz
             };

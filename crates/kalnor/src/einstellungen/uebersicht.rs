@@ -37,7 +37,7 @@ const VERSION_TTL: Duration = Duration::from_secs(60);
 pub const PROC_NET_ENV: &str = "KALNOR_PROC_NET";
 
 /// Ports der automatischen Erkennung (Text der Leerzustaende).
-const ERKENNUNGSPORTS: &str = "11434, 8080, 8090 und 1234";
+const ERKENNUNGSPORTS: &str = "11434, 8080, 8090, and 1234";
 
 /// Das Lagebild: JSON fuer CLI (`--json`) und Web, dazu Programmpfade nur fuer den CLI-Text.
 #[derive(Debug, Clone)]
@@ -122,18 +122,18 @@ fn hilfe_abo(programm: &str, variable: &str, anbieter: &str) -> Hilfe {
         titel: format!("{programm} einrichten (Abo)"),
         schritte: vec![
             format!(
-                "Installiere {programm} und melde dich einmal an. Kalnor prüft die Anmeldung nicht und startet dafür nichts."
+                "Install {programm} and sign in once. Kalnor does not verify login or launch anything for it."
             ),
             format!(
-                "Kalnor sucht `{programm}` im PATH der Arbeitsfläche. Liegt das Programm woanders, setze `{variable}` auf den Pfad der Datei."
+                "Kalnor looks for `{programm}` in the web UI's PATH. If the binary is elsewhere, set `{variable}` to its path."
             ),
-            "Starte die Arbeitsfläche neu (`kalnor web`), wenn du PATH oder die Variable änderst: eine laufende Arbeitsfläche sieht neue Umgebungsvariablen nicht.".to_owned(),
+            "Restart the web UI (`kalnor web`) after changing PATH or the variable: a running server does not see new environment variables.".to_owned(),
         ],
         befehle: vec![
             (2, "fish", format!("set -gx {variable} /pfad/zu/{programm}")),
             (2, "bash/zsh", format!("export {variable}=/pfad/zu/{programm}")),
         ],
-        datenschutz: Some(format!("Daten gehen an {anbieter}, Abo-Bedingungen.")),
+        datenschutz: Some(format!("Data goes to {anbieter} under subscription terms.")),
     }
 }
 
@@ -141,11 +141,11 @@ fn hilfe_lokal() -> Hilfe {
     Hilfe {
         titel: "Lokale Server einrichten".to_owned(),
         schritte: vec![
-            "Installiere und starte Ollama, LM Studio oder llama.cpp (`llama-server`) auf diesem Rechner. Starte den Dienst außerhalb von Kalnor, z. B. `systemctl start ollama`.".to_owned(),
+            "Install and start Ollama, LM Studio, or llama.cpp (`llama-server`) on this machine. Start the service outside Kalnor, e.g. `systemctl start ollama`.".to_owned(),
             format!(
-                "Kalnor erkennt laufende Server selbst (Ports {ERKENNUNGSPORTS}). Ohne Eintrag in `local-servers.json` gilt die automatische Erkennung."
+                "Kalnor auto-detects running servers (ports {ERKENNUNGSPORTS}). Without entries in `local-servers.json`, auto-detection applies."
             ),
-            "Mit einem Eintrag in `local-servers.json` gilt nur noch die Datei. Trage erkannte Server mit `kalnor settings adopt` ein (Vorschau, dann Bestätigung) oder einzeln mit `kalnor local add NAME --kind ART --url URL`; fehlt die Datei, zeigt auch `local add` zuerst die Vorschau.".to_owned(),
+            "Once `local-servers.json` has an entry, only the file applies. Add detected servers with `kalnor settings adopt` (preview then confirm) or individually with `kalnor local add NAME --kind KIND --url URL`; if the file is missing, `local add` also shows a preview first.".to_owned(),
         ],
         befehle: vec![(
             3,
@@ -959,7 +959,7 @@ fn installiert_hinweis(programm: &str) -> &'static str {
             "Starte den 3-Tier-MoE-Server außerhalb von Kalnor und binde ihn als OpenAI-Endpunkt ein (`kalnor local add NAME --kind openai --url http://127.0.0.1:PORT`)."
         }
         _ => {
-            "Starte `llama-server` selbst oder lege einen verwalteten Server an (`kalnor local add NAME --model …`)."
+            "Start `llama-server` yourself or add a managed server (`kalnor local add NAME --model ...`)."
         }
     }
 }
@@ -990,7 +990,7 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
             "local_base_url_override",
             "warn",
             format!(
-                "KALNOR_LOCAL_BASE_URL ist gesetzt (Host {}): Datei und automatische Erkennung gelten nicht.",
+                "KALNOR_LOCAL_BASE_URL is set (host {}): config file and auto-detection are ignored.",
                 host_anzeige(url)
             ),
             Some("local"),
@@ -1000,14 +1000,14 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
         hints.push(hinweis(
             "config_invalid",
             "error",
-            "KALNOR_LOCAL_BASE_URL ist keine gültige Loopback-Adresse; lokale Server sind nicht nutzbar, bis die Variable korrigiert oder entfernt ist.".to_owned(),
+            "KALNOR_LOCAL_BASE_URL is not a valid loopback address; local servers are unusable until fixed or removed.".to_owned(),
             Some("local"),
         ));
     } else if datei_ungueltig {
         hints.push(hinweis(
             "config_invalid",
             "error",
-            "Die Liste der lokalen Server ist ungültig. Kalnor ändert sie nicht, bis sie repariert ist; `kalnor local list` nennt den Grund.".to_owned(),
+            "The local server list is invalid. Kalnor will not modify it until fixed; run `kalnor local list` for the reason.".to_owned(),
             Some("local"),
         ));
     }
@@ -1069,7 +1069,7 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
                 "port_owner_other",
                 "warn",
                 format!(
-                    "Port {} ({art}) gehört einem anderen Benutzer: Prompts der Klasse `local` gingen an dessen Prozess.",
+                    "Port {} ({art}) belongs to another user: `local`-class prompts would go to their process.",
                     s.port
                 ),
                 Some("local"),
@@ -1081,7 +1081,7 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
                 "server_unregistered",
                 "info",
                 format!(
-                    "{art} auf Port {} erkannt, aber nicht in local-servers.json eingetragen.",
+                    "{art} detected on port {}, but not listed in local-servers.json.",
                     s.port
                 ),
                 Some("local"),
@@ -1096,7 +1096,7 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
                 "server_unreachable",
                 "warn",
                 format!(
-                    "Der eingetragene Server {} ({art}, Port {}) ist nicht erreichbar.",
+                    "Configured server {} ({art}, port {}) is unreachable.",
                     s.name, s.port
                 ),
                 Some("local"),
@@ -1116,7 +1116,7 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
                 "server_installed_not_running",
                 "info",
                 format!(
-                    "{programm} ist installiert, läuft aber nicht. {}",
+                    "{programm} is installed, but not running. {}",
                     installiert_hinweis(programm)
                 ),
                 Some("local"),
@@ -1143,13 +1143,13 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
     let erreichbar_zahl = nutzbar.iter().filter(|s| s.erreichbar).count();
     let modelle_zahl: usize = nutzbar.iter().map(|s| s.modelle.len()).sum();
     let mut text = match zustand {
-        "invalid" => "Die Liste der lokalen Server ist ungültig.".to_owned(),
+        "invalid" => "The local server list is invalid.".to_owned(),
         "unreachable" => {
-            format!("Kein lokaler Server erreichbar. Kalnor sucht auf den Ports {ERKENNUNGSPORTS}.")
+            format!("No local server reachable. Kalnor scans ports {ERKENNUNGSPORTS}.")
         }
-        "improvable" if !startbar => "Kein eingetragener Server erreichbar.".to_owned(),
+        "improvable" if !startbar => "No configured server reachable.".to_owned(),
         _ => format!(
-            "{erreichbar_zahl} Server erreichbar, {modelle_zahl} {}.",
+            "{erreichbar_zahl} server(s) reachable, {modelle_zahl} {}.",
             if modelle_zahl == 1 {
                 "Modell"
             } else {
@@ -1160,7 +1160,7 @@ fn lokal_zeile(hints: &mut Vec<Value>, uids: &mut BTreeMap<u16, u32>) -> ZeileEr
     if unregistriert {
         for s in server.iter().filter(|s| !s.in_benutzung && s.erreichbar) {
             text.push_str(&format!(
-                " {} auf Port {} erkannt, aber nicht eingetragen.",
+                " {} detected on port {}, but not configured.",
                 art_name(&s.kind),
                 s.port
             ));
@@ -1225,8 +1225,7 @@ fn rollen_hinweise(startbar: &BTreeMap<String, bool>, hints: &mut Vec<Value>) {
         hints.push(hinweis(
             "config_invalid",
             "warn",
-            "chains.v1.json ist ungültig; die Rollen der Ketten lassen sich nicht prüfen."
-                .to_owned(),
+            "chains.v1.json is invalid; chain roles cannot be verified.".to_owned(),
             None,
         ));
         return;
@@ -1253,7 +1252,7 @@ fn rollen_hinweise(startbar: &BTreeMap<String, bool>, hints: &mut Vec<Value>) {
                 "role_backend_unavailable",
                 "warn",
                 format!(
-                    "In der Klasse {klasse} nutzt die Rolle {} das Backend {backend}, das nicht startbar ist.",
+                    "In class {klasse}, role {} uses backend {backend}, which cannot be started.",
                     rollen.join(", ")
                 ),
                 Some(&backend),
@@ -1279,7 +1278,7 @@ pub fn erzeugen(daten: &Path, refresh: bool) -> Lagebild {
             hints.push(hinweis(
                 "config_invalid",
                 "error",
-                "providers.v1.json ist ungültig; nur die eingebetteten Anbieter gelten. `kalnor provider check` nennt den Grund.".to_owned(),
+                "providers.v1.json is invalid; only embedded providers apply. Run `kalnor provider check` for the reason.".to_owned(),
                 None,
             ));
             Ansicht::mit(
@@ -1333,7 +1332,7 @@ pub fn erzeugen(daten: &Path, refresh: bool) -> Lagebild {
         hints.push(hinweis(
             "no_backend_ready",
             "error",
-            "Noch kein Backend startbereit. Am schnellsten geht ein lokaler Server: Ollama installieren und starten.".to_owned(),
+            "No backend is ready yet. The fastest option is a local server: install and start Ollama.".to_owned(),
             None,
         ));
     }
@@ -1354,7 +1353,7 @@ impl Lagebild {
         let j = &self.json;
         let zusammen = &j["summary"];
         let mut aus = format!(
-            "Einstellungen (geprüft {})\n{} von {} Backends startbereit, {} Hinweise\n\n",
+            "Settings (checked {})\n{} of {} backends ready, {} note(s)\n\n",
             j["checked_at"].as_str().unwrap_or("unbekannt"),
             zusammen["startable"],
             zusammen["total"],
@@ -1379,7 +1378,7 @@ impl Lagebild {
             for s in b["servers"].as_array().into_iter().flatten() {
                 let port = s["port"].as_u64().unwrap_or(0);
                 let besitzer = match s["owner"].as_str() {
-                    Some("self") => "gehört dir".to_owned(),
+                    Some("self") => "owned by you".to_owned(),
                     Some("system") => "Systemkonto".to_owned(),
                     Some("other_user") => self
                         .uids
@@ -1388,17 +1387,17 @@ impl Lagebild {
                             || "anderer Benutzer".to_owned(),
                             |uid| format!("anderer Benutzer (UID {uid}), Vorsicht"),
                         ),
-                    _ => "Besitzer unbekannt".to_owned(),
+                    _ => "owner unknown".to_owned(),
                 };
                 aus.push_str(&format!(
-                    "    {:<14} {:<9} Port {:<6} {:<15} {:>3} Modelle  {}  [{}]\n",
+                    "    {:<14} {:<9} Port {:<6} {:<15} {:>3} models   {}  [{}]\n",
                     terminal_sicher_zeile(s["name"].as_str().unwrap_or("?")),
                     terminal_sicher_zeile(s["kind"].as_str().unwrap_or("?")),
                     port,
                     if s["reachable"] == true {
                         "erreichbar"
                     } else {
-                        "nicht erreichbar"
+                        "unreachable"
                     },
                     s["model_count"],
                     besitzer,
@@ -1407,7 +1406,7 @@ impl Lagebild {
                     } else if s["in_use"] == true {
                         "erkannt"
                     } else {
-                        "erkannt, nicht eingetragen"
+                        "detected, not configured"
                     },
                 ));
             }
@@ -1446,12 +1445,12 @@ fn zustand_text(zustand: &str) -> &'static str {
     match zustand {
         "ready" => "bereit",
         "found" => "gefunden",
-        "not_found" => "nicht gefunden",
-        "missing_key" => "Schlüssel fehlt",
-        "key_rejected" => "Schlüssel abgelehnt",
+        "not_found" => "not found",
+        "missing_key" => "key missing",
+        "key_rejected" => "key rejected",
         "improvable" => "verbesserbar",
-        "unreachable" => "nicht erreichbar",
-        "invalid" => "ungültig",
+        "unreachable" => "unreachable",
+        "invalid" => "invalid",
         _ => "unbekannt",
     }
 }
@@ -1487,21 +1486,19 @@ pub fn probe_text(ergebnis: &kontingente::ProbeErgebnis) -> String {
         .map_or(String::new(), |s| format!(" (HTTP {s})"));
     match ergebnis.kategorie {
         Ok if matches!(ergebnis.backend.as_str(), "codex" | "claude" | "agy") => {
-            format!("Verbindung zu {} in Ordnung.", ergebnis.backend)
+            format!("Connection to {} ok.", ergebnis.backend)
         }
         Ok if ergebnis.backend == "local" => "Lokale Server erreichbar.".to_owned(),
-        Ok => "Schlüssel in Ordnung.".to_owned(),
-        KeyRejected => format!("Schlüssel abgelehnt{status}."),
-        RateLimited => "Anbieter überlastet (429), später erneut prüfen.".to_owned(),
-        ProviderError => format!("Der Anbieter meldet einen Fehler{status}."),
-        NetworkError => "Anbieter nicht erreichbar.".to_owned(),
-        InvalidResponse => "Antwort des Anbieters nicht lesbar.".to_owned(),
-        ConnectionFailed if ergebnis.backend == "local" => {
-            "Kein lokaler Server erreichbar.".to_owned()
-        }
+        Ok => "Key ok.".to_owned(),
+        KeyRejected => format!("Key rejected{status}."),
+        RateLimited => "Provider overloaded (429), retry later.".to_owned(),
+        ProviderError => format!("Provider returned an error{status}."),
+        NetworkError => "Provider unreachable.".to_owned(),
+        InvalidResponse => "Provider response unreadable.".to_owned(),
+        ConnectionFailed if ergebnis.backend == "local" => "No local server reachable.".to_owned(),
         ConnectionFailed => {
             format!(
-                "{} antwortet nicht: Programm nicht startbar, nicht angemeldet oder Zeitlimit.",
+                "{} did not respond: binary cannot start, not signed in, or timed out.",
                 ergebnis.backend
             )
         }
@@ -1541,17 +1538,15 @@ pub fn ablehnung_text(backend: &str, a: kontingente::ProbeAblehnung) -> String {
         NichtUnterstuetzt, SchluesselFehlt, Speichern, UeberschreibungAktiv,
     };
     match a {
-        NichtUnterstuetzt => format!("Für {backend} gibt es keine Schlüsselprobe."),
+        NichtUnterstuetzt => format!("No key probe available for {backend}."),
         UeberschreibungAktiv => {
             let host = kontingente::ueberschreibung_variable(backend)
                 .and_then(|v| std::env::var(v).ok())
                 .map_or_else(|| "unbekannt".to_owned(), |w| host_anzeige(&w));
-            format!(
-                "Basis-URL überschrieben (Host {host}), Prüfung aus Sicherheitsgründen gesperrt."
-            )
+            format!("Base URL overridden (host {host}), probe blocked for security reasons.")
         }
-        SchluesselFehlt => format!("Der Schlüssel für {backend} fehlt in der Umgebung."),
-        Speichern => "Die Beobachtung konnte nicht gespeichert werden.".to_owned(),
+        SchluesselFehlt => format!("The key for {backend} is missing from the environment."),
+        Speichern => "Failed to save observation.".to_owned(),
     }
 }
 

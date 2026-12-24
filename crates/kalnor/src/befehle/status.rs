@@ -40,7 +40,7 @@ pub fn status(args: StatusArgs) -> Result<i32, Fehler> {
             let zustand = daten
                 .ledger
                 .zustand(&run_id)
-                .map_err(|_| Fehler::Bedienung(format!("status: Lauf {run} unbekannt")))?;
+                .map_err(|_| Fehler::Bedienung(format!("status: unknown run {run}")))?;
             if !crate::terminal::stdout_zeile(format_args!(
                 "{}  {}  {}  {}",
                 zustand.run_id,
@@ -67,7 +67,7 @@ pub fn status(args: StatusArgs) -> Result<i32, Fehler> {
                 .ok()
                 .and_then(|ereignisse| letzte_fehlerursache(&ereignisse))
                 && !crate::terminal::stdout_zeile(format_args!(
-                    "Fehler: {}",
+                    "Error: {}",
                     fehlermeldung::meldung_jetzt(&ursache)
                 ))?
             {
@@ -75,11 +75,11 @@ pub fn status(args: StatusArgs) -> Result<i32, Fehler> {
             }
             match daten.ledger.pruefe_lauf(&run_id) {
                 Ok(()) => {
-                    let _ = crate::terminal::stdout_zeile("Kette: intakt")?;
+                    let _ = crate::terminal::stdout_zeile("Chain: intact")?;
                 }
                 Err(fehler) => {
                     let _ = crate::terminal::stdout_zeile(format_args!(
-                        "Kette: {}",
+                        "Chain: {}",
                         crate::terminal::terminal_sicher_zeile(&fehler.to_string())
                     ))?;
                 }
@@ -129,7 +129,7 @@ pub fn events(args: EventsArgs) -> Result<i32, Fehler> {
     daten
         .ledger
         .zustand(&run_id)
-        .map_err(|_| Fehler::Bedienung(format!("events: Lauf {} unbekannt", args.run)))?;
+        .map_err(|_| Fehler::Bedienung(format!("events: unknown run {}", args.run)))?;
     // Ausgabe der Ablage: geschwaerzte Sicht (Rohtext nur fuer funktionale Leser).
     let ereignisse = daten.ledger.ereignisse_gefiltert(&run_id)?;
     for ereignis in &ereignisse {
@@ -156,7 +156,7 @@ pub fn events(args: EventsArgs) -> Result<i32, Fehler> {
 pub fn search(args: SearchArgs) -> Result<i32, Fehler> {
     if args.limit == 0 || args.limit > MAX_SUCH_LIMIT {
         return Err(Fehler::Bedienung(format!(
-            "search: --limit muss zwischen 1 und {MAX_SUCH_LIMIT} liegen"
+            "search: --limit must be between 1 and {MAX_SUCH_LIMIT}"
         )));
     }
     let query = args.query.trim().to_owned();
@@ -201,7 +201,7 @@ pub fn search(args: SearchArgs) -> Result<i32, Fehler> {
         let gefiltert = kalnor_security::filtern_wert(&aus);
         let _ = crate::terminal::stdout_zeile(serde_json::to_string(&gefiltert)?)?;
     } else if treffer.is_empty() {
-        let _ = crate::terminal::stdout_zeile("Keine Treffer.")?;
+        let _ = crate::terminal::stdout_zeile("No matches.")?;
     } else {
         for eintrag in &treffer {
             let kopf = if eintrag.cwd.is_empty() {
@@ -244,9 +244,9 @@ pub fn kill(args: KillArgs) -> Result<i32, Fehler> {
     let zustand = daten
         .ledger
         .zustand(&run_id)
-        .map_err(|_| Fehler::Bedienung(format!("kill: Lauf {} unbekannt", args.run)))?;
+        .map_err(|_| Fehler::Bedienung(format!("kill: unknown run {}", args.run)))?;
     if ist_terminal_zustand(&zustand.zustand) {
-        println!("kill: {run_id} ist schon beendet ({})", zustand.zustand);
+        println!("kill: {run_id} has already finished ({})", zustand.zustand);
         return Ok(0);
     }
 
@@ -283,7 +283,7 @@ pub fn kill(args: KillArgs) -> Result<i32, Fehler> {
                         }
                         std::thread::sleep(Duration::from_millis(100));
                     }
-                    eprintln!("kill: {run_id} nicht innerhalb der Frist beendet");
+                    eprintln!("kill: {run_id} did not terminate within timeout");
                     Ok(1)
                 }
                 SupervisorSignal::Tot => {
@@ -300,7 +300,7 @@ pub fn kill(args: KillArgs) -> Result<i32, Fehler> {
                         println!("kill: {run_id} -> {neu}");
                         Ok(0)
                     } else {
-                        eprintln!("kill: {run_id} nicht aufgeloest ({aktion})");
+                        eprintln!("kill: {run_id} not resolved ({aktion})");
                         Ok(1)
                     }
                 }
@@ -309,7 +309,7 @@ pub fn kill(args: KillArgs) -> Result<i32, Fehler> {
         Err(kalnor_runner::PidDateiFehler::Io(fehler)) if fehler.kind() == ErrorKind::NotFound => {
             if zustand.lease.is_some() {
                 return Err(Fehler::Bedienung(format!(
-                    "kill: {run_id}: keine PID-Datei und Lease lebt noch; nichts unternommen"
+                    "kill: {run_id}: no PID file and lease is still alive; nothing done"
                 )));
             }
             let owner = konfig::lease_owner()?;
@@ -343,7 +343,7 @@ pub fn recover(args: RecoverArgs) -> Result<i32, Fehler> {
     });
     for meldung in crate::kette::wiederherstellung::ketten_aufraeumen(&daten, filter.as_ref()) {
         let text = crate::terminal::terminal_sicher_zeile(&meldung.text);
-        println!("recover: Kette {} {}", meldung.run, text);
+        println!("recover: chain {} {}", meldung.run, text);
         if !meldung.ok {
             fehlgeschlagen = true;
         }
@@ -391,7 +391,7 @@ fn recover_einzel_lauf(
             return true;
         }
         Err(fehler) => {
-            schreibe_stderr(&format!("recover: {run_id}: PID-Datei: {fehler}"));
+            schreibe_stderr(&format!("recover: {run_id}: PID file: {fehler}"));
             return false;
         }
     };
@@ -439,11 +439,11 @@ fn recover_einzel_lauf(
             true
         }
         RecoveryAktion::Unbekannt => {
-            println!("recover: {run_id} supervisor unbekannt");
+            println!("recover: {run_id} supervisor unknown");
             false
         }
         RecoveryAktion::Ueberlebende { anzahl } => {
-            println!("recover: {run_id} überlebende: {anzahl}");
+            println!("recover: {run_id} survivors: {anzahl}");
             false
         }
         RecoveryAktion::Rest => {
@@ -464,11 +464,11 @@ fn recover_einzel_lauf(
 /// Gibt einen [`Fehler`] zurueck bei fehlendem Grund, ungueltigem Zielzustand, unbekanntem oder nicht-`unknown` Lauf oder Ledger-Fehlern.
 pub fn resolve(args: ResolveArgs) -> Result<i32, Fehler> {
     if args.grund.trim().is_empty() {
-        return Err(Fehler::Bedienung("resolve: --reason fehlt".to_owned()));
+        return Err(Fehler::Bedienung("resolve: missing --reason".to_owned()));
     }
     if !ist_aufloesungszustand(&args.zustand) {
         return Err(Fehler::Bedienung(format!(
-            "resolve: ungültiges Ziel {}",
+            "resolve: invalid target {}",
             args.zustand
         )));
     }
@@ -477,10 +477,10 @@ pub fn resolve(args: ResolveArgs) -> Result<i32, Fehler> {
     let zustand = daten
         .ledger
         .zustand(&run_id)
-        .map_err(|_| Fehler::Bedienung(format!("resolve: Lauf {} unbekannt", args.run)))?;
+        .map_err(|_| Fehler::Bedienung(format!("resolve: unknown run {}", args.run)))?;
     if zustand.zustand != "unknown" {
         return Err(Fehler::Bedienung(format!(
-            "resolve: nur aus unknown, aktuell {}",
+            "resolve: only allowed from unknown, currently {}",
             zustand.zustand
         )));
     }
@@ -858,9 +858,9 @@ pub fn approve(args: ApproveArgs) -> Result<i32, Fehler> {
                 .to_string(),
         );
     } else if args.allow {
-        schreibe_stdout("Freigabe erlaubt");
+        schreibe_stdout("Approval granted");
     } else {
-        schreibe_stdout("Freigabe abgelehnt");
+        schreibe_stdout("Approval denied");
     }
     Ok(0)
 }

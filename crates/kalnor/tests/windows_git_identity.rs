@@ -82,8 +82,8 @@ fn vorschau_nutzt_nur_windows_basen_und_bleibt_lesend() {
     let basis = f.basis.to_string_lossy().replace('\\', "/");
     assert!(text.contains(&format!("gitdir/i:{basis}/github.com/")));
     assert!(!text.contains("/synthetic/linux"));
-    assert!(text.contains("Lokales origin: GitHub"));
-    assert!(text.contains("Remote-Zugriff nicht geprueft"));
+    assert!(text.contains("Local origin: GitHub"));
+    assert!(text.contains("Remote access not checked"));
     assert_eq!(f.aufruf(&["--dry-run"]).stdout, text.as_bytes());
     assert_eq!(fs::read(f.repo.join(".git/config")).unwrap(), vorher);
     assert_eq!(
@@ -107,7 +107,7 @@ fn vorschau_resolviert_keine_includes_und_gibt_keine_remote_werte_aus() {
     assert!(
         String::from_utf8(ausgabe.stdout)
             .unwrap()
-            .contains("Lokales origin: fehlt")
+            .contains("Local origin: missing")
     );
 
     f.repo_config(
@@ -116,7 +116,7 @@ fn vorschau_resolviert_keine_includes_und_gibt_keine_remote_werte_aus() {
     let ausgabe = f.aufruf(&["--dry-run"]);
     assert!(ausgabe.status.success());
     let text = String::from_utf8(ausgabe.stdout).unwrap();
-    assert!(text.contains("Lokales origin: unbekannt"));
+    assert!(text.contains("Local origin: unknown"));
     assert!(!text.contains("fiction"));
     assert!(!text.contains("example/demo.git"));
 }

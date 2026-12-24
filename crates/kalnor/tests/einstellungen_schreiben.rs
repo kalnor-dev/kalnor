@@ -229,7 +229,7 @@ fn adopt_legt_die_startliste_mit_vorschau_an_und_verbraucht_den_plan() {
     let aus = u.settings(&["apply", &id, "--sha256", &falsch, "--yes"], &env);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
     assert!(
-        stderr(&aus).contains("passt nicht zur Anzeige"),
+        stderr(&aus).contains("does not match the displayed state"),
         "{}",
         text(&aus)
     );
@@ -264,11 +264,7 @@ fn adopt_legt_die_startliste_mit_vorschau_an_und_verbraucht_den_plan() {
     // Zweites Uebernehmen: der Plan ist weg.
     let aus = u.settings(&["apply", &id, "--yes"], &env);
     assert_eq!(aus.status.code(), Some(1));
-    assert!(
-        stderr(&aus).contains("nicht mehr vorhanden"),
-        "{}",
-        text(&aus)
-    );
+    assert!(stderr(&aus).contains("no longer exists"), "{}", text(&aus));
 }
 
 impl U {
@@ -296,7 +292,7 @@ fn local_add_ohne_datei_zeigt_die_startliste_und_traegt_alle_erkannten_ein() {
     assert_eq!(aus.status.code(), Some(0), "{}", text(&aus));
     let t = text(&aus);
     assert!(
-        t.contains("Serverliste an") && t.contains("automatische Erkennung endet"),
+        t.contains("server list") && t.contains("auto-detection stops"),
         "{t}"
     );
     assert_eq!(u.server_names_sorted(), ["lmstudio", "ollama", "x"]);
@@ -356,7 +352,7 @@ fn abweichender_stand_ergibt_config_changed_mit_exit_6_und_laesst_die_datei_unbe
     let nachher = u.bytes().unwrap();
     let aus = u.settings(&["apply", &plan_id(&plan), "--yes"], &env);
     assert_eq!(aus.status.code(), Some(6), "{}", text(&aus));
-    assert!(stderr(&aus).contains("seit der Vorschau geändert"));
+    assert!(stderr(&aus).contains("changed since the preview"));
     assert_eq!(u.bytes().unwrap(), nachher);
     assert!(!u.daten.join("settings/history.jsonl").exists());
 }
@@ -450,7 +446,7 @@ fn belegte_sperre_ergibt_lock_busy_mit_exit_5() {
         .output()
         .unwrap();
     assert_eq!(aus.status.code(), Some(5), "{}", text(&aus));
-    assert!(stderr(&aus).contains("ein anderer Vorgang"));
+    assert!(stderr(&aus).contains("Another operation"));
     assert_eq!(u.bytes().unwrap(), vorher);
 }
 
@@ -462,7 +458,7 @@ fn verweis_als_ziel_wird_nicht_beschrieben_und_offene_rechte_werden_zurueckgeset
     std::os::unix::fs::symlink(&echt, u.datei()).unwrap();
     let aus = u.add("x", 9, &[]);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
-    assert!(stderr(&aus).contains("Verweis"), "{}", text(&aus));
+    assert!(stderr(&aus).contains("symlink"), "{}", text(&aus));
     assert!(
         fs::symlink_metadata(u.datei())
             .unwrap()
@@ -497,7 +493,7 @@ fn nicht_beschreibbarer_sicherungsordner_ergibt_backup_failed_und_nichts_geaende
     let aus = u.add("x", 9, &[]);
     fs::set_permissions(&sicherungen, fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
-    assert!(stderr(&aus).contains("Sicherung fehlgeschlagen, nichts geändert"));
+    assert!(stderr(&aus).contains("Backup failed, nothing changed"));
     assert_eq!(u.bytes().unwrap(), vorher);
     assert!(!u.daten.join("settings/history.jsonl").exists());
 }
@@ -546,7 +542,7 @@ fn fehler_vor_dem_commit_laesst_die_datei_bytegleich() {
             .unwrap();
         assert_eq!(aus.status.code(), Some(1), "{punkt}: {}", text(&aus));
         assert!(
-            stderr(&aus).contains("nichts geändert"),
+            stderr(&aus).contains("nothing changed"),
             "{punkt}: {}",
             text(&aus)
         );
@@ -825,7 +821,7 @@ fn nach_mehr_als_20_aenderungen_ist_die_aelteste_nicht_mehr_zuruecknehmbar() {
     let aus = u.settings(&["undo", "c-0001", "--yes"], &[]);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
     assert!(
-        stderr(&aus).contains("nicht mehr zurücknehmbar"),
+        stderr(&aus).contains("can no longer be reverted"),
         "{}",
         text(&aus)
     );
@@ -864,7 +860,7 @@ fn ungueltige_datei_wird_nie_ueberschrieben_und_undo_stellt_die_letzte_gueltige_
     fs::write(u.datei(), kaputt).unwrap();
     let aus = u.settings(&["adopt", "--json"], &[]);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
-    assert!(stderr(&aus).contains("ungültig"));
+    assert!(stderr(&aus).contains("invalid"));
     let aus = u.add("y", 9, &[]);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
     assert_eq!(fs::read(u.datei()).unwrap(), kaputt);
@@ -885,7 +881,7 @@ fn gesetzte_umgebungsersetzung_sperrt_plaene_und_schreiben() {
     let aus = u.settings(&["adopt", "--json"], &env);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
     assert!(
-        stderr(&aus).contains("Umgebungsvariable ersetzt"),
+        stderr(&aus).contains("overridden by an environment variable"),
         "{}",
         text(&aus)
     );
@@ -937,7 +933,7 @@ fn abgelaufener_und_ausgetauschter_plan_werden_abgewiesen() {
     fs::write(&pfad, w.to_string()).unwrap();
     let aus = u.settings(&["apply", &id, "--yes"], &env);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
-    assert!(stderr(&aus).contains("abgelaufen"), "{}", text(&aus));
+    assert!(stderr(&aus).contains("expired"), "{}", text(&aus));
     assert!(u.bytes().is_none());
     // Ausgetauscht: eine Aenderung wurde in der Ablage veraendert, der Hash nicht.
     let mut w: Value = serde_json::from_str(&original).unwrap();
@@ -946,7 +942,7 @@ fn abgelaufener_und_ausgetauschter_plan_werden_abgewiesen() {
     let aus = u.settings(&["apply", &id, "--yes"], &env);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
     assert!(
-        stderr(&aus).contains("passt nicht zur Anzeige"),
+        stderr(&aus).contains("does not match the displayed state"),
         "{}",
         text(&aus)
     );
@@ -979,7 +975,7 @@ fn nichts_zu_uebernehmen_ergibt_keinen_plan() {
     let u = umfeld();
     let aus = u.settings(&["adopt", "--json"], &[]);
     assert_eq!(aus.status.code(), Some(1), "{}", text(&aus));
-    assert!(stderr(&aus).contains("nichts zu ändern"));
+    assert!(stderr(&aus).contains("Nothing to change"));
     assert!(u.bytes().is_none());
 }
 

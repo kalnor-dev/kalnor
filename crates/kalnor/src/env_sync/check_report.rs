@@ -75,7 +75,7 @@ pub(super) fn ausgeben(json_out: bool, punkte: &[CheckPunkt]) -> Result<i32, Feh
             "ok": !hat_fehler,
             "checks": punkte,
         }))
-        .map_err(|e| Fehler::Bedienung(format!("JSON-Ausgabe: {e}")))?;
+        .map_err(|e| Fehler::Bedienung(format!("JSON output: {e}")))?;
         println!("{out}");
     } else {
         for p in punkte {

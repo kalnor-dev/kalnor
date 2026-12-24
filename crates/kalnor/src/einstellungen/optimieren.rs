@@ -210,8 +210,8 @@ fn platzierung_satz(r: &Rechnung) -> String {
     r.reasons
         .iter()
         .find(|z| {
-            z.starts_with("MoE-Modell passt nicht")
-                || z.starts_with("Dichtes Modell passt nicht")
+            z.starts_with("MoE model does not fit")
+                || z.starts_with("Dense model does not fit")
                 || z.starts_with("Gewichte (")
         })
         .cloned()
@@ -232,20 +232,20 @@ pub fn empfehlen(
     let mut unchanged = vec![hinweis(
         name,
         "parallelism_fixed",
-        "llama.cpp läuft mit einem Slot (-np 1). Mehrere Slots vervielfachen den Kontextspeicher.",
+        "llama.cpp runs with a single slot (-np 1). Multiple slots multiply context memory.",
     )];
     if v.draft_model.is_some() {
         unchanged.push(hinweis(
             name,
             "draft_model_kept",
-            "Das Entwurfsmodell bleibt unverändert, zählt aber mit Gewichten und eigenem KV-Cache in die Rechnung.",
+            "The draft model remains unchanged, but its weights and own KV cache are included in the calculation.",
         ));
     }
     if hw.vram_frei_mib.is_none() {
         return Empfehlung {
             ausgang: Ausgang::NichtBewertbar {
                 code: "gpu_unavailable",
-                text: "Der Grafikspeicher ist nicht lesbar; ohne ihn schlägt Kalnor nichts vor."
+                text: "GPU memory is unreadable; Kalnor cannot suggest settings without it."
                     .to_owned(),
             },
             unchanged,
@@ -260,7 +260,7 @@ pub fn empfehlen(
             name,
             "user_cache_type",
             format!(
-                "Cache-Typ K {} und V {} bleiben, wie du sie gesetzt hast; sie zählen mit ihrem Preis in die Rechnung.",
+                "Cache types K {} and V {} remain as configured; their memory cost is included in the calculation.",
                 k_alt.unwrap_or("f16"),
                 v_alt.unwrap_or("f16")
             ),
@@ -284,7 +284,7 @@ pub fn empfehlen(
             let w = bewerten(hw, modell, v, entwurf, klein)?;
             return Ok(Ausgang::ZuGross {
                 text: format!(
-                    "Das Modell passt auch mit Auslagerung und {klein} Tokens Kontext nicht in VRAM und RAM (etwa {} GiB im RAM nötig).",
+                    "The model does not fit in VRAM and RAM even with offloading and {klein} context tokens (~{} GiB RAM required).",
                     gib_text(w.r.ram_mib as f64)
                 ),
             });
@@ -297,7 +297,7 @@ pub fn empfehlen(
                     name,
                     "fits",
                     format!(
-                        "ctx {} passt schon (weniger als eine Kontextstufe unter der Empfehlung {}).",
+                        "ctx {} already fits (less than one context step below recommendation {}).",
                         v.ctx, wahl.r.ctx
                     ),
                 ));
@@ -326,12 +326,12 @@ pub fn empfehlen(
             );
             if stufe < wunsch {
                 t.push_str(&format!(
-                    " Der Wunschkontext {wunsch} passt nicht; {stufe} ist die größte Stufe, die noch passt."
+                    " Requested context {wunsch} does not fit; {stufe} is the largest step that fits."
                 ));
             }
             if modell.kontext > 0 && u64::from(wunsch) > modell.kontext {
                 t.push_str(&format!(
-                    " Das Modell unterstützt höchstens {} Tokens.",
+                    " The model supports at most {} tokens.",
                     modell.kontext
                 ));
             }
@@ -346,7 +346,7 @@ pub fn empfehlen(
             let f16 = wahl.f16.as_ref();
             let grund = f16.map_or_else(String::new, |a| {
                 format!(
-                    "q8_0 braucht etwa halb so viel Speicher wie f16: KV-Cache etwa {} statt {} GiB bei Kontext {}; im RAM landen etwa {} statt {} MiB.",
+                    "q8_0 uses roughly half as much memory as f16: KV cache ~{} instead of {} GiB at context {}; ~{} instead of {} MiB placed in RAM.",
                     gib_text(r.kv_mib as f64),
                     gib_text(a.kv_mib as f64),
                     r.ctx,
@@ -399,7 +399,7 @@ pub fn empfehlen(
                             name,
                             "fits",
                             format!(
-                                "gpu_layers {o} passt schon (weniger als zwei Schichten unter der Empfehlung {neu})."
+                                "gpu_layers {o} already fits (less than two layers below recommendation {neu})."
                             ),
                         ));
                     }
@@ -416,7 +416,7 @@ pub fn empfehlen(
                 field: "managed.gpu_layers",
                 old: gpu_alt,
                 new: neu.clone(),
-                reason: format!("Alle Schichten passen auf die GPU. {platzierung}"),
+                reason: format!("All layers fit on the GPU. {platzierung}"),
             }),
         }
         if r.cpu_moe != v.cpu_moe {
@@ -425,7 +425,7 @@ pub fn empfehlen(
                     name,
                     "fits",
                     format!(
-                        "cpu_moe {} passt schon (weniger als zwei Schichten über der Empfehlung {}).",
+                        "cpu_moe {} already fits (less than two layers above recommendation {}).",
                         v.cpu_moe, r.cpu_moe
                     ),
                 ));
@@ -779,7 +779,7 @@ mod tests {
         };
         assert_eq!(f[0].new, json!(8192));
         assert!(
-            f[0].reason.contains("unterstützt höchstens 8192"),
+            f[0].reason.contains("supports at most 8192"),
             "{}",
             f[0].reason
         );

@@ -77,11 +77,11 @@ fn report_modell_ansicht(
                 _ => print!("{}", crate::bericht::text_tabelle(&bericht.by_model)),
             }
             println!(
-                "Neu = Eingabe ungecacht + Cache geschrieben + Ausgabe; Cache gelesen steht separat."
+                "New = uncached input + cache written + output; cache read is shown separately."
             );
         }
         if bericht.by_model.is_empty() {
-            println!("Kein Verbrauch im gewählten Zeitraum.");
+            println!("No usage in the selected period.");
         }
         if bericht
             .by_model
@@ -89,7 +89,7 @@ fn report_modell_ansicht(
             .any(|zeile| zeile.origin == "external")
         {
             println!(
-                "Hinweis: Externe Zeilen (Claude Code, Codex außerhalb von Kalnor) zeigen Kosten nur als API-Gegenwert. Abo-Nutzung kostet pro Token nichts."
+                "Note: External rows (Claude Code, Codex outside Kalnor) show cost only as API equivalent. Subscription usage costs nothing per token."
             );
         }
         for abdeckung in &bericht.coverage {
@@ -97,24 +97,24 @@ fn report_modell_ansicht(
         }
         if let Some(overlap) = &bericht.archive_overlap {
             println!(
-                "Archiv und Live-Erfassung überschneiden sich an {} Agent/UTC-Tagen. Archivanteile bleiben dort zur Vermeidung von Doppelzählung unberücksichtigt. Der Verbrauch kann unvollständig sein.{}",
+                "Archive and live tracking overlap on {} agent/UTC day(s). Archive portions are excluded there to avoid double counting. Usage may be incomplete.{}",
                 crate::bericht::zahl_de(overlap.affected_agent_days as u64),
                 if overlap.local_host_known {
                     ""
                 } else {
-                    " Lokaler Hostname unbekannt."
+                    " Local hostname unknown."
                 }
             );
         }
         if let Some(import) = &bericht.external_import {
             if let Some(fehler) = &import.error {
                 println!(
-                    "Import externer Sitzungen: Fehler: {}",
+                    "Import of external sessions failed: {}",
                     crate::terminal::terminal_sicher_zeile(fehler)
                 );
             } else if !import.complete {
                 println!(
-                    "Import externer Sitzungen unvollständig ({} von {} Dateien, Frist erreicht); der nächste Aufruf liest nach.",
+                    "Import of external sessions incomplete ({} of {} files, deadline reached); the next run will catch up.",
                     import.total_files.saturating_sub(import.pending_files),
                     import.total_files
                 );
@@ -339,7 +339,7 @@ pub(crate) fn feld_summe(teile: &[FeldSumme]) -> FeldSumme {
 /// Zeile einer Summe.
 pub(super) fn feld_zeile(name: &str, summe: &FeldSumme) -> String {
     format!(
-        "{name}: bekannt {} unbekannt {}",
+        "{name}: known {} unknown {}",
         summe.bekannt, summe.unbekannt
     )
 }
@@ -403,22 +403,22 @@ pub fn dateien(args: FilesArgs) -> Result<i32, Fehler> {
         crate::terminal::terminal_sicher_zeile(&liste.base)
     );
     if liste.files.is_empty() {
-        println!("Keine Ergebnisdateien. Mit Lesezugriff (--access read) entstehen keine Dateien.");
+        println!("No result files. Read access (--access read) does not produce files.");
         return Ok(0);
     }
     for datei in &liste.files {
         let zustand = match (datei.state.as_str(), datei.in_project) {
-            ("open", _) => "offen (Arbeitskopie)",
-            ("applied", true) => "übernommen",
-            ("applied", false) => "übernommen, nicht mehr vorhanden",
+            ("open", _) => "open (workcopy)",
+            ("applied", true) => "applied",
+            ("applied", false) => "applied, no longer present",
             ("discarded", _) => "verworfen",
             (_, true) => "im Projektordner",
             _ => "unbekannt",
         };
         let art = match datei.kind.as_str() {
             "new" => "neu",
-            "deleted" => "gelöscht",
-            _ => "geändert",
+            "deleted" => "deleted",
+            _ => "modified",
         };
         println!(
             "{zustand:<32} {art:<9} {:>9}  {}",
@@ -428,7 +428,7 @@ pub fn dateien(args: FilesArgs) -> Result<i32, Fehler> {
     }
     if liste.open > 0 {
         println!(
-            "{} Datei(en) liegen nur in der Arbeitskopie; `kalnor apply {}` speichert sie im Projektordner.",
+            "{} file(s) exist only in the workcopy; `kalnor apply {}` saves them to the project directory.",
             liste.open, args.run
         );
     }
@@ -447,7 +447,7 @@ pub fn exportieren(args: ExportArgs) -> Result<i32, Fehler> {
         && args.file.is_none()
     {
         return Err(Fehler::Bedienung(
-            "export: --zip, --file, --answer oder --code-blocks angeben".to_owned(),
+            "export: specify --zip, --file, --answer, or --code-blocks".to_owned(),
         ));
     }
     let daten = daten_nur_lesen()?;
@@ -462,7 +462,7 @@ pub fn exportieren(args: ExportArgs) -> Result<i32, Fehler> {
         )?;
         std::fs::write(ziel, &bytes)?;
         println!(
-            "Datei geschrieben: {} ({})",
+            "File written: {} ({})",
             ziel.display(),
             menschenlesbar(bytes.len() as u64)
         );
@@ -484,7 +484,7 @@ pub fn exportieren(args: ExportArgs) -> Result<i32, Fehler> {
     if let Some(ziel) = &args.answer {
         let text = ergebnisse::antwort_markdown(daten.ledger.as_ref(), &run_id)?;
         std::fs::write(ziel, text)?;
-        println!("Antwort geschrieben: {}", ziel.display());
+        println!("Answer written: {}", ziel.display());
     }
     if let Some(ordner) = &args.code_blocks {
         let bloecke = ergebnisse::code_bloecke(daten.ledger.as_ref(), &run_id)?;
@@ -499,7 +499,7 @@ pub fn exportieren(args: ExportArgs) -> Result<i32, Fehler> {
             );
         }
         if bloecke.is_empty() {
-            println!("Die Antwort enthält keine Codeblöcke.");
+            println!("The answer contains no code blocks.");
         }
     }
     Ok(0)
@@ -521,7 +521,7 @@ pub fn ordner_oeffnen(args: OpenArgs) -> Result<i32, Fehler> {
     )?;
     ergebnisse::ordner_oeffnen(Path::new(&liste.base))?;
     println!(
-        "Geöffnet: {}",
+        "Opened: {}",
         crate::terminal::terminal_sicher_zeile(&liste.base)
     );
     Ok(0)

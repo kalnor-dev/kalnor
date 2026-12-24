@@ -220,14 +220,14 @@ impl SondeFehler {
 impl fmt::Display for SondeFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::UngueltigeArt => "ungültige Sondenart",
+            Self::UngueltigeArt => "invalid probe kind",
             Self::ProbeRefused => {
-                "Pfadkette des Programms ist fremd besessen oder für Gruppe oder alle schreibbar"
+                "Binary path chain is owned by another user or writable by group/others"
             }
-            Self::Start => "Programm nicht startbar",
-            Self::Frist => "Frist abgelaufen",
+            Self::Start => "binary could not be started",
+            Self::Frist => "timeout expired",
             Self::Abbruch => "abgebrochen",
-            Self::ToolOutputInvalid => "Ausgabe zu groß oder kein UTF-8",
+            Self::ToolOutputInvalid => "output too large or invalid UTF-8",
         })
     }
 }

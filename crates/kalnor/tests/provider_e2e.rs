@@ -931,7 +931,7 @@ fn deepseek_vierhundertzwei_ist_guthaben_mit_einer_anfrage() {
     let ursache = beendet.failure.as_ref().expect("failure");
     assert_eq!(ursache.class, kalnor_protocol::FehlerKlasse::Billing);
     assert!(
-        stderr.contains("fehler: Out of credit or billing issue (deepseek"),
+        stderr.contains("error: Out of credit or billing issue (deepseek"),
         "stderr: {stderr}"
     );
 }
@@ -1498,7 +1498,7 @@ fn local_add_remove_list_schreiben_die_konfiguration() {
         "--yes",
     ]);
     assert_eq!(gut.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&gut.stdout).contains("übernommen"));
+    assert!(String::from_utf8_lossy(&gut.stdout).contains("applied"));
     let datei: Value =
         serde_json::from_str(&std::fs::read_to_string(konfig.join("local-servers.json")).unwrap())
             .unwrap();
@@ -2256,7 +2256,7 @@ fn resume_mit_falschem_anbieter_oder_modell_scheitert() {
     drop(server_kimi);
     let stderr_kimi = String::from_utf8_lossy(&ausgang_kimi.stderr).into_owned();
     assert_ne!(ausgang_kimi.status.code(), Some(0), "stderr: {stderr_kimi}");
-    assert!(stderr_kimi.contains("gehört zu deepseek, nicht zu kimi"));
+    assert!(stderr_kimi.contains("belongs to deepseek, not kimi"));
 
     let ausgang_modell = ausfuehren_mit_frist(
         provider_befehl_mit(
@@ -2277,7 +2277,7 @@ fn resume_mit_falschem_anbieter_oder_modell_scheitert() {
         Some(0),
         "stderr: {stderr_modell}"
     );
-    assert!(stderr_modell.contains("gehört zu Modell deepseek-flash, nicht zu deepseek-anderes"));
+    assert!(stderr_modell.contains("belongs to model deepseek-flash, not deepseek-anderes"));
 }
 
 #[test]

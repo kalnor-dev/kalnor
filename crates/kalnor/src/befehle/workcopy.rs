@@ -91,7 +91,7 @@ pub(super) fn unterhaltung_ziel(
         Wert::Bekannt(cwd) => PathBuf::from(cwd),
         _ => {
             return Err(Fehler::Bedienung(format!(
-                "changes/apply/discard: Lauf {run_id} hat kein bekanntes Arbeitsverzeichnis"
+                "changes/apply/discard: run {run_id} has no known working directory"
             )));
         }
     };
@@ -106,7 +106,7 @@ pub(super) fn unterhaltung_ziel(
             } else {
                 opt.ok_or_else(|| {
                     Fehler::Bedienung(format!(
-                        "changes/apply/discard: Lauf {run_id} hat keine gültige Session-ID"
+                        "changes/apply/discard: run {run_id} has no valid session ID"
                     ))
                 })?
             }
@@ -158,7 +158,7 @@ pub(super) fn run_started_mit_basis(
             Payload::RunStarted(gestartet) => Some(gestartet),
             _ => None,
         })
-        .ok_or_else(|| Fehler::Bedienung(format!("Lauf {run_id} hat kein run_started-Ereignis")))?;
+        .ok_or_else(|| Fehler::Bedienung(format!("Run {run_id} has no run_started event")))?;
     Ok((
         gestartet.arbeitskopie_schluessel().map(str::to_owned),
         gestartet.cwd.clone(),
@@ -187,7 +187,7 @@ pub fn aenderungen(args: AenderungenArgs) -> Result<i32, Fehler> {
             if args.json {
                 println!("{}", json!({"working_copy": false}));
             } else {
-                eprintln!("keine Arbeitskopie für Lauf {}", args.run);
+                eprintln!("no workcopy for run {}", args.run);
             }
             return Ok(1);
         }
@@ -251,8 +251,8 @@ pub fn aenderungen(args: AenderungenArgs) -> Result<i32, Fehler> {
 pub(super) fn art_anzeige(art: kalnor_workcopy::Art) -> &'static str {
     match art {
         kalnor_workcopy::Art::Neu => "neu",
-        kalnor_workcopy::Art::Geaendert => "geändert",
-        kalnor_workcopy::Art::Geloescht => "gelöscht",
+        kalnor_workcopy::Art::Geaendert => "modified",
+        kalnor_workcopy::Art::Geloescht => "deleted",
     }
 }
 
@@ -267,7 +267,7 @@ pub(super) fn aenderungen_text(aenderungen: &Aenderungen, basis_anzeige: &str) -
             crate::terminal::terminal_sicher_zeile(basis_anzeige)
         ),
         format!(
-            "neu: {}  geändert: {}  gelöscht: {}  ignoriert: {}  gesperrt: {}",
+            "new: {}  modified: {}  deleted: {}  ignored: {}  locked: {}",
             zusammenfassung.neu,
             zusammenfassung.geaendert,
             zusammenfassung.geloescht,
@@ -300,7 +300,7 @@ pub(super) fn aenderungen_text(aenderungen: &Aenderungen, basis_anzeige: &str) -
         let rest = &aenderungen.eintraege[20..];
         let ignoriert = rest.iter().filter(|eintrag| eintrag.ignoriert).count();
         zeilen.push(format!(
-            "… und {} weitere, davon {} ignoriert",
+            "... and {} more ({} ignored)",
             rest.len(),
             ignoriert
         ));
@@ -323,17 +323,17 @@ pub(super) fn baue_auswahl(
     for angabe in hunks {
         let Some((pfad, index_text)) = angabe.rsplit_once(':') else {
             return Err(Fehler::Bedienung(format!(
-                "ungültige --hunk-Angabe (erwartet <pfad>:<index>): {angabe}"
+                "invalid --hunk specification (expected <path>:<index>): {angabe}"
             )));
         };
         if pfad.is_empty() {
             return Err(Fehler::Bedienung(format!(
-                "ungültige --hunk-Angabe (Pfad fehlt): {angabe}"
+                "invalid --hunk specification (missing path): {angabe}"
             )));
         }
         let index: usize = index_text.parse().map_err(|_| {
             Fehler::Bedienung(format!(
-                "ungültiger Hunk-Index in --hunk (erwartet Ganzzahl >= 0): {angabe}"
+                "invalid hunk index in --hunk (expected integer >= 0): {angabe}"
             ))
         })?;
         hunk_karte.entry(pfad.to_owned()).or_default().push(index);
@@ -458,7 +458,7 @@ fn uebernehmen_ergebnis_verarbeiten(
                 );
             } else if bericht.teilweise {
                 println!(
-                    "teilweise übernommen: {} neu, {} geändert, {} gelöscht, {} bytes ({} offen) -> {}",
+                    "partially applied: {} new, {} modified, {} deleted, {} bytes ({} open) -> {}",
                     bericht.neu,
                     bericht.geaendert,
                     bericht.geloescht,
@@ -468,7 +468,7 @@ fn uebernehmen_ergebnis_verarbeiten(
                 );
             } else {
                 println!(
-                    "übernommen: {} neu, {} geändert, {} gelöscht, {} bytes -> {}",
+                    "applied: {} new, {} modified, {} deleted, {} bytes -> {}",
                     bericht.neu,
                     bericht.geaendert,
                     bericht.geloescht,
@@ -480,14 +480,14 @@ fn uebernehmen_ergebnis_verarbeiten(
         }
         Err(ArbeitskopieFehler::Bedienung(meldung)) => ungueltige_auswahl_ausgabe(json, &meldung),
         Err(ArbeitskopieFehler::StandAbweichend) => {
-            eprintln!("Änderungen haben sich geändert");
+            eprintln!("Changes have changed");
             Ok(6)
         }
         Err(ArbeitskopieFehler::Gesperrt) => {
             if json {
                 println!("{}", json!({"error": "working_copy_locked"}));
             } else {
-                eprintln!("Arbeitskopie ist durch einen laufenden Lauf gesperrt");
+                eprintln!("Workcopy is locked by an active run");
             }
             Ok(5)
         }
@@ -500,7 +500,7 @@ fn uebernehmen_ergebnis_verarbeiten(
                     .map(|p| crate::terminal::terminal_sicher_zeile(p).into_owned())
                     .collect::<Vec<_>>()
                     .join(", ");
-                eprintln!("unbestätigte Konflikte: {liste}");
+                eprintln!("unconfirmed conflicts: {liste}");
             }
             Ok(4)
         }
@@ -584,7 +584,7 @@ pub fn verwerfen(args: VerwerfenArgs) -> Result<i32, Fehler> {
             if args.json {
                 println!("{}", json!({"error": "working_copy_locked"}));
             } else {
-                eprintln!("Arbeitskopie ist durch einen laufenden Lauf gesperrt");
+                eprintln!("Workcopy is locked by an active run");
             }
             Ok(5)
         }
@@ -640,10 +640,10 @@ pub(super) fn worktree_fehlt_ausgabe(json: bool, run: &str) -> i32 {
     if json {
         println!(
             "{}",
-            json!({"error": format!("Kein Git-Worktree für Lauf {run}"), "reason": "not_found"})
+            json!({"error": format!("No git worktree for run {run}"), "reason": "not_found"})
         );
     } else {
-        eprintln!("Kein Git-Worktree für Lauf {run}");
+        eprintln!("No git worktree for run {run}");
     }
     2
 }
@@ -673,7 +673,7 @@ fn worktree_status(a: crate::cli::WorktreeStatusArgs) -> Result<i32, Fehler> {
         println!("{}", serde_json::to_string(&st)?);
     } else {
         println!(
-            "Branch: {} (Basis: {}, +{} Commits, {} uncommittet, Pfad: {})",
+            "Branch: {} (base: {}, +{} commits, {} uncommitted, path: {})",
             st.branch,
             st.target_branch.as_deref().unwrap_or("-"),
             st.commits_ahead,
@@ -704,14 +704,14 @@ fn worktree_merge(a: crate::cli::WorktreeMergeArgs) -> Result<i32, Fehler> {
                 println!("{}", serde_json::to_string(&erg)?);
             } else {
                 println!(
-                    "übernommen: Branch {} -> {} ({})",
+                    "applied: branch {} -> {} ({})",
                     erg.branch,
                     erg.target_branch.as_deref().unwrap_or("HEAD"),
                     erg.strategy
                 );
                 if !erg.cleaned_up && !a.behalten {
                     println!(
-                        "Worktree mit lokalen Dateien bleibt erhalten: {}",
+                        "Worktree with local files is preserved: {}",
                         wt.baum().display()
                     );
                 }
@@ -722,10 +722,10 @@ fn worktree_merge(a: crate::cli::WorktreeMergeArgs) -> Result<i32, Fehler> {
             if a.json {
                 println!(
                     "{}",
-                    json!({"error": "Git-Worktree ist durch einen aktiven Lauf gesperrt", "reason": "run_active"})
+                    json!({"error": "Git worktree is locked by an active run", "reason": "run_active"})
                 );
             } else {
-                eprintln!("Git-Worktree ist durch einen aktiven Lauf gesperrt");
+                eprintln!("Git worktree is locked by an active run");
             }
             Ok(5)
         }
@@ -779,10 +779,10 @@ fn worktree_discard(a: crate::cli::WorktreeDiscardArgs) -> Result<i32, Fehler> {
             if a.json {
                 println!(
                     "{}",
-                    json!({"error": "Git-Worktree ist durch einen aktiven Lauf gesperrt", "reason": "run_active"})
+                    json!({"error": "Git worktree is locked by an active run", "reason": "run_active"})
                 );
             } else {
-                eprintln!("Git-Worktree ist durch einen aktiven Lauf gesperrt");
+                eprintln!("Git worktree is locked by an active run");
             }
             Ok(5)
         }
@@ -801,7 +801,7 @@ pub(super) fn rueckgaengig_ausgabe(
             if json {
                 println!("{}", serde_json::to_string(&bericht)?);
             } else {
-                println!("rückgängig gemacht: {} Dateien", bericht.files);
+                println!("reverted: {} file(s)", bericht.files);
             }
             Ok(0)
         }
@@ -809,7 +809,7 @@ pub(super) fn rueckgaengig_ausgabe(
             if json {
                 println!("{}", json!({"error": "working_copy_locked"}));
             } else {
-                eprintln!("Arbeitskopie ist durch einen laufenden Lauf gesperrt");
+                eprintln!("Workcopy is locked by an active run");
             }
             Ok(5)
         }
@@ -818,7 +818,7 @@ pub(super) fn rueckgaengig_ausgabe(
                 println!("{}", serde_json::to_string(&json!({"conflicts": pfade}))?);
             } else {
                 eprintln!(
-                    "Rückgängig nicht möglich, diese Dateien wurden seit der Übernahme verändert: {}",
+                    "Cannot revert; these files were modified since apply: {}",
                     pfade
                         .iter()
                         .map(|pfad| crate::terminal::terminal_sicher_zeile(pfad).into_owned())
@@ -835,7 +835,7 @@ pub(super) fn rueckgaengig_ausgabe(
                     serde_json::to_string(&json!({"error": "undo_unavailable", "message": grund}))?
                 );
             } else {
-                eprintln!("Rückgängig nicht möglich: {grund}");
+                eprintln!("Cannot revert: {grund}");
             }
             Ok(7)
         }

@@ -371,7 +371,7 @@ mod tests {
             }
             let gesamt = frame.concat();
             assert!(gesamt.contains("02  界é\\nzweiter"));
-            assert!(gesamt.contains("Nicht gestartet"));
+            assert!(gesamt.contains("Not started"));
             assert!(!gesamt.contains("\x1b[2J"));
             assert_eq!(gesamt.matches('x').count(), 150);
         }

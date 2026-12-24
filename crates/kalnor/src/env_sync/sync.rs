@@ -41,7 +41,7 @@ fn client_transport(mut server: Value, home: &Path) -> Result<Value, &'static st
             obj.remove("url");
         }
     } else if url.contains("${") || url.contains("/webhook/") {
-        return Err("Geheime HTTP-URL ohne lokalen Vermittler");
+        return Err("Secret HTTP URL without local broker");
     }
     Ok(server)
 }
@@ -137,7 +137,7 @@ pub(crate) fn resolve_server(
                 })
             };
             if !gueltig {
-                return Err(format!("{quelle} ungueltig"));
+                return Err(format!("{quelle} invalid"));
             }
             result.insert(ziel.to_owned(), wert.clone());
         }
@@ -287,11 +287,11 @@ pub(crate) fn datei_schreiben_in(
 ) -> Result<(), String> {
     let pfad = mcp_datei(agent, home);
     let Some(parent) = pfad.parent() else {
-        return Err("MCP-Pfad ohne Elternordner".to_owned());
+        return Err("MCP path has no parent directory".to_owned());
     };
     if !parent.is_dir() {
         return Err(format!(
-            "{} existiert nicht ({agent} zuerst einmal starten)",
+            "{} does not exist (start {agent} once first)",
             parent.display()
         ));
     }
@@ -305,7 +305,7 @@ pub(crate) fn datei_schreiben_in(
         daten.insert("mcpServers".to_owned(), Value::Object(Map::new()));
     }
     let Some(servers) = daten.get_mut("mcpServers").and_then(Value::as_object_mut) else {
-        return Err("mcpServers ist kein Objekt - unveraendert gelassen".to_owned());
+        return Err("mcpServers is not an object - left unchanged".to_owned());
     };
     #[cfg(windows)]
     if servers.contains_key(name) {
@@ -319,7 +319,7 @@ pub(crate) fn datei_schreiben_in(
     let ergebnis = atomar_schreiben_modus(&pfad, text.as_bytes(), 0o600);
     #[cfg(windows)]
     let ergebnis = atomar_schreiben_modus(&pfad, bestand.as_deref(), text.as_bytes());
-    ergebnis.map_err(|e| format!("{} nicht schreibbar: {e}", pfad.display()))
+    ergebnis.map_err(|e| format!("{} not writable: {e}", pfad.display()))
 }
 
 /// Pruefung und Rechtekorrektur gelten demselben Inode. Kein Pfadbestandteil
@@ -562,22 +562,20 @@ fn registriere_server_cli(
                     bestand.insert(agent.to_owned(), namen);
                 }
                 _ => {
-                    eprintln!(
-                        "  FEHLER {agent}/{name}: Eintrag nach der Registrierung nicht nachweisbar"
-                    );
+                    eprintln!("  ERROR {agent}/{name}: entry not verifiable after registration");
                     zaehler.fehler += 1;
                     return;
                 }
             }
             zaehler.angelegt += 1;
-            println!("  angelegt: {name} in {agent}");
+            println!("  added: {name} in {agent}");
             if let Some(h) = server.get("hinweis").and_then(Value::as_str) {
                 println!("      {}", maskiere_webhook_tokens(h));
             }
         }
         #[cfg(windows)]
         Ok((code, _, _)) => {
-            eprintln!("  FEHLER {agent}/{name}: Client-CLI meldet Exitcode {code}");
+            eprintln!("  ERROR {agent}/{name}: client CLI exited with code {code}");
             zaehler.fehler += 1;
         }
         #[cfg(not(windows))]
@@ -589,7 +587,7 @@ fn registriere_server_cli(
             };
             let sicher = maskiere_webhook_tokens(msg);
             let kurz: String = sicher.chars().take(200).collect();
-            eprintln!("  FEHLER {agent}/{name}: {kurz}");
+            eprintln!("  ERROR {agent}/{name}: {kurz}");
             zaehler.fehler += 1;
         }
         Err(err) => {
@@ -633,7 +631,7 @@ fn sync_server_fuer_agent(
             }
             Err(err) => {
                 let sicher = geheimnisse_maskieren(&err, ctx.werte, server);
-                eprintln!("  FEHLER {agent}: {sicher}");
+                eprintln!("  ERROR {agent}: {sicher}");
                 zaehler.fehler += 1;
                 return;
             }
@@ -642,7 +640,7 @@ fn sync_server_fuer_agent(
     if ctx.bestand.get(agent).is_some_and(|s| s.contains(name)) {
         if name == webhook::NAME {
             eprintln!(
-                "Hinweis {agent}/{name}: vorhandene Registrierung auf lokalen 'kalnor env mcp-webhook' pruefen. Alte HTTP-Eintraege separat ersetzen."
+                "Note {agent}/{name}: check existing registration for local 'kalnor env mcp-webhook'. Replace legacy HTTP entries separately."
             );
         }
         zaehler.uebersprungen += 1;
@@ -669,7 +667,7 @@ fn sync_server_fuer_agent(
             .or_default()
             .insert(name.to_owned());
         zaehler.angelegt += 1;
-        println!("  angelegt: {name} in {agent}");
+        println!("  added: {name} in {agent}");
         if let Some(h) = server.get("hinweis").and_then(Value::as_str) {
             println!("      {}", maskiere_webhook_tokens(h));
         }
@@ -708,7 +706,7 @@ fn sync_server_eintrag(
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))
     {
-        eprintln!("Fehler: ungueltiger MCP-Servername");
+        eprintln!("Error: invalid MCP server name");
         zaehler.fehler += 1;
         return;
     }
@@ -726,7 +724,7 @@ fn sync_server_eintrag(
         Ok(true) => {}
         Ok(false) => return,
         Err(_) => {
-            eprintln!("Fehler: Ungueltiger Plattformfilter: {name}");
+            eprintln!("Error: invalid platform filter: {name}");
             zaehler.fehler += 1;
             return;
         }
@@ -734,7 +732,7 @@ fn sync_server_eintrag(
     let server = match resolve_server(server_raw, ctx.repo_basis, ctx.mein_profil) {
         Ok(s) => s,
         Err(_) => {
-            eprintln!("Fehler: Server konnte nicht aufgeloest werden: {name}");
+            eprintln!("Error: failed to resolve server: {name}");
             zaehler.fehler += 1;
             return;
         }
@@ -742,7 +740,7 @@ fn sync_server_eintrag(
     let server = match client_transport(server, ctx.home) {
         Ok(s) => s,
         Err(grund) => {
-            eprintln!("Fehler: {name}: {grund}");
+            eprintln!("Error: {name}: {grund}");
             zaehler.fehler += 1;
             return;
         }
@@ -774,7 +772,7 @@ pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32,
     let definition = env_dir.join("environment.json");
     #[cfg(not(windows))]
     if !definition.is_file() {
-        println!("environment.json fehlt - nichts zu tun");
+        println!("environment.json missing - nothing to do");
         return Ok(0);
     }
     #[cfg(not(windows))]
@@ -782,13 +780,13 @@ pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32,
         .map_err(|e| Fehler::Bedienung(format!("environment.json unlesbar: {e}")))?;
     #[cfg(windows)]
     let text = registry_lesen(&definition)?
-        .ok_or_else(|| Fehler::Bedienung("environment.json fehlt".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("environment.json missing".to_owned()))?;
     let daten: Value = serde_json::from_str(&text)
-        .map_err(|e| Fehler::Bedienung(format!("environment.json ungueltig: {e}")))?;
+        .map_err(|e| Fehler::Bedienung(format!("environment.json invalid: {e}")))?;
 
     let mein_profil = profil_lesen().map_err(|e| {
         Fehler::Bedienung(format!(
-            "{e} (~/.config/kalnor/profile) - erst bootstrap ausfuehren"
+            "{e} (~/.config/kalnor/profile) - run bootstrap first"
         ))
     })?;
 
@@ -844,19 +842,19 @@ pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32,
     let fehlende_approvals = fehlende_codex_approvals(&home, mcp_list, &mein_profil)?;
 
     println!(
-        "Umgebung: Profil {mein_profil}, {} angelegt, {} bereits vorhanden",
+        "Environment: profile {mein_profil}, {} added, {} already present",
         zaehler.angelegt, zaehler.uebersprungen
     );
     if !fehlende_approvals.is_empty() {
         eprintln!(
-            "  ACHTUNG - Approval-Pflicht fehlt in ~/.codex/config.toml fuer: {}",
+            "  WARNING - approval requirement missing in ~/.codex/config.toml for: {}",
             fehlende_approvals.join(", ")
         );
     }
     if !unbekannt.is_empty() {
         let liste: Vec<String> = unbekannt.into_iter().collect();
         eprintln!(
-            "  ACHTUNG - unbekannter Agent in environment.json, nichts registriert: {}",
+            "  WARNING - unknown agent in environment.json, nothing registered: {}",
             liste.join(", ")
         );
     }

@@ -26,10 +26,7 @@ pub(super) fn ausfuehren(json: bool, env_dir: Option<&Path>) -> Result<i32, Fehl
     let profil = profil_lesen().ok();
     let mut punkte = vec![match &profil {
         Some(profil) => CheckPunkt::ok("Maschinenprofil", profil),
-        None => CheckPunkt::fehlt(
-            "Maschinenprofil",
-            "Profil fehlt, ist unlesbar oder ungueltig",
-        ),
+        None => CheckPunkt::fehlt("Maschinenprofil", "Profile missing, unreadable, or invalid"),
     }];
 
     let registry = finde_env_dir(env_dir)
@@ -38,7 +35,7 @@ pub(super) fn ausfuehren(json: bool, env_dir: Option<&Path>) -> Result<i32, Fehl
     if let Some((env_dir, registry)) = registry {
         punkte.push(CheckPunkt::ok(
             "Registry",
-            "lokales environment.json ist ein JSON-Objekt",
+            "local environment.json is a JSON object",
         ));
         punkte.push(pruefe_regeln(&env_dir, &home));
         punkte.push(pruefe_skills(&env_dir, &home));
@@ -54,20 +51,17 @@ pub(super) fn ausfuehren(json: bool, env_dir: Option<&Path>) -> Result<i32, Fehl
     } else {
         punkte.push(CheckPunkt::fehlt(
             "Registry",
-            "environment.json fehlt, ist unlesbar oder ungueltig",
+            "environment.json missing, unreadable, or invalid",
         ));
         for name in ["Globale Anweisung", "Skill-Verlinkung", GIT_REGELN] {
-            punkte.push(CheckPunkt::offen(
-                name,
-                "Registry-Umgebung nicht verifiziert",
-            ));
+            punkte.push(CheckPunkt::offen(name, "Registry environment not verified"));
         }
     }
 
     let (aufbewahrung, baseline, statusline) = pruefe_claude_settings(&home);
     for (name, zustand) in hooks_reg::pruefe_session_start(&home) {
         punkte.push(match zustand {
-            Ok(()) => CheckPunkt::ok(name, "Lokaler Handler und Binary-Pfad geprueft"),
+            Ok(()) => CheckPunkt::ok(name, "Local handler and binary path verified"),
             Err(grund) => CheckPunkt::fehlt(name, grund),
         });
     }
@@ -78,22 +72,16 @@ pub(super) fn ausfuehren(json: bool, env_dir: Option<&Path>) -> Result<i32, Fehl
         pruefe_inventar(profil.as_deref()),
         CheckPunkt::offen(
             "Hooks (Claude/Codex/agy)",
-            "Live-Ausfuehrung, PreToolUse, Flush und agy nicht validiert",
+            "Live execution, PreToolUse, Flush, and agy not validated",
         ),
         CheckPunkt::offen(
             "MCP-Sperren",
-            "Effektive Client-Freigaben und Projekt-Sperren nicht validiert",
+            "Effective client approvals and project denials not validated",
         ),
-        CheckPunkt::offen(
-            "MCP-Live-Zugriff",
-            "Clients und Server werden nicht gestartet",
-        ),
-        CheckPunkt::offen(
-            "Git-Zugriff",
-            "Authentisierter Remote-Zugriff nicht geprueft",
-        ),
-        CheckPunkt::offen("Default-Branch", "Remote-HEAD nicht geprueft"),
-        CheckPunkt::offen("Resolver", "DNS-Aufloesung nicht geprueft"),
+        CheckPunkt::offen("MCP-Live-Zugriff", "Clients and servers are not started"),
+        CheckPunkt::offen("Git-Zugriff", "Authenticated remote access not checked"),
+        CheckPunkt::offen("Default-Branch", "Remote HEAD not checked"),
+        CheckPunkt::offen("Resolver", "DNS resolution not checked"),
     ]);
 
     report::ausgeben(json, &punkte)
@@ -109,13 +97,10 @@ fn lies_json(pfad: &Path) -> Option<Value> {
 fn pruefe_regeln(env_dir: &Path, home: &Path) -> CheckPunkt {
     const NAME: &str = "Globale Anweisung";
     let Ok(Some(quelle)) = registry_lesen(&env_dir.join("AGENTS.md")) else {
-        return CheckPunkt::fehlt(
-            NAME,
-            "env/AGENTS.md fehlt oder ist nicht vertrauenswuerdig lesbar",
-        );
+        return CheckPunkt::fehlt(NAME, "env/AGENTS.md missing or not safely readable");
     };
     if quelle.trim().is_empty() {
-        return CheckPunkt::fehlt(NAME, "env/AGENTS.md ist leer");
+        return CheckPunkt::fehlt(NAME, "env/AGENTS.md is empty");
     }
     let abweichend: Vec<_> = REGELN
         .iter()
@@ -127,13 +112,13 @@ fn pruefe_regeln(env_dir: &Path, home: &Path) -> CheckPunkt {
     if abweichend.is_empty() {
         CheckPunkt::ok(
             NAME,
-            "Claude, Codex und agy haben identische lokale Regeldateien",
+            "Claude, Codex, and agy have identical local rule files",
         )
     } else {
         CheckPunkt::fehlt(
             NAME,
             format!(
-                "fehlt, weicht ab oder ist unlesbar: {}",
+                "missing, divergent, or unreadable: {}",
                 abweichend.join(", ")
             ),
         )
@@ -143,19 +128,16 @@ fn pruefe_regeln(env_dir: &Path, home: &Path) -> CheckPunkt {
 fn pruefe_skills(env_dir: &Path, home: &Path) -> CheckPunkt {
     const NAME: &str = "Skill-Verlinkung";
     match skills::pruefe_links(env_dir, home) {
-        Ok((_, 0)) => CheckPunkt::fehlt(NAME, "Keine erwarteten Skill-Links"),
+        Ok((_, 0)) => CheckPunkt::fehlt(NAME, "No expected skill links"),
         Ok((korrekt, erwartet)) if korrekt == erwartet => CheckPunkt::ok(
             NAME,
-            format!("{korrekt} lokale Junctions zeigen auf ihre Skill-Quellen"),
+            format!("{korrekt} local junctions point to their skill sources"),
         ),
         Ok((korrekt, erwartet)) => CheckPunkt::fehlt(
             NAME,
-            format!("{korrekt} von {erwartet} lokalen Junctions korrekt"),
+            format!("{korrekt} of {erwartet} local junctions valid"),
         ),
-        Err(_) => CheckPunkt::fehlt(
-            NAME,
-            "Skill-Quellen oder Client-Pfade nicht vertrauenswuerdig lesbar",
-        ),
+        Err(_) => CheckPunkt::fehlt(NAME, "Skill sources or client paths not safely readable"),
     }
 }
 
@@ -164,7 +146,7 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt, CheckPunkt) {
     const BASELINE: &str = "Claude-Baseline";
     const STATUSLINE: &str = "Claude-Statusline";
     if std::env::var_os("CLAUDE_CONFIG_DIR").is_some_and(|wert| !wert.is_empty()) {
-        let grund = "Abweichendes CLAUDE_CONFIG_DIR wird nicht geprueft";
+        let grund = "Custom CLAUDE_CONFIG_DIR is not checked";
         return (
             CheckPunkt::offen(LOG, grund),
             CheckPunkt::offen(BASELINE, grund),
@@ -172,7 +154,7 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt, CheckPunkt) {
         );
     }
     let Some(settings) = lies_json(&home.join(".claude/settings.json")) else {
-        let grund = "settings.json fehlt, ist unlesbar oder ungueltig";
+        let grund = "settings.json missing, unreadable, or invalid";
         return (
             CheckPunkt::fehlt(LOG, grund),
             CheckPunkt::fehlt(BASELINE, grund),
@@ -180,8 +162,8 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt, CheckPunkt) {
         );
     };
     let tage = match settings["cleanupPeriodDays"].as_u64() {
-        None | Some(0) => CheckPunkt::fehlt(LOG, "cleanupPeriodDays fehlt oder ist ungueltig"),
-        Some(t) if t < 90 => CheckPunkt::hinw(LOG, format!("lokal nur {t} Tage konfiguriert")),
+        None | Some(0) => CheckPunkt::fehlt(LOG, "cleanupPeriodDays missing or invalid"),
+        Some(t) if t < 90 => CheckPunkt::hinw(LOG, format!("only {t} days configured locally")),
         Some(t) => CheckPunkt::ok(LOG, format!("lokal {t} Tage konfiguriert")),
     };
     let basis = if settings["autoMemoryEnabled"].as_bool() == Some(false)
@@ -189,16 +171,16 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt, CheckPunkt) {
     {
         CheckPunkt::ok(
             BASELINE,
-            "lokal Auto-Memory aus und Subagentenmodell sonnet konfiguriert",
+            "auto-memory off and subagent model sonnet configured locally",
         )
     } else {
         CheckPunkt::fehlt(
             BASELINE,
-            "lokale Felder fuer Auto-Memory oder Subagentenmodell weichen ab",
+            "local auto-memory or subagent model fields differ",
         )
     };
     let statusline = match settings.get("statusLine") {
-        None => CheckPunkt::hinw(STATUSLINE, "Kein lokaler Eintrag"),
+        None => CheckPunkt::hinw(STATUSLINE, "No local entry"),
         Some(line) => match (line["type"].as_str(), line["command"].as_str()) {
             (Some("command"), Some("kalnor statusline" | "kalnor.exe statusline")) => {
                 CheckPunkt::ok(STATUSLINE, "Kalnor-Kommando lokal eingetragen")
@@ -206,7 +188,7 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt, CheckPunkt) {
             (Some("command"), Some(command)) if !command.trim().is_empty() => {
                 CheckPunkt::hinw(STATUSLINE, "Abweichendes lokales Kommando")
             }
-            _ => CheckPunkt::hinw(STATUSLINE, "Ungueltiger lokaler Eintrag"),
+            _ => CheckPunkt::hinw(STATUSLINE, "Invalid local entry"),
         },
     };
     (tage, basis, statusline)
@@ -215,17 +197,17 @@ fn pruefe_claude_settings(home: &Path) -> (CheckPunkt, CheckPunkt, CheckPunkt) {
 fn pruefe_inventar(profil: Option<&str>) -> CheckPunkt {
     const NAME: &str = "Bootstrap-Alter";
     let Some(profil) = profil else {
-        return CheckPunkt::offen(NAME, "Maschinenprofil unbekannt");
+        return CheckPunkt::offen(NAME, "Machine profile unknown");
     };
     let Ok(host) = winsafe::GetComputerName() else {
-        return CheckPunkt::offen(NAME, "Hostname unbekannt");
+        return CheckPunkt::offen(NAME, "Hostname unknown");
     };
     let Ok(daten) = daten_verzeichnis() else {
-        return CheckPunkt::fehlt(NAME, "KALNOR_DATA nicht verwendbar");
+        return CheckPunkt::fehlt(NAME, "KALNOR_DATA unusable");
     };
     let name = inventory::inventar_dateiname(profil, &host);
     let Some(inventar) = lies_json(&daten.join("inventory").join(format!("{name}.json"))) else {
-        return CheckPunkt::fehlt(NAME, "Lokales Inventar fehlt, ist unlesbar oder ungueltig");
+        return CheckPunkt::fehlt(NAME, "Local inventory missing, unreadable, or invalid");
     };
     let maschine = &inventar["maschine"];
     let zeit = maschine["erfasst"]
@@ -237,12 +219,12 @@ fn pruefe_inventar(profil: Option<&str>) -> CheckPunkt {
     {
         return CheckPunkt::fehlt(
             NAME,
-            "Inventar passt nicht zu Maschine, Profil oder Plattform",
+            "Inventory does not match machine, profile, or platform",
         );
     }
     let jetzt = OffsetDateTime::now_utc();
     let Some(zeit) = zeit.filter(|zeit| *zeit <= jetzt) else {
-        return CheckPunkt::fehlt(NAME, "Inventar-Zeitstempel fehlt oder ist unplausibel");
+        return CheckPunkt::fehlt(NAME, "Inventory timestamp missing or implausible");
     };
     let tage = (jetzt - zeit).whole_days();
     if tage > 7 {

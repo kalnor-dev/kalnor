@@ -32,17 +32,17 @@ fn link_dir(source: &Path, dest: &Path) -> &'static str {
                 return "aktuell";
             }
             if fs::remove_file(dest).is_err() {
-                return "nicht ersetzbar";
+                return "cannot be replaced";
             }
         } else if m.is_dir() {
-            return "uebersprungen (echtes Verzeichnis)";
+            return "skipped (real directory)";
         } else {
             return "uebersprungen";
         }
     }
     match std::os::unix::fs::symlink(source, dest) {
         Ok(()) => "neu",
-        Err(_) => "Link fehlgeschlagen",
+        Err(_) => "link failed",
     }
 }
 
@@ -152,7 +152,7 @@ pub fn verlinken_in(env_dir: &Path, home: &Path) -> SkillsErgebnis {
 
     if nach_name.is_empty() && nur_claude.is_empty() {
         erg.notes
-            .push("Skills: keine Quellordner mit Skills gefunden".to_owned());
+            .push("Skills: no source directories with skills found".to_owned());
         return erg;
     }
 
@@ -171,7 +171,7 @@ pub fn verlinken_in(env_dir: &Path, home: &Path) -> SkillsErgebnis {
         };
         if !parent.is_dir() {
             erg.notes.push(format!(
-                "Uebersprungen: {} existiert nicht",
+                "Skipped: {} does not exist",
                 mit_tilde(parent, home)
             ));
             continue;
@@ -223,7 +223,7 @@ pub fn ausfuehren(env_dir_override: Option<&Path>) -> Result<i32, Fehler> {
     let env_dir = finde_env_dir(env_dir_override)?;
     let erg = verlinken_in(&env_dir, &home);
     println!(
-        "Skills:  {} verlinkt (+{} nur Claude) ({} neu, {} bereinigt) -> ~/.claude/skills, ~/.codex/skills, ~/.kimi-code/skills, ~/.gemini/config/skills",
+        "Skills:  {} linked (+{} Claude only) ({} new, {} cleaned) -> ~/.claude/skills, ~/.codex/skills, ~/.kimi-code/skills, ~/.gemini/config/skills",
         erg.shared, erg.only_claude, erg.created, erg.pruned
     );
     for note in &erg.notes {

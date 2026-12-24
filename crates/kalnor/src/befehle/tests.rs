@@ -565,8 +565,8 @@ fn eintrag(pfad: &str, art: Art, ignoriert: bool) -> Eintrag {
 #[test]
 fn art_anzeige_schreibt_umlaute() {
     assert_eq!(art_anzeige(Art::Neu), "neu");
-    assert_eq!(art_anzeige(Art::Geaendert), "geändert");
-    assert_eq!(art_anzeige(Art::Geloescht), "gelöscht");
+    assert_eq!(art_anzeige(Art::Geaendert), "modified");
+    assert_eq!(art_anzeige(Art::Geloescht), "deleted");
 }
 
 #[test]
@@ -588,12 +588,12 @@ fn aenderungen_text_zeigt_kopfzeile_und_begrenzt_auf_20() {
     };
     let text = aenderungen_text(&aenderungen, "/tmp/basis");
     assert!(text.starts_with("arbeitskopie: true\nbasis: /tmp/basis\n"));
-    assert!(text.contains("neu: 23"));
-    assert!(text.contains("ignoriert: 2"));
+    assert!(text.contains("new: 23"));
+    assert!(text.contains("ignored: 2"));
     assert!(text.contains("datei/00.txt"));
     assert!(text.contains("datei/19.txt"));
     assert!(!text.contains("datei/20.txt"));
-    assert!(text.contains("… und 5 weitere, davon 2 ignoriert"));
+    assert!(text.contains("... and 5 more (2 ignored)"));
 }
 
 #[test]

@@ -885,7 +885,7 @@ fn read_und_none_lehnen_schreibende_mcp_werkzeuge_ab() {
             assert_eq!(ausgang.status.code(), Some(2), "{backend} {stufe}");
             let text = String::from_utf8_lossy(&ausgang.stderr);
             assert!(
-                text.contains("Schreibobergrenze") || text.contains("keine Werkzeuge"),
+                text.contains("write ceiling") || text.contains("disables tools"),
                 "{backend} {stufe}: {text}"
             );
         }
@@ -961,10 +961,7 @@ fn usage_import_archive_report_und_forget() {
     assert!(aus.status.success(), "{aus:?}");
     let text = String::from_utf8_lossy(&aus.stdout).into_owned();
     assert!(text.contains("Maschine: host-win"), "{text}");
-    assert!(
-        text.contains("Zeitraum: 01.10.2026 bis 02.10.2026"),
-        "{text}"
-    );
+    assert!(text.contains("Period: 01.10.2026 to 02.10.2026"), "{text}");
     assert!(text.contains("claude: 2 Anfragen"), "{text}");
     // erneuter Import zaehlt nicht doppelt
     let aus = usage_befehl(&daten, &home)

@@ -138,7 +138,7 @@ fn zeitplan_prueft_schaetzung_und_gemeldeten_verbrauch_im_echten_run() {
     for konflikt in [loeschen, anlegen] {
         assert_eq!(konflikt.status.code(), Some(2), "{konflikt:?}");
         assert!(
-            String::from_utf8_lossy(&konflikt.stderr).contains("Lockfile"),
+            String::from_utf8_lossy(&konflikt.stderr).contains("lockfile"),
             "{konflikt:?}"
         );
     }

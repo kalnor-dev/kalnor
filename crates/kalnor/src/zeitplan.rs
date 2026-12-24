@@ -249,8 +249,7 @@ pub fn ausfuehren(args: ScheduleArgs) -> Result<i32, Fehler> {
 fn konfig_ordner_pflicht() -> Result<PathBuf, Fehler> {
     konfig::konfig_verzeichnis().ok_or_else(|| {
         Fehler::Bedienung(
-            "schedule: Konfigurationsverzeichnis nicht bestimmbar (KALNOR_CONFIG oder HOME setzen)"
-                .to_owned(),
+            "schedule: cannot determine config directory (set KALNOR_CONFIG or HOME)".to_owned(),
         )
     })
 }
@@ -324,14 +323,14 @@ fn befehl_list(args: ScheduleListArgs) -> Result<i32, Fehler> {
         return Ok(0);
     }
     if datei.jobs.is_empty() {
-        println!("Keine geplanten Automationen eingerichtet.");
+        println!("No scheduled automations configured.");
         return Ok(0);
     }
     for job in &datei.jobs {
         let zustand = if !job.enabled {
             "deaktiviert"
         } else if ist_faellig(job, jetzt) {
-            "fällig"
+            "due"
         } else {
             "wartend"
         };
@@ -369,7 +368,7 @@ fn prompt_aus_args(args: &ScheduleAddArgs) -> Result<String, Fehler> {
         return Ok(args.prompt.join(" "));
     }
     Err(Fehler::Bedienung(
-        "schedule add: Auftrag fehlt (--prompt TEXT, --prompt-stdin oder nach `--`)".to_owned(),
+        "schedule add: missing prompt (--prompt TEXT, --prompt-stdin, or after `--`)".to_owned(),
     ))
 }
 
@@ -399,7 +398,7 @@ fn befehl_add(args: ScheduleAddArgs) -> Result<i32, Fehler> {
         println!("{}", serde_json::to_string_pretty(&job)?);
     } else {
         println!(
-            "Job {} ({}) gespeichert: alle {} min, access={}, budget=${}, cwd={}",
+            "Job {} ({}) saved: every {} min, access={}, budget=${}, cwd={}",
             job.id,
             job.name,
             job.interval_minutes,
@@ -457,17 +456,17 @@ fn befehl_run_due(args: ScheduleRunDueArgs) -> Result<i32, Fehler> {
             }))?
         );
     } else if ergebnisse.is_empty() {
-        println!("Keine fälligen Jobs.");
+        println!("No due jobs.");
     } else {
         for e in &ergebnisse {
             if e.dry_run {
-                println!("[dry-run] fällig: {} ({})", e.id, e.name);
+                println!("[dry-run] due: {} ({})", e.id, e.name);
             } else if e.ok {
                 let run = e.run_id.as_deref().unwrap_or("-");
                 println!("[ok] {} ({}) run={run}", e.id, e.name);
             } else {
-                let grund = e.fehler.as_deref().unwrap_or("unbekannter Fehler");
-                println!("[fehler] {} ({}): {grund}", e.id, e.name);
+                let grund = e.fehler.as_deref().unwrap_or("unknown error");
+                println!("[error] {} ({}): {grund}", e.id, e.name);
             }
         }
     }
@@ -498,7 +497,7 @@ fn befehl_systemd_unit(args: ScheduleSystemdUnitArgs) -> Result<i32, Fehler> {
             println!("  {}", service_pfad.display());
             println!("  {}", timer_pfad.display());
             println!();
-            println!("Aktivierung (bewusst manuell, nicht automatisch ausgeführt):");
+            println!("Activation (deliberately manual, not executed automatically):");
             println!("  systemctl --user daemon-reload");
             println!("  systemctl --user enable --now {SYSTEMD_TIMER_NAME}");
         }
@@ -549,13 +548,13 @@ pub fn micros_als_usd(micros: u64) -> String {
 pub fn id_pruefen(id: &str) -> Result<String, Fehler> {
     if id.is_empty() || id.len() > ID_MAX_ZEICHEN {
         return Err(Fehler::Bedienung(format!(
-            "schedule: ungültige id {id:?} (1..={ID_MAX_ZEICHEN} Zeichen)"
+            "schedule: invalid id {id:?} (1..={ID_MAX_ZEICHEN} chars)"
         )));
     }
     let bytes = id.as_bytes();
     if !(bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit()) {
         return Err(Fehler::Bedienung(format!(
-            "schedule: ungültige id {id:?} (muss mit a-z oder 0-9 beginnen)"
+            "schedule: invalid id {id:?} (must start with a-z or 0-9)"
         )));
     }
     if !bytes
@@ -563,7 +562,7 @@ pub fn id_pruefen(id: &str) -> Result<String, Fehler> {
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'_')
     {
         return Err(Fehler::Bedienung(format!(
-            "schedule: ungültige id {id:?} (nur a-z, 0-9, '-' und '_' erlaubt)"
+            "schedule: invalid id {id:?} (only a-z, 0-9, '-', and '_' allowed)"
         )));
     }
     Ok(id.to_owned())
@@ -578,19 +577,19 @@ pub fn id_pruefen(id: &str) -> Result<String, Fehler> {
 pub fn name_pruefen(name: &str) -> Result<String, Fehler> {
     if name.chars().any(char::is_control) {
         return Err(Fehler::Bedienung(
-            "schedule: name darf keine Steuerzeichen enthalten".to_owned(),
+            "schedule: name must not contain control characters".to_owned(),
         ));
     }
     let getrimmt = name.trim();
     if getrimmt.is_empty() || getrimmt.chars().count() > NAME_MAX_ZEICHEN {
         return Err(Fehler::Bedienung(format!(
-            "schedule: name muss 1..={NAME_MAX_ZEICHEN} Zeichen lang sein"
+            "schedule: name must be 1..={NAME_MAX_ZEICHEN} chars long"
         )));
     }
     let gefiltert = kalnor_security::filtern(getrimmt);
     if gefiltert.trim().is_empty() {
         return Err(Fehler::Bedienung(
-            "schedule: name ist nach Geheimnisfilterung leer".to_owned(),
+            "schedule: name is empty after secret redaction".to_owned(),
         ));
     }
     Ok(gefiltert)
@@ -605,24 +604,24 @@ pub fn name_pruefen(name: &str) -> Result<String, Fehler> {
 pub fn prompt_pruefen(prompt: &str) -> Result<String, Fehler> {
     if prompt.contains('\0') {
         return Err(Fehler::Bedienung(
-            "schedule: prompt darf kein NUL-Zeichen enthalten".to_owned(),
+            "schedule: prompt must not contain NUL bytes".to_owned(),
         ));
     }
     let getrimmt = prompt.trim();
     if getrimmt.is_empty() {
         return Err(Fehler::Bedienung(
-            "schedule: prompt darf nicht leer sein".to_owned(),
+            "schedule: prompt must not be empty".to_owned(),
         ));
     }
     if getrimmt.chars().count() > PROMPT_MAX_ZEICHEN {
         return Err(Fehler::Bedienung(format!(
-            "schedule: prompt zu lang (höchstens {PROMPT_MAX_ZEICHEN} Zeichen)"
+            "schedule: prompt too long (at most {PROMPT_MAX_ZEICHEN} chars)"
         )));
     }
     let gefiltert = kalnor_security::filtern(getrimmt);
     if gefiltert.trim().is_empty() {
         return Err(Fehler::Bedienung(
-            "schedule: prompt ist nach Geheimnisfilterung leer".to_owned(),
+            "schedule: prompt is empty after secret redaction".to_owned(),
         ));
     }
     Ok(gefiltert)
@@ -637,7 +636,7 @@ pub fn prompt_pruefen(prompt: &str) -> Result<String, Fehler> {
 pub fn interval_pruefen(minuten: u64) -> Result<u64, Fehler> {
     if !(INTERVAL_MIN_MINUTEN..=INTERVAL_MAX_MINUTEN).contains(&minuten) {
         return Err(Fehler::Bedienung(format!(
-            "schedule: interval_minutes {minuten} außerhalb der Grenzen ({INTERVAL_MIN_MINUTEN}..={INTERVAL_MAX_MINUTEN})"
+            "schedule: interval_minutes {minuten} out of range ({INTERVAL_MIN_MINUTEN}..={INTERVAL_MAX_MINUTEN})"
         )));
     }
     Ok(minuten)
@@ -653,7 +652,7 @@ pub fn access_pruefen(access: &str) -> Result<String, Fehler> {
         .map(|s| s.name().to_owned())
         .ok_or_else(|| {
             Fehler::Bedienung(format!(
-                "schedule: ungültiger access {access:?} (erlaubt: none, read, write, exec)"
+                "schedule: invalid access {access:?} (allowed: none, read, write, exec)"
             ))
         })
 }
@@ -669,7 +668,7 @@ pub fn backend_pruefen(backend: Option<&str>) -> Result<Option<String>, Fehler> 
     };
     if roh.contains('\0') || roh.trim().is_empty() {
         return Err(Fehler::Bedienung(
-            "schedule: backend darf nicht leer sein".to_owned(),
+            "schedule: backend must not be empty".to_owned(),
         ));
     }
     let geparst = Backend::parsen(Some(roh.trim()))?;
@@ -688,13 +687,13 @@ pub fn model_pruefen(model: Option<&str>) -> Result<Option<String>, Fehler> {
     };
     if roh.chars().any(char::is_control) {
         return Err(Fehler::Bedienung(
-            "schedule: model darf keine Steuerzeichen enthalten".to_owned(),
+            "schedule: model must not contain control characters".to_owned(),
         ));
     }
     let getrimmt = roh.trim();
     if getrimmt.is_empty() || getrimmt.chars().count() > MODELL_MAX_ZEICHEN {
         return Err(Fehler::Bedienung(format!(
-            "schedule: model muss 1..={MODELL_MAX_ZEICHEN} Zeichen lang sein"
+            "schedule: model must be 1..={MODELL_MAX_ZEICHEN} chars long"
         )));
     }
     Ok(Some(getrimmt.to_owned()))
@@ -709,7 +708,7 @@ pub fn model_pruefen(model: Option<&str>) -> Result<Option<String>, Fehler> {
 pub fn budget_pruefen(micros: u64) -> Result<u64, Fehler> {
     if micros == 0 || micros > MAX_BUDGET_EQUIV_USD_MICROS {
         return Err(Fehler::Bedienung(format!(
-            "schedule: budget_equiv_usd_micros muss zwischen 1 und {MAX_BUDGET_EQUIV_USD_MICROS} liegen"
+            "schedule: budget_equiv_usd_micros must be between 1 and {MAX_BUDGET_EQUIV_USD_MICROS}"
         )));
     }
     Ok(micros)
@@ -747,30 +746,30 @@ pub fn cwd_pruefen_mit(
 ) -> Result<PathBuf, Fehler> {
     if cwd.as_os_str().is_empty() || cwd.to_string_lossy().contains('\0') {
         return Err(Fehler::Bedienung(
-            "schedule: cwd ungültig (leer oder NUL-Zeichen)".to_owned(),
+            "schedule: invalid cwd (empty or contains NUL byte)".to_owned(),
         ));
     }
     if !cwd.is_absolute() {
         return Err(Fehler::Bedienung(format!(
-            "schedule: cwd muss ein absoluter Pfad sein: {}",
+            "schedule: cwd must be an absolute path: {}",
             cwd.display()
         )));
     }
     if cwd.components().any(|c| matches!(c, Component::ParentDir)) {
         return Err(Fehler::Bedienung(format!(
-            "schedule: cwd darf kein '..' enthalten: {}",
+            "schedule: cwd must not contain '..': {}",
             cwd.display()
         )));
     }
     let meta = fs::metadata(cwd).map_err(|_| {
         Fehler::Bedienung(format!(
-            "schedule: cwd existiert nicht oder ist nicht lesbar: {}",
+            "schedule: cwd does not exist or is unreadable: {}",
             cwd.display()
         ))
     })?;
     if !meta.is_dir() {
         return Err(Fehler::Bedienung(format!(
-            "schedule: cwd ist kein Verzeichnis: {}",
+            "schedule: cwd is not a directory: {}",
             cwd.display()
         )));
     }
@@ -779,7 +778,7 @@ pub fn cwd_pruefen_mit(
     for verboten in VERBOTENE_EXAKTE_ORDNER {
         if kanonisch == Path::new(verboten) {
             return Err(Fehler::Bedienung(format!(
-                "schedule: cwd {verboten} ist ein geschützter Systemordner"
+                "schedule: cwd {verboten} is a protected system directory"
             )));
         }
     }
@@ -787,7 +786,7 @@ pub fn cwd_pruefen_mit(
         let sp = Path::new(system);
         if kanonisch == sp || kanonisch.starts_with(sp) {
             return Err(Fehler::Bedienung(format!(
-                "schedule: cwd {} liegt in einem geschützten Systemordner ({system})",
+                "schedule: cwd {} is inside a protected system directory ({system})",
                 kanonisch.display()
             )));
         }
@@ -796,7 +795,7 @@ pub fn cwd_pruefen_mit(
         matches!(c, Component::Normal(name) if VERBOTENE_KOMPONENTEN.iter().any(|v| name == *v))
     }) {
         return Err(Fehler::Bedienung(format!(
-            "schedule: cwd {} enthält eine geschützte Geheimnis-Komponente",
+            "schedule: cwd {} contains a protected secret component",
             kanonisch.display()
         )));
     }
@@ -804,7 +803,7 @@ pub fn cwd_pruefen_mit(
         let h_kan = kanonisch_teilweise(h);
         if h_kan.starts_with(&kanonisch) {
             return Err(Fehler::Bedienung(format!(
-                "schedule: cwd {} darf nicht $HOME ({}) selbst oder ein Vorfahr sein",
+                "schedule: cwd {} must not be $HOME ({}) itself or an ancestor",
                 kanonisch.display(),
                 h_kan.display()
             )));
@@ -815,7 +814,7 @@ pub fn cwd_pruefen_mit(
                 .any(|c| matches!(c, Component::Normal(n) if n.to_string_lossy().starts_with('.')))
         {
             return Err(Fehler::Bedienung(format!(
-                "schedule: cwd {} liegt in einem versteckten Ordner unter $HOME",
+                "schedule: cwd {} is inside a hidden folder under $HOME",
                 kanonisch.display()
             )));
         }
@@ -824,7 +823,7 @@ pub fn cwd_pruefen_mit(
         let gk = kanonisch_teilweise(g);
         if kanonisch.starts_with(&gk) || gk.starts_with(&kanonisch) {
             return Err(Fehler::Bedienung(format!(
-                "schedule: cwd {} überschneidet sich mit geschütztem Pfad {name} ({})",
+                "schedule: cwd {} overlaps protected path {name} ({})",
                 kanonisch.display(),
                 gk.display()
             )));
@@ -846,7 +845,7 @@ pub fn laden_aus(konfig_dir: &Path) -> Result<ZeitplanDatei, Fehler> {
         Ok(meta) => {
             if meta.file_type().is_symlink() || !meta.file_type().is_file() {
                 return Err(Fehler::Bedienung(format!(
-                    "schedule: {} ist keine reguläre Datei (Symlinks sind abgelehnt)",
+                    "schedule: {} is not a regular file (symlinks are rejected)",
                     pfad.display()
                 )));
             }
@@ -870,19 +869,19 @@ pub fn laden_aus(konfig_dir: &Path) -> Result<ZeitplanDatei, Fehler> {
     let meta = datei.metadata()?;
     if !meta.is_file() {
         return Err(Fehler::Bedienung(format!(
-            "schedule: {} ist keine reguläre Datei",
+            "schedule: {} is not a regular file",
             pfad.display()
         )));
     }
     if meta.uid() != rustix::process::geteuid().as_raw() {
         return Err(Fehler::Bedienung(format!(
-            "schedule: {} gehört einem anderen Benutzer",
+            "schedule: {} is owned by another user",
             pfad.display()
         )));
     }
     if meta.mode() & 0o022 != 0 {
         return Err(Fehler::Bedienung(format!(
-            "schedule: {} ist für Gruppe oder andere schreibbar (erwartet 0600)",
+            "schedule: {} is writable by group or others (expected 0600)",
             pfad.display()
         )));
     }
@@ -890,20 +889,20 @@ pub fn laden_aus(konfig_dir: &Path) -> Result<ZeitplanDatei, Fehler> {
     datei.take(DATEI_MAX_BYTES + 1).read_to_string(&mut roh)?;
     if roh.len() as u64 > DATEI_MAX_BYTES {
         return Err(Fehler::Bedienung(format!(
-            "schedule: {} überschreitet 1 MiB",
+            "schedule: {} exceeds 1 MiB",
             pfad.display()
         )));
     }
     let daten: ZeitplanDatei = serde_json::from_str(&roh)?;
     if daten.version != SCHEMA_VERSION {
         return Err(Fehler::Bedienung(format!(
-            "schedule: unbekannte Schema-Version {} (erwartet {SCHEMA_VERSION})",
+            "schedule: unknown schema version {} (expected {SCHEMA_VERSION})",
             daten.version
         )));
     }
     if daten.jobs.len() > MAX_JOBS {
         return Err(Fehler::Bedienung(format!(
-            "schedule: zu viele Jobs ({}, höchstens {MAX_JOBS})",
+            "schedule: too many jobs ({}, at most {MAX_JOBS})",
             daten.jobs.len()
         )));
     }
@@ -912,7 +911,7 @@ pub fn laden_aus(konfig_dir: &Path) -> Result<ZeitplanDatei, Fehler> {
         id_pruefen(&job.id)?;
         if !gesehen.insert(job.id.as_str()) {
             return Err(Fehler::Bedienung(format!(
-                "schedule: doppelte Job-ID {}",
+                "schedule: duplicate job ID {}",
                 job.id
             )));
         }
@@ -941,7 +940,7 @@ fn speichern_gesperrt(
         && (meta.file_type().is_symlink() || !meta.is_dir())
     {
         return Err(Fehler::Bedienung(format!(
-            "schedule: Konfigurationsordner {} ist kein reguläres Verzeichnis",
+            "schedule: config directory {} is not a regular directory",
             konfig_dir.display()
         )));
     }
@@ -951,7 +950,7 @@ fn speichern_gesperrt(
         && (meta.file_type().is_symlink() || !meta.is_file())
     {
         return Err(Fehler::Bedienung(format!(
-            "schedule: {} ist ein Symlink oder keine reguläre Datei",
+            "schedule: {} is a symlink or not a regular file",
             pfad.display()
         )));
     }
@@ -987,12 +986,12 @@ pub fn job_hinzufuegen_in(
     let mut datei = laden_aus(konfig_dir)?;
     if datei.jobs.len() >= MAX_JOBS {
         return Err(Fehler::Bedienung(format!(
-            "schedule: höchstens {MAX_JOBS} geplante Jobs erlaubt"
+            "schedule: at most {MAX_JOBS} scheduled jobs allowed"
         )));
     }
     if datei.jobs.iter().any(|j| j.id == id) {
         return Err(Fehler::Bedienung(format!(
-            "schedule: Job mit id {id:?} existiert bereits"
+            "schedule: job with id {id:?} already exists"
         )));
     }
     let job = ZeitplanJob {
@@ -1027,9 +1026,7 @@ pub fn job_entfernen_in(konfig_dir: &Path, id: &str) -> Result<ZeitplanJob, Fehl
     let sperre = sperre_nehmen(konfig_dir)?;
     let mut datei = laden_aus(konfig_dir)?;
     let Some(pos) = datei.jobs.iter().position(|j| j.id == id) else {
-        return Err(Fehler::Bedienung(format!(
-            "schedule: Job {id:?} nicht gefunden"
-        )));
+        return Err(Fehler::Bedienung(format!("schedule: job {id:?} not found")));
     };
     let entfernt = datei.jobs.remove(pos);
     speichern_gesperrt(konfig_dir, &datei, &sperre)?;
@@ -1062,7 +1059,7 @@ pub fn sperre_nehmen(konfig_dir: &Path) -> Result<ZeitplanSperre, Fehler> {
         && (meta.file_type().is_symlink() || !meta.is_dir())
     {
         return Err(Fehler::Bedienung(format!(
-            "schedule: Konfigurationsordner {} ist kein reguläres Verzeichnis",
+            "schedule: config directory {} is not a regular directory",
             konfig_dir.display()
         )));
     }
@@ -1072,7 +1069,7 @@ pub fn sperre_nehmen(konfig_dir: &Path) -> Result<ZeitplanSperre, Fehler> {
         && (meta.file_type().is_symlink() || !meta.is_file())
     {
         return Err(Fehler::Bedienung(format!(
-            "schedule: Lockfile {} ist kein regulärer Dateieintrag",
+            "schedule: lockfile {} is not a regular file entry",
             pfad.display()
         )));
     }
@@ -1086,7 +1083,7 @@ pub fn sperre_nehmen(konfig_dir: &Path) -> Result<ZeitplanSperre, Fehler> {
     let meta = datei.metadata()?;
     if !meta.is_file() {
         return Err(Fehler::Bedienung(format!(
-            "schedule: Lockfile {} ist keine reguläre Datei",
+            "schedule: lockfile {} is not a regular file",
             pfad.display()
         )));
     }
@@ -1096,7 +1093,8 @@ pub fn sperre_nehmen(konfig_dir: &Path) -> Result<ZeitplanSperre, Fehler> {
     match flock(&datei, FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => Ok(ZeitplanSperre { datei }),
         Err(Errno::WOULDBLOCK) => Err(Fehler::Bedienung(
-            "schedule: Zeitplan wird gerade verwendet (Lockfile ist gesperrt). Bitte erneut versuchen.".to_owned(),
+            "schedule: schedule is currently in use (lockfile is locked). Please try again."
+                .to_owned(),
         )),
         Err(fehler) => Err(Fehler::Io(std::io::Error::from(fehler))),
     }
@@ -1150,12 +1148,12 @@ fn warte_auf_job_kind(
             Ok(None) => {
                 let _ = kind.kill();
                 let _ = kind.wait();
-                break Err("Zeitlimit (1800 s) überschritten".to_owned());
+                break Err("Timeout (1800 s) exceeded".to_owned());
             }
             Err(fehler) => {
                 let _ = kind.kill();
                 let _ = kind.wait();
-                break Err(format!("Warten auf Kindprozess fehlgeschlagen: {fehler}"));
+                break Err(format!("Failed waiting for child process: {fehler}"));
             }
         }
     };
@@ -1206,7 +1204,7 @@ fn job_kind_ausfuehren(
                 false,
                 None,
                 Some(kuerze_text(
-                    &kalnor_security::filtern(&format!("Kindprozess nicht startbar: {fehler}")),
+                    &kalnor_security::filtern(&format!("Failed to spawn child process: {fehler}")),
                     FEHLER_MAX_ZEICHEN,
                 )),
             );
@@ -1241,7 +1239,7 @@ fn job_kind_ausfuehren(
                 })
                 .unwrap_or("");
             let meldung = if detail.is_empty() {
-                format!("Kindprozess endete mit Exitcode {code}")
+                format!("Child process exited with code {code}")
             } else {
                 format!("Exitcode {code}: {detail}")
             };
@@ -1358,16 +1356,16 @@ pub fn run_due_in(
 fn systemd_exec_pfad_escapen(programm: &Path) -> Result<String, Fehler> {
     if !programm.is_absolute() {
         return Err(Fehler::Bedienung(format!(
-            "schedule systemd-unit: Binary-Pfad muss absolut sein: {}",
+            "schedule systemd-unit: binary path must be absolute: {}",
             programm.display()
         )));
     }
     let text = programm.to_str().ok_or_else(|| {
-        Fehler::Bedienung("schedule systemd-unit: Binary-Pfad ist kein gültiges UTF-8".to_owned())
+        Fehler::Bedienung("schedule systemd-unit: binary path is not valid UTF-8".to_owned())
     })?;
     if text.chars().any(char::is_control) {
         return Err(Fehler::Bedienung(
-            "schedule systemd-unit: Binary-Pfad enthält Steuerzeichen".to_owned(),
+            "schedule systemd-unit: binary path contains control characters".to_owned(),
         ));
     }
     let escaped = text
@@ -1393,7 +1391,7 @@ pub fn systemd_units_bauen(programm: &Path, timer_minuten: u64) -> Result<System
     let service = format!(
         "\
 [Unit]
-Description=Kalnor geplante Automationen (fällige Jobs ausführen)
+Description=Kalnor scheduled automations (run due jobs)
 After=network-online.target
 
 [Service]
@@ -1415,7 +1413,7 @@ StandardError=journal
     let timer = format!(
         "\
 [Unit]
-Description=Kalnor Zeitplan-Timer (prüft fällige Automationen)
+Description=Kalnor schedule timer (checks due automations)
 
 [Timer]
 OnBootSec=2min
@@ -1449,7 +1447,7 @@ pub fn systemd_user_ordner() -> Result<PathBuf, Fehler> {
         return Ok(home.join(".config").join("systemd").join("user"));
     }
     Err(Fehler::Bedienung(
-        "schedule systemd-unit: XDG_CONFIG_HOME oder HOME nicht gesetzt".to_owned(),
+        "schedule systemd-unit: XDG_CONFIG_HOME or HOME is not set".to_owned(),
     ))
 }
 
@@ -1467,7 +1465,7 @@ pub fn systemd_units_installieren(
         && (meta.file_type().is_symlink() || !meta.is_dir())
     {
         return Err(Fehler::Bedienung(format!(
-            "schedule systemd-unit: Zielordner {} ist kein reguläres Verzeichnis",
+            "schedule systemd-unit: target directory {} is not a regular directory",
             ziel_ordner.display()
         )));
     }
@@ -1479,7 +1477,7 @@ pub fn systemd_units_installieren(
             && (meta.file_type().is_symlink() || !meta.is_file())
         {
             return Err(Fehler::Bedienung(format!(
-                "schedule systemd-unit: {} ist ein Symlink oder keine reguläre Datei",
+                "schedule systemd-unit: {} is a symlink or not a regular file",
                 pfad.display()
             )));
         }
@@ -1802,7 +1800,7 @@ mod tests {
             false,
         )
         .unwrap_err();
-        assert!(err.to_string().contains("Lockfile"), "{err}");
+        assert!(err.to_string().contains("lockfile"), "{err}");
 
         drop(sperre);
         // Nach Freigabe ist die Sperre wieder frei.

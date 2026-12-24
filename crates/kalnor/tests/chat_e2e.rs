@@ -294,8 +294,8 @@ fn runs_oeffnet_gespeicherten_verlauf_und_setzt_ihn_fort() {
     assert_eq!(aus.status.code(), Some(1));
     assert!(aus.stdout.is_empty(), "{}", als_text(&aus.stdout));
     let stderr = als_text(&aus.stderr);
-    assert!(stderr.contains("Keine gespeicherten Läufe"), "{stderr}");
-    assert!(stderr.contains("gelöscht oder im Papierkorb"), "{stderr}");
+    assert!(stderr.contains("No saved runs"), "{stderr}");
+    assert!(stderr.contains("deleted, or in the trash"), "{stderr}");
 }
 
 #[test]
@@ -333,7 +333,7 @@ fn zwei_eingaben_sind_ein_folgeauftrag_mit_parent_run_id() {
     assert!(stdout.contains("erste fertig"), "stdout: {stdout}");
     assert!(stdout.contains("zweite fertig"), "stdout: {stdout}");
     assert!(
-        stdout.contains("Diese Unterhaltung (2 Aufträge)"),
+        stdout.contains("This conversation (2 prompts)"),
         "stdout: {stdout}"
     );
     // Werkzeugzeile mit Ziel und Dauer, Fusszeile mit Verbrauch.
@@ -342,7 +342,7 @@ fn zwei_eingaben_sind_ein_folgeauftrag_mit_parent_run_id() {
         "stderr: {stderr}"
     );
     assert!(stderr.contains("Tokens/s"), "stderr: {stderr}");
-    assert!(stderr.contains("Angehängt: README.md"), "stderr: {stderr}");
+    assert!(stderr.contains("Attached: README.md"), "stderr: {stderr}");
 
     let alle = laeufe(&umg.daten);
     assert_eq!(alle.len(), 2, "zwei Laeufe erwartet");
@@ -437,7 +437,7 @@ fn pfadangriff_lehnt_die_eingabe_ab_und_startet_keinen_lauf() {
     let stdout = als_text(&ausgang.stdout);
     let stderr = als_text(&ausgang.stderr);
     assert_eq!(ausgang.status.code(), Some(1), "stderr: {stderr}");
-    assert!(stderr.contains("Abgelehnt"), "stderr: {stderr}");
+    assert!(stderr.contains("Rejected"), "stderr: {stderr}");
     assert!(
         stderr.contains("Unbekannter Befehl: /bogus"),
         "stderr: {stderr}"
@@ -506,10 +506,7 @@ fn mcp_und_skills_im_chat_auswahl_und_freigabe_inline() {
         "stderr: {stderr}\nstdout: {stdout}"
     );
     // Unbekannter Server wird sofort abgelehnt; die Liste zeigt die Auswahl.
-    assert!(
-        stderr.contains("unbekannter Server bogus"),
-        "stderr: {stderr}"
-    );
+    assert!(stderr.contains("unknown server bogus"), "stderr: {stderr}");
     assert!(
         stdout.contains("[schreiben]") && stdout.contains("fakemcp"),
         "stdout: {stdout}"
@@ -517,7 +514,10 @@ fn mcp_und_skills_im_chat_auswahl_und_freigabe_inline() {
     assert!(stdout.contains("Skills: none"), "stdout: {stdout}");
     // Ohne Terminal fragt der Chat nicht, er lehnt ab (Entscheider terminal); der
     // Server wurde nie aufgerufen.
-    assert!(stderr.contains("Freigabe abgelehnt"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("Approval abgelehnt") || stderr.contains("Approval denied"),
+        "stderr: {stderr}"
+    );
     assert!(!protokoll.exists() || fs::read_to_string(&protokoll).unwrap().is_empty());
     let alle = laeufe(&umg.daten);
     assert_eq!(alle.len(), 1);
@@ -753,7 +753,7 @@ fn chat_markiert_einen_abgebrochenen_strom_als_unvollstaendig() {
     assert_eq!(ausgang.status.code(), Some(1), "stderr: {stderr}");
     assert!(stdout.contains("Das ist ein halber"), "stdout: {stdout}");
     assert!(
-        stderr.contains("[Antwort unvollständig]") || stderr.contains("unvollständig"),
+        stderr.contains("[Response incomplete]") || stderr.contains("incomplete"),
         "stderr: {stderr}"
     );
     let alle = laeufe(&umg.daten);
