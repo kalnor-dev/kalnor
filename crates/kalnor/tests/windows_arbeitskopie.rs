@@ -30,8 +30,8 @@ fn arbeitskopie_befehle_scheitern_ohne_dateiaenderung() {
         assert_eq!(ausgabe.status.code(), Some(2), "{args:?}");
         assert!(ausgabe.stdout.is_empty(), "{args:?}");
         let fehler = String::from_utf8(ausgabe.stderr).unwrap();
-        assert!(fehler.contains("Arbeitskopien"), "{args:?}: {fehler}");
-        assert!(fehler.contains("Linux-Build"), "{args:?}: {fehler}");
+        assert!(fehler.contains("Workcopies"), "{args:?}: {fehler}");
+        assert!(fehler.contains("Linux build"), "{args:?}: {fehler}");
         assert_eq!(fs::read(&datei).unwrap(), b"unveraendert");
         assert!(fs::read_dir(&basis).unwrap().next().is_none());
         assert!(!daten.exists());

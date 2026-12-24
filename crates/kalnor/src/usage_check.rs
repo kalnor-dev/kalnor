@@ -25,7 +25,7 @@ pub(crate) fn ausfuehren(pfad: &Path, json: bool) -> Result<i32, Fehler> {
         );
     } else {
         println!(
-            "Archivdatei gültig: {} Zeilen, {} Tagesaggregate. Kein Live-Abgleich.",
+            "Archive file valid: {} rows, {} daily aggregates. No live sync.",
             archiv.source_rows,
             archiv.rows.len()
         );
@@ -41,8 +41,8 @@ pub fn windows_ausfuehren(args: crate::cli::UsageArgs) -> Result<i32, Fehler> {
         UsageBefehl::Check(a) => ausfuehren(&a.datei, a.json),
         UsageBefehl::Import(_) | UsageBefehl::Archive(_) | UsageBefehl::Forget(_) => {
             Err(Fehler::Bedienung(
-                "Der geschützte persistente Verbrauchsindex ist unter Windows nicht verfügbar. \
-                 usage check prüft die Archivdatei ohne Import."
+                "The protected persistent usage index is unavailable on Windows. \
+                 usage check validates the archive file without importing."
                     .to_owned(),
             ))
         }

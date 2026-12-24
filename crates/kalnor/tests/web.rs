@@ -1135,15 +1135,15 @@ fn backends_liefern_modelle_aus_den_festgelegten_quellen() {
     );
     assert_eq!(
         backend("codex")["access"]["tools"]["read"],
-        serde_json::json!(["Shell (nur lesen)"])
+        serde_json::json!(["Shell (read-only)"])
     );
     assert_eq!(
         backend("codex")["access"]["tools"]["write"],
-        serde_json::json!(["Shell (Arbeitskopie, ohne Netz)"])
+        serde_json::json!(["Shell (workcopy, no network)"])
     );
     assert_eq!(
         backend("codex")["access"]["tools"]["exec"],
-        serde_json::json!(["Shell (Arbeitskopie, ohne Netz)"])
+        serde_json::json!(["Shell (workcopy, no network)"])
     );
     assert_eq!(
         backend("codex")["access"]["commands_network"]["exec"],
@@ -5365,16 +5365,10 @@ fn llama_web_zeigt_von_dateimodellen_nur_den_dateinamen() {
     // Serverliste und Backend-Liste (Modelltext des gestoppten Servers).
     let text = koerper(get_cookie(&server, &cookie, "/api/local/servers"));
     sauber("servers", &text);
-    assert!(
-        text.contains("startet beim Lauf (haupt-modell.gguf)"),
-        "{text}"
-    );
+    assert!(text.contains("starts on run (haupt-modell.gguf)"), "{text}");
     let text = koerper(get_cookie(&server, &cookie, "/api/backends"));
     sauber("backends", &text);
-    assert!(
-        text.contains("startet beim Lauf (haupt-modell.gguf)"),
-        "{text}"
-    );
+    assert!(text.contains("starts on run (haupt-modell.gguf)"), "{text}");
     // Vorschlag mit dem Pfad als Eingabe: Fehlerantwort ohne Pfad.
     let r = get_cookie(
         &server,
@@ -8729,7 +8723,7 @@ fn start_mit_mcp_wird_geprueft_und_an_kalnor_run_weitergereicht() {
         );
         assert_eq!(antwort.status().as_u16(), 400);
         let text = antwort.body_mut().read_to_string().unwrap_or_default();
-        assert!(text.contains("überschneidet"), "{backend}: {text}");
+        assert!(text.contains("overlaps"), "{backend}: {text}");
     }
     server.stoppen();
 }
@@ -9270,7 +9264,7 @@ fn archiv_api_prueft_content_type_validierung_und_csrf() {
     );
     assert_eq!(r.status().as_u16(), 400);
     let fehler = json_antwort(r)["error"].as_str().expect("Text").to_owned();
-    assert!(fehler.contains("Archivdatei ungültig"), "{fehler}");
+    assert!(fehler.contains("Invalid archive file"), "{fehler}");
     let r = post_roh(
         &server,
         &cookie,

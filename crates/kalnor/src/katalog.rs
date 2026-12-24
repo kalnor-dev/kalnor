@@ -223,7 +223,8 @@ impl RegistryQuelle {
 }
 
 /// Meldung, wenn weder `catalog.v1.json` noch `~/.config/aios/repo` die Registry nennt.
-pub const MELDUNG_REGISTRY_FEHLT: &str = "Registry nicht eingerichtet: Pfad in den Einstellungen oder in catalog.v1.json (registry) setzen";
+pub const MELDUNG_REGISTRY_FEHLT: &str =
+    "Registry not configured: set the path in settings or in catalog.v1.json (registry)";
 
 /// Ermittelt die aktive `environment.json` eines Repos: bevorzugt `env/environment.json`,
 /// sonst `ai/environment.json`.
@@ -284,7 +285,7 @@ impl KatalogPfade {
         let home = std::env::var_os("HOME")
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .ok_or_else(|| fehler("HOME nicht gesetzt"))?;
+            .ok_or_else(|| fehler("HOME not set"))?;
         let konfig_dir = crate::konfig::konfig_verzeichnis();
         let konfig_pfad =
             crate::konfig::konfig_pfad_mit_rueckfall("catalog.v1.json", "katalog.v1.json")
@@ -315,15 +316,15 @@ impl KatalogPfade {
                     .is_some_and(|name| name == "katalog.v1.json")
                 {
                     crate::konfig::normalisiere_alte_konfig(&text, "catalog.v1.json")
-                        .map_err(|_| fehler("katalog.v1.json ist ungültig"))?
+                        .map_err(|_| fehler("katalog.v1.json is invalid"))?
                 } else {
                     text
                 };
                 serde_json::from_str::<Value>(&text)
-                    .map_err(|_| fehler("catalog.v1.json ist ungültig"))?
+                    .map_err(|_| fehler("catalog.v1.json is invalid"))?
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Value::Null,
-            Err(_) => return Err(fehler("catalog.v1.json kann nicht gelesen werden")),
+            Err(_) => return Err(fehler("Cannot read catalog.v1.json")),
         };
         let (registry_pfad, registry_quelle) =
             if let Some(wert) = konfig.get("registry").and_then(Value::as_str) {
@@ -355,11 +356,11 @@ impl KatalogPfade {
             };
         let ai = registry_pfad
             .parent()
-            .ok_or_else(|| fehler("Registry-Pfad ungültig"))?
+            .ok_or_else(|| fehler("Invalid registry path"))?
             .to_path_buf();
         let repo = ai
             .parent()
-            .ok_or_else(|| fehler("Registry-Pfad ungültig"))?
+            .ok_or_else(|| fehler("Invalid registry path"))?
             .to_path_buf();
         Ok(Self {
             home: home.to_path_buf(),
@@ -442,7 +443,7 @@ impl Katalog {
         let pfade = KatalogPfade::laden()?;
         let registry = json_datei(
             &pfade.registry_pfad,
-            "Registry kann nicht geladen werden (environment.json fehlt oder ungültig; Pfad in Einstellungen prüfen)",
+            "Cannot load registry (environment.json missing or invalid; check path in settings)",
         )?;
         let profil = pfade
             .konfig
@@ -467,7 +468,7 @@ impl Katalog {
         let mcp = self
             .registry
             .get("mcp")
-            .ok_or_else(|| fehler("Registry: mcp fehlt"))?;
+            .ok_or_else(|| fehler("Registry: mcp missing"))?;
         let eintraege: Vec<(String, &Value)> = if let Some(liste) = mcp.as_array() {
             liste
                 .iter()
@@ -494,13 +495,13 @@ impl Katalog {
                 })
                 .collect()
         } else {
-            return Err(fehler("Registry: mcp ist keine Liste"));
+            return Err(fehler("Registry: mcp is not an array"));
         };
         let mut namen = BTreeSet::new();
         let mut server = Vec::new();
         for (name, eintrag) in eintraege {
             if name.is_empty() {
-                return Err(fehler("Registry: Servername fehlt"));
+                return Err(fehler("Registry: server name missing"));
             }
             namen.insert(name.clone());
             if eintrag.get("enabled").and_then(Value::as_bool) == Some(false)
@@ -581,8 +582,8 @@ impl Katalog {
         for schluessel in ["command", "args"] {
             if info.eintrag.get(schluessel).is_some_and(hat) {
                 return Err(format!(
-                    "Server {}: {schluessel} enthält einen Platzhalter ${{…}}; Geheimnisse sind nur \
-                     in env erlaubt (Argumente stehen in der Prozessliste)",
+                    "Server {}: {schluessel} contains a placeholder ${{…}}; secrets are only \
+                     allowed in env (arguments are visible in the process list)",
                     info.name
                 ));
             }
@@ -645,7 +646,7 @@ impl Katalog {
         let home = &self.pfade.home;
         let ersetzen = |s: &str| -> Result<String, String> {
             if s.contains("{repo}") && repo.is_none() {
-                return Err("repo_basis fehlt in der Registry".to_owned());
+                return Err("repo_basis missing in registry".to_owned());
             }
             expand(
                 s,
@@ -656,11 +657,11 @@ impl Katalog {
             )
             .map_err(|name| match name {
                 Some(name) if name.starts_with(ENV_PRAEFIX) => format!(
-                    "Variable {name}: nur {} aus der Prozessumgebung erlaubt, und sie muss gesetzt sein",
+                    "Variable {name}: only {} from the process environment is allowed, and it must be set",
                     ENV_DURCHREICHEN.join(", ")
                 ),
-                Some(name) => format!("Variable {name} fehlt in secrets/mcp.env"),
-                None => "Platzhalter ungültig".to_owned(),
+                Some(name) => format!("Variable {name} missing in secrets/mcp.env"),
+                None => "Invalid placeholder".to_owned(),
             })
         };
         match info.transport.as_str() {
@@ -668,7 +669,7 @@ impl Katalog {
                 let command = e
                     .get("command")
                     .and_then(Value::as_str)
-                    .ok_or("command fehlt")
+                    .ok_or("command missing")
                     .map_err(str::to_owned)
                     .and_then(&ersetzen)?;
                 let mut cmd = if let Some((programm, cgroup)) = beitritt {
@@ -689,13 +690,13 @@ impl Katalog {
                 }
                 if let Some(args) = e.get("args").and_then(Value::as_array) {
                     for arg in args {
-                        let arg = arg.as_str().ok_or("Argument ist kein Text")?;
+                        let arg = arg.as_str().ok_or("Argument is not a string")?;
                         cmd.arg(ersetzen(arg)?);
                     }
                 }
                 if let Some(env) = e.get("env").and_then(Value::as_object) {
                     for (name, value) in env {
-                        let value = value.as_str().ok_or("Variable ist kein Text")?;
+                        let value = value.as_str().ok_or("Variable is not a string")?;
                         cmd.env(name, ersetzen(value)?);
                     }
                 }
@@ -709,19 +710,19 @@ impl Katalog {
                     );
                 }
                 kalnor_mcp::Client::stdio(&mut cmd, optionen, abbruch)
-                    .map_err(|_| "Prozess konnte nicht gestartet werden".to_owned())
+                    .map_err(|_| "Could not start process".to_owned())
             }
             "http" => {
                 let url = e
                     .get("url")
                     .and_then(Value::as_str)
-                    .ok_or("url fehlt")
+                    .ok_or("url missing")
                     .map_err(str::to_owned)
                     .and_then(&ersetzen)?;
                 let mut headers = Vec::new();
                 if let Some(map) = e.get("headers").and_then(Value::as_object) {
                     for (name, value) in map {
-                        let value = value.as_str().ok_or("Header-Wert ist kein Text")?;
+                        let value = value.as_str().ok_or("Header value is not a string")?;
                         headers.push((name.clone(), ersetzen(value)?));
                     }
                 }
@@ -729,7 +730,7 @@ impl Katalog {
                     url, headers, optionen, abbruch,
                 ))
             }
-            _ => Err("Transport nicht unterstützt".to_owned()),
+            _ => Err("Unsupported transport".to_owned()),
         }
     }
 }
@@ -814,10 +815,10 @@ pub fn ausfuehren(json: bool, pruefen: bool, abgleich: bool) -> Result<i32, Fehl
         use crate::terminal::terminal_sicher_zeile as sicher;
         for s in &ausgabe.server {
             if s.einstufung.unbekannt {
-                println!("{}: Einstufung unbekannt", sicher(&s.name));
+                println!("{}: unknown classification", sicher(&s.name));
             }
             println!(
-                "{} [{}] privat={} fremd={} senden={} {}{}",
+                "{} [{}] private={} external={} send={} {}{}",
                 sicher(&s.name),
                 sicher(&s.transport),
                 s.einstufung.liefert_privates,
@@ -826,7 +827,7 @@ pub fn ausfuehren(json: bool, pruefen: bool, abgleich: bool) -> Result<i32, Fehl
                 s.pruefung.status,
                 s.pruefung
                     .werkzeuge
-                    .map(|n| format!(" Werkzeuge={n} lesend={}", s.pruefung.lesend.unwrap_or(0)))
+                    .map(|n| format!(" tools={n} readonly={}", s.pruefung.lesend.unwrap_or(0)))
                     .unwrap_or_default()
             );
             if let Some(f) = &s.pruefung.fehler {
@@ -1006,7 +1007,7 @@ pub fn skills_laden(ordner: &[PathBuf]) -> Result<Vec<Skill>, Fehler> {
             Ok(w) => w,
             Err(_) => {
                 eprintln!(
-                    "Hinweis: Skill-Ordner {} nicht lesbar oder Symlink im Pfad; übersprungen",
+                    "Note: skill directory {} unreadable or symlink in path; skipped",
                     crate::terminal::terminal_sicher_zeile(&ordner.to_string_lossy())
                 );
                 continue;
@@ -1098,19 +1099,19 @@ fn abgleichen(home: &Path, registry: BTreeSet<String>) -> Result<Abgleich, Fehle
     let claude = match std::fs::read_to_string(claude_pfad) {
         Ok(text) => {
             let wert: Value = serde_json::from_str(&text)
-                .map_err(|_| fehler("Claude-Konfiguration ist ungültig"))?;
+                .map_err(|_| fehler("Claude configuration is invalid"))?;
             wert.get("mcpServers")
                 .and_then(Value::as_object)
                 .map(|m| m.keys().cloned().collect())
                 .unwrap_or_default()
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeSet::new(),
-        Err(_) => return Err(fehler("Claude-Konfiguration kann nicht gelesen werden")),
+        Err(_) => return Err(fehler("Cannot read Claude configuration")),
     };
     let codex = match std::fs::read_to_string(home.join(".codex/config.toml")) {
         Ok(text) => codex_namen(&text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeSet::new(),
-        Err(_) => return Err(fehler("Codex-Konfiguration kann nicht gelesen werden")),
+        Err(_) => return Err(fehler("Cannot read Codex configuration")),
     };
     Ok(Abgleich {
         nur_claude: claude.difference(&registry).cloned().collect(),

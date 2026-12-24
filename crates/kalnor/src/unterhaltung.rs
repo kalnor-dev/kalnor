@@ -53,7 +53,7 @@ impl Zweige {
             aktuell = kind;
         }
         Err(Fehler::Bedienung(
-            "Unterhaltung enthält einen Zyklus.".to_owned(),
+            "Conversation contains a cycle.".to_owned(),
         ))
     }
 }
@@ -78,8 +78,7 @@ pub(crate) fn folge_beginnen(
         Ok(()) => {}
         Err(rustix::io::Errno::WOULDBLOCK) => {
             return Err(Fehler::Bedienung(
-                "Ein anderer Folgeauftrag für diese Unterhaltung wird bereits gestartet."
-                    .to_owned(),
+                "Another follow-up task for this conversation is already starting.".to_owned(),
             ));
         }
         Err(fehler) => return Err(std::io::Error::from(fehler).into()),
@@ -89,7 +88,8 @@ pub(crate) fn folge_beginnen(
         || Zweige::laden(ledger)?.spitze(vorgaenger)? != *vorgaenger
     {
         return Err(Fehler::Bedienung(
-            "Die Unterhaltung ist inzwischen weitergelaufen. Bitte den Auftrag am aktuellen Stand erneut senden.".to_owned(),
+            "The conversation has moved forward. Please resend the task from the latest state."
+                .to_owned(),
         ));
     }
     Ok(File::from(datei))

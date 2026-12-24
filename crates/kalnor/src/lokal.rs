@@ -82,20 +82,20 @@ impl Server {
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
         if !name_ok {
             return Err(format!(
-                "Servername {:?} ungültig (erlaubt: a-z, 0-9, - und _, höchstens 32 Zeichen)",
+                "Invalid server name {:?} (allowed: a-z, 0-9, -, and _, max 32 chars)",
                 self.name
             ));
         }
         if !ARTEN.contains(&self.kind.as_str()) {
             return Err(format!(
-                "Art {:?} unbekannt (erlaubt: {})",
+                "Unknown kind {:?} (allowed: {})",
                 self.kind,
                 ARTEN.join(", ")
             ));
         }
         if let Some(verwaltet) = &self.managed {
             if self.kind != "llamacpp" {
-                return Err("managed ist nur für die Art llamacpp möglich".to_owned());
+                return Err("managed is only supported for kind llamacpp".to_owned());
             }
             crate::llama::konfig::port_aus_url(&self.base_url)?;
             verwaltet.pruefen()?;
@@ -148,7 +148,7 @@ pub struct ServerStatus {
 }
 
 /// Anfang der Beschreibung eines gestoppten verwalteten Servers (dann steht die Modellangabe dahinter).
-const VERWALTET_BESCHREIBUNG: &str = "verwaltet, startet beim Lauf (";
+const VERWALTET_BESCHREIBUNG: &str = "managed, starts on run (";
 
 fn verwaltet_beschreibung(modell: &str) -> String {
     format!("{VERWALTET_BESCHREIBUNG}{modell})")
@@ -198,7 +198,7 @@ pub(crate) fn parsen(text: &str) -> Result<Vec<Server>, String> {
     let datei: Datei = serde_json::from_str(text).map_err(|fehler| format!("{DATEI}: {fehler}"))?;
     if datei.version != 1 {
         return Err(format!(
-            "{DATEI}: Version {} nicht unterstützt (erwartet 1)",
+            "{DATEI}: version {} not supported (expected 1)",
             datei.version
         ));
     }
@@ -208,7 +208,7 @@ pub(crate) fn parsen(text: &str) -> Result<Vec<Server>, String> {
             .pruefen()
             .map_err(|fehler| format!("{DATEI}: {fehler}"))?;
         if !namen.insert(server.name.clone()) {
-            return Err(format!("{DATEI}: Servername {} doppelt", server.name));
+            return Err(format!("{DATEI}: duplicate server name {}", server.name));
         }
     }
     Ok(datei.servers)
@@ -292,7 +292,7 @@ impl From<HinzuFehler> for Fehler {
     fn from(fehler: HinzuFehler) -> Self {
         match fehler {
             HinzuFehler::Existiert(name) => Fehler::Bedienung(format!(
-                "local add: Server {} existiert bereits; --replace ersetzt ihn",
+                "local add: server {} already exists; use --replace to overwrite",
                 crate::terminal::terminal_sicher_zeile(&name)
             )),
             HinzuFehler::Anderer(fehler) => fehler,
@@ -303,9 +303,7 @@ impl From<HinzuFehler> for Fehler {
 /// Die Aenderung ist uebernommen; nur der Verlaufseintrag fehlt noch (Abschnitt 4.2, Schritt 9).
 fn nachbereitung_melden(fehlgeschlagen: bool) {
     if fehlgeschlagen {
-        eprintln!(
-            "local: Übernommen, Nachbereitung fehlgeschlagen; wird beim nächsten Zugriff nachgeholt."
-        );
+        eprintln!("local: saved, post-processing failed; will retry on next access.");
     }
 }
 
@@ -348,7 +346,7 @@ pub fn hinzufuegen_mit(
     })
     .map_err(schreib_fehler)?;
     if ergebnis.keine_aenderung {
-        eprintln!("local: keine Änderung, die Datei bleibt unverändert.");
+        eprintln!("local: no change; file left unchanged.");
     }
     nachbereitung_melden(ergebnis.followup_failed);
     let hinzu = if ergebnis.ersetzt {
@@ -358,7 +356,7 @@ pub fn hinzufuegen_mit(
     };
     let server = ergebnis
         .server
-        .ok_or_else(|| Fehler::Bedienung("local: Schreiber ohne Server".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("local: writer missing server".to_owned()))?;
     Ok((server, hinzu))
 }
 
@@ -400,7 +398,7 @@ fn hole_json(url: &str) -> Result<Value, String> {
         .read_to_end(&mut bytes)
         .map_err(|fehler| fehler.to_string())?;
     if bytes.len() as u64 > ANTWORT_GRENZE {
-        return Err("Antwort zu groß".to_owned());
+        return Err("Response too large".to_owned());
     }
     serde_json::from_slice(&bytes).map_err(|fehler| fehler.to_string())
 }
@@ -468,8 +466,8 @@ fn ollama_modelle(origin: &str) -> Result<Vec<ModellInfo>, String> {
             .pointer("/details/parameter_size")
             .and_then(Value::as_str)
         {
-            Some(parameter) => format!("Parametergröße {parameter}, Dateigröße {gb}"),
-            None => format!("Dateigröße {gb}"),
+            Some(parameter) => format!("Parameters {parameter}, file size {gb}"),
+            None => format!("File size {gb}"),
         };
         let im_speicher = geladen.iter().find(|(geladen, _)| geladen == name);
         modelle.push(ModellInfo {
@@ -498,7 +496,7 @@ fn ollama_modelle(origin: &str) -> Result<Vec<ModellInfo>, String> {
 fn strata_modelle(origin: &str) -> Result<Vec<ModellInfo>, String> {
     let gesundheit = hole_json(&format!("{origin}/health"))?;
     if gesundheit.get("service").and_then(Value::as_str) != Some("strata") {
-        return Err("antwortet nicht als Strata".to_owned());
+        return Err("does not respond as Strata".to_owned());
     }
     let geladen_name = gesundheit.get("model").and_then(Value::as_str);
     let ist_geladen = gesundheit
@@ -941,7 +939,7 @@ mod tests {
             models: vec![
                 eintrag("a", verwaltet_beschreibung("/geheim/dir/x.gguf")),
                 eintrag("b", verwaltet_beschreibung("ollama:qwen3:8b")),
-                eintrag("c", "Dateigröße 1.0 GB".to_owned()),
+                eintrag("c", "File size 1.0 GB".to_owned()),
             ],
             managed_state: Some("gestoppt".to_owned()),
         }
@@ -954,9 +952,9 @@ mod tests {
         assert_eq!(
             texte,
             [
-                "verwaltet, startet beim Lauf (x.gguf)",
-                "verwaltet, startet beim Lauf (ollama:qwen3:8b)",
-                "Dateigröße 1.0 GB"
+                "managed, starts on run (x.gguf)",
+                "managed, starts on run (ollama:qwen3:8b)",
+                "File size 1.0 GB"
             ]
         );
     }
@@ -1044,7 +1042,7 @@ mod tests {
         let doppelt = r#"{"version":1,"servers":[
             {"name":"s","kind":"strata","base_url":"http://127.0.0.1:1"},
             {"name":"s","kind":"ollama","base_url":"http://127.0.0.1:2"}]}"#;
-        assert!(parsen(doppelt).unwrap_err().contains("doppelt"));
+        assert!(parsen(doppelt).unwrap_err().contains("duplicate"));
     }
 
     #[test]

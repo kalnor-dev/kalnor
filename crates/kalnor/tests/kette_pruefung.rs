@@ -386,7 +386,7 @@ fn infrastrukturfehler_sind_keine_rote_pruefung() {
     let u = w.umgebung(&bin, PruefGrenzen::default());
     let home = PathBuf::from(std::env::var_os("HOME").unwrap());
     for (wurzel, teil) in [
-        (w.daten.join("b"), "überschneidet"),
+        (w.daten.join("b"), "overlaps"),
         (
             home.join(".codex").join("b"),
             "Build-Verzeichnisse liegen nur unter",

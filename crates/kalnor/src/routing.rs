@@ -69,31 +69,31 @@ pub fn routing_policy_version(text: &str) -> String {
 pub fn usd_mikro_parsen(text: &str) -> Result<u64, String> {
     let sauber = text.trim();
     if sauber.is_empty() {
-        return Err("Betrag fehlt".to_owned());
+        return Err("Amount is missing".to_owned());
     }
     if sauber.starts_with('-') || sauber.starts_with('+') {
-        return Err(format!("ungültiger USD-Betrag {text:?} (muss >= 0 sein)"));
+        return Err(format!("Invalid USD amount {text:?} (must be >= 0)"));
     }
     let (ganz_str, bruch_str) = match sauber.split_once('.') {
         Some((g, b)) => {
             if b.contains('.') {
-                return Err(format!("ungültiger USD-Betrag {text:?}"));
+                return Err(format!("Invalid USD amount {text:?}"));
             }
             (g, b)
         }
         None => (sauber, ""),
     };
     if ganz_str.is_empty() && bruch_str.is_empty() {
-        return Err(format!("ungültiger USD-Betrag {text:?}"));
+        return Err(format!("Invalid USD amount {text:?}"));
     }
     if !ganz_str.bytes().all(|b| b.is_ascii_digit())
         || !bruch_str.bytes().all(|b| b.is_ascii_digit())
     {
-        return Err(format!("ungültiger USD-Betrag {text:?}"));
+        return Err(format!("Invalid USD amount {text:?}"));
     }
     if bruch_str.len() > 6 {
         return Err(format!(
-            "ungültiger USD-Betrag {text:?}: höchstens 6 Nachkommastellen erlaubt"
+            "Invalid USD amount {text:?}: at most 6 decimal places allowed"
         ));
     }
     let ganz: u64 = if ganz_str.is_empty() {
@@ -101,7 +101,7 @@ pub fn usd_mikro_parsen(text: &str) -> Result<u64, String> {
     } else {
         ganz_str
             .parse()
-            .map_err(|_| format!("USD-Betrag {text:?} zu groß"))?
+            .map_err(|_| format!("USD amount {text:?} is too large"))?
     };
     let mut bruch_mikro: u64 = 0;
     let mut faktor: u64 = 100_000;
@@ -112,9 +112,9 @@ pub fn usd_mikro_parsen(text: &str) -> Result<u64, String> {
     let gesamt = ganz
         .checked_mul(1_000_000)
         .and_then(|v| v.checked_add(bruch_mikro))
-        .ok_or_else(|| format!("USD-Betrag {text:?} zu groß"))?;
+        .ok_or_else(|| format!("USD amount {text:?} is too large"))?;
     if gesamt == 0 {
-        return Err("Budget muss größer als 0 sein".to_owned());
+        return Err("Budget must be greater than 0".to_owned());
     }
     Ok(gesamt)
 }
@@ -207,11 +207,11 @@ impl AutoRoutePlaner {
         let politik = politik_laden()?;
         let preise = konfig::preise_geladen().map_err(|f| format!("Preistabelle: {f}"))?;
         let ledger =
-            ledger_lesen(daten_verzeichnis).map_err(|f| format!("Ledger nicht lesbar: {f}"))?;
+            ledger_lesen(daten_verzeichnis).map_err(|f| format!("Cannot read ledger: {f}"))?;
         let (mess, mess_quelle) = messwerte(ledger.as_ref(), &preise, &politik)?;
         let (kontingente, kontingent_quelle) = kontingent_aus_ledger(ledger.as_ref())?;
         let mut merkmale =
-            ordner_merkmale(Some(cwd)).map_err(|f| format!("Ordnermerkmale: {f}"))?;
+            ordner_merkmale(Some(cwd)).map_err(|f| format!("Directory features: {f}"))?;
         // Ein Einzellauf entspricht einem Ticket mit kleinem Fokus, sodass die
         // kostenbewusste `implement.routine`-Leiter (ab Tier 1) genutzt wird.
         merkmale.tickets = Some(1);
@@ -335,7 +335,7 @@ impl AutoRoutePlaner {
             FehlerKlasse::RateLimited | FehlerKlasse::Overloaded
         ) {
             return Err(format!(
-                "Sidestep in `kalnor run` nur für rate_limited/overloaded, nicht für {}",
+                "Sidestep in `kalnor run` is only supported for rate_limited/overloaded, not {}",
                 ausfall_klasse.name()
             ));
         }

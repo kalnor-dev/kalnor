@@ -668,7 +668,7 @@ fn fehler_nach_dem_commit_meldet_uebernommen_mit_followup_failed() {
         // Die Aenderung ist uebernommen; die CLI meldet Erfolg.
         assert_eq!(aus.status.code(), Some(0), "{punkt}: {}", text(&aus));
         assert!(
-            stderr(&aus).contains("Nachbereitung fehlgeschlagen"),
+            stderr(&aus).contains("post-processing failed"),
             "{}",
             text(&aus)
         );
@@ -1173,7 +1173,7 @@ fn aenderung_ohne_wirkung_schreibt_nichts_und_beschneidet_keine_sicherungen() {
     for _ in 0..22 {
         let aus = u.add("a", 9, &["--replace"]);
         assert!(aus.status.success(), "{}", text(&aus));
-        assert!(stderr(&aus).contains("keine Änderung"), "{}", text(&aus));
+        assert!(stderr(&aus).contains("no change"), "{}", text(&aus));
     }
     assert_eq!(u.verlauf().len(), 1);
     assert!(u.daten.join("settings/backups/c-0001.before.json").exists());

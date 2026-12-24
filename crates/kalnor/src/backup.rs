@@ -91,12 +91,12 @@ fn heutiger_tag_utc() -> String {
 
 fn dir_0700(pfad: &Path) -> Result<(), String> {
     if !pfad.exists() {
-        ordner_anlegen(pfad).map_err(|e| format!("Ordner {} anlegen: {e}", pfad.display()))?;
+        ordner_anlegen(pfad).map_err(|e| format!("Create directory {}: {e}", pfad.display()))?;
     }
     let meta = fs::symlink_metadata(pfad)
-        .map_err(|e| format!("Ordner {} pruefen: {e}", pfad.display()))?;
+        .map_err(|e| format!("Check directory {}: {e}", pfad.display()))?;
     if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err(format!("{} ist kein regulaerer Ordner", pfad.display()));
+        return Err(format!("{} is not a regular directory", pfad.display()));
     }
     // Eine frei waehlbare, bestehende Wurzel kann auch fremde Daten enthalten.
     Ok(())
@@ -109,7 +109,7 @@ fn sha256_datei(pfad: &Path) -> Result<String, String> {
     loop {
         let n = datei
             .read(&mut puffer)
-            .map_err(|e| format!("{} lesen: {e}", pfad.display()))?;
+            .map_err(|e| format!("Read {}: {e}", pfad.display()))?;
         if n == 0 {
             break;
         }
@@ -141,12 +141,12 @@ fn integrity_pruefen(pfad: &Path) -> Result<(), String> {
         .map_err(|e| format!("PRAGMA integrity_check: {e}"))?;
     let zeilen: Vec<String> = stmt
         .query_map([], |row| row.get(0))
-        .map_err(|e| format!("PRAGMA integrity_check lesen: {e}"))?
+        .map_err(|e| format!("Read PRAGMA integrity_check: {e}"))?
         .collect::<Result<_, _>>()
-        .map_err(|e| format!("PRAGMA integrity_check Zeile: {e}"))?;
+        .map_err(|e| format!("Read PRAGMA integrity_check row: {e}"))?;
     if zeilen.as_slice() != ["ok"] {
         return Err(format!(
-            "PRAGMA integrity_check fehlgeschlagen fuer {}: {}",
+            "PRAGMA integrity_check failed for {}: {}",
             pfad.display(),
             zeilen.join("; ")
         ));
@@ -158,12 +158,12 @@ fn tabellen_zaehlen(pfad: &Path) -> Result<BTreeMap<String, u64>, String> {
     let con = oeffne_ro(pfad)?;
     let mut stmt = con
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
-        .map_err(|e| format!("sqlite_master lesen: {e}"))?;
+        .map_err(|e| format!("Read sqlite_master: {e}"))?;
     let vorhanden: BTreeSet<String> = stmt
         .query_map([], |row| row.get(0))
-        .map_err(|e| format!("Tabellenliste lesen: {e}"))?
+        .map_err(|e| format!("Read table list: {e}"))?
         .collect::<Result<_, _>>()
-        .map_err(|e| format!("Tabellenname lesen: {e}"))?;
+        .map_err(|e| format!("Read table name: {e}"))?;
     let mut counts = BTreeMap::new();
     for name in TABELLEN {
         if vorhanden.contains(name) {
@@ -199,12 +199,12 @@ impl Drop for TempOrdner {
 }
 
 fn temp_ordner(root: &Path) -> Result<TempOrdner, String> {
-    let zufall = zufall_hex(8).map_err(|e| format!("Temp-Ordner Name: {e}"))?;
+    let zufall = zufall_hex(8).map_err(|e| format!("Temp directory name: {e}"))?;
     let pfad = root.join(format!(".kalnor-{}-{zufall}", std::process::id()));
     fs::DirBuilder::new()
         .mode(0o700)
         .create(&pfad)
-        .map_err(|e| format!("Temp-Ordner anlegen: {e}"))?;
+        .map_err(|e| format!("Create temp directory: {e}"))?;
     Ok(TempOrdner { pfad, privat: true })
 }
 
@@ -220,12 +220,12 @@ fn sichere_datenbanken_in(
         match fs::symlink_metadata(&src) {
             Ok(m) if m.is_file() && m.len() > 0 => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            _ => return Err(format!("Ungueltige Datenbankquelle: {}", src.display())),
+            _ => return Err(format!("Invalid database source: {}", src.display())),
         }
         let dst = day_dir.join(name);
         let ziel_pfad = dst
             .to_str()
-            .ok_or_else(|| format!("Pfad nicht UTF-8: {}", dst.display()))?;
+            .ok_or_else(|| format!("Path is not UTF-8: {}", dst.display()))?;
         oeffne_ro(&src)?
             .execute("VACUUM INTO ?1", [ziel_pfad])
             .map_err(|e| format!("VACUUM INTO {}: {e}", src.display()))?;
@@ -237,7 +237,7 @@ fn sichere_datenbanken_in(
         integrity_pruefen(&dst)?;
         let digest = sha256_datei(&dst)?;
         let size = fs::metadata(&dst)
-            .map_err(|e| format!("Groesse {}: {e}", dst.display()))?
+            .map_err(|e| format!("Size of {}: {e}", dst.display()))?
             .len();
         let tables = tabellen_zaehlen(&dst)?;
         sum_lines.push_str(&format!("{digest}  {name}\n"));
@@ -252,7 +252,7 @@ fn sichere_datenbanken_in(
 
     if entries.is_empty() {
         return Err(format!(
-            "Keine der erwarteten DBs in {} gefunden",
+            "None of the expected databases found in {}",
             state_dir.display()
         ));
     }
@@ -279,14 +279,14 @@ pub fn backup_databases(
         None => heutiger_tag_utc(),
     };
     if !ist_tagesordner(&tag) {
-        return Err(format!("Ungueltiger Tagesordner: {tag}"));
+        return Err(format!("Invalid date directory: {tag}"));
     }
 
     dir_0700(&root)?;
     let wurzel = File::open(&root).map_err(|e| format!("Backup-Wurzel oeffnen: {e}"))?;
     wurzel
         .lock()
-        .map_err(|e| format!("Backup-Wurzel sperren: {e}"))?;
+        .map_err(|e| format!("Lock backup root: {e}"))?;
     let ziel = root.join(&tag);
     let quelle = state_dir
         .canonicalize()
@@ -294,7 +294,7 @@ pub fn backup_databases(
     let bisher = match fs::symlink_metadata(&ziel) {
         Ok(_) => Some(eigene_sicherung(&ziel, &quelle)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(format!("Sicherungsziel pruefen: {e}")),
+        Err(e) => return Err(format!("Check backup target: {e}")),
     };
     let mut staging = temp_ordner(&root)?;
     let day_dir = &staging.pfad;
@@ -302,11 +302,11 @@ pub fn backup_databases(
     let (entries, sum_lines) = sichere_datenbanken_in(state_dir, day_dir)?;
 
     atomar_schreiben(&day_dir.join("SHA256SUMS"), sum_lines.as_bytes())
-        .map_err(|e| format!("SHA256SUMS schreiben: {e}"))?;
+        .map_err(|e| format!("Write SHA256SUMS: {e}"))?;
 
     let created_utc = OffsetDateTime::now_utc()
         .format(&Rfc3339)
-        .map_err(|e| format!("Zeitstempel: {e}"))?;
+        .map_err(|e| format!("Timestamp: {e}"))?;
     let manifest = Manifest {
         schema_version: 1,
         created_utc,
@@ -317,15 +317,15 @@ pub fn backup_databases(
         serde_json::to_vec_pretty(&manifest).map_err(|e| format!("Manifest JSON: {e}"))?;
     manifest_bytes.push(b'\n');
     atomar_schreiben(&day_dir.join("manifest.json"), &manifest_bytes)
-        .map_err(|e| format!("manifest.json schreiben: {e}"))?;
+        .map_err(|e| format!("Write manifest.json: {e}"))?;
 
     manifest_pruefen(day_dir)?;
     if let Some(alt) = &bisher {
         if !manifest.deckt_ab(alt) {
-            return Err("Neue Sicherung ist unvollstaendig".to_owned());
+            return Err("New backup is incomplete".to_owned());
         }
         if &eigene_sicherung(&ziel, &quelle)? != alt {
-            return Err("Sicherungsziel wurde zwischenzeitlich geaendert".to_owned());
+            return Err("Backup target changed concurrently".to_owned());
         }
     }
     publizieren(day_dir, &ziel, bisher.is_some())?;
@@ -334,7 +334,7 @@ pub fn backup_databases(
     staging.privat = false;
     wurzel
         .sync_all()
-        .map_err(|e| format!("Backup publiziert, Verzeichnis-Sync fehlgeschlagen: {e}"))?;
+        .map_err(|e| format!("Backup published, directory sync failed: {e}"))?;
     if let Some(alt) = bisher {
         generation_entfernen(day_dir, &alt)?;
     }
@@ -396,23 +396,23 @@ fn publizieren(von: &Path, nach: &Path, ersetzen: bool) -> Result<(), String> {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn publizieren(_: &Path, _: &Path, _: bool) -> Result<(), String> {
-    Err("Atomarer Verzeichnistausch nicht unterstuetzt".to_owned())
+    Err("Atomic directory swap not supported".to_owned())
 }
 
 fn eigene_sicherung(dir: &Path, quelle: &Path) -> Result<Manifest, String> {
     let manifest = manifest_pruefen(dir)?;
     if manifest.state_dir != quelle {
-        return Err("Sicherung einer anderen Quelle bleibt erhalten".to_owned());
+        return Err("Backup from another source is preserved".to_owned());
     }
     Ok(manifest)
 }
 
 fn tagesordner(root: &Path) -> Result<Vec<PathBuf>, String> {
     if !root.is_dir() {
-        return Err(format!("Kein Backup-Ordner in {}", root.display()));
+        return Err(format!("No backup directory in {}", root.display()));
     }
     let mut kandidaten: Vec<PathBuf> = fs::read_dir(root)
-        .map_err(|e| format!("Backup-Ordner lesen: {e}"))?
+        .map_err(|e| format!("Read backup directory: {e}"))?
         .flatten()
         .filter_map(|e| {
             let pfad = e.path();
@@ -435,7 +435,7 @@ fn metadaten(pfad: &Path) -> Result<String, String> {
     let mut text = String::new();
     File::open(pfad)
         .and_then(|f| f.take(MAX + 1).read_to_string(&mut text))
-        .map_err(|e| format!("Metadaten lesen: {e}"))?;
+        .map_err(|e| format!("Read metadata: {e}"))?;
     if text.len() as u64 > MAX {
         return Err("Zu grosse Sicherungsmetadaten".to_owned());
     }
@@ -444,11 +444,11 @@ fn metadaten(pfad: &Path) -> Result<String, String> {
 
 /// Gleiche geschlossene Dateiliste fuer Restore, Tageswechsel und Retention.
 fn manifest_pruefen(dir: &Path) -> Result<Manifest, String> {
-    let dir_meta =
-        fs::symlink_metadata(dir).map_err(|e| format!("Backup-Ordner {}: {e}", dir.display()))?;
+    let dir_meta = fs::symlink_metadata(dir)
+        .map_err(|e| format!("Backup directory {}: {e}", dir.display()))?;
     if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
         return Err(format!(
-            "Backup-Ordner {} ist kein regulaeres Verzeichnis",
+            "Backup directory {} is not a regular directory",
             dir.display()
         ));
     }
@@ -457,18 +457,18 @@ fn manifest_pruefen(dir: &Path) -> Result<Manifest, String> {
     let manifest_path = dir.join("manifest.json");
     if !regulare_datei_ohne_symlink(&sums_path) || !regulare_datei_ohne_symlink(&manifest_path) {
         return Err(format!(
-            "SHA256SUMS oder manifest.json fehlt in {}",
+            "SHA256SUMS or manifest.json missing in {}",
             dir.display()
         ));
     }
 
     let manifest: Manifest = serde_json::from_str(&metadaten(&manifest_path)?)
-        .map_err(|e| format!("manifest.json ungueltig: {e}"))?;
+        .map_err(|e| format!("Invalid manifest.json: {e}"))?;
     if manifest.schema_version != 1
         || manifest.state_dir.as_os_str().is_empty()
         || OffsetDateTime::parse(&manifest.created_utc, &Rfc3339).is_err()
     {
-        return Err("Ungueltiges Sicherungsmanifest".to_owned());
+        return Err("Invalid backup manifest".to_owned());
     }
     let sums_text = metadaten(&sums_path)?;
     let mut erwartet: BTreeMap<String, String> = BTreeMap::new();
@@ -477,23 +477,23 @@ fn manifest_pruefen(dir: &Path) -> Result<Manifest, String> {
             continue;
         }
         let Some((digest, fname)) = zeile.split_once("  ") else {
-            return Err("Ungueltige Zeile in SHA256SUMS".to_owned());
+            return Err("Invalid line in SHA256SUMS".to_owned());
         };
         if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("Ungueltige SHA-256-Pruefsumme fuer {fname}"));
+            return Err(format!("Invalid SHA-256 checksum for {fname}"));
         }
         if !sicherer_basisname(fname) {
-            return Err(format!("Ungueltiger Dateiname in SHA256SUMS: {fname}"));
+            return Err(format!("Invalid filename in SHA256SUMS: {fname}"));
         }
         if erwartet
             .insert(fname.to_owned(), digest.to_ascii_lowercase())
             .is_some()
         {
-            return Err(format!("Doppelter Eintrag in SHA256SUMS: {fname}"));
+            return Err(format!("Duplicate entry in SHA256SUMS: {fname}"));
         }
     }
     if erwartet.is_empty() {
-        return Err("SHA256SUMS ist leer".to_owned());
+        return Err("SHA256SUMS is empty".to_owned());
     }
 
     for db in &manifest.databases {
@@ -501,18 +501,18 @@ fn manifest_pruefen(dir: &Path) -> Result<Manifest, String> {
             || db.integrity != "ok"
             || erwartet.remove(&db.name).as_ref() != Some(&db.sha256)
         {
-            return Err("Manifest und SHA256SUMS widersprechen sich".to_owned());
+            return Err("Manifest and SHA256SUMS disagree".to_owned());
         }
         let src = dir.join(&db.name);
-        let meta = fs::symlink_metadata(&src).map_err(|e| format!("Sicherungsdatei fehlt: {e}"))?;
+        let meta = fs::symlink_metadata(&src).map_err(|e| format!("Backup file missing: {e}"))?;
         if !meta.is_file() || meta.len() != db.size || db.size == 0 {
-            return Err(format!("Ungueltige Sicherungsdatei: {}", src.display()));
+            return Err(format!("Invalid backup file: {}", src.display()));
         }
     }
     if !erwartet.is_empty()
         || fs::read_dir(dir).map_err(|e| e.to_string())?.count() != manifest.databases.len() + 2
     {
-        return Err("Dateibestand weicht vom Manifest ab".to_owned());
+        return Err("File set differs from manifest".to_owned());
     }
     Ok(manifest)
 }
@@ -534,7 +534,7 @@ pub fn verify_backup(
                     .iter()
                     .any(|name| fs::symlink_metadata(p.join(name)).is_ok())
             })
-            .ok_or_else(|| format!("Kein Backup-Ordner in {}", backup_root.display()))?,
+            .ok_or_else(|| format!("No backup directory in {}", backup_root.display()))?,
     };
     let manifest = manifest_pruefen(&dir)?;
     let tmp = temp_ordner(&std::env::temp_dir())?;
@@ -548,13 +548,13 @@ pub fn verify_backup(
         let ist_hash = sha256_datei(&restored)?;
         if ist_hash != soll_hash {
             return Err(format!(
-                "SHA-256-Abweichung fuer {fname}: {ist_hash} != {soll_hash}"
+                "SHA-256 mismatch for {fname}: {ist_hash} != {soll_hash}"
             ));
         }
         integrity_pruefen(&restored)?;
         let tables = tabellen_zaehlen(&restored)?;
         if tables != db.tables {
-            return Err(format!("Tabellenstand weicht vom Manifest ab: {fname}"));
+            return Err(format!("Table counts differ from manifest: {fname}"));
         }
         verified.insert(
             fname,
@@ -694,7 +694,7 @@ mod tests {
         bytes[100] ^= 0xff;
         fs::write(&db, bytes).unwrap();
         let err = verify_backup(Some(&dir), &state.join("backups")).unwrap_err();
-        assert!(err.contains("SHA-256-Abweichung"), "{err}");
+        assert!(err.contains("SHA-256 mismatch"), "{err}");
     }
 
     #[test]
@@ -710,7 +710,7 @@ mod tests {
         )
         .unwrap();
         let err = verify_backup(Some(&dir), &state.join("backups")).unwrap_err();
-        assert!(err.contains("Dateiname"), "{err}");
+        assert!(err.contains("Invalid filename"), "{err}");
     }
 
     #[test]
@@ -862,6 +862,6 @@ mod tests {
         let leer = t.path().join("leer");
         fs::create_dir_all(&leer).unwrap();
         let err = backup_databases(&leer, None, 7, Some("2026-11-25")).unwrap_err();
-        assert!(err.contains("Keine der erwarteten DBs"), "{err}");
+        assert!(err.contains("None of the expected databases"), "{err}");
     }
 }

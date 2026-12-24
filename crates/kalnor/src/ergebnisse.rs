@@ -57,11 +57,11 @@ pub enum ErgebnisFehler {
 impl fmt::Display for ErgebnisFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unbekannt => write!(f, "Lauf unbekannt"),
+            Self::Unbekannt => write!(f, "Run unknown"),
             Self::Ungueltig(grund) | Self::ZuGross(grund) | Self::Intern(grund) => {
                 write!(f, "{grund}")
             }
-            Self::NichtGefunden => write!(f, "Datei nicht gefunden"),
+            Self::NichtGefunden => write!(f, "File not found"),
         }
     }
 }
@@ -152,9 +152,9 @@ fn kontext(
         .map_err(|_| ErgebnisFehler::Unbekannt)?;
     let ereignisse = ledger.ereignisse(run_id).map_err(intern)?;
     let gestartet = lauf_start(&ereignisse)
-        .ok_or_else(|| ErgebnisFehler::Ungueltig("Lauf hat kein run_started".to_owned()))?;
+        .ok_or_else(|| ErgebnisFehler::Ungueltig("Run has no run_started event".to_owned()))?;
     let cwd = gestartet.cwd.bekannt().ok_or_else(|| {
-        ErgebnisFehler::Ungueltig("Lauf hat kein bekanntes Arbeitsverzeichnis".to_owned())
+        ErgebnisFehler::Ungueltig("Run has no known working directory".to_owned())
     })?;
     let basis = pruefer(cwd).map_err(ErgebnisFehler::Ungueltig)?;
     let session = gestartet
@@ -527,7 +527,7 @@ fn inhalt(
     match ergebnis {
         LeseErgebnis::Gefunden(bytes) => Ok(bytes),
         LeseErgebnis::ZuGross => Err(ErgebnisFehler::ZuGross(format!(
-            "{} ist größer als {} MiB",
+            "{} is larger than {} MiB",
             datei.path,
             max / (1024 * 1024)
         ))),
@@ -556,7 +556,7 @@ pub fn zip_bauen(
     let summe: u64 = lesbar.iter().map(|d| d.size).sum();
     if summe > MAX_ZIP {
         return Err(ErgebnisFehler::ZuGross(format!(
-            "Die Ergebnisse sind zusammen größer als {} MiB",
+            "Combined results are larger than {} MiB",
             MAX_ZIP / (1024 * 1024)
         )));
     }
@@ -567,7 +567,7 @@ pub fn zip_bauen(
         gesamt += bytes.len() as u64;
         if gesamt > MAX_ZIP {
             return Err(ErgebnisFehler::ZuGross(format!(
-                "Die Ergebnisse sind zusammen größer als {} MiB",
+                "Combined results are larger than {} MiB",
                 MAX_ZIP / (1024 * 1024)
             )));
         }
@@ -626,7 +626,7 @@ fn antwort_texte(
             summe += text.text.len();
             if summe > MAX_ANTWORT {
                 return Err(ErgebnisFehler::ZuGross(format!(
-                    "Die Antwort ist größer als {} MiB",
+                    "Response is larger than {} MiB",
                     MAX_ANTWORT / (1024 * 1024)
                 )));
             }
@@ -690,7 +690,7 @@ pub fn konversation_markdown(
     let mut gesamt = 0usize;
     for (idx, id) in kette_ids.iter().enumerate() {
         let run_id = RunId::parse(id)
-            .map_err(|_| ErgebnisFehler::Ungueltig(format!("ungueltige Lauf-ID: {id}")))?;
+            .map_err(|_| ErgebnisFehler::Ungueltig(format!("Invalid run ID: {id}")))?;
         if ledger.zustand(&run_id).is_err() {
             return Err(ErgebnisFehler::NichtGefunden);
         }
@@ -733,9 +733,9 @@ pub fn konversation_markdown(
         }
         let mut teil = String::new();
         if meta.is_empty() {
-            teil.push_str(&format!("## Auftrag {}", idx + 1));
+            teil.push_str(&format!("## Task {}", idx + 1));
         } else {
-            teil.push_str(&format!("## Auftrag {} ({})", idx + 1, meta.join(" · ")));
+            teil.push_str(&format!("## Task {} ({})", idx + 1, meta.join(" · ")));
         }
         if let Some(prompt) = auftrag.map(str::trim_end)
             && !prompt.is_empty()
@@ -744,13 +744,13 @@ pub fn konversation_markdown(
             teil.push_str(prompt);
         }
         if !antworten.is_empty() {
-            teil.push_str("\n\n### Antwort\n\n");
+            teil.push_str("\n\n### Response\n\n");
             teil.push_str(&antworten.join("\n\n"));
         }
         gesamt += teil.len();
         if gesamt > MAX_EXPORT {
             return Err(ErgebnisFehler::ZuGross(format!(
-                "Der Gesprächsexport ist größer als {} MiB",
+                "Conversation export is larger than {} MiB",
                 MAX_EXPORT / (1024 * 1024)
             )));
         }
@@ -799,7 +799,7 @@ fn schliesse_laenge_pruefen(
     *gesamt = gesamt.saturating_add(neu);
     if *gesamt > max {
         return Err(ErgebnisFehler::ZuGross(format!(
-            "Der erweiterte Gesprächsexport ist größer als {} MiB",
+            "Extended conversation export is larger than {} MiB",
             max / (1024 * 1024)
         )));
     }
@@ -817,17 +817,17 @@ fn schreibe_voll_metadaten(
     if let Some(a) = eingereicht
         && let Some(zugriff) = a.access
     {
-        meta_zeilen.push(format!("- **Zugriff:** `{zugriff:?}`"));
+        meta_zeilen.push(format!("- **Access:** `{zugriff:?}`"));
     }
     if let Some(s) = gestartet {
         if let Some(cwd) = wert_text(&s.cwd) {
-            meta_zeilen.push(format!("- **Arbeitsordner:** `{cwd}`"));
+            meta_zeilen.push(format!("- **Working directory:** `{cwd}`"));
         }
         if let Some(sid) = wert_text(&s.session_id) {
-            meta_zeilen.push(format!("- **Sitzung:** `{sid}`"));
+            meta_zeilen.push(format!("- **Session:** `{sid}`"));
         }
         if let Some(wc) = s.workcopy_id.as_deref().filter(|w| !w.is_empty()) {
-            meta_zeilen.push(format!("- **Arbeitskopie:** `{wc}`"));
+            meta_zeilen.push(format!("- **Workcopy:** `{wc}`"));
         }
         if let Some(mcp) = &s.mcp
             && !mcp.is_empty()
@@ -847,7 +847,7 @@ fn schreibe_voll_metadaten(
         if let Some(f) = &b.failure {
             let meldung = crate::fehlermeldung::meldung_jetzt(f);
             meta_zeilen.push(format!(
-                "- **Fehlerursache:** {meldung} (`{:?}` · `{}`)",
+                "- **Error cause:** {meldung} (`{:?}` · `{}`)",
                 f.class, f.provider
             ));
         }
@@ -869,7 +869,7 @@ fn schreibe_voll_metadaten(
     }
     if in_tok > 0 || out_tok > 0 || cache_tok > 0 || cost_micro > 0 {
         meta_zeilen.push(format!(
-            "- **Verbrauch:** Eingabe {in_tok} (Cache {cache_tok}) · Ausgabe {out_tok} · Kosten {cost_micro} µUSD"
+            "- **Usage:** input {in_tok} (cache {cache_tok}) · output {out_tok} · cost {cost_micro} µUSD"
         ));
     }
 
@@ -891,17 +891,20 @@ fn schreibe_voll_ereignis(teil: &mut String, e: &kalnor_protocol::Ereignis) {
                 teil.push_str("\n\n");
             }
             if !auftrag.anhaenge.is_empty() {
-                teil.push_str(&format!("*Anhänge:* {}\n\n", auftrag.anhaenge.join(", ")));
+                teil.push_str(&format!(
+                    "*Attachments:* {}\n\n",
+                    auftrag.anhaenge.join(", ")
+                ));
             }
         }
         Payload::AssistantText(t) => {
             let hinweis = if t.partial == Some(true) {
-                " *(Antwort unvollständig)*"
+                " *(response incomplete)*"
             } else {
                 ""
             };
             teil.push_str(&format!(
-                "#### [seq {} · {}] Antwort{}\n\n{}\n\n",
+                "#### [seq {} · {}] Response{}\n\n{}\n\n",
                 e.seq,
                 e.ts,
                 hinweis,
@@ -920,7 +923,7 @@ fn schreibe_voll_ereignis(teil: &mut String, e: &kalnor_protocol::Ereignis) {
         }
         Payload::ToolResult(tr) => {
             let fehler_tag = match tr.is_error.bekannt() {
-                Some(true) => " · **FEHLER**",
+                Some(true) => " · **ERROR**",
                 Some(false) => " · OK",
                 None => "",
             };
@@ -940,7 +943,7 @@ fn schreibe_voll_ereignis(teil: &mut String, e: &kalnor_protocol::Ereignis) {
         }
         Payload::RunFinished(b) => {
             teil.push_str(&format!(
-                "#### [seq {} · {}] Lauf beendet (`{:?}`)\n\n",
+                "#### [seq {} · {}] Run finished (`{:?}`)\n\n",
                 e.seq, e.ts, b.status
             ));
             if let Some(detail) = wert_text(&b.detail) {
@@ -953,7 +956,7 @@ fn schreibe_voll_ereignis(teil: &mut String, e: &kalnor_protocol::Ereignis) {
                 let meldung = crate::fehlermeldung::meldung_jetzt(f);
                 let raw = serde_json::to_value(f).unwrap_or(serde_json::Value::Null);
                 teil.push_str(&format!(
-                    "**Fehler ({meldung}):**\n\n{}\n\n",
+                    "**Error ({meldung}):**\n\n{}\n\n",
                     markdown_codeblock("json", &json_kompakt(&raw))
                 ));
             }
@@ -992,7 +995,7 @@ pub fn konversation_markdown_voll(
 
     for (idx, id) in kette_ids.iter().enumerate() {
         let run_id = RunId::parse(id)
-            .map_err(|_| ErgebnisFehler::Ungueltig(format!("ungueltige Lauf-ID: {id}")))?;
+            .map_err(|_| ErgebnisFehler::Ungueltig(format!("Invalid run ID: {id}")))?;
         if ledger.zustand(&run_id).is_err() {
             return Err(ErgebnisFehler::NichtGefunden);
         }
@@ -1031,14 +1034,10 @@ pub fn konversation_markdown_voll(
 
         let mut teil = String::new();
         if kopf_meta.is_empty() {
-            teil.push_str(&format!(
-                "## Auftrag {} — `{}`\n\n",
-                idx + 1,
-                run_id.as_str()
-            ));
+            teil.push_str(&format!("## Task {} — `{}`\n\n", idx + 1, run_id.as_str()));
         } else {
             teil.push_str(&format!(
-                "## Auftrag {} ({}) — `{}`\n\n",
+                "## Task {} ({}) — `{}`\n\n",
                 idx + 1,
                 kopf_meta.join(" · "),
                 run_id.as_str()
@@ -1060,7 +1059,7 @@ pub fn konversation_markdown_voll(
     if abschnitte.is_empty() {
         return Err(ErgebnisFehler::NichtGefunden);
     }
-    let mut aus = String::from("# Unterhaltung (Vollständiger Export)\n\n");
+    let mut aus = String::from("# Conversation (Full Export)\n\n");
     aus.push_str(&abschnitte.join("\n---\n\n"));
     aus.push('\n');
     Ok(aus)
@@ -1618,10 +1617,10 @@ mod tests {
                 .unwrap();
         }
         let md = konversation_markdown_voll(&ledger, &[r1.as_str().to_owned()]).unwrap();
-        assert!(md.contains("Unterhaltung (Vollständiger Export)"));
+        assert!(md.contains("Conversation (Full Export)"));
         assert!(md.contains("Werkzeugaufruf `read_file` (`call_1`)"));
         assert!(md.contains("~~~~text\n~~~rust\nfn main() {}\n~~~\n~~~~"));
-        assert!(md.contains("*(Antwort unvollständig)*"));
+        assert!(md.contains("*(response incomplete)*"));
         assert!(md.contains("5-hour usage limit reached"));
         assert!(md.contains("QuotaWindow"));
     }

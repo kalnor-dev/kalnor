@@ -1146,7 +1146,7 @@ fn report_by_system_month_und_alias_by_model() {
     let alt = text(&["--period", "all", "--by-model"]);
     assert_eq!(alt, text(&["--period", "all", "--by", "model"]));
     assert_eq!(alt, text(&["--period", "all"]));
-    assert!(alt.contains("Modell / Backend"), "{alt}");
+    assert!(alt.contains("Model / Backend"), "{alt}");
     // beide zusammen sind ein Bedienfehler
     let aus = usage_befehl(&daten, &home)
         .args(["report", "--by-model", "--by", "system"])
@@ -1176,13 +1176,13 @@ fn usage_import_meldet_validierungsfehler_deutsch() {
         .output()
         .expect("import");
     assert_eq!(aus.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&aus.stderr).contains("maschine muss aus"));
+    assert!(String::from_utf8_lossy(&aus.stderr).contains("maschine must consist of"));
     let aus = usage_befehl(&daten, &home)
         .args(["usage", "import", "/nicht/vorhanden.json"])
         .output()
         .expect("import");
     assert_eq!(aus.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&aus.stderr).contains("nicht lesbar"));
+    assert!(String::from_utf8_lossy(&aus.stderr).contains("Cannot read"));
 }
 
 #[test]
@@ -1325,6 +1325,6 @@ fn backend_werteliste_kommt_aus_der_registry() {
             .output()
             .expect("kalnor starten");
         let text = String::from_utf8_lossy(&ausgang.stderr);
-        assert_eq!(text.contains("ungültiger Wert"), !gueltig, "{name}: {text}");
+        assert_eq!(text.contains("Invalid value"), !gueltig, "{name}: {text}");
     }
 }

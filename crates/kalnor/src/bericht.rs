@@ -160,7 +160,7 @@ pub fn herkunft(auswahl: Option<&str>) -> Result<Herkunft, crate::fehler::Fehler
         "kalnor" => Ok(Herkunft::Kalnor),
         "external" => Ok(Herkunft::Extern),
         wert => Err(crate::fehler::Fehler::Bedienung(format!(
-            "Unbekannte Herkunft `{wert}`; erlaubt sind all, kalnor, external"
+            "Unknown origin `{wert}`; allowed: all, kalnor, external"
         ))),
     }
 }
@@ -222,7 +222,7 @@ pub fn zeitraum(auswahl: Option<&str>) -> Result<Berichtszeitraum, crate::fehler
         "month" => Ok(Berichtszeitraum::Monat),
         "all" => Ok(Berichtszeitraum::Gesamt),
         wert => Err(crate::fehler::Fehler::Bedienung(format!(
-            "Unbekannter Zeitraum `{wert}`; erlaubt sind today, week, month, all"
+            "Unknown period `{wert}`; allowed: today, week, month, all"
         ))),
     }
 }
@@ -847,9 +847,9 @@ fn raster_text(raster: &[Vec<String>], links: &[usize]) -> String {
 #[must_use]
 pub fn text_tabelle(zeilen: &[ModellBericht]) -> String {
     let kopf = [
-        "Modell / Backend",
+        "Model / Backend",
         "Herkunft",
-        "Läufe/Sitzungen",
+        "Runs/Sessions",
         "Anfragen",
         "Neu",
         "Cache gelesen",
@@ -879,10 +879,10 @@ pub fn text_tabelle(zeilen: &[ModellBericht]) -> String {
                 },
             ) {
                 (true, _, _) => "–".to_owned(),
-                (_, true, 1) => "1 Sitzung".to_owned(),
-                (_, true, n) => format!("{} Sitzungen", zahl_de(n)),
-                (_, false, 1) => "1 Lauf".to_owned(),
-                (_, false, n) => format!("{} Läufe", zahl_de(n)),
+                (_, true, 1) => "1 session".to_owned(),
+                (_, true, n) => format!("{} sessions", zahl_de(n)),
+                (_, false, 1) => "1 run".to_owned(),
+                (_, false, n) => format!("{} runs", zahl_de(n)),
             },
             zahl_de(zeile.anzahl_requests),
             summe_de(zeile.tokens.neu()),
@@ -904,7 +904,7 @@ pub fn text_tabelle(zeilen: &[ModellBericht]) -> String {
 pub fn text_tabelle_system(je_backend: &BTreeMap<String, ModellBericht>) -> String {
     let kopf = [
         "System",
-        "Läufe",
+        "Runs",
         "Sitzungen",
         "Anfragen",
         "Neu",
@@ -1171,7 +1171,7 @@ mod tests {
         let text = text_tabelle(&[zeile]);
         assert!(text.contains("mx / claude"), "{text}");
         assert!(
-            text.contains("2 Sitzungen") && text.contains("1.500"),
+            text.contains("2 sessions") && text.contains("1.500"),
             "{text}"
         );
         assert!(

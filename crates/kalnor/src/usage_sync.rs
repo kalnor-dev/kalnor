@@ -536,7 +536,7 @@ fn lese_fremde_maschinen(
                     return Err("Zu viele Zeilen in Sync-Datei".to_owned());
                 }
                 let geparst: UsageSyncZeile = serde_json::from_str(zeile)
-                    .map_err(|e| format!("Ungültige Sync-Zeile in {}: {e}", datei.display()))?;
+                    .map_err(|e| format!("Invalid sync line in {}: {e}", datei.display()))?;
                 if tag_aus_ts(&geparst.day).is_none() {
                     continue;
                 }
@@ -588,10 +588,10 @@ fn git_vorbereiten(sync_pfad: &Path) -> Result<bool, String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .output()
-        .map_err(|e| format!("git pull fehlgeschlagen: {e}"))?;
+        .map_err(|e| format!("git pull failed: {e}"))?;
     if !status.status.success() {
         let err = String::from_utf8_lossy(&status.stderr);
-        return Err(format!("git pull fehlgeschlagen: {}", err.trim()));
+        return Err(format!("git pull failed: {}", err.trim()));
     }
     Ok(true)
 }
@@ -605,7 +605,7 @@ fn git_abschliessen(sync_pfad: &Path, machine_id: &str) -> Result<bool, String> 
         .arg(sync_pfad)
         .args(["status", "--porcelain", "--", machine_id])
         .output()
-        .map_err(|e| format!("git status fehlgeschlagen: {e}"))?;
+        .map_err(|e| format!("git status failed: {e}"))?;
     if st.stdout.is_empty() {
         return Ok(false);
     }
@@ -614,27 +614,27 @@ fn git_abschliessen(sync_pfad: &Path, machine_id: &str) -> Result<bool, String> 
         .arg(sync_pfad)
         .args(["add", "--", machine_id])
         .status()
-        .map_err(|e| format!("git add fehlgeschlagen: {e}"))?;
+        .map_err(|e| format!("git add failed: {e}"))?;
     if !add.success() {
-        return Err("git add im Usage-Repo fehlgeschlagen".to_owned());
+        return Err("git add failed in usage repo".to_owned());
     }
     let commit = Command::new("git")
         .arg("-C")
         .arg(sync_pfad)
         .args(["commit", "-m", &format!("chore(usage): sync {machine_id}")])
         .status()
-        .map_err(|e| format!("git commit fehlgeschlagen: {e}"))?;
+        .map_err(|e| format!("git commit failed: {e}"))?;
     if !commit.success() {
-        return Err("git commit im Usage-Repo fehlgeschlagen".to_owned());
+        return Err("git commit failed in usage repo".to_owned());
     }
     let push = Command::new("git")
         .arg("-C")
         .arg(sync_pfad)
         .arg("push")
         .status()
-        .map_err(|e| format!("git push fehlgeschlagen: {e}"))?;
+        .map_err(|e| format!("git push failed: {e}"))?;
     if !push.success() {
-        return Err("git push im Usage-Repo fehlgeschlagen".to_owned());
+        return Err("git push failed in usage repo".to_owned());
     }
     Ok(true)
 }

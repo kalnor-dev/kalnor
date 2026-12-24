@@ -101,9 +101,8 @@ pub fn lade_install_state(config_dir: &Path) -> Result<Option<InstallState>, Feh
     let pfad = config_dir.join("install-state.json");
     match fs::read_to_string(&pfad) {
         Ok(inhalt) => {
-            let state: InstallState = serde_json::from_str(&inhalt).map_err(|err| {
-                Fehler::Bedienung(format!("Ungültige {} ({err})", pfad.display()))
-            })?;
+            let state: InstallState = serde_json::from_str(&inhalt)
+                .map_err(|err| Fehler::Bedienung(format!("Invalid {} ({err})", pfad.display())))?;
             Ok(Some(state))
         }
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),

@@ -34,13 +34,13 @@ pub(super) fn main() -> ExitCode {
             Ok(kalnor::hook_session_start::ausfuehren())
         }
         Befehl::Hook(kalnor::cli::HookBefehl::PreToolUse) => {
-            eprintln!("BLOCKIERT: Secrets- und Archiv-Guard sind unter Windows nicht verfuegbar.");
+            eprintln!("BLOCKED: secrets and archive guards are not available on Windows.");
             Ok(2)
         }
         Befehl::Changes(_) | Befehl::Apply(_) | Befehl::Discard(_) => {
             eprintln!(
-                "Arbeitskopien sind unter Windows nicht verfügbar. \
-                 Die geschützte Overlay-Projektion erfordert den Linux-Build."
+                "Workcopies are not available on Windows. \
+                 Protected overlay projection requires the Linux build."
             );
             return ExitCode::from(2);
         }

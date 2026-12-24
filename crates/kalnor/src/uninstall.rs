@@ -86,7 +86,7 @@ fn zeige_kompatibilitaet(kombat: &Kompatibilitaet, ausgabe: &mut dyn Write) {
         Kompatibilitaet::Neu => {
             let _ = writeln!(
                 ausgabe,
-                "Uninstall-Version: {CURRENT_APP_VERSION} | Datenstand: keine Bestandsdaten."
+                "Uninstall version: {CURRENT_APP_VERSION} | Data state: no existing data."
             );
         }
         Kompatibilitaet::Kompatibel { state } => {
@@ -99,7 +99,7 @@ fn zeige_kompatibilitaet(kombat: &Kompatibilitaet, ausgabe: &mut dyn Write) {
         Kompatibilitaet::Upgrade { state } => {
             let _ = writeln!(
                 ausgabe,
-                "Uninstall-Version: {CURRENT_APP_VERSION} | Datenstand: {} (älteres Schema {})",
+                "Uninstall version: {CURRENT_APP_VERSION} | Data state: {} (older schema {})",
                 state.app_version, state.schema_version
             );
         }
@@ -112,7 +112,7 @@ fn zeige_kompatibilitaet(kombat: &Kompatibilitaet, ausgabe: &mut dyn Write) {
         Kompatibilitaet::InkompatibelNeuer { state } => {
             let _ = writeln!(
                 ausgabe,
-                "WARNUNG: Uninstall-Version ({CURRENT_APP_VERSION}, Schema {CURRENT_SCHEMA_VERSION}) ist älter als der Datenstand ({}, Schema {})!",
+                "WARNING: Uninstall version ({CURRENT_APP_VERSION}, schema {CURRENT_SCHEMA_VERSION}) is older than the data state ({}, schema {})!",
                 state.app_version, state.schema_version
             );
         }
@@ -131,10 +131,7 @@ fn ausfuehren_mit(
     let plan = match bestimme_plan(args, eingabe, ausgabe) {
         Ok(Some(p)) => p,
         Ok(None) => {
-            let _ = writeln!(
-                ausgabe,
-                "Deinstallation abgebrochen. Nichts wurde verändert."
-            );
+            let _ = writeln!(ausgabe, "Uninstall aborted. Nothing was modified.");
             return Ok(0);
         }
         Err(msg) => {
@@ -150,16 +147,13 @@ fn ausfuehren_mit(
     {
         let _ = writeln!(
             ausgabe,
-            "Abgebrochen: Datenstand stammt von einer neueren Version. Verwende `--force-version-mismatch`, um Daten/Konfiguration trotzdem zu löschen."
+            "Aborted: data state is from a newer version. Use `--force-version-mismatch` to remove data/config anyway."
         );
         return Ok(3);
     }
 
     if args.dry_run {
-        let _ = writeln!(
-            ausgabe,
-            "Trockenlauf (--dry-run) – keine Dateien werden gelöscht:"
-        );
+        let _ = writeln!(ausgabe, "Dry run (--dry-run) - no files will be deleted:");
     }
 
     #[cfg(target_os = "linux")]
@@ -211,7 +205,7 @@ fn ausfuehren_mit(
 
     let _ = writeln!(
         ausgabe,
-        "\nHinweis: Dein Wissens-Repo und externe Profil-Ordner (env_dir) wurden nicht angerührt."
+        "\nNote: Your knowledge repository and external profile directory (env_dir) were left untouched."
     );
     gib_paket_hinweis(ausgabe);
     Ok(0)
@@ -240,14 +234,12 @@ fn bestimme_plan(
         args.keep_config || args.purge_data || args.purge_config || args.purge_all;
 
     if args.keep_config && (args.purge_data || args.purge_config || args.purge_all) {
-        return Err(
-            "Fehler: `--keep-config` kann nicht mit `--purge-*` kombiniert werden.".to_owned(),
-        );
+        return Err("Error: `--keep-config` cannot be combined with `--purge-*`.".to_owned());
     }
 
     if args.yes && !explizit_gesetztes_ziel {
         return Err(
-            "Fehler: `--yes` erfordert ein explizites Modus-Flag (`--keep-config`, `--purge-data`, `--purge-config` oder `--purge-all`).".to_owned(),
+            "Error: `--yes` requires an explicit mode flag (`--keep-config`, `--purge-data`, `--purge-config`, or `--purge-all`).".to_owned(),
         );
     }
 
@@ -269,11 +261,11 @@ fn bestimme_plan(
 
     let _ = writeln!(
         ausgabe,
-        "Kalnor-Deinstallation (dein Wissens-Repo bleibt in jedem Fall unberührt)."
+        "Kalnor uninstall (your knowledge repository is always left untouched)."
     );
     let _ = writeln!(
         ausgabe,
-        "Dienste, Caches und das Desktop-Profil werden immer bereinigt."
+        "Services, caches, and the desktop profile are always cleaned up."
     );
     if !frage_ja_nein(eingabe, ausgabe, "Fortfahren?", true)? {
         return Ok(None);
@@ -281,7 +273,7 @@ fn bestimme_plan(
     let entferne_daten = frage_ja_nein(
         eingabe,
         ausgabe,
-        "App-Daten (Ledger, Gespräche, Worktrees, Logs) ebenfalls entfernen?",
+        "Also remove app data (ledger, conversations, worktrees, logs)?",
         false,
     )?;
     let entferne_konfig = frage_ja_nein(
@@ -293,7 +285,7 @@ fn bestimme_plan(
     let entferne_lokale_bins = frage_ja_nein(
         eingabe,
         ausgabe,
-        "Lokale Cargo-Binaries in ~/.local/bin (falls vorhanden) ebenfalls entfernen?",
+        "Also remove local Cargo binaries in ~/.local/bin (if present)?",
         false,
     )?;
     Ok(Some(BereinigungsPlan {
@@ -323,7 +315,7 @@ fn frage_ja_nein(
                 Ok(matches!(norm.as_str(), "j" | "ja" | "y" | "yes"))
             }
         }
-        Err(err) => Err(format!("Eingabefehler: {err}")),
+        Err(err) => Err(format!("Input error: {err}")),
     }
 }
 
@@ -387,7 +379,7 @@ fn entferne_verzeichnis_sicher(
     };
     if !ist_sicherer_zielpfad(pfad, home) {
         return Err(Fehler::Bedienung(format!(
-            "Sicherheitsabbruch: Zielpfad für {label} ist ungültig ({})",
+            "Safety abort: target path for {label} is invalid ({})",
             pfad.display()
         )));
     }
@@ -539,14 +531,11 @@ fn gib_paket_hinweis(ausgabe: &mut dyn Write) {
     #[cfg(target_os = "linux")]
     {
         if Path::new("/etc/arch-release").exists() {
-            let _ = writeln!(
-                ausgabe,
-                "Paket unter Arch entfernen: sudo pacman -Rns kalnor"
-            );
+            let _ = writeln!(ausgabe, "Remove package on Arch: sudo pacman -Rns kalnor");
         } else if Path::new("/etc/debian_version").exists() {
             let _ = writeln!(
                 ausgabe,
-                "Paket unter Debian/Ubuntu entfernen: sudo apt purge kalnor"
+                "Remove package on Debian/Ubuntu: sudo apt purge kalnor"
             );
         }
     }

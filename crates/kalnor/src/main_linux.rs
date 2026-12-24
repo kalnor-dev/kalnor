@@ -44,7 +44,7 @@ fn sondermodus_pruefen(argumente: Vec<OsString>) -> Result<Vec<OsString>, ExitCo
         .is_some_and(|wert| wert == kalnor::llama::lauf::AUFSICHT_MARKER)
     {
         let Some(name) = argumente.get(2).and_then(|n| n.to_str()) else {
-            eprintln!("aufsicht: Servername fehlt");
+            eprintln!("supervisor: server name missing");
             return Err(ExitCode::from(64));
         };
         return Err(match kalnor::llama::lauf::aufsicht(name) {
@@ -66,7 +66,7 @@ fn sondermodus_pruefen(argumente: Vec<OsString>) -> Result<Vec<OsString>, ExitCo
         return Err(match werkzeug_modus_ausfuehren(zugriff) {
             Ok(()) => ExitCode::SUCCESS,
             Err(fehler) => {
-                melde(format!("Werkzeug: {fehler}"));
+                melde(format!("Tool: {fehler}"));
                 ExitCode::from(1)
             }
         });
@@ -225,22 +225,22 @@ fn clap_fehler_text(fehler: &clap::Error) -> String {
     match fehler.kind() {
         Kind::UnknownArgument => {
             format!(
-                "unbekanntes Argument: {}",
+                "Unknown argument: {}",
                 wert(ContextKind::InvalidArg).unwrap_or_default()
             )
         }
         Kind::InvalidSubcommand => format!(
-            "unbekannter Unterbefehl: {}",
+            "Unknown subcommand: {}",
             wert(ContextKind::InvalidSubcommand).unwrap_or_default()
         ),
-        Kind::MissingSubcommand => "Unterbefehl fehlt".to_owned(),
+        Kind::MissingSubcommand => "Missing subcommand".to_owned(),
         Kind::MissingRequiredArgument => format!(
-            "fehlendes Argument: {}",
+            "Missing argument: {}",
             wert(ContextKind::InvalidArg).unwrap_or_default()
         ),
         Kind::InvalidValue | Kind::ValueValidation => {
             let text = format!(
-                "ungültiger Wert: {}",
+                "Invalid value: {}",
                 wert(ContextKind::InvalidValue)
                     .or_else(|| wert(ContextKind::InvalidArg))
                     .unwrap_or_default()
@@ -257,10 +257,10 @@ fn clap_fehler_text(fehler: &clap::Error) -> String {
             }
         }
         Kind::TooManyValues | Kind::TooFewValues | Kind::WrongNumberOfValues => format!(
-            "falsche Anzahl Werte: {}",
+            "Wrong number of values: {}",
             wert(ContextKind::InvalidArg).unwrap_or_default()
         ),
-        _ => "ungültige Argumente".to_owned(),
+        _ => "Invalid arguments".to_owned(),
     }
 }
 

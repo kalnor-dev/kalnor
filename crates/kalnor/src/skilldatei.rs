@@ -26,7 +26,7 @@ const SICHER: ResolveFlags = ResolveFlags::from_bits_truncate(
 /// Gibt einen Fehler zurück, wenn `ordner` nicht absolut ist, `.`/`..` enthält,
 /// nicht geöffnet werden kann oder ein Symlink im Pfad liegt.
 pub fn skill_wurzel_oeffnen(ordner: &Path) -> Result<OwnedFd, String> {
-    let fehl = || "Skill-Ordner nicht lesbar oder Symlink im Pfad".to_owned();
+    let fehl = || "Skill directory unreadable or symlink in path".to_owned();
     if !ordner.is_absolute()
         || ordner
             .components()
@@ -103,17 +103,17 @@ pub fn unterordner(wurzel: &OwnedFd) -> Vec<(String, OwnedFd)> {
 /// oder kein gültiges UTF-8 enthält.
 pub fn skill_datei_lesen_fd(wurzel: &OwnedFd, relativ: &str) -> Result<String, String> {
     if relativ.is_empty() || relativ.contains('\0') {
-        return Err("Pfad ungültig".to_owned());
+        return Err("Invalid path".to_owned());
     }
     let pfad = Path::new(relativ);
     if pfad.is_absolute() {
-        return Err("absolute Pfade sind nicht erlaubt".to_owned());
+        return Err("Absolute paths are not allowed".to_owned());
     }
     if pfad
         .components()
         .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
     {
-        return Err("Pfad verlässt den Skill-Ordner oder ist ungültig".to_owned());
+        return Err("Path escapes skill directory or is invalid".to_owned());
     }
     let fd: OwnedFd = openat2(
         wurzel,
@@ -125,35 +125,35 @@ pub fn skill_datei_lesen_fd(wurzel: &OwnedFd, relativ: &str) -> Result<String, S
     .map_err(|e| {
         use rustix::io::Errno;
         if e == Errno::NOENT {
-            "Datei nicht gefunden".to_owned()
+            "File not found".to_owned()
         } else if e == Errno::LOOP || e == Errno::XDEV {
-            "Symlinks und Pfade außerhalb des Skill-Ordners sind nicht erlaubt".to_owned()
+            "Symlinks and paths outside the skill directory are not allowed".to_owned()
         } else {
-            "Datei nicht lesbar".to_owned()
+            "Cannot read file".to_owned()
         }
     })?;
     let datei = std::fs::File::from(fd);
     let meta = datei
         .metadata()
-        .map_err(|_| "Datei nicht lesbar".to_owned())?;
+        .map_err(|_| "Cannot read file".to_owned())?;
     if !meta.is_file() {
-        return Err("keine reguläre Datei".to_owned());
+        return Err("Not a regular file".to_owned());
     }
     if std::os::unix::fs::MetadataExt::nlink(&meta) > 1 {
-        return Err("Dateien mit mehreren Hardlinks sind nicht erlaubt".to_owned());
+        return Err("Files with multiple hard links are not allowed".to_owned());
     }
     if meta.len() > DATEI_GRENZE as u64 {
-        return Err(format!("Datei ist größer als {} KiB", DATEI_GRENZE / 1024));
+        return Err(format!("File is larger than {} KiB", DATEI_GRENZE / 1024));
     }
     let mut bytes = Vec::new();
     datei
         .take(DATEI_GRENZE as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "Datei nicht lesbar".to_owned())?;
+        .map_err(|_| "Cannot read file".to_owned())?;
     if bytes.len() > DATEI_GRENZE {
-        return Err(format!("Datei ist größer als {} KiB", DATEI_GRENZE / 1024));
+        return Err(format!("File is larger than {} KiB", DATEI_GRENZE / 1024));
     }
-    String::from_utf8(bytes).map_err(|_| "Datei ist kein UTF-8-Text".to_owned())
+    String::from_utf8(bytes).map_err(|_| "File is not valid UTF-8 text".to_owned())
 }
 
 #[cfg(test)]

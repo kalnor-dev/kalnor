@@ -201,7 +201,7 @@ pub fn starte_hintergrund(index: PathBuf, wurzeln: Wurzeln) -> GeteilterStatus {
     if let Err(fehler) = gestartet
         && let Ok(mut offen) = status.lock()
     {
-        offen.error = Some(format!("Import-Thread: {fehler}"));
+        offen.error = Some(format!("Import thread: {fehler}"));
     }
     status
 }
@@ -265,9 +265,9 @@ impl ExternIndex {
     /// angelegt, geöffnet oder migriert werden kann.
     pub fn oeffnen(pfad: &Path) -> Result<Self, String> {
         if let Some(ordner) = pfad.parent() {
-            std::fs::create_dir_all(ordner).map_err(|e| format!("Index-Ordner: {e}"))?;
+            std::fs::create_dir_all(ordner).map_err(|e| format!("Index directory: {e}"))?;
         }
-        let conn = Connection::open(pfad).map_err(|e| format!("Index öffnen: {e}"))?;
+        let conn = Connection::open(pfad).map_err(|e| format!("Open index: {e}"))?;
         conn.busy_timeout(Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
         conn.execute_batch(&format!("PRAGMA journal_mode=WAL;\n{SCHEMA}"))
@@ -279,7 +279,7 @@ impl ExternIndex {
                 [],
                 |r| r.get::<_, i64>(0),
             )
-            .map_err(|e| format!("Index prüfen: {e}"))?
+            .map_err(|e| format!("Check index: {e}"))?
             > 0;
         if !hat_ident {
             conn.execute_batch("ALTER TABLE files ADD COLUMN ident TEXT")
@@ -299,7 +299,7 @@ impl ExternIndex {
         if pfad.parent().is_none_or(Path::is_dir) {
             return Self::oeffnen(pfad);
         }
-        let conn = Connection::open_in_memory().map_err(|e| format!("Index öffnen: {e}"))?;
+        let conn = Connection::open_in_memory().map_err(|e| format!("Open index: {e}"))?;
         conn.execute_batch(SCHEMA)
             .map_err(|e| format!("Index anlegen: {e}"))?;
         Ok(Self { conn })
@@ -317,7 +317,7 @@ impl ExternIndex {
             return Ok(None);
         }
         let conn = Connection::open_with_flags(pfad, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .map_err(|e| format!("Index öffnen: {e}"))?;
+            .map_err(|e| format!("Open index: {e}"))?;
         conn.busy_timeout(Duration::from_millis(500))
             .map_err(|e| e.to_string())?;
         Ok(Some(Self { conn }))
@@ -429,7 +429,7 @@ impl ExternIndex {
         groesse: u64,
         budget: &mut Budget,
     ) -> Result<(u64, u64, bool), String> {
-        let mut datei = File::open(pfad).map_err(|e| format!("Sitzungsdatei öffnen: {e}"))?;
+        let mut datei = File::open(pfad).map_err(|e| format!("Open session file: {e}"))?;
         // Zwischen Auflisten und Oeffnen ersetzt: in dieser Runde nichts lesen.
         let offen = datei.metadata().map_err(|e| e.to_string())?;
         if Some(datei_ident(&offen)) != zustand.ident {
