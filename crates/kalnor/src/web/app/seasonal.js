@@ -79,12 +79,11 @@ const FIREWORK_PALETTES_DARK = [
 ];
 
 const FIREWORK_PALETTES_LIGHT = [
-  ["#d47a00", "#c24e00", "#e6a100", "#8f3400"],
-  ["#006ea8", "#004e99", "#2878c4", "#003970"],
-  ["#c2185b", "#9c1458", "#e0407a", "#780b43"],
-  ["#2e7d32", "#1b6e44", "#558b2f", "#145229"],
-  ["#c62828", "#ad4600", "#d86b00", "#8c1d18"],
-  ["#6a1b9a", "#4a148c", "#006994", "#3b0f70"],
+  ["#e65100", "#ff8f00", "#ffb300", "#fb8c00"], // vivid amber-orange
+  ["#0077cc", "#00a8e8", "#3b82f6", "#0284c7"], // bright azure
+  ["#d81b60", "#ff4081", "#f43f5e", "#e91e63"], // festive rose
+  ["#16a34a", "#22c55e", "#84cc16", "#10b981"], // crisp emerald-lime
+  ["#7c3aed", "#a855f7", "#06b6d4", "#8b5cf6"], // vibrant violet-cyan
 ];
 
 const SHELL_TYPES = ["chrysanthemum", "willow", "double_ring", "crackle"];
@@ -164,7 +163,7 @@ function createFireworkShell(cx, cy, palette, shellType, isLight) {
   let sparks = [];
   if (shellType === "willow") {
     const goldPalette = isLight
-      ? ["#b87a00", "#9c5e00", "#cf9117"]
+      ? ["#d97706", "#f59e0b", "#ea580c"]
       : ["#ffe6a3", "#ffcb6b", "#fff3d1"];
     sparks = spawnSphericalSparks({
       cx,
@@ -323,9 +322,20 @@ function drawSnowdrift(ctx, width, height, isLight) {
   }
   ctx.lineTo(width, base);
   ctx.closePath();
-  ctx.fillStyle = isLight ? "rgba(218, 232, 248, 0.92)" : "rgba(226, 238, 252, 0.92)";
-  ctx.fill();
-  ctx.strokeStyle = isLight ? "rgba(166, 192, 222, 0.65)" : "rgba(255, 255, 255, 0.6)";
+  if (isLight) {
+    ctx.save();
+    ctx.shadowColor = "rgba(70, 95, 130, 0.22)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = -1;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = "rgba(168, 194, 222, 0.8)";
+  } else {
+    ctx.fillStyle = "rgba(226, 238, 252, 0.92)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+  }
   ctx.lineWidth = 1;
   ctx.stroke();
   ctx.restore();
@@ -337,9 +347,9 @@ function drawVillage(ctx, width, height, timeSec, isLight) {
   }
   const baseY = height - 4;
   const originX = width - 122;
-  const houseColor = isLight ? "#4b5a6e" : "#1c222d";
-  const roofSnow = isLight ? "#eef5fc" : "#e7f1fc";
-  const treeColor = isLight ? "#2e5446" : "#1b332b";
+  const houseColor = isLight ? "#445264" : "#1c222d";
+  const roofSnow = isLight ? "#ffffff" : "#e7f1fc";
+  const treeColor = isLight ? "#2e634c" : "#1b332b";
 
   ctx.save();
   // Small pine trees flanking the village
@@ -387,7 +397,7 @@ function drawVillage(ctx, width, height, timeSec, isLight) {
         const sx = cx + Math.sin(p * 4 + idx) * 2.5 + p * 4;
         const sy = cy - 4 - p * 12;
         ctx.fillStyle = isLight
-          ? "rgba(120, 138, 160, " + ((1 - p) * 0.25).toFixed(2) + ")"
+          ? "rgba(120, 138, 160, " + ((1 - p) * 0.14).toFixed(2) + ")"
           : "rgba(210, 224, 240, " + ((1 - p) * 0.22).toFixed(2) + ")";
         ctx.beginPath();
         ctx.arc(sx, sy, 1.3 + p * 2.2, 0, Math.PI * 2);
@@ -405,6 +415,15 @@ function drawVillage(ctx, width, height, timeSec, isLight) {
     ctx.closePath();
     ctx.fill();
     // Snow cap on roof ridge
+    if (isLight) {
+      ctx.strokeStyle = "rgba(120, 146, 176, 0.65)";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(h.x - 1.5, topY);
+      ctx.lineTo(h.x + h.w / 2, topY - h.roof);
+      ctx.lineTo(h.x + h.w + 1.5, topY);
+      ctx.stroke();
+    }
     ctx.strokeStyle = roofSnow;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
@@ -416,8 +435,17 @@ function drawVillage(ctx, width, height, timeSec, isLight) {
     // Warm flickering windows
     h.windows.forEach(([wx, wy], wIdx) => {
       const flicker = 0.72 + 0.28 * Math.sin(timeSec * (2.6 + idx * 0.7) + wIdx * 2.1);
-      ctx.fillStyle = "rgba(255, 206, 108, " + flicker.toFixed(2) + ")";
-      ctx.fillRect(h.x + wx, topY + wy, 3, 3.5);
+      if (isLight) {
+        ctx.save();
+        ctx.shadowColor = "rgba(245, 152, 24, 0.5)";
+        ctx.shadowBlur = 3;
+        ctx.fillStyle = "rgba(245, 152, 24, " + flicker.toFixed(2) + ")";
+        ctx.fillRect(h.x + wx, topY + wy, 3, 3.5);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "rgba(255, 206, 108, " + flicker.toFixed(2) + ")";
+        ctx.fillRect(h.x + wx, topY + wy, 3, 3.5);
+      }
     });
   });
   ctx.restore();
@@ -432,7 +460,7 @@ function drawSleigh(ctx, sleigh, isLight) {
   sleigh.trail.forEach((pt) => {
     const alpha = Math.max(0, 1 - pt.age / 1.1) * 0.55;
     ctx.fillStyle = isLight
-      ? "rgba(214, 152, 42, " + alpha.toFixed(2) + ")"
+      ? "rgba(217, 138, 12, " + alpha.toFixed(2) + ")"
       : "rgba(255, 232, 165, " + alpha.toFixed(2) + ")";
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, 1.1, 0, Math.PI * 2);
@@ -444,8 +472,8 @@ function drawSleigh(ctx, sleigh, isLight) {
   if (sleigh.dir < 0) {
     ctx.scale(-1, 1);
   }
-  const silhouette = isLight ? "#3a4658" : "#dce9f8";
-  const accent = "#d94343";
+  const silhouette = isLight ? "#334155" : "#dce9f8";
+  const accent = isLight ? "#c82333" : "#d94343";
 
   // Sleigh runners & body
   ctx.strokeStyle = silhouette;
@@ -497,7 +525,7 @@ function drawSleigh(ctx, sleigh, isLight) {
     ctx.stroke();
     // Rudolph red nose on lead reindeer
     if (idx === 2) {
-      ctx.fillStyle = "#ff4d5a";
+      ctx.fillStyle = isLight ? "#e11d48" : "#ff4d5a";
       ctx.beginPath();
       ctx.arc(rx + 4.8, -2.8 + leap, 1.3, 0, Math.PI * 2);
       ctx.fill();
@@ -613,12 +641,21 @@ export function createSeasonalController({ getMode }) {
           if (f.x < -4) f.x = entry.width + 4;
           if (f.x > entry.width + 4) f.x = -4;
         }
-        ctx.fillStyle = light
-          ? "rgba(154, 184, 218, " + f.alpha.toFixed(2) + ")"
-          : "rgba(240, 247, 255, " + f.alpha.toFixed(2) + ")";
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fill();
+        if (light) {
+          ctx.fillStyle = "rgba(122, 156, 194, " + (f.alpha * 0.45).toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r + 0.7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, " + f.alpha.toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "rgba(240, 247, 255, " + f.alpha.toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // Santa sleigh gliding occasionally across the top
@@ -658,17 +695,17 @@ export function createSeasonalController({ getMode }) {
       drawVillage(ctx, entry.width, entry.height, timeSec, light);
       drawSnowdrift(ctx, entry.width, entry.height, light);
     } else if (season === "new_year") {
-      // Twinkling night sky stars
-      for (let i = 0; i < 20; i += 1) {
-        const sx = ((i * 97 + 23) % Math.max(1, entry.width - 20)) + 10;
-        const sy = 8 + ((i * 37) % Math.max(1, Math.round(entry.height * 0.58)));
-        const tw = 0.22 + 0.38 * Math.sin(timeSec * 2.2 + i * 1.7);
-        ctx.fillStyle = light
-          ? "rgba(160, 120, 40, " + tw.toFixed(2) + ")"
-          : "rgba(255, 244, 204, " + tw.toFixed(2) + ")";
-        ctx.beginPath();
-        ctx.arc(sx, sy, i % 4 === 0 ? 1.25 : 0.85, 0, Math.PI * 2);
-        ctx.fill();
+      // Twinkling night sky stars (dark mode only)
+      if (!light) {
+        for (let i = 0; i < 20; i += 1) {
+          const sx = ((i * 97 + 23) % Math.max(1, entry.width - 20)) + 10;
+          const sy = 8 + ((i * 37) % Math.max(1, Math.round(entry.height * 0.58)));
+          const tw = 0.22 + 0.38 * Math.sin(timeSec * 2.2 + i * 1.7);
+          ctx.fillStyle = "rgba(255, 244, 204, " + tw.toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.arc(sx, sy, i % 4 === 0 ? 1.25 : 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       if (staticOnly) {
         drawStaticFireworks(ctx, entry.width, entry.height, light);
@@ -716,7 +753,7 @@ export function createSeasonalController({ getMode }) {
             y: r.y + 1,
             vx: (Math.random() - 0.5) * 16,
             vy: 14 + Math.random() * 18,
-            color: light ? "#c97a16" : "#ffd27d",
+            color: light ? "#f59e0b" : "#ffd27d",
             life: 0.22 + Math.random() * 0.14,
             age: 0,
             drag: 2.5,
@@ -758,9 +795,9 @@ export function createSeasonalController({ getMode }) {
         if (fl.age < fl.smokeLife) {
           if (fl.age < fl.life) {
             const p = fl.age / fl.life;
-            const alpha = (1 - p) * (1 - p) * (light ? 0.28 : 0.65);
+            const alpha = (1 - p) * (1 - p) * (light ? 0.22 : 0.65);
             const grad = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, fl.radius * (0.45 + p * 0.75));
-            grad.addColorStop(0, light ? "rgba(255, 224, 150, " + alpha.toFixed(2) + ")" : "rgba(255, 250, 232, " + alpha.toFixed(2) + ")");
+            grad.addColorStop(0, light ? "rgba(255, 248, 224, " + alpha.toFixed(2) + ")" : "rgba(255, 250, 232, " + alpha.toFixed(2) + ")");
             grad.addColorStop(0.45, fl.color);
             grad.addColorStop(1, "rgba(0, 0, 0, 0)");
             ctx.globalAlpha = alpha;
@@ -769,13 +806,15 @@ export function createSeasonalController({ getMode }) {
             ctx.arc(fl.x, fl.y, fl.radius * (0.45 + p * 0.75), 0, Math.PI * 2);
             ctx.fill();
           }
-          // Very faint expanding smoke halo
-          const sp = fl.age / fl.smokeLife;
-          ctx.globalAlpha = (1 - sp) * (light ? 0.06 : 0.075);
-          ctx.fillStyle = light ? "#6e7a8a" : "#c8d4e6";
-          ctx.beginPath();
-          ctx.arc(fl.x, fl.y - sp * 4, fl.radius * (0.6 + sp * 0.85), 0, Math.PI * 2);
-          ctx.fill();
+          // Very faint expanding smoke halo (dark mode only)
+          if (!light) {
+            const sp = fl.age / fl.smokeLife;
+            ctx.globalAlpha = (1 - sp) * 0.075;
+            ctx.fillStyle = "#c8d4e6";
+            ctx.beginPath();
+            ctx.arc(fl.x, fl.y - sp * 4, fl.radius * (0.6 + sp * 0.85), 0, Math.PI * 2);
+            ctx.fill();
+          }
           aliveFlashes.push(fl);
         }
       }
@@ -785,9 +824,9 @@ export function createSeasonalController({ getMode }) {
       for (const r of entry.rockets) {
         if (r.trail.length > 1) {
           for (let i = 1; i < r.trail.length; i += 1) {
-            const tAlpha = (i / r.trail.length) * (light ? 0.7 : 0.85);
+            const tAlpha = (i / r.trail.length) * (light ? 0.78 : 0.85);
             ctx.globalAlpha = tAlpha;
-            ctx.strokeStyle = light ? "#d17a14" : "#ffd27d";
+            ctx.strokeStyle = light ? "#f59e0b" : "#ffd27d";
             ctx.lineWidth = 0.7 + (i / r.trail.length) * 1.4;
             ctx.beginPath();
             ctx.moveTo(r.trail[i - 1].x, r.trail[i - 1].y);
@@ -796,7 +835,7 @@ export function createSeasonalController({ getMode }) {
           }
         }
         ctx.globalAlpha = 1;
-        ctx.fillStyle = light ? "#b85d00" : "#fff7dc";
+        ctx.fillStyle = light ? "#d97706" : "#fff7dc";
         ctx.beginPath();
         ctx.arc(r.x, r.y, 1.8, 0, Math.PI * 2);
         ctx.fill();
@@ -835,7 +874,7 @@ export function createSeasonalController({ getMode }) {
               y: sp.y,
               vx: Math.cos(a) * spd,
               vy: Math.sin(a) * spd,
-              color: light ? "#c25e00" : "#fff4cc",
+              color: light ? "#f59e0b" : "#fff4cc",
               life: 0.16 + Math.random() * 0.14,
               age: 0,
               drag: 3.4,
@@ -869,9 +908,9 @@ export function createSeasonalController({ getMode }) {
           ctx.beginPath();
           ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
           ctx.fill();
-          if (!light && lifeFrac < 0.6) {
-            ctx.globalAlpha = alpha * 0.85;
-            ctx.fillStyle = "#ffffff";
+          if (lifeFrac < 0.6) {
+            ctx.globalAlpha = alpha * (light ? 0.75 : 0.85);
+            ctx.fillStyle = light ? "#fffdf7" : "#ffffff";
             ctx.beginPath();
             ctx.arc(sp.x, sp.y, sp.size * 0.48, 0, Math.PI * 2);
             ctx.fill();

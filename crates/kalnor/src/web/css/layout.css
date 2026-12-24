@@ -185,7 +185,7 @@
 
 .am-theme-wahl { display: flex; align-items: center; gap: 6px; }
 .am-theme-wahl select { min-width: 0; flex: 1 1 auto; }
-.am-theme-wahl button, .ein-theme-wahl button { flex: 0 0 38px; width: 38px; min-width: 38px; padding: 0; }
+.am-theme-wahl button, .ein-theme-wahl button { flex: 0 0 var(--ctl-lg); width: var(--ctl-lg); min-width: var(--ctl-lg); height: var(--ctl-lg); min-height: var(--ctl-lg); padding: 0; }
 .ein-theme-wahl { display: flex; align-items: center; gap: 8px; }
 .ein-theme-wahl select { min-width: 0; flex: 1 1 auto; }
 .theme-mode svg { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
