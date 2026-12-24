@@ -143,34 +143,34 @@ pub(super) fn iso_datum_gueltig(text: &str) -> bool {
 #[must_use]
 pub fn validiere_frontmatter(fm: &BTreeMap<String, String>) -> Vec<String> {
     if fm.is_empty() {
-        return vec!["kein Frontmatter".to_owned()];
+        return vec!["missing frontmatter".to_owned()];
     }
     let mut errs = Vec::new();
     for feld in PFLICHTFELDER {
         if fm.get(feld).is_none_or(String::is_empty) {
-            errs.push(format!("Pflichtfeld fehlt: {feld}"));
+            errs.push(format!("missing required field: {feld}"));
         }
     }
     if let Some(t) = fm.get("type").filter(|v| !v.is_empty())
         && !ERLAUBTE_TYPEN.contains(&t.as_str())
     {
-        errs.push(format!("type ungueltig: {t}"));
+        errs.push(format!("invalid type: {t}"));
     }
     if let Some(s) = fm.get("status").filter(|v| !v.is_empty())
         && !ERLAUBTE_STATUS.contains(&s.as_str())
     {
-        errs.push(format!("status ungueltig: {s}"));
+        errs.push(format!("invalid status: {s}"));
     }
     if let Some(p) = fm.get("projekt").filter(|v| !v.is_empty())
         && !gueltiges_projekt(p)
     {
-        errs.push(format!("projekt ungueltig: {p}"));
+        errs.push(format!("invalid project: {p}"));
     }
     for feld in ["created", "updated", "stale_after"] {
         if let Some(d) = fm.get(feld).filter(|v| !v.is_empty())
             && !iso_datum_gueltig(d)
         {
-            errs.push(format!("{feld} kein gueltiges Datum: {d}"));
+            errs.push(format!("{feld} is not a valid date: {d}"));
         }
     }
     errs

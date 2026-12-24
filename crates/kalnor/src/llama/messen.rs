@@ -152,11 +152,11 @@ fn chunked_dekodieren(roh: &[u8]) -> Result<Vec<u8>, String> {
         let ende = rest
             .windows(2)
             .position(|w| w == b"\r\n")
-            .ok_or_else(|| "Chunk-Kopf unvollständig".to_owned())?;
+            .ok_or_else(|| "Incomplete chunk header".to_owned())?;
         let kopf =
-            std::str::from_utf8(&rest[..ende]).map_err(|_| "Chunk-Kopf ungültig".to_owned())?;
+            std::str::from_utf8(&rest[..ende]).map_err(|_| "Invalid chunk header".to_owned())?;
         let groesse = usize::from_str_radix(kopf.split(';').next().unwrap_or("").trim(), 16)
-            .map_err(|_| "Chunk-Größe ungültig".to_owned())?;
+            .map_err(|_| "Invalid chunk size".to_owned())?;
         rest = &rest[ende + 2..];
         if groesse == 0 {
             return Ok(aus);
@@ -166,7 +166,7 @@ fn chunked_dekodieren(roh: &[u8]) -> Result<Vec<u8>, String> {
         if mit_ende.is_none_or(|n| rest.len() < n)
             || gesamt.is_none_or(|g| g > ANTWORT_GRENZE as usize)
         {
-            return Err("Chunk unvollständig".to_owned());
+            return Err("Incomplete chunk".to_owned());
         }
         aus.extend_from_slice(&rest[..groesse]);
         rest = &rest[groesse + 2..];
@@ -192,7 +192,7 @@ fn http_post(
     loopback_url_pruefen(url).map_err(|e| e.to_string())?;
     let rest = url
         .strip_prefix("http://")
-        .ok_or_else(|| "nur http auf Loopback".to_owned())?;
+        .ok_or_else(|| "only http on loopback allowed".to_owned())?;
     let (authority, pfad) = rest
         .split_once('/')
         .map_or((rest, "/".to_owned()), |(a, p)| (a, format!("/{p}")));
@@ -205,7 +205,7 @@ fn http_post(
         .to_socket_addrs()
         .map_err(|f| f.to_string())?
         .next()
-        .ok_or_else(|| "Adresse nicht auflösbar".to_owned())?;
+        .ok_or_else(|| "Address could not be resolved".to_owned())?;
     let verbinden = Duration::from_secs(5).min(ende.saturating_duration_since(Instant::now()));
     let mut strom = TcpStream::connect_timeout(&ziel, verbinden.max(Duration::from_millis(1)))
         .map_err(|f| f.to_string())?;
@@ -249,7 +249,7 @@ fn lese_http_antwort(strom: &TcpStream, ende: Instant) -> Result<Vec<u8>, String
             Ok(n) => {
                 roh.extend_from_slice(&puffer[..n]);
                 if roh.len() as u64 > ANTWORT_GRENZE {
-                    return Err("Antwort zu groß".to_owned());
+                    return Err("Response too large".to_owned());
                 }
             }
             Err(f)
@@ -270,14 +270,14 @@ fn parse_http_json_antwort(roh: &[u8]) -> Result<Value, String> {
     let trenner = roh
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
-        .ok_or_else(|| "Antwort unvollständig".to_owned())?;
+        .ok_or_else(|| "Incomplete response".to_owned())?;
     let kopf = String::from_utf8_lossy(&roh[..trenner]).into_owned();
     let mut zeilen = kopf.lines();
     let status: u16 = zeilen
         .next()
         .and_then(|z| z.split_whitespace().nth(1))
         .and_then(|z| z.parse().ok())
-        .ok_or_else(|| "Statuszeile ungültig".to_owned())?;
+        .ok_or_else(|| "Invalid status line".to_owned())?;
     let chunked = zeilen.any(|z| {
         let z = z.to_ascii_lowercase();
         z.starts_with("transfer-encoding:") && z.contains("chunked")
@@ -343,7 +343,7 @@ fn post_json(url: &str, koerper: &Value, steuerung: &Steuerung) -> Result<Value,
                 }
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                return Err("Anfrage abgebrochen".to_owned());
+                return Err("Request cancelled".to_owned());
             }
         }
     }
@@ -482,7 +482,7 @@ fn ollama_geladen(origin: &str, modell: &str) -> Result<bool, String> {
     let liste = wert
         .get("models")
         .and_then(Value::as_array)
-        .ok_or_else(|| "/api/ps: Antwort ohne models".to_owned())?;
+        .ok_or_else(|| "/api/ps: response missing models".to_owned())?;
     Ok(liste.iter().any(|m| {
         m.get("name").and_then(Value::as_str) == Some(modell)
             || m.get("model").and_then(Value::as_str) == Some(modell)
@@ -501,7 +501,7 @@ fn ollama_entladen(origin: &str, modell: &str) -> Result<(), String> {
         30
     };
     let ende = Instant::now() + Duration::from_secs(frist);
-    let mut letzter = String::from("Modell weiterhin geladen");
+    let mut letzter = String::from("Model still loaded");
     loop {
         match post_roh(
             &format!("{origin}/api/generate"),
@@ -510,13 +510,13 @@ fn ollama_entladen(origin: &str, modell: &str) -> Result<(), String> {
         ) {
             Ok(_) => match ollama_geladen(origin, modell) {
                 Ok(false) => return Ok(()),
-                Ok(true) => "Modell weiterhin geladen".clone_into(&mut letzter),
-                Err(f) => letzter = format!("Zustand unbekannt ({f})"),
+                Ok(true) => "Model still loaded".clone_into(&mut letzter),
+                Err(f) => letzter = format!("Unknown state ({f})"),
             },
             Err(f) => letzter = f,
         }
         if Instant::now() >= ende {
-            return Err(format!("Ollama-Modell {modell} nicht entladen: {letzter}"));
+            return Err(format!("Ollama model {modell} not unloaded: {letzter}"));
         }
         std::thread::sleep(Duration::from_secs(1));
     }
@@ -613,7 +613,7 @@ fn messen_server(
     ergebnis.median_gen_tps = median_zeile(&ergebnis.runs, |m| m.gen_tps);
     // Zustand wie vorgefunden hinterlassen, damit der naechste Server das VRAM hat.
     if selbst_gestartet && let Err(f) = lauf::stop(&server.name) {
-        bereinigung.push(format!("Server {} nicht angehalten: {f}", server.name));
+        bereinigung.push(format!("Server {} not stopped: {f}", server.name));
     }
     if ollama_selbst_geladen && let Err(f) = ollama_entladen(&origin, &modell) {
         bereinigung.push(f);
@@ -621,8 +621,8 @@ fn messen_server(
     if !bereinigung.is_empty() {
         let text = bereinigung.join("; ");
         ergebnis.hinweis = Some(match ergebnis.hinweis.take() {
-            Some(h) => format!("{h}; Aufräumen: {text}"),
-            None => format!("Aufräumen fehlgeschlagen: {text}"),
+            Some(h) => format!("{h}; cleanup: {text}"),
+            None => format!("Cleanup failed: {text}"),
         });
         ergebnis.bereinigung = Some(text);
     }
@@ -640,7 +640,7 @@ fn server_vorbereiten(
     if verwaltet {
         if !verwaltet_passt(server, modell) {
             return Err(format!(
-                "übersprungen: Server {} ist für {} konfiguriert, nicht für {modell}",
+                "skipped: server {} is configured for {}, not {modell}",
                 server.name,
                 server.managed.as_ref().map_or("", |m| m.model.as_str())
             ));
@@ -665,7 +665,7 @@ fn server_vorbereiten(
             Err(f) => {
                 // Zustand unbekannt: nichts entladen, aber melden.
                 bereinigung.push(format!(
-                    "Ollama-Zustand unbekannt, Modell wird nicht automatisch entladen ({f})"
+                    "Ollama state unknown, model will not be auto-unloaded ({f})"
                 ));
                 Ok((false, false, None))
             }
@@ -719,7 +719,7 @@ pub fn messen(
     steuerung: &Steuerung,
 ) -> Result<(Hardware, Vec<Ergebnis>), Fehler> {
     if auftrag.model.is_empty() || auftrag.model.starts_with('-') {
-        return Err(bedienung("local bench: --model ungültig"));
+        return Err(bedienung("local bench: invalid --model"));
     }
     if !(1..=100_000).contains(&auftrag.prompt_tokens)
         || !(1..=8192).contains(&auftrag.gen_tokens)
@@ -738,7 +738,7 @@ pub fn messen(
     }
     if namen.len() > MAX_SERVER {
         return Err(bedienung(format!(
-            "local bench: höchstens {MAX_SERVER} Server je Messung"
+            "local bench: at most {MAX_SERVER} servers per benchmark"
         )));
     }
     let ausgewaehlt: Vec<Server> = if namen.is_empty() {
@@ -754,7 +754,7 @@ pub fn messen(
             let server = alle.iter().find(|s| &s.name == name).ok_or_else(|| {
                 Fehler::Llama(
                     super::Kategorie::ServerUnbekannt,
-                    format!("local bench: Server {name} unbekannt"),
+                    format!("local bench: unknown server {name}"),
                 )
             })?;
             liste.push(server.clone());
@@ -763,7 +763,7 @@ pub fn messen(
     };
     if ausgewaehlt.is_empty() {
         return Err(bedienung(
-            "local bench: kein passender Server (Ollama oder verwaltet)",
+            "local bench: no matching server (Ollama or managed)",
         ));
     }
     let gpu = ausgewaehlt
@@ -786,7 +786,7 @@ pub fn messen(
         let zusatz = if aufraeumen.is_empty() {
             String::new()
         } else {
-            format!("; Aufräumen fehlgeschlagen: {}", aufraeumen.join("; "))
+            format!("; cleanup failed: {}", aufraeumen.join("; "))
         };
         let kategorie = if grund == "abgebrochen" {
             super::Kategorie::Abgebrochen
@@ -795,7 +795,7 @@ pub fn messen(
         };
         return Err(Fehler::Llama(
             kategorie,
-            format!("local bench: Messung {grund}; keine Ergebnisse gespeichert{zusatz}"),
+            format!("local bench: benchmark {grund}; no results saved{zusatz}"),
         ));
     }
     let pfad = konfig::daten_verzeichnis()?.join(DATEI);
@@ -828,7 +828,7 @@ fn tps(w: Option<f64>) -> String {
 pub fn tabelle(hw: &Hardware, ergebnisse: &[Ergebnis]) -> String {
     use crate::terminal::terminal_sicher_zeile as sicher;
     let mut text = format!("Hardware: {}\n", sicher(&hw.kennung()));
-    text.push_str("Server          Prompt t/s   Gen t/s  Lade s   VRAM vor/nach MiB  Läufe\n");
+    text.push_str("Server          Prompt t/s   Gen t/s  Load s   VRAM pre/post MiB  Runs\n");
     for e in ergebnisse {
         if let Some(h) = &e.hinweis
             && e.runs.is_empty()
@@ -849,7 +849,7 @@ pub fn tabelle(hw: &Hardware, ergebnisse: &[Ergebnis]) -> String {
         ));
         for (i, m) in e.runs.iter().enumerate() {
             text.push_str(&format!(
-                "    Lauf {}{}: Prompt {} Tokens {} t/s, Generierung {} Tokens {} t/s ({})\n",
+                "    Run {}{}: prompt {} tokens {} t/s, generation {} tokens {} t/s ({})\n",
                 i + 1,
                 if m.kalt { " (Kaltstart)" } else { "" },
                 m.prompt_n,
@@ -860,7 +860,7 @@ pub fn tabelle(hw: &Hardware, ergebnisse: &[Ergebnis]) -> String {
             ));
         }
         if let Some(h) = &e.hinweis {
-            text.push_str(&format!("    Hinweis: {}\n", sicher(h)));
+            text.push_str(&format!("    Note: {}\n", sicher(h)));
         }
     }
     text

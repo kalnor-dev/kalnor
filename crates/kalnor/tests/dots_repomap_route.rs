@@ -196,7 +196,7 @@ fn cli_tasks_dag_ready_claim_konflikt_zyklus_traversal_und_json() {
         .unwrap();
     assert_eq!(cyc.status.code(), Some(1));
     let cyc_err = String::from_utf8_lossy(&cyc.stderr);
-    assert!(cyc_err.contains("Abhängigkeitszyklus"), "{cyc_err}");
+    assert!(cyc_err.contains("Dependency cycle"), "{cyc_err}");
 }
 
 #[test]

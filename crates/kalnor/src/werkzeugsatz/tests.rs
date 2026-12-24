@@ -54,7 +54,7 @@ fn netz_des_laufs_zaehlt_mit() {
     let privat = [("mail", e(true, false, false))];
     assert!(trifecta_pruefen(LOKAL, &privat, false, false).is_ok());
     let t = text(trifecta_pruefen(LOKAL, &privat, true, false));
-    assert!(t.contains("Netz des Laufs"), "{t}");
+    assert!(t.contains("run network"), "{t}");
     // Ohne privaten Server ist ein Netz allein harmlos.
     let nichts = [("doku", e(false, false, false))];
     assert!(trifecta_pruefen(LOKAL, &nichts, true, false).is_ok());
@@ -156,7 +156,7 @@ fn mcp_ergebnis_text_fehler_und_grenze() {
     );
     assert_eq!(
         r.inhalt,
-        "a\n[image (image/png) nicht angezeigt: Bild nicht an test uebergeben]"
+        "a\n[image (image/png) not shown: Bild nicht an test uebergeben]"
     );
     assert!(bilder.is_empty());
     let (r, _) = mcp_ergebnis(
@@ -166,7 +166,7 @@ fn mcp_ergebnis_text_fehler_und_grenze() {
     assert_eq!(r.fehler.as_deref(), Some("kaputt"));
     let gross = "x".repeat(DATEI_GRENZE + 10);
     let (r, _) = mcp_ergebnis(&json!({"content":[{"type":"text","text":gross}]}), &mut nie);
-    assert!(r.inhalt.len() < DATEI_GRENZE + 100 && r.inhalt.ends_with("gekürzt]"));
+    assert!(r.inhalt.len() < DATEI_GRENZE + 100 && r.inhalt.ends_with("truncated to 256 KiB]"));
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn gateway_reicht_ein_gueltiges_bild_durch() {
     assert_eq!(bilder.len(), 1);
     assert_eq!((bilder[0].nr, bilder[0].mime), (1, "image/png"));
     assert_eq!(bilder[0].daten, PNG);
-    assert!(r.inhalt.contains("Bild 1 (image/png"), "{}", r.inhalt);
+    assert!(r.inhalt.contains("Image 1 (image/png"), "{}", r.inhalt);
     assert!(!r.inhalt.contains(&b64(PNG)), "kein base64 im Text");
     let (_, bilder) = bildergebnis(&satz, "image/png", &b64(PNG));
     assert_eq!(bilder[0].nr, 2, "Nummern zaehlen je Lauf weiter");
@@ -188,7 +188,7 @@ fn klasse_external_und_provider_pfad_bekommen_platzhalter() {
     let (r, bilder) = bildergebnis(&extern_gateway, "image/png", &b64(PNG));
     assert!(bilder.is_empty());
     assert!(
-        r.inhalt.contains("Bild nicht an external uebergeben"),
+        r.inhalt.contains("Image not passed to external"),
         "{}",
         r.inhalt
     );
@@ -196,7 +196,7 @@ fn klasse_external_und_provider_pfad_bekommen_platzhalter() {
     let (r, bilder) = bildergebnis(&provider, "image/png", &b64(PNG));
     assert!(bilder.is_empty());
     assert!(
-        r.inhalt.contains("Bild nicht an local uebergeben"),
+        r.inhalt.contains("Image not passed to local"),
         "{}",
         r.inhalt
     );
@@ -210,11 +210,11 @@ fn grenzen_typ_inhalt_groesse_und_anzahl() {
         assert!(bilder.is_empty(), "{mime}");
         r.inhalt
     };
-    assert!(grund("image/gif", &b64(b"GIF89a")).contains("Medientyp nicht erlaubt"));
-    assert!(grund("image/svg+xml", &b64(b"<svg/>")).contains("Medientyp nicht erlaubt"));
-    assert!(grund("image/png", "%%%").contains("kein gueltiges base64"));
-    assert!(grund("image/png", &b64(b"<html>")).contains("Inhalt passt nicht"));
-    assert!(grund("image/jpeg", &b64(PNG)).contains("Inhalt passt nicht"));
+    assert!(grund("image/gif", &b64(b"GIF89a")).contains("Media type not allowed"));
+    assert!(grund("image/svg+xml", &b64(b"<svg/>")).contains("Media type not allowed"));
+    assert!(grund("image/png", "%%%").contains("not valid base64"));
+    assert!(grund("image/png", &b64(b"<html>")).contains("does not match media type"));
+    assert!(grund("image/jpeg", &b64(PNG)).contains("does not match media type"));
     // Genau 5 MiB geht, ein Byte mehr nicht.
     let mut gross = PNG.to_vec();
     gross.resize(BILD_MAX_BYTES, 0);
@@ -227,7 +227,7 @@ fn grenzen_typ_inhalt_groesse_und_anzahl() {
         let (_, bilder) = bildergebnis(&satz, "image/png", &b64(PNG));
         assert_eq!(bilder.len(), 1);
     }
-    assert!(grund("image/png", &b64(PNG)).contains("mehr als 20 Bilder"));
+    assert!(grund("image/png", &b64(PNG)).contains("more than 20 images"));
 }
 
 #[test]
@@ -448,7 +448,7 @@ fn skill_index_kuerzt_beschreibung() {
     );
     assert!(r.fehler.is_some());
     let r = satz.ausfuehren("load_skill", &json!({"name":"nicht-gewaehlt"}), &abbruch);
-    assert!(r.fehler.unwrap().contains("nicht verfügbar"));
+    assert!(r.fehler.unwrap().contains("not available"));
 }
 
 #[test]

@@ -188,8 +188,8 @@ pub fn ordner_absichern(ordner: &Path, umfang_konfig: bool) -> Result<Option<Rep
     let uid = eigene_uid();
     if st.st_uid != uid {
         return Err(Fehler::Bedienung(format!(
-            "{} gehört nicht dem aktuellen Benutzer (UID {}); Abbruch. Ordner prüfen oder \
-             KALNOR_DATA/KALNOR_CONFIG auf einen eigenen Ordner setzen",
+            "{} is not owned by the current user (UID {}); aborting. Check directory or \
+             point KALNOR_DATA/KALNOR_CONFIG to your own directory",
             ordner.display(),
             st.st_uid
         )));
@@ -198,10 +198,7 @@ pub fn ordner_absichern(ordner: &Path, umfang_konfig: bool) -> Result<Option<Rep
         return Ok(Some(Reparatur { angepasst: 0 }));
     }
     if fchmod(&fd, Mode::from_raw_mode(0o700)).is_err() {
-        eprintln!(
-            "Warnung: Rechte von {} konnten nicht gesetzt werden",
-            ordner.display()
-        );
+        eprintln!("Warning: could not set permissions on {}", ordner.display());
         return Ok(Some(Reparatur { angepasst: 0 }));
     }
     // Wirkt das chmod nicht (CIFS noperm), nicht absteigen und nicht melden.
@@ -223,7 +220,7 @@ pub fn ordner_absichern(ordner: &Path, umfang_konfig: bool) -> Result<Option<Rep
     lauf.absteigen(&fd, 0, true);
     if lauf.warnungen > 0 {
         eprintln!(
-            "Warnung: {} Einträge in {} konnten nicht angepasst werden",
+            "Warning: could not update permissions for {} entries in {}",
             lauf.warnungen,
             ordner.display()
         );
@@ -251,7 +248,7 @@ pub fn start_pruefung() -> Result<(), Fehler> {
             && angepasst > 0
         {
             eprintln!(
-                "Hinweis: Rechte von {} waren zu offen; auf Nur-Besitzer gesetzt ({angepasst} Einträge).",
+                "Note: permissions on {} were too open; restricted to owner-only ({angepasst} entries).",
                 pfad.display()
             );
         }
@@ -409,7 +406,7 @@ mod tests {
         }
         let fehler = ordner_absichern(Path::new("/proc/1"), false).unwrap_err();
         assert_eq!(fehler.exit_code(), 2, "{fehler}");
-        assert!(fehler.to_string().contains("gehört nicht"));
+        assert!(fehler.to_string().contains("not owned"));
         let temp = tempfile::tempdir().unwrap();
         let link = temp.path().join("fremd");
         symlink("/proc/1", &link).unwrap();

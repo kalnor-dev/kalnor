@@ -76,12 +76,12 @@ struct Leser<R: Read + Seek> {
 impl<R: Read + Seek> Leser<R> {
     fn lesen<const N: usize>(&mut self) -> Result<[u8; N], String> {
         if self.pos + N as u64 > self.laenge {
-            return Err("Datei abgeschnitten".to_owned());
+            return Err("File truncated".to_owned());
         }
         let mut puffer = [0u8; N];
         self.r
             .read_exact(&mut puffer)
-            .map_err(|fehler| format!("Lesefehler: {fehler}"))?;
+            .map_err(|fehler| format!("Read error: {fehler}"))?;
         self.pos += N as u64;
         Ok(puffer)
     }
@@ -99,22 +99,22 @@ impl<R: Read + Seek> Leser<R> {
             .pos
             .checked_add(n)
             .filter(|ziel| *ziel <= self.laenge)
-            .ok_or_else(|| "Datei abgeschnitten".to_owned())?;
+            .ok_or_else(|| "File truncated".to_owned())?;
         if ziel > MAX_KOPF_BYTES {
-            return Err("Kopf größer als das Budget".to_owned());
+            return Err("Header exceeds budget".to_owned());
         }
         if n <= 4096 {
             // Kleine Spruenge ueber den Lesepuffer: kein Systemaufruf je Element.
             let mut puffer = [0u8; 4096];
             self.r
                 .read_exact(&mut puffer[..n as usize])
-                .map_err(|fehler| format!("Lesefehler: {fehler}"))?;
+                .map_err(|fehler| format!("Read error: {fehler}"))?;
             self.pos = ziel;
             return Ok(());
         }
         self.r
             .seek(SeekFrom::Start(ziel))
-            .map_err(|fehler| format!("Suchfehler: {fehler}"))?;
+            .map_err(|fehler| format!("Seek error: {fehler}"))?;
         self.pos = ziel;
         Ok(())
     }
@@ -123,17 +123,17 @@ impl<R: Read + Seek> Leser<R> {
         let n = self.u64()?;
         if behalten && n <= MAX_TEXT_BEHALTEN {
             if self.pos + n > self.laenge {
-                return Err("Datei abgeschnitten".to_owned());
+                return Err("File truncated".to_owned());
             }
             let mut bytes = vec![0u8; n as usize];
             self.r
                 .read_exact(&mut bytes)
-                .map_err(|fehler| format!("Lesefehler: {fehler}"))?;
+                .map_err(|fehler| format!("Read error: {fehler}"))?;
             self.pos += n;
             return Ok(Some(String::from_utf8_lossy(&bytes).into_owned()));
         }
         if n > MAX_TEXT_UEBERSPRINGEN {
-            return Err("Text im Kopf zu lang".to_owned());
+            return Err("Header string too long".to_owned());
         }
         self.ueberspringen(n)?;
         Ok(None)
@@ -215,13 +215,11 @@ pub fn lesen<R: Read + Seek>(quelle: R, laenge: u64) -> Result<GgufInfo, String>
         pos: 0,
     };
     if &l.lesen::<4>()? != MAGIC {
-        return Err("keine GGUF-Datei (Magic fehlt)".to_owned());
+        return Err("not a GGUF file (missing magic)".to_owned());
     }
     let version = l.u32()?;
     if !(2..=3).contains(&version) {
-        return Err(format!(
-            "GGUF-Version {version} nicht unterstützt (2 und 3)"
-        ));
+        return Err(format!("GGUF version {version} not supported (2 and 3)"));
     }
     let tensoren = l.u64()?;
     let anzahl = l.u64()?;
@@ -244,19 +242,19 @@ fn lese_kv_eintraege<R: Read + Seek>(
     for _ in 0..anzahl {
         let laenge_schluessel = l.u64()?;
         if laenge_schluessel == 0 || laenge_schluessel > MAX_SCHLUESSEL {
-            return Err("Schlüssellänge unplausibel".to_owned());
+            return Err("Implausible key length".to_owned());
         }
         if l.pos + laenge_schluessel > l.laenge {
-            return Err("Datei abgeschnitten".to_owned());
+            return Err("File truncated".to_owned());
         }
         let mut bytes = vec![0u8; laenge_schluessel as usize];
         l.r.read_exact(&mut bytes)
-            .map_err(|fehler| format!("Lesefehler: {fehler}"))?;
+            .map_err(|fehler| format!("Read error: {fehler}"))?;
         l.pos += laenge_schluessel;
         let schluessel = String::from_utf8_lossy(&bytes).into_owned();
         let typ = l.u32()?;
         if l.pos > MAX_KOPF_BYTES {
-            return Err("Kopf größer als das Budget".to_owned());
+            return Err("Header exceeds budget".to_owned());
         }
         let behalten = relevant(&schluessel);
         match typ {
@@ -270,11 +268,11 @@ fn lese_kv_eintraege<R: Read + Seek>(
                 let elem = l.u32()?;
                 let n = l.u64()?;
                 if n > MAX_ARRAY {
-                    return Err("Array im Kopf zu groß".to_owned());
+                    return Err("Header array too large".to_owned());
                 }
                 besucht = besucht.saturating_add(n);
                 if besucht > MAX_ELEMENTE {
-                    return Err("Kopf überschreitet das Elementbudget".to_owned());
+                    return Err("Header exceeds element budget".to_owned());
                 }
                 match elem {
                     8 => {
@@ -282,13 +280,13 @@ fn lese_kv_eintraege<R: Read + Seek>(
                             l.text(false)?;
                         }
                     }
-                    9 => return Err("verschachtelte Arrays nicht unterstützt".to_owned()),
+                    9 => return Err("nested arrays not supported".to_owned()),
                     andere => {
                         let groesse = typ_groesse(andere)
                             .ok_or_else(|| format!("unbekannter Elementtyp {andere}"))?;
                         let gesamt = n
                             .checked_mul(groesse)
-                            .ok_or_else(|| "Array zu groß".to_owned())?;
+                            .ok_or_else(|| "Array too large".to_owned())?;
                         l.ueberspringen(gesamt)?;
                     }
                 }
@@ -330,9 +328,9 @@ fn baue_gguf_info(
                 && a.chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
         })
-        .ok_or_else(|| "general.architecture fehlt".to_owned())?;
+        .ok_or_else(|| "missing general.architecture".to_owned())?;
     let arch_zahl = |ende: &str| zahl_von(&format!("{architektur}.{ende}"));
-    let schichten = arch_zahl("block_count").ok_or_else(|| "block_count fehlt".to_owned())?;
+    let schichten = arch_zahl("block_count").ok_or_else(|| "missing block_count".to_owned())?;
     if schichten == 0 || schichten > MAX_SCHICHTEN {
         return Err(format!("Schichtenzahl {schichten} unplausibel"));
     }
@@ -373,12 +371,12 @@ fn baue_gguf_info(
 /// oder kein gueltiger GGUF-Kopf ist.
 pub fn datei_lesen(pfad: &std::path::Path) -> Result<GgufInfo, String> {
     let datei = std::fs::File::open(pfad)
-        .map_err(|fehler| format!("{} nicht lesbar: {fehler}", pfad.display()))?;
+        .map_err(|fehler| format!("{} unreadable: {fehler}", pfad.display()))?;
     let meta = datei
         .metadata()
         .map_err(|fehler| format!("{}: {fehler}", pfad.display()))?;
     if !meta.is_file() {
-        return Err(format!("{} ist keine Datei", pfad.display()));
+        return Err(format!("{} is not a file", pfad.display()));
     }
     lesen(std::io::BufReader::new(datei), meta.len())
 }
@@ -581,7 +579,7 @@ mod tests {
             assert!(lies(&gut[..n]).is_err(), "Abschnitt {n}");
         }
         assert!(lies(b"GGUX").is_err());
-        assert!(lies(&kopf(1, &[])).unwrap_err().contains("Version"));
+        assert!(lies(&kopf(1, &[])).unwrap_err().contains("version"));
         assert!(lies(&kopf(9, &[])).is_err());
         assert!(lies(&kopf(3, &[])).unwrap_err().contains("architecture"));
         // Zufallsmuell hinter dem Magic.
@@ -610,7 +608,7 @@ mod tests {
         // Array jenseits der Grenze.
         let n = b.len();
         b[n - 8..].copy_from_slice(&(MAX_ARRAY + 1).to_le_bytes());
-        assert!(lies(&b).unwrap_err().contains("zu groß"));
+        assert!(lies(&b).unwrap_err().contains("too large"));
         // Ueberlanger Text.
         let mut b = kopf(3, &[]);
         b[16..24].copy_from_slice(&1u64.to_le_bytes());
@@ -652,7 +650,7 @@ mod tests {
         let start = std::time::Instant::now();
         // Ueber dem Elementbudget: sofort abgelehnt, ohne die Elemente zu durchlaufen.
         let fehler = lies(&leere_strings(3_000_000)).unwrap_err();
-        assert!(fehler.contains("Elementbudget"), "{fehler}");
+        assert!(fehler.contains("element budget"), "{fehler}");
         // Mehrere Arrays zaehlen zusammen.
         let mut b = kopf(3, &[]);
         b[16..24].copy_from_slice(&2u64.to_le_bytes());
@@ -664,7 +662,7 @@ mod tests {
             b.extend(1_500_000u64.to_le_bytes());
             b.resize(b.len() + 4 * 1_500_000, 0);
         }
-        assert!(lies(&b).unwrap_err().contains("Elementbudget"));
+        assert!(lies(&b).unwrap_err().contains("element budget"));
         // Innerhalb des Budgets bleibt es schnell (gepufferte Spruenge).
         let ok = lies(&leere_strings(1_000_000));
         assert!(ok.unwrap_err().contains("architecture"));

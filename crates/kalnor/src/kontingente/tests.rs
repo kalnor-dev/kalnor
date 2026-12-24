@@ -405,7 +405,7 @@ fn uebergrosse_guthabenwerte_werden_abgelehnt() {
     );
     let err = super::balance::fetch_service_balance_at("fal", &base, "fal-fake-key").unwrap_err();
     server.join().expect("server");
-    assert_eq!(err, "Balance-Antwort ungueltig");
+    assert_eq!(err, "Invalid balance response");
 
     let (base, server) = fake_service(
         "/v3/account/balance",
@@ -416,7 +416,7 @@ fn uebergrosse_guthabenwerte_werden_abgelehnt() {
     let err =
         super::balance::fetch_service_balance_at("tripo3d", &base, "tripo-fake-key").unwrap_err();
     server.join().expect("server");
-    assert_eq!(err, "Balance-Antwort ungueltig");
+    assert_eq!(err, "Invalid balance response");
 }
 
 #[test]

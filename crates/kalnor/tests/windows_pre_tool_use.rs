@@ -39,7 +39,7 @@ fn pre_tool_use_blocks_without_running_tools_or_touching_files() {
         let output = child.wait_with_output().unwrap();
         assert_eq!(output.status.code(), Some(2));
         assert!(output.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&output.stderr).starts_with("BLOCKIERT:"));
+        assert!(String::from_utf8_lossy(&output.stderr).starts_with("BLOCKED:"));
         assert_eq!(std::fs::read(&sentinel).unwrap(), b"original");
         assert_eq!(home.path().read_dir().unwrap().count(), 1);
     }

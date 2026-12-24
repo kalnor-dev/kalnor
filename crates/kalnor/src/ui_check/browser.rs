@@ -118,12 +118,12 @@ pub fn pruefe_loopback_url(url: &str) -> Result<(), Fehler> {
         .map_err(|err| Fehler::Bedienung(format!("ui-check: {err}: {sauber}")))?;
     if auth.scheme != "http" {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: nur Loopback-http:// erlaubt, abgelehnt: {sauber}"
+            "ui-check: only loopback http:// allowed, rejected: {sauber}"
         )));
     }
     if !kalnor_security::net::is_loopback_host(&auth.host) {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: nur Loopback-Ziele (127.0.0.1, localhost, [::1]) erlaubt, nicht `{}`",
+            "ui-check: only loopback targets (127.0.0.1, localhost, [::1]) allowed, not `{}`",
             auth.host
         )));
     }
@@ -143,11 +143,11 @@ pub fn pruefen(
 ) -> Result<BrowserErgebnis, Fehler> {
     pruefe_loopback_url(base_url)?;
     let node_bin = finde_node().ok_or_else(|| {
-        Fehler::Bedienung("ui-check: `node` wurde nicht gefunden (benoetigt Node >= 22)".to_owned())
+        Fehler::Bedienung("ui-check: `node` not found (requires Node >= 22)".to_owned())
     })?;
     let chrome_bin = finde_chrome().ok_or_else(|| {
         Fehler::Bedienung(
-            "ui-check: kein Chrome/Chromium gefunden (KALNOR_CHROME_BIN, Playwright cache oder /usr/bin/google-chrome-stable)".to_owned(),
+            "ui-check: no Chrome/Chromium found (KALNOR_CHROME_BIN, Playwright cache, or /usr/bin/google-chrome-stable)".to_owned(),
         )
     })?;
 
@@ -246,8 +246,7 @@ fn fuehre_cdp_skript_aus(
                         let _ = kind.kill();
                         let _ = kind.wait();
                         break Err(Fehler::Bedienung(
-                            "ui-check: Browser-Audit nach 60s wegen Zeitueberschreitung abgebrochen"
-                                .to_owned(),
+                            "ui-check: browser audit aborted after 60s timeout".to_owned(),
                         ));
                     }
                     std::thread::sleep(Duration::from_millis(50));

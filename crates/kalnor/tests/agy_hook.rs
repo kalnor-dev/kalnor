@@ -82,7 +82,7 @@ fn agy_antwortet_bis_zum_leselimit_und_sperrt_darueber() {
         let erwartet = if groesse <= LIMIT {
             json!({})
         } else {
-            json!({"decision": "deny", "reason": "Antigravity-Hook-Eingabe ueberschreitet 1 MiB"})
+            json!({"decision": "deny", "reason": "Antigravity hook input exceeds 1 MiB"})
         };
         assert_eq!(aufruf(&input), erwartet);
     }

@@ -113,7 +113,7 @@ fn index_lehnt_ueberlappende_wurzeln_und_verlinkte_ziele_vor_erster_aenderung_ab
     );
     let ueberlappt = aufruf(&konfig, &["wissen", "index"]);
     assert!(!ueberlappt.status.success());
-    assert!(String::from_utf8_lossy(&ueberlappt.stderr).contains("ueberlappen"));
+    assert!(String::from_utf8_lossy(&ueberlappt.stderr).contains("overlap"));
     assert!(!public.join("INDEX.md").exists());
 
     index_quellen(
@@ -129,7 +129,7 @@ fn index_lehnt_ueberlappende_wurzeln_und_verlinkte_ziele_vor_erster_aenderung_ab
     fs::hard_link(&aussen, work.join("INDEX.md")).unwrap();
     let verlinkt = aufruf(&konfig, &["wissen", "index"]);
     assert!(!verlinkt.status.success());
-    assert!(String::from_utf8_lossy(&verlinkt.stderr).contains("INDEX nicht sicher lesbar"));
+    assert!(String::from_utf8_lossy(&verlinkt.stderr).contains("INDEX not safely readable"));
     assert!(!public.join("INDEX.md").exists());
     assert_eq!(fs::read_to_string(aussen).unwrap(), "Synthetischer Bestand");
 }
@@ -163,7 +163,9 @@ fn gemeinsamer_legacy_index_verlangt_drei_sichere_schreibfreigaben() {
         .unwrap();
     let fremd = aufruf(&konfig, &["wissen", "index"]);
     assert!(!fremd.status.success());
-    assert!(String::from_utf8_lossy(&fremd.stderr).contains("Quellenfreigabe nicht sicher lesbar"));
+    assert!(
+        String::from_utf8_lossy(&fremd.stderr).contains("Source authorization not safely readable")
+    );
     assert_eq!(fs::read_to_string(&ziel).unwrap(), "Legacy-Altbestand");
     eigene_acl("")
         .apply_to_tree(&konfig.join("sources.json"), true)
@@ -171,7 +173,7 @@ fn gemeinsamer_legacy_index_verlangt_drei_sichere_schreibfreigaben() {
 
     let abweichend = aufruf(&konfig, &["wissen", "index"]);
     assert!(!abweichend.status.success());
-    assert!(String::from_utf8_lossy(&abweichend.stderr).contains("weicht ab"));
+    assert!(String::from_utf8_lossy(&abweichend.stderr).contains("differs"));
     assert_eq!(fs::read_to_string(&ziel).unwrap(), "Legacy-Altbestand");
     fs::rename(&ziel, repo.join("index-alt.md")).unwrap();
     let berichtet = json_ausgabe(aufruf(&konfig, &["wissen", "index", "--json"]));
@@ -445,14 +447,14 @@ fn check_meldet_unpruefbaren_git_index_als_fehler() {
     let fehler = aufruf(&konfig, &["wissen", "check", "--json"]);
     assert_eq!(fehler.status.code(), Some(1));
     assert!(fehler.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&fehler.stderr).contains("Pruefsumme ungueltig"));
+    assert!(String::from_utf8_lossy(&fehler.stderr).contains("invalid format or checksum"));
 
     fs::write(&pfad, &gueltig).unwrap();
     git(&quelle, &["update-index", "--split-index"]);
     let fehler = aufruf(&konfig, &["wissen", "check", "--json"]);
     assert_eq!(fehler.status.code(), Some(1));
     assert!(fehler.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&fehler.stderr).contains("Split- und Sparse-Indizes"));
+    assert!(String::from_utf8_lossy(&fehler.stderr).contains("split and sparse indexes"));
 
     let aussen = t.path().join("anderer-index");
     fs::write(&aussen, &gueltig).unwrap();
@@ -461,7 +463,7 @@ fn check_meldet_unpruefbaren_git_index_als_fehler() {
     let fehler = aufruf(&konfig, &["wissen", "check", "--json"]);
     assert_eq!(fehler.status.code(), Some(1));
     assert!(fehler.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&fehler.stderr).contains("Git-Index nicht sicher lesbar"));
+    assert!(String::from_utf8_lossy(&fehler.stderr).contains("Git index not safely readable"));
     assert_eq!(fs::read(&aussen).unwrap(), gueltig);
 }
 
@@ -477,7 +479,8 @@ fn quellenfreigabe_mit_hardlink_erlaubt_keinen_fallback() {
     assert_eq!(ausgabe.status.code(), Some(2));
     assert!(ausgabe.stdout.is_empty());
     assert!(
-        String::from_utf8_lossy(&ausgabe.stderr).contains("Quellenfreigabe nicht sicher lesbar")
+        String::from_utf8_lossy(&ausgabe.stderr)
+            .contains("Source authorization not safely readable")
     );
 }
 
@@ -510,7 +513,7 @@ fn session_start_beschraenkt_themenkarte_auf_freigegebene_scopes() {
         assert!(inhalt.contains("public: notizen 1"));
         assert!(inhalt.contains("kalnor wissen search"));
         assert!(!inhalt.contains("gesperrte-gruppe"));
-        assert!(!inhalt.contains("Voller Index"));
+        assert!(!inhalt.contains("Full index"));
     }
 
     fs::create_dir(quelle.join("work")).unwrap();
@@ -523,7 +526,7 @@ fn session_start_beschraenkt_themenkarte_auf_freigegebene_scopes() {
     assert!(
         String::from_utf8(ausgabe.stdout)
             .unwrap()
-            .contains("Voller Index")
+            .contains("Full index")
     );
     assert!(!konfig.join("daten").exists());
 }

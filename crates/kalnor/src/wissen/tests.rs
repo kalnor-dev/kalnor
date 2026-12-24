@@ -63,19 +63,19 @@ fn legacy_quellen(wurzel: &Path, work_write: bool) -> Quellen {
 fn frontmatter_und_wikilinks_regeln() {
     assert_eq!(
         validiere_frontmatter(&BTreeMap::new()),
-        vec!["kein Frontmatter"]
+        vec!["missing frontmatter"]
     );
 
     let schlecht = parse_frontmatter(
         "---\ntitle: T\ntype: falsch\nstatus: kaputt\ncreated: 2026-02-30\nupdated: 2026-11-01\nprojekt: Bad Space\n---\n",
     );
     let errs = validiere_frontmatter(&schlecht);
-    assert!(errs.iter().any(|e| e.contains("type ungueltig")));
-    assert!(errs.iter().any(|e| e.contains("status ungueltig")));
-    assert!(errs.iter().any(|e| e.contains("projekt ungueltig")));
+    assert!(errs.iter().any(|e| e.contains("invalid type")));
+    assert!(errs.iter().any(|e| e.contains("invalid status")));
+    assert!(errs.iter().any(|e| e.contains("invalid project")));
     assert!(
         errs.iter()
-            .any(|e| e.contains("created kein gueltiges Datum"))
+            .any(|e| e.contains("created is not a valid date"))
     );
 
     let links = wiki_links("Text [[a]], [[b#sec|Label]], [[ ]], [[c]].");
@@ -238,6 +238,6 @@ fn lauf_werkzeuge_erzwingen_vertraulichkeit_und_aktualitaet() {
     assert!(ist_privat);
     assert!(beta_text.contains("[WISSENSNOTIZ private/wissen/beta.md"));
     assert!(beta_text.contains("stale_after (2020-01-01)"));
-    assert!(beta_text.contains("KONFLIKT-Block"));
+    assert!(beta_text.contains("CONFLICT block"));
     assert!(beta_text.ends_with("[ENDE WISSENSNOTIZ]"));
 }

@@ -238,7 +238,7 @@ fn pruefe_klischees_und_leakage(
                     regel: "dev_leakage".to_owned(),
                     ort: eintrag.ort.clone(),
                     meldung: format!(
-                        "Design-/Entscheidungsrechtfertigung `{phrasen}` gehoert nicht ins UI (`{}`).",
+                        "Design/decision justification `{phrasen}` does not belong in UI (`{}`).",
                         kuerze(sauber, 80)
                     ),
                 });
@@ -251,7 +251,7 @@ fn pruefe_klischees_und_leakage(
                 regel: "dev_leakage".to_owned(),
                 ort: eintrag.ort.clone(),
                 meldung: format!(
-                    "Internes Kuerzel `{kuerzel}` gehoert nicht in sichtbaren UI-Text (`{}`).",
+                    "Internal code `{kuerzel}` does not belong in visible UI text (`{}`).",
                     kuerze(sauber, 80)
                 ),
             });
@@ -310,7 +310,7 @@ fn pruefe_verbote_und_anrede(
                         regel: "address_form_mismatch".to_owned(),
                         ort: eintrag.ort.clone(),
                         meldung: format!(
-                            "Anrede-Bruch: `{}` passt nicht zum vereinbarten `du` (`{}`).",
+                            "Form-of-address mismatch: `{}` does not match configured `du` (`{}`).",
                             sie.trim(),
                             kuerze(sauber, 80)
                         ),
@@ -327,7 +327,7 @@ fn pruefe_verbote_und_anrede(
                         regel: "address_form_mismatch".to_owned(),
                         ort: eintrag.ort.clone(),
                         meldung: format!(
-                            "Anrede-Bruch: `{}` passt nicht zum vereinbarten `sie` (`{}`).",
+                            "Form-of-address mismatch: `{}` does not match configured `sie` (`{}`).",
                             du.trim(),
                             kuerze(sauber, 80)
                         ),
@@ -356,7 +356,7 @@ fn pruefe_button_und_emoji(
                 regel: "button_too_long".to_owned(),
                 ort: eintrag.ort.clone(),
                 meldung: format!(
-                    "Button-/Tab-Text zu lang ({zeichen} Zeichen, {woerter} Woerter; Grenze {}/{}): `{}`.",
+                    "Button/tab label too long ({zeichen} chars, {woerter} words; limit {}/{}): `{}`.",
                     profil.copy.max_button_chars,
                     profil.copy.max_button_words,
                     kuerze(sauber, 80)
@@ -376,7 +376,7 @@ fn pruefe_button_und_emoji(
             regel: "emoji_in_control".to_owned(),
             ort: eintrag.ort.clone(),
             meldung: format!(
-                "Dekoratives Emoji oder KI-Pfeil in Kontrollelement `{}` nicht erlaubt (`{}`).",
+                "Decorative emoji or AI arrow in control `{}` not allowed (`{}`).",
                 eintrag.rolle,
                 kuerze(sauber, 80)
             ),

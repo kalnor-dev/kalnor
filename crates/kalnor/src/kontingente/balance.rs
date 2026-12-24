@@ -20,29 +20,29 @@ pub(super) fn balance_art(backend: &str) -> Option<&'static str> {
 }
 
 pub(super) fn fetch_balance(backend: &str) -> Result<BackendKontingent, &'static str> {
-    let kind = balance_art(backend).ok_or("Keine Guthabenabfrage")?;
+    let kind = balance_art(backend).ok_or("No balance query")?;
     // Unbekannte Arten laufen nie in den Pfad einer anderen Art.
     let path = match kind {
         "deepseek" => "/user/balance",
         "kimi" => "/users/me/balance",
-        _ => return Err("Guthabenart unbekannt"),
+        _ => return Err("Unknown balance kind"),
     };
     // Der Schluessel geht nie an eine fremde Adresse aus `KALNOR_PROVIDER_BASE_URL` (E7).
     kalnor_provider::basis_url_ueberschreibung_pruefen()
-        .map_err(|_| "Basis-URL-Überschreibung ist keine Loopback-Adresse")?;
+        .map_err(|_| "Base URL override is not a loopback address")?;
     // Schluesselvariable und Host stammen aus dem eingebetteten Registry-Eintrag; die
     // Abfrage geht nur an dessen `base_url`.
-    let anbieter = crate::backend::Backend::anbieter(backend).ok_or("Anbieter unbekannt")?;
+    let anbieter = crate::backend::Backend::anbieter(backend).ok_or("Unknown provider")?;
     // Guthabenabfragen sind Code und nur fuer eingebettete Eintraege erlaubt; ein Eintrag aus
     // der Datei bekommt nie eine Abfrage mit seinem Schluessel.
     if anbieter.herkunft() != Some(crate::anbieter::Herkunft::Eingebettet) {
-        return Err("Keine Guthabenabfrage");
+        return Err("No balance query");
     }
     let profile = anbieter
         .anbieter_profil(String::new())
-        .map_err(|_| "Anbieterprofil ungueltig")?;
+        .map_err(|_| "Invalid provider profile")?;
     let (key_name, base) = (profile.schluessel_variable, profile.base_url);
-    let key = crate::konfig::anbieter_schluessel(&key_name).ok_or("Schlüssel fehlt")?;
+    let key = crate::konfig::anbieter_schluessel(&key_name).ok_or("Key missing")?;
     fetch_balance_at(backend, kind, &base, path, &key)
 }
 
@@ -62,7 +62,7 @@ impl BalanceFehler {
     fn text(self) -> &'static str {
         match self {
             Self::Status(_) => "Anbieterabfrage fehlgeschlagen",
-            Self::Netz => "Anbieter nicht erreichbar",
+            Self::Netz => "Provider unreachable",
             Self::Antwort(text) => text,
         }
     }
@@ -107,12 +107,12 @@ pub(super) fn fetch_balance_typisiert(
         return Err(BalanceFehler::Status(status));
     }
     let body = read_json_limited(response.body_mut())
-        .map_err(|_| BalanceFehler::Antwort("Anbieterantwort ungueltig"))?;
+        .map_err(|_| BalanceFehler::Antwort("Invalid provider response"))?;
     let values = if kind == "deepseek" {
         let infos = body
             .pointer("/balance_infos")
             .and_then(Value::as_array)
-            .ok_or(BalanceFehler::Antwort("Balance-Antwort ungueltig"))?;
+            .ok_or(BalanceFehler::Antwort("Invalid balance response"))?;
         let values = infos.iter().filter_map(|info| {
             let currency = info.get("currency")?.as_str()?;
             Some(json!({"currency": currency, "total_balance": number_or_unknown(info.get("total_balance")), "granted_balance": number_or_unknown(info.get("granted_balance")), "topped_up_balance": number_or_unknown(info.get("topped_up_balance"))}))
@@ -125,7 +125,7 @@ pub(super) fn fetch_balance_typisiert(
     } else {
         let data = body
             .get("data")
-            .ok_or(BalanceFehler::Antwort("Balance-Antwort ungueltig"))?;
+            .ok_or(BalanceFehler::Antwort("Invalid balance response"))?;
         json!({"currency": if base.contains(".cn") {"CNY"} else {"USD"}, "available_balance": number_or_unknown(data.get("available_balance")), "voucher_balance": number_or_unknown(data.get("voucher_balance")), "cash_balance": number_or_unknown(data.get("cash_balance"))})
     };
     let status = balance_status(kind, &values);
@@ -144,7 +144,7 @@ pub(super) fn fetch_balance_typisiert(
 pub(super) fn service_base_url(standard: &str) -> Result<String, String> {
     // Der Schluessel geht nie an eine fremde Adresse aus `KALNOR_PROVIDER_BASE_URL` (E7).
     kalnor_provider::basis_url_ueberschreibung_pruefen()
-        .map_err(|_| "Basis-URL-Überschreibung ist keine Loopback-Adresse".to_owned())?;
+        .map_err(|_| "Base URL override is not a loopback address".to_owned())?;
     Ok(std::env::var(kalnor_provider::BASE_URL_VARIABLE)
         .ok()
         .filter(|wert| !wert.is_empty())
@@ -155,7 +155,7 @@ pub(super) fn fetch_service_balance(service: &str, key: &str) -> Result<BackendK
     let standard = match service {
         "fal" => "https://api.fal.ai",
         "tripo3d" => "https://openapi.tripo3d.ai",
-        _ => return Err("Dienst unbekannt".to_owned()),
+        _ => return Err("Unknown service".to_owned()),
     };
     let base = service_base_url(standard)?;
     fetch_service_balance_at(service, &base, key)
@@ -171,15 +171,15 @@ pub(super) fn fetch_service_balance_at(
             "/v1/account/billing?expand=credits",
             "/v1/account/billing",
             format!("Key {key}"),
-            "fal.ai nicht erreichbar",
+            "fal.ai unreachable",
         ),
         "tripo3d" => (
             "/v3/account/balance",
             "/v3/account/balance",
             format!("Bearer {key}"),
-            "Tripo3D nicht erreichbar",
+            "Tripo3D unreachable",
         ),
-        _ => return Err("Dienst unbekannt".to_owned()),
+        _ => return Err("Unknown service".to_owned()),
     };
     let mut response = http_agent()
         .get(&format!("{}{path}", base.trim_end_matches('/')))
@@ -189,10 +189,8 @@ pub(super) fn fetch_service_balance_at(
     let status = response.status().as_u16();
     if status != 200 {
         return Err(match (service, status) {
-            ("fal", 401) => {
-                "fal.ai: Authentifizierung mit FAL_AI fehlgeschlagen (HTTP 401)".to_owned()
-            }
-            ("fal", 403) => format!("fal.ai verweigert FAL_AI den Zugriff auf {source} (HTTP 403)"),
+            ("fal", 401) => "fal.ai: authentication failed with FAL_AI (HTTP 401)".to_owned(),
+            ("fal", 403) => format!("fal.ai denied FAL_AI access to {source} (HTTP 403)"),
             ("tripo3d", 401 | 403) => {
                 format!("BLENDERMCP_TRIPO_API_KEY abgelehnt (HTTP {status})")
             }
@@ -200,20 +198,20 @@ pub(super) fn fetch_service_balance_at(
         });
     }
     let body = read_json_limited(response.body_mut())
-        .map_err(|()| "Dienstantwort ungueltig".to_owned())?;
+        .map_err(|()| "Invalid service response".to_owned())?;
     let values = if service == "fal" {
         let credits = body
             .get("credits")
             .and_then(Value::as_object)
-            .ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+            .ok_or_else(|| "Invalid balance response".to_owned())?;
         let balance = parse_nonneg_f64(credits.get("current_balance"))
-            .ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+            .ok_or_else(|| "Invalid balance response".to_owned())?;
         let currency = credits
             .get("currency")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .unwrap_or("USD");
-        let mikro = f64_zu_mikro(balance).ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+        let mikro = f64_zu_mikro(balance).ok_or_else(|| "Invalid balance response".to_owned())?;
         json!({
             "currency": currency,
             "available_balance": mikro,
@@ -223,16 +221,16 @@ pub(super) fn fetch_service_balance_at(
         let code = body
             .get("code")
             .and_then(Value::as_i64)
-            .ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+            .ok_or_else(|| "Invalid balance response".to_owned())?;
         if code != 0 {
-            return Err(format!("Tripo3D API-Fehler (code {code})"));
+            return Err(format!("Tripo3D API error (code {code})"));
         }
         let data = body
             .get("data")
             .and_then(Value::as_object)
-            .ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+            .ok_or_else(|| "Invalid balance response".to_owned())?;
         let balance = parse_nonneg_f64(data.get("balance"))
-            .ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+            .ok_or_else(|| "Invalid balance response".to_owned())?;
         // Tripo-Abrechnung ab 01.12.2026: 1 API-Credit = 0,01 USD.
         // Der Saldo 720 entspricht laut Kontoseite 720 Credits / 7,20 USD.
         if data
@@ -240,10 +238,10 @@ pub(super) fn fetch_service_balance_at(
             .and_then(Value::as_str)
             .is_some_and(|s| !s.is_empty() && !s.eq_ignore_ascii_case("USD"))
         {
-            return Err("Tripo3D: unbekannte Guthabenwährung".to_owned());
+            return Err("Tripo3D: unknown balance currency".to_owned());
         }
         let mikro =
-            f64_zu_u64(balance * 10_000.0).ok_or_else(|| "Balance-Antwort ungueltig".to_owned())?;
+            f64_zu_u64(balance * 10_000.0).ok_or_else(|| "Invalid balance response".to_owned())?;
         let is_available = balance > 0.0;
         json!({
             "currency": "USD",
@@ -269,8 +267,7 @@ pub(super) fn fetch_service_balance_at(
 }
 
 pub(super) fn fetch_local() -> Result<BackendKontingent, &'static str> {
-    let stati =
-        crate::lokal::status_alle().map_err(|_| "Konfiguration der lokalen Server ungültig")?;
+    let stati = crate::lokal::status_alle().map_err(|_| "Invalid local server configuration")?;
     let erreichbar = stati.iter().any(|status| status.reachable);
     let geladen: Vec<String> = stati
         .iter()
@@ -319,7 +316,7 @@ pub(super) fn fetch_local() -> Result<BackendKontingent, &'static str> {
         source: "local-servers".to_owned(),
         observed_at: erreichbar.then(unix_now),
         age_seconds: erreichbar.then_some(0),
-        error: (!erreichbar).then(|| "Kein lokaler Server erreichbar".to_owned()),
+        error: (!erreichbar).then(|| "No local server reachable".to_owned()),
     })
 }
 

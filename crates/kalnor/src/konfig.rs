@@ -211,7 +211,7 @@ pub fn geschuetzte_pfade_mit(daten: PathBuf) -> Result<Vec<(String, PathBuf)>, F
     {
         let geheim = p.repo.join("secrets");
         registry_secrets = Some(geheim.clone());
-        g.push(("Geheimnisordner der Registry (secrets/)".to_owned(), geheim));
+        g.push(("Registry secrets directory (secrets/)".to_owned(), geheim));
     }
     if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
         let home = PathBuf::from(home);
@@ -229,7 +229,7 @@ pub fn geschuetzte_pfade_mit(daten: PathBuf) -> Result<Vec<(String, PathBuf)>, F
                 let wissen_secrets = repo.join("secrets");
                 if registry_secrets.as_ref() != Some(&wissen_secrets) {
                     g.push((
-                        "Geheimnisordner des Wissens-Repos (secrets/)".to_owned(),
+                        "Knowledge repo secrets directory (secrets/)".to_owned(),
                         wissen_secrets,
                     ));
                 }
@@ -294,10 +294,9 @@ fn geheimnis_ordner(geschuetzt: &[(String, PathBuf)]) -> Vec<PathBuf> {
     geschuetzt
         .iter()
         .filter_map(|(name, pfad)| {
-            if name.starts_with("Repo der Registry") || name.starts_with("Konfigurationsordner") {
+            if name.starts_with("Registry repository") || name.starts_with("Konfigurationsordner") {
                 Some(pfad.join("secrets"))
-            } else if name.starts_with("Geheimnisordner") || name == "~/.ssh" || name == "~/.gnupg"
-            {
+            } else if name.contains("secrets directory") || name == "~/.ssh" || name == "~/.gnupg" {
                 Some(pfad.clone())
             } else {
                 None
@@ -1025,7 +1024,7 @@ fn home_verzeichnis() -> Result<PathBuf, Fehler> {
     std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| Fehler::Bedienung("HOME nicht gesetzt; KALNOR_DATA angeben".to_owned()))
+        .ok_or_else(|| Fehler::Bedienung("HOME is not set; specify KALNOR_DATA".to_owned()))
 }
 
 #[cfg(test)]
@@ -1398,7 +1397,7 @@ mod tests {
         // Ein git-Hardlink ausserhalb von secrets/ ist kein Befund.
         std::fs::write(repo.join("a"), "y").unwrap();
         std::fs::hard_link(repo.join("a"), w.join("dev/projekt/a")).unwrap();
-        let geschuetzt = vec![("Repo der Registry mit secrets/".to_owned(), repo.clone())];
+        let geschuetzt = vec![("Registry repository with secrets/".to_owned(), repo.clone())];
         let pruefen = || {
             super::bindquellen_pruefen(
                 &[("Quelle".to_owned(), w.join("dev"))],
@@ -1515,7 +1514,7 @@ mod tests {
         std::fs::create_dir_all(repo.join("crates")).unwrap();
 
         let geschuetzt = vec![(
-            "Geheimnisordner der Registry (secrets/)".to_owned(),
+            "Registry secrets directory (secrets/)".to_owned(),
             secrets.clone(),
         )];
         let pruefen = |p: std::path::PathBuf| {

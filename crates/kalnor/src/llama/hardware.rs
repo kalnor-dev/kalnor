@@ -34,7 +34,7 @@ impl Hardware {
     pub fn kennung(&self) -> String {
         format!(
             "{}, {} MiB VRAM, {} MiB RAM, {} Threads",
-            self.gpu_name.as_deref().unwrap_or("ohne GPU"),
+            self.gpu_name.as_deref().unwrap_or("no GPU"),
             self.vram_gesamt_mib.unwrap_or(0),
             self.ram_gesamt_mib,
             self.threads

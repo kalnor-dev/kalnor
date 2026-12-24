@@ -356,9 +356,7 @@ pub(super) fn git_prefix(toks: &[String]) -> Result<Option<(Vec<String>, usize)>
             prefix.push(format!("-C{}", normalize_msys_path(rest)));
             idx += 1;
         } else {
-            return Err(GuardError(
-                "nicht unterstuetzte globale git-Option".to_owned(),
-            ));
+            return Err(GuardError("unsupported global git option".to_owned()));
         }
     }
     Ok(Some((prefix, idx)))
@@ -525,7 +523,7 @@ pub(super) fn reject_git_context_env() -> Result<(), GuardError> {
         let up = k.to_string_lossy().to_uppercase();
         if up.starts_with("GIT_") && !HARMLOSE_GIT_ENV.contains(&up.as_str()) {
             return Err(GuardError(
-                "geerbte GIT_*-Umgebung macht die Messung mehrdeutig".to_owned(),
+                "inherited GIT_* environment makes check ambiguous".to_owned(),
             ));
         }
     }
@@ -565,7 +563,7 @@ fn nul_paths(data: &[u8]) -> Result<Vec<String>, GuardError> {
 
 pub(super) fn add_args(args: &[String]) -> Result<(), GuardError> {
     if args.is_empty() {
-        return Err(GuardError("git add ohne Pfadauswahl".to_owned()));
+        return Err(GuardError("git add without pathspec".to_owned()));
     }
     const ERLAUBT: [&str; 17] = [
         "-A",
@@ -599,9 +597,7 @@ pub(super) fn add_args(args: &[String]) -> Result<(), GuardError> {
         {
             continue;
         } else if arg.starts_with('-') {
-            return Err(GuardError(format!(
-                "nicht unterstuetzte git add Option {arg}"
-            )));
+            return Err(GuardError(format!("unsupported git add option {arg}")));
         } else {
             paths.push(arg);
         }
@@ -611,7 +607,7 @@ pub(super) fn add_args(args: &[String]) -> Result<(), GuardError> {
             .iter()
             .any(|a| matches!(a.as_str(), "-A" | "--all" | "-u" | "--update"))
     {
-        return Err(GuardError("git add ohne Pfadauswahl".to_owned()));
+        return Err(GuardError("git add without pathspec".to_owned()));
     }
     Ok(())
 }
@@ -644,11 +640,11 @@ pub(super) fn commit_all_changes(args: &[String]) -> Result<bool, GuardError> {
             all_changes = true;
         } else if arg.starts_with('-') {
             return Err(GuardError(format!(
-                "nicht unterstuetzte git commit Option {arg}; erlaubt: -m, -a, --amend, --no-edit"
+                "unsupported git commit option {arg}; allowed: -m, -a, --amend, --no-edit"
             )));
         } else {
             return Err(GuardError(
-                "git commit Pathspec wird nicht unterstuetzt".to_owned(),
+                "git commit pathspec is not supported".to_owned(),
             ));
         }
         i += 1;
@@ -729,7 +725,7 @@ fn inspect_powershell(
             .to_lowercase();
         if matches!(sub.as_str(), "add" | "stage" | "commit") || !known_builtin(&sub, cwd_path)? {
             return Err(GuardError(
-                "PowerShell-Git-Befehl muss ueber Bash laufen".to_owned(),
+                "PowerShell git command must run via Bash".to_owned(),
             ));
         }
     }
@@ -766,7 +762,7 @@ fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
         .and_then(|v| v.get("command"))
         .and_then(Value::as_str)
     else {
-        return Err(GuardError("ungueltiger Bash-Befehl".to_owned()));
+        return Err(GuardError("invalid Bash command".to_owned()));
     };
 
     let segs = segments(command);
@@ -784,7 +780,7 @@ fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
     }
 
     if segs.len() != 1 || !candidates[0].1 {
-        return Err(GuardError("komplexer Git-Staging-Befehl".to_owned()));
+        return Err(GuardError("complex git staging command".to_owned()));
     }
     let trimmed = command.trim_start();
     if !(trimmed.starts_with("git ")
@@ -792,9 +788,7 @@ fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
         || trimmed.starts_with("git -")
         || trimmed.starts_with("git\n"))
     {
-        return Err(GuardError(
-            "Git-Staging-Wrapper nicht unterstuetzt".to_owned(),
-        ));
+        return Err(GuardError("git staging wrapper not supported".to_owned()));
     }
     let toks = tokens(command)?;
     let Some((prefix, idx)) = git_prefix(&toks)? else {
@@ -849,7 +843,7 @@ fn inspect(payload: &Value) -> Result<(bool, Vec<String>, bool), GuardError> {
 pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
     if !payload.is_object() {
         return Err(
-            "BLOCKIERT: Secrets-Guard konnte Git-Aenderungen nicht sicher pruefen: ungueltige Nutzlast."
+            "BLOCKED: secrets guard could not safely inspect git changes: invalid payload."
                 .to_owned(),
         );
     }
@@ -862,15 +856,15 @@ pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
                 .collect();
             if relevant && !hits.is_empty() {
                 return Err(format!(
-                    "BLOCKIERT: geschuetzter Pfad wuerde gestagt oder committet: {}",
+                    "BLOCKED: protected path would be staged or committed: {}",
                     hits.join(", ")
                 ));
             }
             Ok(())
         }
         Err(exc) => Err(format!(
-            "BLOCKIERT: Secrets-Guard konnte Git-Aenderungen nicht sicher pruefen: {exc}. \
-             Erwartet wird ein einzelner Befehl 'git [-C <pfad>] add|commit ...' ohne Shell-Komposition."
+            "BLOCKED: secrets guard could not safely inspect git changes: {exc}. \
+             Expected a single command 'git [-C <path>] add|commit ...' without shell composition."
         )),
     }
 }
@@ -879,14 +873,14 @@ pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
 pub fn ausfuehren() -> i32 {
     let mut input = String::new();
     if io::stdin().read_to_string(&mut input).is_err() {
-        eprintln!("BLOCKIERT: Secrets-Guard konnte stdin nicht lesen.");
+        eprintln!("BLOCKED: secrets guard could not read stdin.");
         return BLOCK;
     }
     let payload: Value = match serde_json::from_str(&input) {
         Ok(v) => v,
         Err(_) => {
             eprintln!(
-                "BLOCKIERT: Secrets-Guard konnte Git-Aenderungen nicht sicher pruefen (JSON unlesbar)."
+                "BLOCKED: secrets guard could not safely inspect git changes (unreadable JSON)."
             );
             return BLOCK;
         }
@@ -971,10 +965,7 @@ mod tests {
             "cwd": repo,
         });
         let err = pruefe_payload(&bad).unwrap_err();
-        assert!(
-            err.contains("BLOCKIERT") && err.contains("keys.env"),
-            "{err}"
-        );
+        assert!(err.contains("BLOCKED") && err.contains("keys.env"), "{err}");
 
         let ok = json!({
             "tool_name": "Bash",
@@ -1000,7 +991,7 @@ mod tests {
         });
         let err_priv = pruefe_payload(&bad_private).unwrap_err();
         assert!(
-            err_priv.contains("BLOCKIERT") && err_priv.contains("2026-11-20.md"),
+            err_priv.contains("BLOCKED") && err_priv.contains("2026-11-20.md"),
             "{err_priv}"
         );
 

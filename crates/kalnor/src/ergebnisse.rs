@@ -1275,7 +1275,7 @@ pub(crate) fn code_bloecke_mit_sicht(
                 });
             if bloecke.len() >= MAX_BLOECKE {
                 return Err(ErgebnisFehler::ZuGross(format!(
-                    "Die Antwort hat mehr als {MAX_BLOECKE} Codeblöcke"
+                    "Response contains more than {MAX_BLOECKE} code blocks"
                 )));
             }
             bloecke.push(CodeBlock {
@@ -1313,14 +1313,14 @@ pub(crate) fn code_bloecke_mit_sicht(
 pub fn ordner_oeffnen(ordner: &Path) -> Result<(), ErgebnisFehler> {
     if !ordner.is_absolute() {
         return Err(ErgebnisFehler::Ungueltig(
-            "Der Ordner muss ein absoluter Pfad sein".to_owned(),
+            "Directory must be an absolute path".to_owned(),
         ));
     }
     let kanonisch = std::fs::canonicalize(ordner)
-        .map_err(|_| ErgebnisFehler::Ungueltig("Der Ordner existiert nicht".to_owned()))?;
+        .map_err(|_| ErgebnisFehler::Ungueltig("Directory does not exist".to_owned()))?;
     if !kanonisch.is_dir() {
         return Err(ErgebnisFehler::Ungueltig(
-            "Der Pfad ist kein Ordner".to_owned(),
+            "Path is not a directory".to_owned(),
         ));
     }
     let mut kind = std::process::Command::new("xdg-open")
@@ -1329,7 +1329,7 @@ pub fn ordner_oeffnen(ordner: &Path) -> Result<(), ErgebnisFehler> {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
-        .map_err(|fehler| intern(format!("xdg-open ließ sich nicht starten: {fehler}")))?;
+        .map_err(|fehler| intern(format!("Failed to launch xdg-open: {fehler}")))?;
     // xdg-open kehrt meist sofort zurueck; im Hintergrund einsammeln.
     std::thread::spawn(move || {
         let _ = kind.wait();
@@ -1376,14 +1376,14 @@ impl ZipSchreiber {
     fn datei(&mut self, name: &str, bytes: &[u8]) -> Result<(), ErgebnisFehler> {
         if !zip_name_gueltig(name) {
             return Err(ErgebnisFehler::Ungueltig(format!(
-                "Ungültiger Dateiname für ZIP: {name:?}"
+                "Invalid filename for ZIP: {name:?}"
             )));
         }
         // Kein ZIP64: Grenzen sind weit darunter (Datei 50 MiB, Summe 200 MiB).
-        let laenge = u32::try_from(bytes.len()).map_err(|_| intern("Datei zu groß für ZIP"))?;
-        let versatz = u32::try_from(self.aus.len()).map_err(|_| intern("ZIP zu groß"))?;
+        let laenge = u32::try_from(bytes.len()).map_err(|_| intern("File too large for ZIP"))?;
+        let versatz = u32::try_from(self.aus.len()).map_err(|_| intern("ZIP too large"))?;
         let name_bytes = name.as_bytes();
-        let name_laenge = u16::try_from(name_bytes.len()).map_err(|_| intern("Name zu lang"))?;
+        let name_laenge = u16::try_from(name_bytes.len()).map_err(|_| intern("Name too long"))?;
         let crc = crc32(bytes);
         // 1980-01-01 00:00: reproduzierbar, ohne Uhrzeit-Abhaengigkeit.
         let (zeit, datum) = (0_u16, 0x0021_u16);
@@ -1426,13 +1426,13 @@ impl ZipSchreiber {
         self.anzahl = self
             .anzahl
             .checked_add(1)
-            .ok_or_else(|| intern("zu viele Dateien für ZIP"))?;
+            .ok_or_else(|| intern("too many files for ZIP"))?;
         Ok(())
     }
 
     fn fertig(mut self) -> Result<Vec<u8>, ErgebnisFehler> {
-        let beginn = u32::try_from(self.aus.len()).map_err(|_| intern("ZIP zu groß"))?;
-        let groesse = u32::try_from(self.zentral.len()).map_err(|_| intern("ZIP zu groß"))?;
+        let beginn = u32::try_from(self.aus.len()).map_err(|_| intern("ZIP too large"))?;
+        let groesse = u32::try_from(self.zentral.len()).map_err(|_| intern("ZIP too large"))?;
         self.aus.extend_from_slice(&self.zentral);
         self.aus.extend_from_slice(&0x0605_4B50_u32.to_le_bytes());
         self.aus.extend_from_slice(&0_u16.to_le_bytes());

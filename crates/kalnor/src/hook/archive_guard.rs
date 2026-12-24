@@ -40,7 +40,7 @@ fn find_root(start: &Path) -> Option<PathBuf> {
 
 fn load_allowlist(root: &Path) -> Result<Vec<String>, GuardError> {
     let text = fs::read_to_string(root.join(MARKER))
-        .map_err(|_| GuardError("Marker-Datei unlesbar".to_owned()))?;
+        .map_err(|_| GuardError("Marker file unreadable".to_owned()))?;
     let entries = text
         .lines()
         .map(str::trim)
@@ -254,11 +254,7 @@ fn check_git(payload: &Value) -> Result<Option<Vec<String>>, GuardError> {
             sg::commit_paths(&prefix, cwd, all, MEASURE_TIMEOUT)
         }
     })()
-    .map_err(|exc| {
-        GuardError(format!(
-            "Messung im eingefrorenen Archiv nicht moeglich ({exc})"
-        ))
-    })?;
+    .map_err(|exc| GuardError(format!("Cannot inspect frozen archive ({exc})")))?;
 
     Ok(Some(
         paths
@@ -306,7 +302,7 @@ pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
             Err(exc) => {
                 log_failure(Some(tool), &format!("blockiert (fail-closed): {exc}"));
                 return Err(format!(
-                    "BLOCKIERT: Archiv-Guard konnte im eingefrorenen Archiv nicht pruefen: {exc}."
+                    "BLOCKED: archive guard could not check frozen archive: {exc}."
                 ));
             }
         }
@@ -318,10 +314,10 @@ pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
                 if exc.0.starts_with("Messung im eingefrorenen Archiv") {
                     log_failure(Some(tool), &format!("blockiert (fail-closed): {exc}"));
                     return Err(format!(
-                        "BLOCKIERT: Archiv-Guard konnte im eingefrorenen Archiv nicht pruefen: {exc}."
+                        "BLOCKED: archive guard could not check frozen archive: {exc}."
                     ));
                 }
-                log_failure(Some(tool), &format!("nicht messbar (GuardError): {exc}"));
+                log_failure(Some(tool), &format!("cannot inspect (GuardError): {exc}"));
                 Vec::new()
             }
         }
@@ -335,8 +331,8 @@ pub fn pruefe_payload(payload: &Value) -> Result<(), String> {
             String::new()
         };
         return Err(format!(
-            "BLOCKIERT: eingefrorenes Archiv (.archive-frozen), geschuetzter Pfad: {}{more}. \
-             Neue Erkenntnisse gehoeren in das Wissens-Repo.",
+            "BLOCKED: frozen archive (.archive-frozen), protected path: {}{more}. \
+             New notes belong in the knowledge repo.",
             shown.join(", ")
         ));
     }

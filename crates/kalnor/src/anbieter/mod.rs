@@ -317,9 +317,9 @@ where
         Value::Number(n) => n
             .as_u64()
             .map(Some)
-            .ok_or_else(|| serde::de::Error::custom("keine Ganzzahl")),
+            .ok_or_else(|| serde::de::Error::custom("not an integer")),
         Value::String(s) if s == "unknown" => Ok(None),
-        _ => Err(serde::de::Error::custom("weder Zahl noch unknown")),
+        _ => Err(serde::de::Error::custom("neither a number nor unknown")),
     }
 }
 
@@ -434,14 +434,14 @@ impl Anbieter {
             && (!schluessel_variable_gueltig(env) || env.starts_with("KALNOR_"))
         {
             return Err(format!(
-                "Anbieter {}: Schlüsselvariable nicht zulässig (nur GROSSBUCHSTABEN_API_KEY, nie KALNOR_*)",
+                "Provider {}: invalid key variable (only UPPERCASE_API_KEY, never KALNOR_*)",
                 self.id
             ));
         }
-        anbieter_pruefen(self).map_err(|regel| format!("Anbieter {}: {regel}", self.id))?;
+        anbieter_pruefen(self).map_err(|regel| format!("Provider {}: {regel}", self.id))?;
         for wert in self.dialect.extra_headers.values() {
             if wert.len() > 200 || !wert.bytes().all(|b| (0x20..0x7f).contains(&b)) {
-                return Err(format!("Anbieter {}: S7 verletzt: Kopfzeilenwert", self.id));
+                return Err(format!("Provider {}: S7 violated: header value", self.id));
             }
         }
         Ok(())
@@ -467,7 +467,7 @@ impl Anbieter {
         // Der Loader prueft die Paarung (R7); im Laufpfad gilt sie ein zweites Mal.
         if anthropic != (auth == PAuth::XApiKey) {
             return Err(format!(
-                "Anbieter {}: x_api_key gehört genau zu anthropic_messages",
+                "Provider {}: x_api_key belongs strictly to anthropic_messages",
                 self.id
             ));
         }
@@ -477,7 +477,7 @@ impl Anbieter {
             "external" => Vertraulichkeitsklasse::ApiExtern,
             anderes => {
                 return Err(format!(
-                    "Anbieter {}: Klasse {anderes} ist im Lauf noch nicht zugelassen",
+                    "Provider {}: class {anderes} is not yet allowed at runtime",
                     self.id
                 ));
             }
@@ -542,7 +542,7 @@ impl Anbieter {
             Some("drop") | None => ReasoningRegel::NichtAusgeben,
             Some(anderes) => {
                 return Err(format!(
-                    "Anbieter {}: unbekannter Dialekt reasoning_replay {anderes}",
+                    "Provider {}: unknown dialect reasoning_replay {anderes}",
                     self.id
                 ));
             }
@@ -552,7 +552,7 @@ impl Anbieter {
             Some("tool_call_id") | None => ToolMessageForm::NurToolCallId,
             Some(anderes) => {
                 return Err(format!(
-                    "Anbieter {}: unbekannter Dialekt tool_message {anderes}",
+                    "Provider {}: unknown dialect tool_message {anderes}",
                     self.id
                 ));
             }
@@ -563,7 +563,7 @@ impl Anbieter {
             None => TokenGrenzFeld::Kein,
             Some(anderes) => {
                 return Err(format!(
-                    "Anbieter {}: unbekannter Dialekt max_tokens_field {anderes}",
+                    "Provider {}: unknown dialect max_tokens_field {anderes}",
                     self.id
                 ));
             }
@@ -575,7 +575,7 @@ impl Anbieter {
             "kimi" if !anthropic => UsageArt::Kimi,
             anderes => {
                 return Err(format!(
-                    "Anbieter {}: Dialekt usage {anderes} gibt es für openai_chat nicht",
+                    "Provider {}: dialect usage {anderes} is not supported for openai_chat",
                     self.id
                 ));
             }
@@ -671,7 +671,7 @@ impl Registry {
             }
         }
         if eintraege.len() > 64 {
-            return Err("providers.v1.json: R11 verletzt: höchstens 64 Anbieter".to_owned());
+            return Err("providers.v1.json: R11 violated: at most 64 providers".to_owned());
         }
         preis_paare_pruefen(&eintraege, preise)?;
         let sha256 = hash_texte(&[&kanon_eingebettet, &kanon_konfig]);
@@ -703,7 +703,7 @@ impl Registry {
     /// ungueltig ist.
     pub fn fuer_lauf() -> Result<Option<Registry>, String> {
         let text = crate::konfig::providers_override().map_err(|fehler| {
-            format!("providers.v1.json: Datei im Konfigurationsordner nicht lesbar: {fehler}")
+            format!("providers.v1.json: file in config directory is unreadable: {fehler}")
         })?;
         let Some(text) = text else {
             return Ok(None);

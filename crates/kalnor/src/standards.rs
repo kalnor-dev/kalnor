@@ -253,11 +253,11 @@ fn validierer() -> Result<&'static jsonschema::Validator, String> {
     VALIDIERER
         .get_or_init(|| {
             let schema: Value = serde_json::from_str(SCHEMA)
-                .map_err(|f| format!("standards.schema.json nicht lesbar: {f}"))?;
+                .map_err(|f| format!("standards.schema.json unreadable: {f}"))?;
             jsonschema::options()
                 .offline()
                 .build(&schema)
-                .map_err(|f| format!("standards.schema.json nicht baubar: {f}"))
+                .map_err(|f| format!("standards.schema.json cannot be compiled: {f}"))
         })
         .as_ref()
         .map_err(Clone::clone)
@@ -272,7 +272,7 @@ fn validierer() -> Result<&'static jsonschema::Validator, String> {
 pub fn schema_pruefen(wert: &Value) -> Result<(), String> {
     let val = validierer()?;
     if let Err(fehler) = val.validate(wert) {
-        return Err(format!("Standards verletzen das Schema: {fehler}"));
+        return Err(format!("Standards violate schema: {fehler}"));
     }
     Ok(())
 }
@@ -294,23 +294,23 @@ pub fn global_datei() -> Option<PathBuf> {
 
 fn sichere_json_datei(pfad: &Path, bezeichnung: &str) -> Result<Value, String> {
     let meta = fs::symlink_metadata(pfad)
-        .map_err(|f| format!("{bezeichnung} nicht lesbar ({}): {f}", pfad.display()))?;
+        .map_err(|f| format!("{bezeichnung} unreadable ({}): {f}", pfad.display()))?;
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(format!(
-            "{bezeichnung} darf kein Symlink sein und muss eine reguläre Datei sein ({})",
+            "{bezeichnung} must be a regular file, not a symlink ({})",
             pfad.display()
         ));
     }
     if meta.len() > MAX_DATEI_BYTES {
         return Err(format!(
-            "{bezeichnung} überschreitet das Limit von {} KiB",
+            "{bezeichnung} exceeds limit of {} KiB",
             MAX_DATEI_BYTES / 1024
         ));
     }
     let text = fs::read_to_string(pfad)
-        .map_err(|f| format!("{bezeichnung} nicht lesbar ({}): {f}", pfad.display()))?;
+        .map_err(|f| format!("{bezeichnung} unreadable ({}): {f}", pfad.display()))?;
     serde_json::from_str(&text)
-        .map_err(|f| format!("{bezeichnung} ungültiges JSON ({}): {f}", pfad.display()))
+        .map_err(|f| format!("{bezeichnung} invalid JSON ({}): {f}", pfad.display()))
 }
 
 /// Laedt die globalen Entwicklungsstandards; fehlt die Datei, greifen die Defaults.
@@ -328,10 +328,10 @@ pub fn laden_global() -> Result<(Standards, bool), String> {
     }
     let wert = sichere_json_datei(&pfad, GLOBAL_DATEI)?;
     let s: Standards = serde_json::from_value(wert)
-        .map_err(|f| format!("{GLOBAL_DATEI} ungültig ({}): {f}", pfad.display()))?;
+        .map_err(|f| format!("{GLOBAL_DATEI} invalid ({}): {f}", pfad.display()))?;
     if s.version != 1 {
         return Err(format!(
-            "{GLOBAL_DATEI}: unterstützte Version ist 1 (gefunden: {})",
+            "{GLOBAL_DATEI}: supported version is 1 (found: {})",
             s.version
         ));
     }
@@ -358,12 +358,12 @@ pub fn laden_fuer_projekt(cwd: &Path) -> Result<GeladeneStandards, String> {
     }
     let wert = sichere_json_datei(&projekt_pfad, PROJEKT_DATEI)?;
     let ueberschreibung: ProjektStandards =
-        serde_json::from_value(wert).map_err(|f| format!("{PROJEKT_DATEI} ungültig: {f}"))?;
+        serde_json::from_value(wert).map_err(|f| format!("{PROJEKT_DATEI} invalid: {f}"))?;
     if let Some(v) = ueberschreibung.version
         && v != 1
     {
         return Err(format!(
-            "{PROJEKT_DATEI}: unterstützte Version ist 1 (gefunden: {v})"
+            "{PROJEKT_DATEI}: supported version is 1 (found: {v})"
         ));
     }
     if let Some(v) = ueberschreibung.clean_code {
@@ -412,32 +412,31 @@ pub fn laden_fuer_projekt(cwd: &Path) -> Result<GeladeneStandards, String> {
 /// Gibt `Err` zurueck, wenn kein Konfigurationsordner bestimmbar ist, Version/Schema
 /// ungueltig sind, das Ziel ein Symlink ist oder das Schreiben fehlschlaegt.
 pub fn speichern_global(s: &Standards) -> Result<(), String> {
-    let pfad = global_datei().ok_or_else(|| "Konfigurationsordner nicht bestimmbar".to_owned())?;
+    let pfad =
+        global_datei().ok_or_else(|| "Cannot determine configuration directory".to_owned())?;
     speichern_in(&pfad, s)
 }
 
 fn speichern_in(pfad: &Path, s: &Standards) -> Result<(), String> {
     if s.version != 1 {
-        return Err(format!(
-            "Standards-Version muss 1 sein (erhalten: {})",
-            s.version
-        ));
+        return Err(format!("Standards version must be 1 (got {})", s.version));
     }
     let wert =
         serde_json::to_value(s).map_err(|f| format!("Serialisierung fehlgeschlagen: {f}"))?;
     schema_pruefen(&wert)?;
     let ordner = pfad
         .parent()
-        .ok_or_else(|| "Konfigurationsordner nicht bestimmbar".to_owned())?;
+        .ok_or_else(|| "Cannot determine configuration directory".to_owned())?;
     if let Ok(meta) = fs::symlink_metadata(pfad)
         && meta.file_type().is_symlink()
     {
         return Err(format!(
-            "{GLOBAL_DATEI} darf kein Symlink sein ({})",
+            "{GLOBAL_DATEI} must not be a symlink ({})",
             pfad.display()
         ));
     }
-    fs::create_dir_all(ordner).map_err(|f| format!("Konfigurationsordner nicht anlegbar: {f}"))?;
+    fs::create_dir_all(ordner)
+        .map_err(|f| format!("Cannot create configuration directory: {f}"))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -447,7 +446,7 @@ fn speichern_in(pfad: &Path, s: &Standards) -> Result<(), String> {
         .map_err(|f| format!("JSON-Formatierung fehlgeschlagen: {f}"))?;
     text.push('\n');
     crate::kette::dateien::atomar_schreiben(pfad, text.as_bytes())
-        .map_err(|f| format!("{GLOBAL_DATEI} konnte nicht gespeichert werden: {f}"))
+        .map_err(|f| format!("Failed to save {GLOBAL_DATEI}: {f}"))
 }
 
 fn katalog_code_und_qualitaet() -> Vec<Value> {
@@ -949,31 +948,30 @@ fn als_guide_text_mit_ui_defaults(s: &Standards, ui_defaults_einbinden: bool) ->
 pub fn commit_betreff_pruefen(betreff: &str) -> Result<(), String> {
     let text = betreff.trim();
     if text.is_empty() {
-        return Err("Commit-Betreff ist leer".to_owned());
+        return Err("Commit subject is empty".to_owned());
     }
     if text.chars().count() > MAX_COMMIT_LEN {
         return Err(format!(
-            "Commit-Betreff überschreitet {MAX_COMMIT_LEN} Zeichen ({})",
+            "Commit subject exceeds {MAX_COMMIT_LEN} characters ({})",
             text.chars().count()
         ));
     }
     if text.ends_with('.') {
-        return Err("Commit-Betreff sollte nicht mit '.' enden".to_owned());
+        return Err("Commit subject should not end with '.'".to_owned());
     }
     let Some((kopf, rest)) = text.split_once(": ") else {
         return Err(
-            "Format `typ[(scope)][!]: beschreibung` erwartet (Leerzeichen nach ':' fehlt)"
-                .to_owned(),
+            "Expected format `type[(scope)][!]: description` (missing space after ':')".to_owned(),
         );
     };
     if rest.trim().is_empty() {
-        return Err("Beschreibung nach ': ' fehlt".to_owned());
+        return Err("Missing description after ': '".to_owned());
     }
     let kopf = kopf.strip_suffix('!').unwrap_or(kopf);
     let (typ, scope) = match kopf.split_once('(') {
         Some((t, s)) => {
             let Some(s) = s.strip_suffix(')') else {
-                return Err("Scope im Commit-Kopf ist nicht mit ')' geschlossen".to_owned());
+                return Err("Scope in commit header is missing closing ')'".to_owned());
             };
             if s.is_empty()
                 || !s.bytes().all(|b| {
@@ -982,7 +980,7 @@ pub fn commit_betreff_pruefen(betreff: &str) -> Result<(), String> {
                         || matches!(b, b'.' | b'_' | b'/' | b'-')
                 })
             {
-                return Err(format!("Ungültiger Commit-Scope `({s})`"));
+                return Err(format!("Invalid commit scope `({s})`"));
             }
             (t, Some(s))
         }
@@ -995,7 +993,7 @@ pub fn commit_betreff_pruefen(betreff: &str) -> Result<(), String> {
     ];
     if !TYPEN.contains(&typ) {
         return Err(format!(
-            "Unbekannter Commit-Typ `{typ}` (erlaubt: {})",
+            "Unknown commit type `{typ}` (allowed: {})",
             TYPEN.join(", ")
         ));
     }
@@ -1197,9 +1195,7 @@ fn pruefe_git_regeln(root: &Path, s: &Standards, commits: usize, findings: &mut 
                 severity: Schwere::Warn,
                 rule: "dirty_main_branch".to_owned(),
                 location: format!("branch:{zweig}"),
-                message: format!(
-                    "Uncommittete Änderungen direkt auf `{zweig}` (vorgesehen ist ein Task-Branch)."
-                ),
+                message: format!("Uncommitted changes directly on `{zweig}` (use a task branch)."),
             });
         } else if zweig != "main"
             && zweig != "master"
@@ -1211,7 +1207,7 @@ fn pruefe_git_regeln(root: &Path, s: &Standards, commits: usize, findings: &mut 
                 rule: "branch_naming".to_owned(),
                 location: format!("branch:{zweig}"),
                 message: format!(
-                    "Branch `{zweig}` folgt nicht dem Muster `feat|fix|docs|refactor|test|chore/<kurzname>`."
+                    "Branch `{zweig}` does not match `feat|fix|docs|refactor|test|chore/<name>`."
                 ),
             });
         }
@@ -1237,7 +1233,7 @@ fn pruefe_versionen_und_changelog(root: &Path, s: &Standards, findings: &mut Vec
                     severity: Schwere::Error,
                     rule: "version_format".to_owned(),
                     location: (*datei).to_owned(),
-                    message: format!("Version `{wert}` entspricht nicht {schema_name}."),
+                    message: format!("Version `{wert}` does not match {schema_name}."),
                 });
             }
         }
@@ -1248,7 +1244,7 @@ fn pruefe_versionen_und_changelog(root: &Path, s: &Standards, findings: &mut Vec
                         severity: Schwere::Warn,
                         rule: "version_mismatch".to_owned(),
                         location: (*datei).to_owned(),
-                        message: format!("Version `{wert}` weicht von VERSION (`{ssot_ver}`) ab."),
+                        message: format!("Version `{wert}` differs from VERSION (`{ssot_ver}`)."),
                     });
                 }
             }
@@ -1267,7 +1263,7 @@ fn pruefe_versionen_und_changelog(root: &Path, s: &Standards, findings: &mut Vec
                     severity: Schwere::Warn,
                     rule: "changelog_format".to_owned(),
                     location: "CHANGELOG.md".to_owned(),
-                    message: "Keine `## [Version]`- oder `## [Unreleased]`-Abschnitte nach Keep a Changelog gefunden."
+                    message: "No `## [Version]` or `## [Unreleased]` sections found per Keep a Changelog."
                         .to_owned(),
                 });
             }
@@ -1294,13 +1290,13 @@ fn pruefe_versionen_und_changelog(root: &Path, s: &Standards, findings: &mut Vec
 pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehler> {
     if !root.is_dir() {
         return Err(Fehler::Bedienung(format!(
-            "standards check: --root ist kein Verzeichnis: {}",
+            "standards check: --root is not a directory: {}",
             root.display()
         )));
     }
     if commits == 0 || commits > 100 {
         return Err(Fehler::Bedienung(
-            "standards check: --commits muss zwischen 1 und 100 liegen".to_owned(),
+            "standards check: --commits must be between 1 and 100".to_owned(),
         ));
     }
     let geladen =
@@ -1319,7 +1315,7 @@ pub fn pruefe_projekt(root: &Path, commits: usize) -> Result<PruefBericht, Fehle
             severity: Schwere::Warn,
             rule: "adr_dir_missing".to_owned(),
             location: "docs/adr".to_owned(),
-            message: "ADR-Standard ist aktiv, aber Verzeichnis `docs/adr/` existiert noch nicht."
+            message: "ADR standard is enabled, but `docs/adr/` directory does not exist yet."
                 .to_owned(),
         });
     }
@@ -1425,14 +1421,14 @@ pub fn ausfuehren(args: StandardsArgs) -> Result<i32, Fehler> {
                 );
             } else {
                 println!(
-                    "Standards-Check: {} Fehler, {} Warnung(en)",
+                    "Standards check: {} error(s), {} warning(s)",
                     bericht.errors, bericht.warnings
                 );
                 for b in &bericht.findings {
                     let sev = if b.severity == Schwere::Error {
-                        "FEHLER"
+                        "ERROR"
                     } else {
-                        "WARNUNG"
+                        "WARNING"
                     };
                     println!("- [{sev}] {} ({}): {}", b.rule, b.location, b.message);
                 }

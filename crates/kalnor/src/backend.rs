@@ -55,9 +55,7 @@ fn geladen() -> &'static Geladen {
             Ok(registry) => (registry, None),
             Err(fehler) => (
                 Registry::leer(),
-                Some(format!(
-                    "eingebettete providers.v1.json ungueltig: {fehler}"
-                )),
+                Some(format!("embedded providers.v1.json invalid: {fehler}")),
             ),
         };
         let eingebettet = || eingebettet.clone();
@@ -202,7 +200,7 @@ impl Backend {
     ) -> Result<kalnor_provider::AnbieterProfil, String> {
         let eintrag = self
             .registry_eintrag()
-            .ok_or_else(|| format!("Anbieter {} fehlt", self.name()))?;
+            .ok_or_else(|| format!("provider {} missing", self.name()))?;
         eintrag.anbieter.profil(eintrag.herkunft, modell)
     }
 
@@ -272,10 +270,10 @@ impl Backend {
             Some(anderes) => Backend::anbieter(anderes).ok_or_else(|| {
                 let namen = Backend::namen();
                 let grund = registry_fehler().map_or_else(String::new, |f| {
-                    format!("; eigene Anbieter sind nicht lauffähig: {f}")
+                    format!("; custom providers are not usable: {f}")
                 });
                 Fehler::Bedienung(format!(
-                    "unbekanntes Backend: {anderes} (erlaubt: {}){grund}",
+                    "unknown backend: {anderes} (allowed: {}){grund}",
                     namen.join(", ")
                 ))
             }),
@@ -334,7 +332,7 @@ mod tests {
         assert!(Backend::parsen(Some("anthropic-api")).is_ok());
         let f = Backend::parsen(Some("openrouter")).unwrap_err().to_string();
         assert!(
-            f.contains("erlaubt: claude, codex, agy, deepseek, kimi, anthropic-api, local"),
+            f.contains("allowed: claude, codex, agy, deepseek, kimi, anthropic-api, local"),
             "{f}"
         );
         let kimi = Backend::anbieter("kimi").unwrap();

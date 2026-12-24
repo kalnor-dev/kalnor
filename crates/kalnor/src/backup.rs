@@ -437,7 +437,7 @@ fn metadaten(pfad: &Path) -> Result<String, String> {
         .and_then(|f| f.take(MAX + 1).read_to_string(&mut text))
         .map_err(|e| format!("Read metadata: {e}"))?;
     if text.len() as u64 > MAX {
-        return Err("Zu grosse Sicherungsmetadaten".to_owned());
+        return Err("Backup metadata too large".to_owned());
     }
     Ok(text)
 }
@@ -594,7 +594,7 @@ pub fn ausfuehren(args: BackupArgs) -> Result<i32, Fehler> {
                     );
                 } else {
                     println!(
-                        "backup verify ok: {} ({} DBs geprueft)",
+                        "backup verify ok: {} ({} DBs verified)",
                         dir.display(),
                         databases.len()
                     );

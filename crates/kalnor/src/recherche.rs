@@ -106,18 +106,18 @@ fn url_pruefen(url: &str) -> Result<(), String> {
     } else if let Some(r) = lower.strip_prefix("http://") {
         r
     } else {
-        return fehl("nur http:// und https://");
+        return fehl("only http:// and https:// allowed");
     };
     let autoritaet = rest.split(['/', '?', '#']).next().unwrap_or("");
     if autoritaet.contains('@') {
-        return fehl("keine Zugangsdaten in der Adresse");
+        return fehl("credentials not allowed in URL");
     }
-    let host = host_aus(autoritaet).ok_or("Recherche-Modus: Adresse nicht erlaubt: Host")?;
+    let host = host_aus(autoritaet).ok_or("Research mode: URL not allowed: host")?;
     if let Ok(ip) = host.parse::<IpAddr>() {
         return if oeffentlich(ip) {
             Ok(())
         } else {
-            fehl("nicht öffentliche Adresse")
+            fehl("non-public address")
         };
     }
     let name = host.trim_end_matches('.');
@@ -135,14 +135,14 @@ fn url_pruefen(url: &str) -> Result<(), String> {
         .iter()
         .any(|s| name.ends_with(s))
     {
-        return fehl("lokaler oder einteiliger Name");
+        return fehl("local or single-label hostname");
     }
     let Ok(adressen) = (name, 443).to_socket_addrs() else {
-        return fehl("Name nicht auflösbar");
+        return fehl("hostname could not be resolved");
     };
     let adressen: Vec<_> = adressen.collect();
     if adressen.is_empty() || adressen.iter().any(|a| !oeffentlich(a.ip())) {
-        return fehl("Name zeigt auf eine nicht öffentliche Adresse");
+        return fehl("hostname resolves to a non-public address");
     }
     Ok(())
 }

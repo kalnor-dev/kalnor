@@ -251,7 +251,7 @@ pub(super) fn scanne_geheimnismuster(name: &str, text: &str, aus: &mut Vec<Strin
             .iter()
             .any(|p| rest.starts_with(p));
             if kopf_ok {
-                aus.push(format!("{name}:{}: privater Schluessel", zeilennummer(i)));
+                aus.push(format!("{name}:{}: private key", zeilennummer(i)));
                 i += 11;
                 continue;
             }
@@ -346,7 +346,7 @@ fn pruefe_git_bestand_windows(
             continue;
         }
         let name = std::str::from_utf8(name)
-            .map_err(|_| "Git-Index: nicht UTF-8 kodierter Pfad eines freigegebenen Scopes")?;
+            .map_err(|_| "Git index: non-UTF-8 path in authorized scope")?;
         let pfad = Path::new(name);
         if ist_binaer_suffix(pfad) || name.split('/').any(|t| t.eq_ignore_ascii_case("secrets")) {
             continue;
@@ -356,9 +356,9 @@ fn pruefe_git_bestand_windows(
         }
         let bytes = match basis.lies(pfad, MAX_DATEI_BYTES.min(MAX_SCAN_BYTES - gelesen)) {
             Ok(Some(bytes)) => bytes,
-            Ok(None) => return Err("Git-Bestand ueberschreitet die Pruefgrenze".to_owned()),
+            Ok(None) => return Err("Git inventory exceeds check limit".to_owned()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(format!("{name}: Git-Datei nicht sicher lesbar ({e})")),
+            Err(e) => return Err(format!("{name}: git file not safely readable ({e})")),
         };
         gelesen += bytes.len() as u64;
         if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
@@ -368,7 +368,7 @@ fn pruefe_git_bestand_windows(
         scanne_geheimnismuster(name, &text, &mut geheim);
         scanne_url_passwoerter(name, &text, &mut geheim);
         if geheim.len() + bom.len() > MAX_BEFUNDE {
-            return Err("Git-Bestand: zu viele Befunde".to_owned());
+            return Err("Git inventory: too many findings".to_owned());
         }
     }
     Ok((geheim, bom))
@@ -487,7 +487,7 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
             Ok(Some(t)) => texte.push((rel.clone(), t)),
             Ok(None) => bericht
                 .frontmatter
-                .push(format!("{rel}: Datei groesser als 1 MiB")),
+                .push(format!("{rel}: file larger than 1 MiB")),
             Err(e) => bericht.frontmatter.push(format!("{rel}: unlesbar ({e})")),
         }
     }
@@ -517,7 +517,7 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
             scopes_je_wurzel.entry(wurzel).or_default().insert(scope);
         }
         for scopes in scopes_je_wurzel.values() {
-            let scope = scopes.first().ok_or("Keine freigegebene Quelle")?;
+            let scope = scopes.first().ok_or("No authorized source")?;
             let (geheim, bom) = pruefe_git_bestand_windows(&wurzeln[scope], scopes)?;
             bericht.secrets.extend(geheim);
             bericht.bom.extend(bom);

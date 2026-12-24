@@ -456,7 +456,7 @@ fn worktree_name_aus_gitfile(baum: &Path) -> Result<String, GitWorktreeFehler> {
     let name = gitdir_pfad
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| GitWorktreeFehler::Git("Worktree-Name in .git fehlt".to_owned()))?;
+        .ok_or_else(|| GitWorktreeFehler::Git("Worktree name missing in .git".to_owned()))?;
     if !eltern_ok
         || name.is_empty()
         || name == "."
@@ -465,7 +465,7 @@ fn worktree_name_aus_gitfile(baum: &Path) -> Result<String, GitWorktreeFehler> {
         || name.contains('\\')
     {
         return Err(GitWorktreeFehler::Git(format!(
-            "Ungültiger Worktree-Name in .git: {name}"
+            "Invalid worktree name in .git: {name}"
         )));
     }
     Ok(name.to_owned())
@@ -552,17 +552,17 @@ impl GitWorktree {
             && (start_rev.len() != 40 || !start_rev.bytes().all(|b| b.is_ascii_hexdigit()))
         {
             return Err(GitWorktreeFehler::Ungueltig(format!(
-                "Ungültiger Start-Commit {start_rev}"
+                "Invalid base commit {start_rev}"
             )));
         }
         if !session_id_gueltig(id) {
             return Err(GitWorktreeFehler::Ungueltig(format!(
-                "Session-ID {id} ist ungültig"
+                "Invalid session ID {id}"
             )));
         }
         let info = erkenne_git_repo(basis).ok_or_else(|| {
             GitWorktreeFehler::Ungueltig(format!(
-                "{} ist kein Git-Repository mit gültigem HEAD-Commit",
+                "{} is not a Git repository with a valid HEAD commit",
                 basis.display()
             ))
         })?;
@@ -570,7 +570,7 @@ impl GitWorktree {
             Some(b) => {
                 if !branch_name_gueltig(b) {
                     return Err(GitWorktreeFehler::Ungueltig(format!(
-                        "Branch-Name {b} ist ungültig oder geschützt"
+                        "Branch name {b} is invalid or protected"
                     )));
                 }
                 if branch_existiert(&info.toplevel, b) {
@@ -601,7 +601,7 @@ impl GitWorktree {
         let mut angelegt = false;
         let mut setup = || -> Result<Self, GitWorktreeFehler> {
             let baum_str = baum.to_str().ok_or_else(|| {
-                GitWorktreeFehler::Ungueltig("Worktree-Pfad ist kein gültiges UTF-8".to_owned())
+                GitWorktreeFehler::Ungueltig("Worktree path is not valid UTF-8".to_owned())
             })?;
             git_ok(
                 &info.toplevel,
@@ -663,7 +663,7 @@ impl GitWorktree {
     ) -> Result<Self, GitWorktreeFehler> {
         if !session_id_gueltig(id) {
             return Err(GitWorktreeFehler::Ungueltig(format!(
-                "Session-ID {id} ist ungültig"
+                "Invalid session ID {id}"
             )));
         }
         let wurzel = daten_wurzel.join(UNTERORDNER).join(id);
@@ -673,7 +673,7 @@ impl GitWorktree {
         }
         let text = fs::read_to_string(&meta_pfad)?;
         let meta: WorktreeMeta = serde_json::from_str(&text)
-            .map_err(|e| GitWorktreeFehler::Ungueltig(format!("meta.json ungültig: {e}")))?;
+            .map_err(|e| GitWorktreeFehler::Ungueltig(format!("Invalid meta.json: {e}")))?;
         if meta.version != META_VERSION {
             return Err(GitWorktreeFehler::Ungueltig(format!(
                 "meta.json hat Version {}, erwartet {}",
@@ -683,14 +683,14 @@ impl GitWorktree {
         let basis = PathBuf::from(&meta.basis);
         if let Some(erwartet) = basis_opt {
             let b_kanon = fs::canonicalize(&basis).map_err(|_| {
-                GitWorktreeFehler::Fehlt(format!("Basis-Repo {} fehlt", basis.display()))
+                GitWorktreeFehler::Fehlt(format!("Base repository {} missing", basis.display()))
             })?;
             let e_kanon = fs::canonicalize(erwartet).map_err(|_| {
-                GitWorktreeFehler::Ungueltig(format!("Basis {} fehlt", erwartet.display()))
+                GitWorktreeFehler::Ungueltig(format!("Base {} missing", erwartet.display()))
             })?;
             if b_kanon != e_kanon {
                 return Err(GitWorktreeFehler::Ungueltig(format!(
-                    "Worktree {id} gehört zu {}, nicht zu {}",
+                    "Worktree {id} belongs to {}, not {}",
                     b_kanon.display(),
                     e_kanon.display()
                 )));
@@ -699,7 +699,7 @@ impl GitWorktree {
         let baum = wurzel.join("baum");
         if !baum.is_dir() {
             return Err(GitWorktreeFehler::Fehlt(format!(
-                "{} (Worktree-Ordner fehlt)",
+                "{} (worktree directory missing)",
                 id
             )));
         }
@@ -768,7 +768,7 @@ impl GitWorktree {
     pub fn umbenennen(&mut self, neu_id: &str) -> Result<(), GitWorktreeFehler> {
         if !session_id_gueltig(neu_id) {
             return Err(GitWorktreeFehler::Ungueltig(format!(
-                "Session-ID {neu_id} ist ungültig"
+                "Invalid session ID {neu_id}"
             )));
         }
         if neu_id == self.meta.id {
@@ -789,10 +789,10 @@ impl GitWorktree {
         ordner_0700(&neu_wurzel)?;
         let neu_baum = neu_wurzel.join("baum");
         let alt_str = self.baum.to_str().ok_or_else(|| {
-            GitWorktreeFehler::Ungueltig("Alter Worktree-Pfad kein UTF-8".to_owned())
+            GitWorktreeFehler::Ungueltig("Old worktree path is not valid UTF-8".to_owned())
         })?;
         let neu_str = neu_baum.to_str().ok_or_else(|| {
-            GitWorktreeFehler::Ungueltig("Neuer Worktree-Pfad kein UTF-8".to_owned())
+            GitWorktreeFehler::Ungueltig("New worktree path is not valid UTF-8".to_owned())
         })?;
         if let Err(fehler) = git_ok(&self.basis, &["worktree", "move", alt_str, neu_str]) {
             let _ = fs::remove_dir_all(&neu_wurzel);
@@ -854,7 +854,7 @@ impl GitWorktree {
         let ahead_raw = git_stdout_trim(&self.basis, &["rev-list", "--count", &bereich])?;
         let commits_ahead = ahead_raw
             .parse::<u64>()
-            .map_err(|_| GitWorktreeFehler::Git("Ungültige Anzahl an Commits".to_owned()))?;
+            .map_err(|_| GitWorktreeFehler::Git("Invalid commit count".to_owned()))?;
         let target_branch = aktueller_branch(&self.basis);
         Ok(WorktreeStatus {
             active: true,
@@ -913,8 +913,7 @@ impl GitWorktree {
         )?;
         if !basis_dirty.is_empty() {
             return Err(GitWorktreeFehler::Schmutzig(
-                "Im Basis-Repository gibt es nicht committete Änderungen. Bitte dort zuerst committen oder verwerfen."
-                    .to_owned(),
+                "Base repository has uncommitted changes. Commit or discard them first.".to_owned(),
             ));
         }
         let st = self.status()?;
@@ -922,12 +921,12 @@ impl GitWorktree {
         if st.dirty_files > 0 {
             if !commit_dirty {
                 return Err(GitWorktreeFehler::Schmutzig(format!(
-                    "Im Aufgaben-Branch {} liegen noch {} nicht committete Änderungen.",
+                    "Task branch {} still has {} uncommitted changes.",
                     self.meta.branch, st.dirty_files
                 )));
             }
             git_ok(&self.baum, &["add", "-A"])?;
-            let msg = format!("kalnor: Aenderungen aus {}", self.meta.branch);
+            let msg = format!("kalnor: changes from {}", self.meta.branch);
             if git_identitaet_fehlt(&self.baum) {
                 git_ok(
                     &self.baum,
@@ -977,7 +976,7 @@ impl GitWorktree {
             if merge_res.is_err() {
                 let _ = git_ok(&self.basis, &["merge", "--abort"]);
                 return Err(GitWorktreeFehler::Konflikt(format!(
-                    "Merge-Konflikt beim Übernehmen von {}. Der Aufgaben-Branch bleibt erhalten.",
+                    "Merge conflict while applying {}. Task branch preserved.",
                     self.meta.branch
                 )));
             }

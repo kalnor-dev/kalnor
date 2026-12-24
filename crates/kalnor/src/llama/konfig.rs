@@ -33,9 +33,9 @@ impl TryFrom<GpuSchichtenRoh> for GpuSchichten {
     fn try_from(roh: GpuSchichtenRoh) -> Result<Self, String> {
         match roh {
             GpuSchichtenRoh::Text(t) if t == "auto" => Ok(Self::Auto),
-            GpuSchichtenRoh::Text(t) => Err(format!(
-                "gpu_layers {t:?}: erwartet \"auto\" oder eine Zahl"
-            )),
+            GpuSchichtenRoh::Text(t) => {
+                Err(format!("gpu_layers {t:?}: expected \"auto\" or a number"))
+            }
             GpuSchichtenRoh::Zahl(n) => Ok(Self::Zahl(n)),
         }
     }
@@ -170,7 +170,7 @@ impl Verwaltet {
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':'));
             if !ok {
                 return Err(format!(
-                    "alias {alias:?} ungültig (erlaubt: Buchstaben, Ziffern, . _ - :, höchstens 64 Zeichen)"
+                    "invalid alias {alias:?} (allowed: letters, digits, . _ - :, at most 64 chars)"
                 ));
             }
         }
@@ -193,7 +193,7 @@ impl Verwaltet {
                 && !CACHE_TYPEN.contains(&wert.as_str())
             {
                 return Err(format!(
-                    "{feld} {wert:?} unbekannt (erlaubt: {})",
+                    "unknown {feld} {wert:?} (allowed: {})",
                     CACHE_TYPEN.join(", ")
                 ));
             }
@@ -203,8 +203,7 @@ impl Verwaltet {
             && !self.flash_attn
         {
             return Err(
-                "cache_type_v mit Quantisierung braucht flash_attn (llama.cpp verlangt das)"
-                    .to_owned(),
+                "quantized cache_type_v requires flash_attn (required by llama.cpp)".to_owned(),
             );
         }
         extra_args_pruefen(&self.extra_args)
@@ -213,7 +212,7 @@ impl Verwaltet {
 
 fn bereich(feld: &str, wert: u64, min: u64, max: u64) -> Result<(), String> {
     if wert < min || wert > max {
-        return Err(format!("{feld} {wert} außerhalb {min}..{max}"));
+        return Err(format!("{feld} {wert} out of range {min}..{max}"));
     }
     Ok(())
 }
@@ -225,7 +224,7 @@ fn bereich(feld: &str, wert: u64, min: u64, max: u64) -> Result<(), String> {
 /// kein gueltiger Ollama-Name oder kein absoluter `.gguf`-Pfad ohne `..` ist.
 pub fn modell_angabe_pruefen(angabe: &str, feld: &str) -> Result<(), String> {
     if angabe.is_empty() || angabe.len() > 1024 || angabe.chars().any(char::is_control) {
-        return Err(format!("{feld} ungültig"));
+        return Err(format!("invalid {feld}"));
     }
     if let Some(name) = angabe.strip_prefix("ollama:") {
         return super::ollama::name_zerlegen(name).map(|_| ());
@@ -238,7 +237,7 @@ pub fn modell_angabe_pruefen(angabe: &str, feld: &str) -> Result<(), String> {
         || pfad.extension().is_none_or(|e| e != "gguf")
     {
         return Err(format!(
-            "{feld} {angabe:?}: erwartet ollama:NAME:TAG oder einen absoluten Pfad zu einer .gguf-Datei"
+            "{feld} {angabe:?}: expected ollama:NAME:TAG or an absolute path to a .gguf file"
         ));
     }
     Ok(())
@@ -347,14 +346,14 @@ pub fn erlaubte_optionen() -> Vec<&'static str> {
 /// Option nicht erlaubt ist oder ein Optionswert fehlt bzw. ausserhalb seines Bereichs liegt.
 pub fn extra_args_pruefen(args: &[String]) -> Result<(), String> {
     if args.len() > 32 {
-        return Err("extra_args: höchstens 32 Einträge".to_owned());
+        return Err("extra_args: at most 32 entries".to_owned());
     }
     let mut i = 0;
     while i < args.len() {
         let arg = &args[i];
         let Some((_, art)) = ERLAUBT.iter().find(|(name, _)| name == arg) else {
             return Err(format!(
-                "extra_args: Option {arg:?} nicht erlaubt (erlaubt: {})",
+                "extra_args: option {arg:?} not allowed (allowed: {})",
                 erlaubte_optionen().join(" ")
             ));
         };
@@ -364,22 +363,22 @@ pub fn extra_args_pruefen(args: &[String]) -> Result<(), String> {
             Wertart::Zahl(min, max) => {
                 let wert = args
                     .get(i)
-                    .ok_or_else(|| format!("extra_args: {arg} braucht einen Wert"))?;
+                    .ok_or_else(|| format!("extra_args: {arg} requires a value"))?;
                 let n: i64 = wert
                     .parse()
-                    .map_err(|_| format!("extra_args: {arg} {wert:?} ist keine Zahl"))?;
+                    .map_err(|_| format!("extra_args: {arg} {wert:?} is not a number"))?;
                 if n < *min || n > *max {
-                    return Err(format!("extra_args: {arg} {n} außerhalb {min}..{max}"));
+                    return Err(format!("extra_args: {arg} {n} out of range {min}..{max}"));
                 }
                 i += 1;
             }
             Wertart::Aus(werte) => {
                 let wert = args
                     .get(i)
-                    .ok_or_else(|| format!("extra_args: {arg} braucht einen Wert"))?;
+                    .ok_or_else(|| format!("extra_args: {arg} requires a value"))?;
                 if !werte.contains(&wert.as_str()) {
                     return Err(format!(
-                        "extra_args: {arg} {wert:?} unbekannt (erlaubt: {})",
+                        "extra_args: {arg} {wert:?} unknown (allowed: {})",
                         werte.join(", ")
                     ));
                 }
@@ -516,20 +515,20 @@ pub fn kommandozeile(
 pub fn port_aus_url(url: &str) -> Result<u16, String> {
     let rest = url
         .strip_prefix("http://")
-        .ok_or_else(|| format!("verwalteter Server: Adresse {url} muss mit http:// beginnen"))?;
+        .ok_or_else(|| format!("managed server: URL {url} must start with http://"))?;
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let (host, port) = authority
         .rsplit_once(':')
-        .ok_or_else(|| format!("verwalteter Server: Adresse {url} braucht einen Port"))?;
+        .ok_or_else(|| format!("managed server: URL {url} requires a port"))?;
     if host != "127.0.0.1" && !host.eq_ignore_ascii_case("localhost") {
         return Err(format!(
-            "verwalteter Server: Adresse {url} muss 127.0.0.1 oder localhost sein"
+            "managed server: URL {url} must be 127.0.0.1 or localhost"
         ));
     }
     match port.parse::<u16>() {
         Ok(p) if p >= 1024 => Ok(p),
         _ => Err(format!(
-            "verwalteter Server: Port in {url} ungültig (1024..65535)"
+            "managed server: invalid port in {url} (1024..65535)"
         )),
     }
 }

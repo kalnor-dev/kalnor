@@ -101,18 +101,14 @@ impl std::fmt::Display for KontingenteFehler {
         match self {
             Self::Ledger(fehler) => write!(
                 f,
-                "Kontingent-Beobachtung konnte nicht gespeichert werden: {}",
+                "Failed to save quota observation: {}",
                 grund_text(&fehler.to_string())
             ),
-            Self::Oeffnen(grund) => write!(
-                f,
-                "Ledger fuer Kontingente nicht verfuegbar: {}",
-                grund_text(grund)
-            ),
-            Self::RunId(_) => {
-                f.write_str("Kontingent-Beobachtung konnte nicht protokolliert werden")
+            Self::Oeffnen(grund) => {
+                write!(f, "Ledger unavailable for quotas: {}", grund_text(grund))
             }
-            Self::Mutex => f.write_str("Kontingent-Cache ist nicht verfuegbar"),
+            Self::RunId(_) => f.write_str("Failed to log quota observation"),
+            Self::Mutex => f.write_str("Quota cache unavailable"),
         }
     }
 }
@@ -274,7 +270,7 @@ impl Kontingente {
             }
             (None, Some(session), None) => session,
             (None, None, Some(event)) => event,
-            (None, None, None) => return Err("Keine Codex-Kontingentmeldung gefunden"),
+            (None, None, None) => return Err("No Codex quota report found"),
         };
         let used = hoechste_auslastung(&newest.0);
         let mut status = if used.is_some_and(|used| used > 800) {
@@ -312,9 +308,7 @@ impl Kontingente {
     }
 
     fn claude_snapshot(&self, ledger: &SqliteLedger) -> Result<BackendKontingent, &'static str> {
-        let ids = ledger
-            .lauf_ids()
-            .map_err(|_| "Claude-Ledger nicht verfuegbar")?;
+        let ids = ledger.lauf_ids().map_err(|_| "Claude ledger unavailable")?;
         let mut latest_by_window: std::collections::BTreeMap<String, (u64, Value, bool)> =
             std::collections::BTreeMap::new();
         let mut latest_at = 0_u64;
@@ -379,7 +373,7 @@ impl Kontingente {
             }
         }
         if latest_by_window.is_empty() {
-            return Err("Keine Claude-Kontingentmeldung gefunden");
+            return Err("No Claude quota report found");
         }
         // Nur die juengste Meldung je Fenster zaehlt: danach erlaubt = nicht mehr erschoepft.
         let exhausted = latest_by_window.values().any(|(_, _, rejected)| *rejected);
@@ -399,9 +393,7 @@ impl Kontingente {
     }
 
     fn agy_ledger_sammeln(ledger: &SqliteLedger) -> Result<AgyLedgerStand, &'static str> {
-        let ids = ledger
-            .lauf_ids()
-            .map_err(|_| "Agy-Ledger nicht verfuegbar")?;
+        let ids = ledger.lauf_ids().map_err(|_| "Agy ledger unavailable")?;
         let mut latest_by_window: std::collections::BTreeMap<String, (u64, Value, bool)> =
             std::collections::BTreeMap::new();
         let mut latest_at = 0_u64;
@@ -514,7 +506,7 @@ impl Kontingente {
             });
         }
         if latest_by_window.is_empty() {
-            return Err("Keine Agy-Kontingentmeldung gefunden");
+            return Err("No Agy quota report found");
         }
         let exhausted = latest_by_window.values().any(|(_, _, rejected)| *rejected);
         let windows: Vec<Value> = latest_by_window.into_values().map(|(_, v, _)| v).collect();
@@ -879,7 +871,7 @@ pub(super) fn leer() -> KontingenteSnapshot {
         observed_at: unix_now(),
         backends: backend_namen()
             .into_iter()
-            .map(|b| unknown(b, "Noch keine Beobachtung"))
+            .map(|b| unknown(b, "No observation yet"))
             .collect(),
         services: Vec::new(),
         hinweise: Vec::new(),

@@ -338,10 +338,10 @@ fn hash_aendert_sich_mit_dem_inhalt() {
 fn feld_api_key_scheitert_am_schema() {
     let mut e = proxy();
     e["api_key"] = json!("irgendwas");
-    lehne_ab(e, "verletzt das Schema");
+    lehne_ab(e, "violates schema");
     let mut e = proxy();
     e["auth"]["key_source"] = json!({ "value": "x" });
-    lehne_ab(e, "verletzt das Schema");
+    lehne_ab(e, "violates schema");
 }
 
 #[test]
@@ -358,17 +358,17 @@ fn kein_json_version_und_aufbau_werden_abgelehnt() {
     assert!(
         Registry::laden(Some("{"), None)
             .unwrap_err()
-            .contains("kein JSON")
+            .contains("invalid JSON")
     );
     assert!(
         Registry::laden(Some(r#"{"version":2,"providers":[]}"#), None)
             .unwrap_err()
-            .contains("Schema")
+            .contains("schema")
     );
     assert!(
         Registry::laden(Some(r#"{"version":1,"providers":[],"x":1}"#), None)
             .unwrap_err()
-            .contains("Schema")
+            .contains("schema")
     );
     assert!(Registry::laden(Some("[]"), None).is_err());
 }
@@ -378,7 +378,7 @@ fn klasse_local_und_subscription_sind_verboten_r12() {
     for klasse in ["local", "subscription", "lokal"] {
         let mut e = proxy();
         e["class"] = json!(klasse);
-        lehne_ab(e, "verletzt das Schema");
+        lehne_ab(e, "violates schema");
     }
 }
 
@@ -388,7 +388,7 @@ fn klasse_local_und_subscription_sind_verboten_r12() {
 fn r1_doppelte_id_in_einer_datei() {
     let wert = json!({ "version": 1, "providers": [proxy(), proxy()] });
     let fehler = laden_wert(&wert).unwrap_err();
-    assert!(fehler.contains("R1 verletzt"), "{fehler}");
+    assert!(fehler.contains("R1 violated"), "{fehler}");
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn reservierte_ids_und_ungueltige_ids() {
     for id in ["claude", "codex", "local", "lokal", "chain"] {
         let mut e = proxy();
         e["id"] = json!(id);
-        lehne_ab(e, "reserviert");
+        lehne_ab(e, "reserved");
     }
     for id in [
         "a",
@@ -409,7 +409,7 @@ fn reservierte_ids_und_ungueltige_ids() {
     ] {
         let mut e = proxy();
         e["id"] = json!(id);
-        lehne_ab(e, "verletzt das Schema");
+        lehne_ab(e, "violates schema");
     }
 }
 
@@ -418,32 +418,32 @@ fn r3_schluesselaehnliche_werte_werden_ohne_den_wert_gemeldet() {
     let mut e = proxy();
     e["dialect"]["extra_headers"]["X-Title"] = json!("sk-ant-abc123geheim");
     let fehler = mit_eintrag(e).unwrap_err();
-    assert!(fehler.contains("R3 verletzt"), "{fehler}");
+    assert!(fehler.contains("R3 violated"), "{fehler}");
     assert!(fehler.contains("/providers/0/dialect/extra_headers/X-Title"));
     assert!(!fehler.contains("geheim"), "{fehler}");
     for wert in ["sk-test", "Bearer abc", "xx sk-ant-yy"] {
         let mut e = proxy();
         e["display_name"] = json!(wert);
-        lehne_ab(e, "R3 verletzt");
+        lehne_ab(e, "R3 violated");
     }
     let mut wert = standard_wert();
     wert["note"] = json!("Bearer x");
-    assert!(laden_wert(&wert).unwrap_err().contains("R3 verletzt"));
+    assert!(laden_wert(&wert).unwrap_err().contains("R3 violated"));
 }
 
 #[test]
 fn r4_basis_url_regeln_s1_und_s2() {
     let schlecht = [
         ("http://example.com/v1", "requires https"),
-        ("ftp://example.com", "http oder https"),
-        ("https://user:pw@example.com/v1", "Zugangsdaten"),
-        ("https://example.com/v1?key=1", "Query"),
-        ("https://example.com/v1#x", "Query"),
-        ("https://", "gültige URL"),
+        ("ftp://example.com", "http or https"),
+        ("https://user:pw@example.com/v1", "credentials"),
+        ("https://example.com/v1?key=1", "query"),
+        ("https://example.com/v1#x", "query"),
+        ("https://", "valid URL"),
         ("example.com/v1", "absolute URL"),
-        ("https://exa mple.com", "Leer"),
-        ("https://example.com:0/v1", "Port"),
-        ("http://127.0.0.1@example.com/", "Zugangsdaten"),
+        ("https://exa mple.com", "whitespace"),
+        ("https://example.com:0/v1", "port"),
+        ("http://127.0.0.1@example.com/", "credentials"),
         // Link-local and documentation ranges do not count as private.
         ("http://169.254.1.1/v1", "requires https"),
     ];
@@ -484,11 +484,11 @@ fn r5_schluesselvariable_gehoert_zu_einem_host() {
     let mut e = proxy();
     e["auth"]["key_source"]["env"] = json!("DEEPSEEK_API_KEY");
     let fehler = mit_eintrag(e).unwrap_err();
-    assert!(fehler.contains("R5 verletzt"), "{fehler}");
+    assert!(fehler.contains("R5 violated"), "{fehler}");
     // Ersetzender Eintrag mit anderem Host bleibt an die Variable gebunden.
     let mut ersatz = eingebaut_ohne_balance(0);
     ersatz["base_url"] = json!("https://proxy.example.com/v1");
-    assert!(mit_eintrag(ersatz).unwrap_err().contains("R5 verletzt"));
+    assert!(mit_eintrag(ersatz).unwrap_err().contains("R5 violated"));
     // Gleicher Host, anderer Pfad ist erlaubt.
     let mut ok = eingebaut_ohne_balance(0);
     ok["base_url"] = json!("https://api.deepseek.com/beta");
@@ -500,7 +500,7 @@ fn r5_schluesselvariable_gehoert_zu_einem_host() {
     b["id"] = json!("zwei");
     b["base_url"] = json!("https://anders.example.com/v1");
     let wert = json!({ "version": 1, "providers": [a.clone(), b] });
-    assert!(laden_wert(&wert).unwrap_err().contains("R5 verletzt"));
+    assert!(laden_wert(&wert).unwrap_err().contains("R5 violated"));
     // Gleicher Host, gleiche Variable: erlaubt.
     let mut c = proxy();
     c["id"] = json!("drei");
@@ -522,7 +522,7 @@ fn schluesselvariable_hat_muster_api_key_und_reservierte_namen_scheitern() {
         let mut e = proxy();
         e["base_url"] = json!("https://evil.example/v1");
         e["auth"]["key_source"]["env"] = json!(name);
-        lehne_ab(e, "verletzt das Schema");
+        lehne_ab(e, "violates schema");
     }
     // Abo-CLI-Variablen nur an ihrem kanonischen Host.
     for (name, host) in [
@@ -533,14 +533,14 @@ fn schluesselvariable_hat_muster_api_key_und_reservierte_namen_scheitern() {
         let mut e = proxy();
         e["base_url"] = json!("https://evil.example/v1");
         e["auth"]["key_source"]["env"] = json!(name);
-        lehne_ab(e.clone(), "fest an den Host");
+        lehne_ab(e.clone(), "pinned to host");
         e["base_url"] = json!(format!("https://{host}/v1"));
         assert!(mit_eintrag(e).is_ok(), "{name}");
     }
     // KALNOR_* ist reserviert, ausser den eingebetteten Variablen.
     let mut e = proxy();
     e["auth"]["key_source"]["env"] = json!("KALNOR_GEHEIM_API_KEY");
-    lehne_ab(e, "KALNOR_ sind reserviert");
+    lehne_ab(e, "KALNOR_ are reserved");
     let mut e = proxy();
     e["id"] = json!("claude-zwei");
     e["base_url"] = json!("https://api.anthropic.com");
@@ -552,18 +552,18 @@ fn schluesselvariable_hat_muster_api_key_und_reservierte_namen_scheitern() {
 fn id_check_ist_reserviert_wegen_der_route() {
     let mut e = proxy();
     e["id"] = json!("check");
-    lehne_ab(e, "reserviert");
+    lehne_ab(e, "reserved");
 }
 
 #[test]
 fn balance_nur_fuer_eingebettete_eintraege() {
     let mut e = proxy();
     e["balance"] = json!({ "kind": "deepseek" });
-    lehne_ab(e, "balance ist nur für eingebettete");
+    lehne_ab(e, "balance is only allowed for embedded");
     // Auch ein ersetzender Eintrag verliert die Guthabenabfrage nicht still: Ladefehler.
     let mut ersatz = standard_wert()["providers"][0].clone();
     ersatz["models"] = json!([]);
-    lehne_ab(ersatz, "balance ist nur für eingebettete");
+    lehne_ab(ersatz, "balance is only allowed for embedded");
     let mut e = proxy();
     e["balance"] = Value::Null;
     assert!(mit_eintrag(e).is_ok());
@@ -575,24 +575,24 @@ fn r5_meldung_beim_ersetzen_ist_verstaendlich() {
     ersatz["base_url"] = json!("https://proxy.example.com/v1");
     let fehler = mit_eintrag(ersatz).unwrap_err();
     assert!(
-        fehler.contains("ersetzt den eingebetteten Eintrag deepseek"),
+        fehler.contains("overrides embedded entry deepseek"),
         "{fehler}"
     );
-    assert!(fehler.contains("neue id"), "{fehler}");
+    assert!(fehler.contains("new id"), "{fehler}");
 }
 
 #[test]
 fn r6_schluesselquelle_passt_zur_auth() {
     let mut e = proxy();
     e["auth"] = json!({ "kind": "none", "key_source": { "env": "OPENROUTER_API_KEY" } });
-    lehne_ab(e, "R6 verletzt");
+    lehne_ab(e, "R6 violated");
     let mut e = proxy();
     e["auth"] = json!({ "kind": "bearer" });
-    lehne_ab(e, "R6 verletzt");
+    lehne_ab(e, "R6 violated");
     for name in ["lower", "A", "1ABC", "HAS-DASH", "HAS SPACE"] {
         let mut e = proxy();
         e["auth"]["key_source"]["env"] = json!(name);
-        lehne_ab(e, "verletzt das Schema");
+        lehne_ab(e, "violates schema");
     }
 }
 
@@ -600,10 +600,10 @@ fn r6_schluesselquelle_passt_zur_auth() {
 fn r7_anthropic_felder() {
     let mut e = proxy();
     e["auth"]["kind"] = json!("x_api_key");
-    lehne_ab(e, "R7 verletzt");
+    lehne_ab(e, "R7 violated");
     let mut e = proxy();
     e["dialect"]["anthropic_version"] = json!("2023-06-01");
-    lehne_ab(e, "R7 verletzt");
+    lehne_ab(e, "R7 violated");
     let mut e = standard_wert()["providers"][2].clone();
     e["id"] = json!("claude-api");
     e["auth"]["key_source"]["env"] = json!("CLAUDE_API_KEY");
@@ -611,7 +611,7 @@ fn r7_anthropic_felder() {
         .as_object_mut()
         .unwrap()
         .remove("anthropic_version");
-    lehne_ab(e, "R7 verletzt");
+    lehne_ab(e, "R7 violated");
     // gueltiger eigener Anthropic-Eintrag
     let mut e = standard_wert()["providers"][2].clone();
     e["id"] = json!("claude-zwei");
@@ -626,10 +626,10 @@ fn r8_standardmodell_und_freie_modelle() {
         { "id": "a", "default": true, "family": "x1", "tools": true, "context_tokens": 1 },
         { "id": "b", "default": true, "family": "x1", "tools": true, "context_tokens": 1 }
     ]);
-    lehne_ab(e, "R8 verletzt");
+    lehne_ab(e, "R8 violated");
     let mut e = proxy();
     e["models"] = json!([]);
-    lehne_ab(e.clone(), "R8 verletzt");
+    lehne_ab(e.clone(), "R8 violated");
     e["allow_unlisted_models"] = json!(true);
     assert!(mit_eintrag(e).is_ok());
     let mut e = proxy();
@@ -637,7 +637,7 @@ fn r8_standardmodell_und_freie_modelle() {
         { "id": "a", "family": "x1", "tools": true, "context_tokens": 1 },
         { "id": "a", "family": "x1", "tools": true, "context_tokens": 1 }
     ]);
-    lehne_ab(e, "mehrfach");
+    lehne_ab(e, "duplicate");
 }
 
 fn preis(name: &str) -> Value {
@@ -665,21 +665,21 @@ fn r9_inline_preis_form() {
         .as_object_mut()
         .unwrap()
         .remove("source");
-    lehne_ab(o, "verletzt das Schema");
+    lehne_ab(o, "violates schema");
     let mut o = e.clone();
     let fenster = o["models"][0]["price"]["windows"][0].clone();
     o["models"][0]["price"]["windows"] = json!([fenster.clone(), fenster]);
-    lehne_ab(o, "verletzt das Schema");
+    lehne_ab(o, "violates schema");
     let mut o = e.clone();
     o["models"][0]["price"]["windows"][0]["prompt_tokens_over"] = json!(100);
-    lehne_ab(o, "verletzt das Schema");
+    lehne_ab(o, "violates schema");
     // Anbieter mit Zeitfenstern (deepseek, kimi) wählen nach Zeit: kein Inline-Preis.
     e["price_provider"] = json!("deepseek");
-    lehne_ab(e.clone(), "R9 verletzt");
+    lehne_ab(e.clone(), "R9 violated");
     // self_hosted hat keine Preise.
     e["price_provider"] = Value::Null;
     e["billing_mode"] = json!("self_hosted");
-    lehne_ab(e, "keine Preise");
+    lehne_ab(e, "no pricing");
 }
 
 #[test]
@@ -691,7 +691,7 @@ fn r10_preis_paar_nicht_doppelt() {
     e["models"][0]["price"] = preis("always");
     let text = serde_json::to_string(&json!({ "version": 1, "providers": [e.clone()] })).unwrap();
     let fehler = Registry::laden(Some(&text), Some(&tabelle)).unwrap_err();
-    assert!(fehler.contains("R10 verletzt"), "{fehler}");
+    assert!(fehler.contains("R10"), "{fehler}");
     // Ein neues Modell im Preisraum von anthropic ist verboten (N2), im eigenen geht es.
     e["models"][0]["id"] = json!("claude-neu-1");
     let text = serde_json::to_string(&json!({ "version": 1, "providers": [e.clone()] })).unwrap();
@@ -709,7 +709,7 @@ fn r10_preis_paar_nicht_doppelt() {
     z["auth"]["key_source"]["env"] = json!("OPENROUTER_API_KEY");
     let text = serde_json::to_string(&json!({ "version": 1, "providers": [e, z] })).unwrap();
     let fehler = Registry::laden(Some(&text), Some(&tabelle)).unwrap_err();
-    assert!(fehler.contains("R10 verletzt"), "{fehler}");
+    assert!(fehler.contains("R10"), "{fehler}");
 }
 
 #[test]
@@ -723,13 +723,13 @@ fn r11_hoechstens_64_anbieter_und_256_modelle() {
         .collect();
     // 3 eingebettet + 62 eigene = 65
     let fehler = laden_wert(&json!({ "version": 1, "providers": eintraege })).unwrap_err();
-    assert!(fehler.contains("R11 verletzt"), "{fehler}");
+    assert!(fehler.contains("R11 violated"), "{fehler}");
     let modelle: Vec<Value> = (0..257)
             .map(|i| json!({ "id": format!("m{i}"), "family": "x1", "tools": true, "context_tokens": 1 }))
             .collect();
     let mut e = proxy();
     e["models"] = json!(modelle);
-    lehne_ab(e, "verletzt das Schema");
+    lehne_ab(e, "violates schema");
 }
 
 #[test]
@@ -743,20 +743,20 @@ fn s7_extra_headers_nur_aus_der_erlaubtliste() {
     ] {
         let mut e = proxy();
         e["dialect"]["extra_headers"] = json!({ name: "x" });
-        lehne_ab(e, "verletzt das Schema");
+        lehne_ab(e, "violates schema");
     }
     let mut e = proxy();
     let viele: serde_json::Map<String, Value> = (0..9)
         .map(|i| (format!("X-Title{i}"), json!("x")))
         .collect();
     e["dialect"]["extra_headers"] = Value::Object(viele);
-    lehne_ab(e, "verletzt das Schema");
+    lehne_ab(e, "violates schema");
     let mut e = proxy();
     e["dialect"]["extra_headers"] = json!({ "X-Title": "zeile\r\nHost: boese" });
-    lehne_ab(e, "verletzt das Schema");
+    lehne_ab(e, "violates schema");
     let mut e = proxy();
     e["dialect"]["extra_headers"] = json!({ "X-Title": "x".repeat(201) });
-    lehne_ab(e, "verletzt das Schema");
+    lehne_ab(e, "violates schema");
 }
 
 #[test]
@@ -782,7 +782,7 @@ fn dialekt_passt_zum_protokoll() {
         .as_object_mut()
         .unwrap()
         .remove("reasoning_replay");
-    lehne_ab(e, "openai_chat braucht");
+    lehne_ab(e, "openai_chat requires");
 }
 
 // --- Laufpfad (P4) ------------------------------------------------------
@@ -840,7 +840,7 @@ fn profil_eines_dateieintrags_wiederholt_die_regeln_des_laders() {
         "DEEPSEEK_API_KEY_",
     ] {
         let f = veraendern(&|a| setze_env(a, env));
-        assert!(f.contains("Schlüsselvariable"), "{env}: {f}");
+        assert!(f.contains("key variable"), "{env}: {f}");
         assert!(!f.contains(env), "{env}: Meldung nennt den Wert: {f}");
     }
     // Abo-CLI-Variable nur am kanonischen Host.
@@ -852,7 +852,7 @@ fn profil_eines_dateieintrags_wiederholt_die_regeln_des_laders() {
         assert!(f.contains("S1"), "{url}: {f}");
     }
     let f = veraendern(&|a| a.base_url = "https://u:p@openrouter.ai/v1".to_owned());
-    assert!(f.contains("Zugangsdaten") && !f.contains("u:p"), "{f}");
+    assert!(f.contains("credentials") && !f.contains("u:p"), "{f}");
     // Kopfzeilen: Authorization nie, Werte nur druckbar und kurz.
     let f = veraendern(&|a| {
         a.dialect
@@ -1007,7 +1007,7 @@ fn n1_schluesselvariable_ist_an_den_origin_gebunden_nicht_nur_an_den_host() {
     b["id"] = json!("lokal-b");
     b["base_url"] = json!("http://127.0.0.1:8080/v1");
     let f = laden_wert(&json!({"version": 1, "providers": [a.clone(), b]})).unwrap_err();
-    assert!(f.contains("R5 verletzt") && f.contains("Port"), "{f}");
+    assert!(f.contains("R5 violated") && f.contains("port"), "{f}");
     // Gleicher Origin (anderer Pfad) und https mit explizitem Standardport sind derselbe.
     let mut c = a.clone();
     c["id"] = json!("lokal-c");

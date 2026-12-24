@@ -277,7 +277,7 @@ impl UiProfil {
             "tool-dense" | "business-clean" | "game-diegetic" => domain.trim().to_owned(),
             other => {
                 return Err(Fehler::Bedienung(format!(
-                    "ui-check: unbekanntes Preset `{other}` (erlaubt: tool-dense, business-clean, game-diegetic)"
+                    "ui-check: unknown preset `{other}` (allowed: tool-dense, business-clean, game-diegetic)"
                 )));
             }
         };
@@ -336,11 +336,11 @@ fn validierer() -> Result<&'static jsonschema::Validator, String> {
     VALIDIERER
         .get_or_init(|| {
             let schema: Value = serde_json::from_str(SCHEMA)
-                .map_err(|f| format!("ui_profile.schema.json nicht lesbar: {f}"))?;
+                .map_err(|f| format!("ui_profile.schema.json unreadable: {f}"))?;
             jsonschema::options()
                 .offline()
                 .build(&schema)
-                .map_err(|f| format!("ui_profile.schema.json nicht baubar: {f}"))
+                .map_err(|f| format!("ui_profile.schema.json cannot be compiled: {f}"))
         })
         .as_ref()
         .map_err(Clone::clone)
@@ -376,13 +376,13 @@ pub fn lade_profil(
 
     let meta = fs::symlink_metadata(&ziel).map_err(|e| {
         Fehler::Bedienung(format!(
-            "ui-check: UI-Profil {} nicht lesbar: {e}",
+            "ui-check: UI profile {} unreadable: {e}",
             ziel.display()
         ))
     })?;
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: UI-Profil {} muss eine regulaere Datei (kein Symlink) sein",
+            "ui-check: UI profile {} must be a regular file (not a symlink)",
             ziel.display()
         )));
     }
@@ -394,13 +394,13 @@ pub fn lade_profil(
     }
     let kanonisch = fs::canonicalize(&ziel).map_err(|e| {
         Fehler::Bedienung(format!(
-            "ui-check: UI-Profil {} nicht aufloesbar: {e}",
+            "ui-check: UI profile {} cannot be resolved: {e}",
             ziel.display()
         ))
     })?;
     if !kanonisch.starts_with(root) {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: UI-Profil {} liegt ausserhalb von {}",
+            "ui-check: UI profile {} is outside {}",
             kanonisch.display(),
             root.display()
         )));
@@ -408,7 +408,7 @@ pub fn lade_profil(
 
     let text = fs::read_to_string(&kanonisch).map_err(Fehler::Io)?;
     let wert: Value = serde_json::from_str(&text)
-        .map_err(|e| Fehler::Bedienung(format!("ui-check: UI-Profil JSON ungueltig: {e}")))?;
+        .map_err(|e| Fehler::Bedienung(format!("ui-check: invalid UI profile JSON: {e}")))?;
     let val = validierer().map_err(Fehler::Bedienung)?;
     if let Err(err) = val.validate(&wert) {
         return Err(Fehler::Bedienung(format!(
@@ -433,7 +433,7 @@ pub fn erkenne_adapter(root: &Path, profil: &UiProfil) -> Result<UiAdapter, Fehl
         "" | "auto" => {}
         anderer => {
             return Err(Fehler::Bedienung(format!(
-                "ui-check: unbekannter Adapter `{anderer}` (erlaubt: auto, web, flutter, wpf)"
+                "ui-check: unknown adapter `{anderer}` (allowed: auto, web, flutter, wpf)"
             )));
         }
     }
@@ -518,7 +518,7 @@ fn native_tests_ausfuehren(root: &Path, adapter: UiAdapter, befunde: &mut Vec<Be
                 regel: "native_test_failed".to_owned(),
                 ort: adapter.name().to_owned(),
                 meldung: format!(
-                    "Nativer Testlauf `{programm} {}` konnte nicht gestartet werden: {e}",
+                    "Native test run `{programm} {}` could not be started: {e}",
                     args.join(" ")
                 ),
             });
@@ -555,7 +555,7 @@ fn native_tests_ausfuehren(root: &Path, adapter: UiAdapter, befunde: &mut Vec<Be
                         regel: "native_test_failed".to_owned(),
                         ort: adapter.name().to_owned(),
                         meldung: format!(
-                            "Nativer Testlauf `{programm} {}` nach 120 s abgebrochen.",
+                            "Native test run `{programm} {}` aborted after 120 s.",
                             args.join(" ")
                         ),
                     });
@@ -585,7 +585,7 @@ fn native_tests_ausfuehren(root: &Path, adapter: UiAdapter, befunde: &mut Vec<Be
 pub fn pruefe_projekt(args: &UiCheckArgs) -> Result<Bericht, Fehler> {
     let root = fs::canonicalize(&args.root).map_err(|e| {
         Fehler::Bedienung(format!(
-            "ui-check: Wurzelordner {} nicht lesbar: {e}",
+            "ui-check: root directory {} unreadable: {e}",
             args.root.display()
         ))
     })?;
@@ -673,7 +673,7 @@ pub fn ausfuehren(args: UiCheckArgs) -> Result<i32, Fehler> {
         println!("{ausgabe}");
     } else {
         println!(
-            "ui-check ({}, {}): {} Fehler, {} Warnungen ({} Texte, {} Browser-Ansichten geprüft)",
+            "ui-check ({}, {}): {} errors, {} warnings ({} texts, {} browser views checked)",
             bericht.adapter,
             bericht.domain,
             bericht.errors,
@@ -683,8 +683,8 @@ pub fn ausfuehren(args: UiCheckArgs) -> Result<i32, Fehler> {
         );
         for b in &bericht.findings {
             let sev = match b.schwere {
-                Schwere::Error => "FEHLER",
-                Schwere::Warn => "WARNUNG",
+                Schwere::Error => "ERROR",
+                Schwere::Warn => "WARNING",
             };
             let kat = match b.kategorie {
                 Kategorie::Style => "style",
@@ -735,7 +735,7 @@ pub(crate) fn sichere_projektdatei(
         Err(e) => {
             if erforderlich {
                 return Err(Fehler::Bedienung(format!(
-                    "ui-check: konfigurierte Datei `{sauber}` fehlt: {e}"
+                    "ui-check: configured file `{sauber}` missing: {e}"
                 )));
             }
             return Ok(None);
@@ -743,7 +743,7 @@ pub(crate) fn sichere_projektdatei(
     };
     if meta.file_type().is_symlink() || !meta.is_file() {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: `{sauber}` muss eine regulaere Datei (kein Symlink) sein"
+            "ui-check: `{sauber}` must be a regular file (not a symlink)"
         )));
     }
     if meta.len() > max_bytes {
@@ -754,7 +754,7 @@ pub(crate) fn sichere_projektdatei(
     let kanonisch = fs::canonicalize(&pfad).map_err(Fehler::Io)?;
     if !kanonisch.starts_with(root) {
         return Err(Fehler::Bedienung(format!(
-            "ui-check: `{sauber}` verlaesst den Projektordner"
+            "ui-check: `{sauber}` escapes project directory"
         )));
     }
     Ok(Some((kanonisch, sauber.to_owned())))

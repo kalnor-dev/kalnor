@@ -48,7 +48,7 @@ pub(super) fn mcp_ergebnis(
                     match annehmen(mime, daten, fehlerergebnis) {
                         Ok(bild) => {
                             teile.push(format!(
-                                "[Bild {} ({}, {} Bytes) an das Modell uebergeben]",
+                                "[Image {} ({}, {} bytes) passed to model]",
                                 bild.nr,
                                 bild.mime,
                                 bild.daten.len()
@@ -56,12 +56,12 @@ pub(super) fn mcp_ergebnis(
                             bilder.push(bild);
                         }
                         Err(grund) => {
-                            teile.push(format!("[image ({mime}) nicht angezeigt: {grund}]"));
+                            teile.push(format!("[image ({mime}) not shown: {grund}]"));
                         }
                     }
                 }
                 Some("audio") => teile.push(format!(
-                    "[audio ({}) nicht angezeigt]",
+                    "[audio ({}) not shown]",
                     teil.get("mimeType")
                         .and_then(Value::as_str)
                         .unwrap_or("unbekannt")
@@ -69,9 +69,9 @@ pub(super) fn mcp_ergebnis(
                 Some("resource") => teile.push(
                     teil.pointer("/resource/text")
                         .and_then(Value::as_str)
-                        .map_or_else(|| "[Ressource ohne Text]".to_owned(), str::to_owned),
+                        .map_or_else(|| "[Resource without text]".to_owned(), str::to_owned),
                 ),
-                Some(anderer) => teile.push(format!("[{anderer} nicht angezeigt]")),
+                Some(anderer) => teile.push(format!("[{anderer} not shown]")),
                 None => {}
             }
         }
@@ -88,7 +88,7 @@ pub(super) fn mcp_ergebnis(
             ende -= 1;
         }
         text.truncate(ende);
-        text.push_str("\n[Antwort auf 256 KiB gekürzt]");
+        text.push_str("\n[Response truncated to 256 KiB]");
     }
     let ergebnis = if fehlerergebnis {
         WerkzeugErgebnis {

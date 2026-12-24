@@ -334,7 +334,7 @@ fn quota_fragt_bei_fremder_basis_url_ueberschreibung_nicht_ab() {
         let b = backend(&snapshot, name);
         assert_eq!(b["status"], "unknown", "{b}");
         assert_eq!(
-            b["error"], "Basis-URL-Überschreibung ist keine Loopback-Adresse",
+            b["error"], "Base URL override is not a loopback address",
             "{b}"
         );
     }
@@ -543,7 +543,7 @@ fn cli_speicherfehler_leert_die_anzeige_nicht_und_meldet_den_grund() {
     assert!(!hinweise.is_empty());
     assert!(hinweise.iter().all(|h| {
         let h = h.as_str().unwrap();
-        h.contains("nicht gespeichert") && h.contains("test-sperre")
+        h.contains("Failed to save") && h.contains("test-sperre")
     }));
     let fehler = String::from_utf8_lossy(&json.stderr);
     assert!(
@@ -802,7 +802,7 @@ fn mcp_dienste_fragen_bei_fremder_basis_url_nicht_ab() {
         let s = service(&snapshot, name);
         assert_eq!(s["status"], "unknown", "{s}");
         assert_eq!(
-            s["error"], "Basis-URL-Überschreibung ist keine Loopback-Adresse",
+            s["error"], "Base URL override is not a loopback address",
             "{s}"
         );
     }
