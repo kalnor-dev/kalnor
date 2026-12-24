@@ -3157,9 +3157,23 @@ function route() {
 
 function railAktivAktualisieren() {
   const wissenOffen = (S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart;
-  const mobilListe = layoutMobil() && $("app").dataset.mobil === "liste";
+  const mobil = layoutMobil();
+  const mobilModus = mobil ? $("app").dataset.mobil : "";
+  const mobilListe = mobilModus === "liste";
   if ($("rail-start")) $("rail-start").classList.toggle("aktiv", S.ansicht === "start" && !S.wissenStart && !S.terminalStart && !mobilListe);
-  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen) || mobilListe);
+  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen && mobilModus !== "arbeit" && mobilModus !== "details") || mobilListe);
+  const mDiff = $("mobil-nav-diff");
+  if (mDiff) {
+    const aktiv = mobilModus === "arbeit";
+    mDiff.classList.toggle("aktiv", aktiv);
+    mDiff.ariaPressed = aktiv ? "true" : "false";
+  }
+  const mStatus = $("mobil-nav-status");
+  if (mStatus) {
+    const aktiv = mobilModus === "details";
+    mStatus.classList.toggle("aktiv", aktiv);
+    mStatus.ariaPressed = aktiv ? "true" : "false";
+  }
 }
 
 function setzeAnsicht(ansicht, id, reiter) {
@@ -28915,16 +28929,28 @@ function cockpitInstallieren() {
   }
   ladeRemoteStatus();
 
-  // Mobile bottom quick-navigation bar
-  const mListe = $("mobil-nav-liste");
+  // Mobile bottom quick-navigation controls (consolidated inside #rail)
   const mInbox = $("mobil-nav-inbox");
   const mDiff = $("mobil-nav-diff");
   const mStatus = $("mobil-nav-status");
-  if (mListe) {
-    mListe.addEventListener("click", () => {
-      geheZu("#/");
-      const appEl = $("app");
-      if (appEl) appEl.dataset.mobil = "liste";
+  const mWissen = $("menue-wissen");
+  const mKosten = $("menue-kosten");
+  if (mWissen) {
+    mWissen.addEventListener("click", () => {
+      const m = $("menue");
+      if (m && typeof m.hidePopover === "function" && m.matches(":popover-open")) {
+        m.hidePopover();
+      }
+      if ($("wissen-knopf")) $("wissen-knopf").click();
+    });
+  }
+  if (mKosten) {
+    mKosten.addEventListener("click", () => {
+      const m = $("menue");
+      if (m && typeof m.hidePopover === "function" && m.matches(":popover-open")) {
+        m.hidePopover();
+      }
+      if ($("kosten-knopf")) $("kosten-knopf").click();
     });
   }
   if (mInbox) {

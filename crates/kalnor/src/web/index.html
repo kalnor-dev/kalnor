@@ -83,6 +83,7 @@
   <symbol id="t-run" viewBox="0 0 24 24"><path d="M12 2 A10 10 0 1 1 12 22 A10 10 0 1 1 12 2 Z"/><path d="M10 7 L17 12 L10 17 Z"/></symbol>
   <symbol id="t-done" viewBox="0 0 24 24"><path d="M3 13 L9 19 L21 5"/></symbol>
   <symbol id="t-skip" viewBox="0 0 24 24"><path d="M4 5 L15 12 L4 19 Z"/><path d="M20 5 V19"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M3 13 L6 5 H18 L21 13 V19 H3 Z"/><path d="M3 13 H8 L10 16 H14 L16 13 H21"/></symbol>
   <symbol id="t-err" viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z"/><path d="M12 7 V13 M12 16 V17"/></symbol>
 </svg>
 
@@ -93,21 +94,34 @@
       <a id="rail-start" class="rail-knopf" href="#/" aria-label="Home" data-i18n-aria-label="nav.home" title="Home" data-i18n-title="nav.home">
         <svg class="ico" aria-hidden="true"><use href="#i-home"></use></svg>
       </a>
-      <button id="rail-gespraeche" class="rail-knopf" type="button" data-rail="gespraeche" title="Conversations" data-i18n-title="nav.conversations">
+      <button id="rail-gespraeche" class="rail-knopf" type="button" data-rail="gespraeche" title="Conversations" data-i18n-title="nav.conversations" aria-label="Conversations" data-i18n-aria-label="nav.conversations">
         <svg class="ico" aria-hidden="true"><use href="#i-message"></use></svg>
         <span class="rail-text" data-i18n="nav.conversations">Conversations</span>
       </button>
-      <button id="wissen-knopf" class="rail-knopf" type="button" data-rail="wissen" title="Knowledge" data-i18n-title="nav.knowledge" aria-pressed="false">
+      <button id="mobil-nav-inbox" class="rail-knopf nur-mobil" type="button" title="Needs you" data-i18n-title="header.needs_you" aria-label="Needs you" data-i18n-aria-label="header.needs_you">
+        <svg class="ico" aria-hidden="true"><use href="#i-inbox"></use></svg>
+        <span id="mobil-nav-inbox-n" class="rail-badge zahl" hidden></span>
+        <span class="rail-text" data-i18n="header.needs_you">Needs you</span>
+      </button>
+      <button id="mobil-nav-diff" class="rail-knopf nur-mobil" type="button" title="Changes" data-i18n-title="workspace.tab_changes" aria-label="Changes" data-i18n-aria-label="workspace.tab_changes" aria-pressed="false">
+        <svg class="ico" aria-hidden="true"><use href="#i-git"></use></svg>
+        <span class="rail-text" data-i18n="workspace.tab_changes">Changes</span>
+      </button>
+      <button id="mobil-nav-status" class="rail-knopf nur-mobil" type="button" title="Status" data-i18n-title="mobile.status" aria-label="Status" data-i18n-aria-label="mobile.status" aria-pressed="false">
+        <svg class="ico" aria-hidden="true"><use href="#i-zone-details"></use></svg>
+        <span class="rail-text" data-i18n="mobile.status">Status</span>
+      </button>
+      <button id="wissen-knopf" class="rail-knopf nur-desktop" type="button" data-rail="wissen" title="Knowledge" data-i18n-title="nav.knowledge" aria-pressed="false">
         <svg class="ico" aria-hidden="true"><use href="#i-wissen"></use></svg>
         <span class="rail-text" data-i18n="nav.knowledge">Knowledge</span>
       </button>
-      <button id="kosten-knopf" class="rail-knopf" type="button" data-rail="kosten" title="Costs &amp; Usage" data-i18n-title="nav.costs" aria-pressed="false">
+      <button id="kosten-knopf" class="rail-knopf nur-desktop" type="button" data-rail="kosten" title="Costs &amp; Usage" data-i18n-title="nav.costs" aria-pressed="false">
         <svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg>
         <span class="rail-text" data-i18n="nav.costs">Costs &amp; Usage</span>
       </button>
     </div>
     <div class="rail-unten">
-      <div class="quota-vorschau">
+      <div class="quota-vorschau nur-desktop">
         <button id="quota-status" class="rail-knopf quota-status" type="button" aria-describedby="quota-tooltip" aria-label="Quotas" data-i18n-aria-label="nav.quotas_aria"></button>
         <div id="quota-tooltip" role="tooltip"></div>
       </div>
@@ -120,6 +134,14 @@
         <span class="rail-text" data-i18n="nav.menu">Menu</span>
       </button>
       <div id="menue" class="menue" popover>
+        <button id="menue-wissen" class="knopf ghost voll nur-mobil" type="button">
+          <svg class="ico" aria-hidden="true"><use href="#i-wissen"></use></svg>
+          <span class="knopf-text" data-i18n="nav.knowledge">Knowledge</span>
+        </button>
+        <button id="menue-kosten" class="knopf ghost voll nur-mobil" type="button">
+          <svg class="ico" aria-hidden="true"><use href="#i-chart"></use></svg>
+          <span class="knopf-text" data-i18n="nav.costs">Costs &amp; Usage</span>
+        </button>
         <p class="menue-titel" data-i18n="menu.shortcuts">Keyboard shortcuts</p>
         <dl class="kuerzel">
           <dt><kbd>N</kbd></dt><dd data-i18n="menu.shortcut.new_run">New conversation</dd>
@@ -1552,13 +1574,6 @@
   <button id="fab" class="fab nur-mobil" type="button" aria-label="New Conversation" data-i18n-aria-label="sidebar.new_run">
     <svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg>
   </button>
-
-  <nav id="mobil-nav" class="mobil-nav nur-mobil" aria-label="Mobile quick actions" data-i18n-aria-label="mobile.nav_aria">
-    <button id="mobil-nav-liste" class="mobil-nav-knopf" type="button" data-i18n="nav.conversations">Conversations</button>
-    <button id="mobil-nav-inbox" class="mobil-nav-knopf" type="button"><span data-i18n="header.needs_you">Needs you</span><span id="mobil-nav-inbox-n" class="anzahl-badge zahl" hidden></span></button>
-    <button id="mobil-nav-diff" class="mobil-nav-knopf" type="button" data-i18n="workspace.tab_changes">Changes</button>
-    <button id="mobil-nav-status" class="mobil-nav-knopf" type="button" data-i18n="mobile.status">Status</button>
-  </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

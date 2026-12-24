@@ -21854,3 +21854,354 @@ fn remote_lan_tailscale_host_allowlist_und_mobile_login_link() {
 
     server.stoppen();
 }
+
+#[test]
+fn rubber_duck_enthaelt_gefilterten_arbeitskopie_diff_e2e() {
+    let (_verzeichnis, daten, cwd, home) = neues_umfeld();
+    let _wache = LaeufeWache::neu(&daten);
+
+    // Seed an original file in the workspace and a modified version (with a synthetic secret)
+    // inside the run's working copy (`Arbeitskopie`).
+    fs::create_dir_all(cwd.join("src")).expect("cwd src");
+    fs::write(
+        cwd.join("src/cache.rs"),
+        "pub fn ttl_seconds() -> u64 { 60 }\n",
+    )
+    .expect("orig cache.rs");
+
+    let run_id = RunId::parse("run_cccccccccccccccccccccccccccccccc").unwrap();
+    let ak = arbeitskopie_run_anlegen(&daten, &cwd, &run_id);
+    fs::create_dir_all(ak.oben().join("src")).expect("oben src");
+    let synthetic_ghp = "ghp_1234567890abcdef1234567890abcdef1234";
+    let synthetic_bearer = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9_synthetic_test_token";
+    fs::write(
+        ak.oben().join("src/cache.rs"),
+        format!(
+            "pub fn ttl_seconds() -> u64 {{ 300 }}\n\
+             const TOKEN: &str = \"{synthetic_ghp}\";\n\
+             const HDR: &str = \"Authorization: Bearer {synthetic_bearer}\";\n"
+        ),
+    )
+    .expect("modified cache.rs in working copy");
+
+    let fake_bin = fakeclaude_bin();
+    let mut server = server_starten(
+        &daten,
+        &home,
+        &[("KALNOR_CLAUDE_BIN", fake_bin.to_str().unwrap())],
+    );
+    let cookie = anmelden(&server);
+
+    let (status, resp) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}/rubber-duck", run_id.as_str()),
+        serde_json::json!({
+            "focus": "Check TTL change and credential hygiene",
+            "backend": "claude"
+        }),
+    );
+    assert_eq!(status, 202, "rubber-duck response={resp}");
+    let rd_run_id = resp["run_id"].as_str().expect("reviewer run_id").to_owned();
+    // Rubber-duck runs are hidden from main `/api/runs`, so poll `/api/runs/{rd_run_id}` directly.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        let detail = json_antwort(get_cookie(
+            &server,
+            &cookie,
+            &format!("/api/runs/{rd_run_id}"),
+        ));
+        if matches!(
+            detail["state"].as_str(),
+            Some("succeeded" | "failed" | "cancelled")
+        ) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "rubber-duck reviewer run {rd_run_id} did not reach terminal state: {detail}"
+        );
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    // Inspect the raw (unfiltered) TaskSubmitted prompt persisted for the independent reviewer.
+    let ledger = ledger_direkt(&daten);
+    let parsed_rd_id = RunId::parse(&rd_run_id).unwrap();
+    let evs = ledger.ereignisse(&parsed_rd_id).unwrap();
+    let raw_prompt = evs
+        .iter()
+        .find_map(|e| match &e.payload {
+            Payload::TaskSubmitted(t) => Some(t.prompt.as_str()),
+            _ => None,
+        })
+        .expect("TaskSubmitted prompt for rubber-duck reviewer");
+
+    assert!(
+        raw_prompt.contains("[Working Copy Diff Under Review]"),
+        "missing working copy diff block in reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        raw_prompt.contains("--- src/cache.rs"),
+        "missing modified file header in reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        raw_prompt.contains("-pub fn ttl_seconds() -> u64 { 60 }"),
+        "missing removed line in reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        raw_prompt.contains("+pub fn ttl_seconds() -> u64 { 300 }"),
+        "missing added line in reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        !raw_prompt.contains(synthetic_ghp),
+        "raw GitHub token leaked into reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        !raw_prompt.contains(synthetic_bearer),
+        "raw Bearer token leaked into reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        raw_prompt.contains("[geschwärzt:"),
+        "expected secret redaction marker in reviewer prompt: {raw_prompt}"
+    );
+
+    server.stoppen();
+}
+
+#[test]
+fn mcp_elicitation_vollstaendiger_e2e_rundlauf_ueber_web_api() {
+    // Place daten/home/cwd under target/tmp (outside /tmp, as required by the run sandbox hull).
+    let tmp = tempfile::Builder::new()
+        .prefix("elc")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("target tmpdir");
+    let root = fs::canonicalize(tmp.path()).expect("canonicalize tmp");
+    let daten = root.join("daten");
+    let home = root.join("home");
+    let cwd = home.join("cwd");
+    fs::create_dir_all(&daten).expect("daten");
+    fs::create_dir_all(&cwd).expect("cwd");
+    let _wache = LaeufeWache::neu(&daten);
+
+    // Short 0700 runtime directory outside /tmp for the broker socket.
+    let rt_basis = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .unwrap_or_else(|| PathBuf::from("/dev/shm"));
+    let laufordner = tempfile::Builder::new()
+        .prefix("el")
+        .tempdir_in(rt_basis)
+        .expect("runtime dir");
+    fs::set_permissions(laufordner.path(), fs::Permissions::from_mode(0o700)).expect("chmod 0700");
+
+    // Configure MCP catalog with `fakemcp` configured to emit `elicitation/create` on `tools/call`.
+    let fakemcp_cfg = serde_json::json!({ "elicitation_probe": true }).to_string();
+    let schreibe = |pfad: PathBuf, text: String| {
+        if let Some(eltern) = pfad.parent() {
+            fs::create_dir_all(eltern).expect("dir");
+        }
+        fs::write(pfad, text).expect("write");
+    };
+    schreibe(
+        home.join("wissen/ai/environment.json"),
+        serde_json::json!({
+            "repo_basis": home.join("repos"),
+            "mcp": [{
+                "name": "fakemcp",
+                "agents": ["native"],
+                "profile": ["desktop"],
+                "transport": "stdio",
+                "command": gemeinsam::hilfsbinary("fakemcp"),
+                "args": [fakemcp_cfg],
+                "hinweis": "Elicitation E2E test server"
+            }]
+        })
+        .to_string(),
+    );
+    schreibe(
+        home.join(".config/kalnor/catalog.v1.json"),
+        serde_json::json!({
+            "registry": home.join("wissen/ai/environment.json"),
+            "skills": [],
+            "profile": "desktop",
+            "servers": {
+                "fakemcp": {
+                    "provides_private": false,
+                    "provides_untrusted": false,
+                    "can_send": false
+                }
+            }
+        })
+        .to_string(),
+    );
+
+    // Prepare a fakeclaude MCP script that invokes `fakemcp__lesen` through the real broker + Werkzeugsatz.
+    let strom = cwd.join("elc.strom.jsonl");
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdaten/claude/claude-run.jsonl"),
+        &strom,
+    )
+    .expect("copy claude fixture");
+    let ergebnis_pfad = cwd.join("elc.ergebnis.json");
+    let skript_pfad = cwd.join("elc.skript.json");
+    fs::write(
+        &skript_pfad,
+        serde_json::json!({
+            "ergebnis": ergebnis_pfad,
+            "strom": strom,
+            "aufrufe": [{"name": "fakemcp__lesen", "arguments": {"probe": true}}],
+            "zusatz": []
+        })
+        .to_string(),
+    )
+    .expect("write fakeclaude script");
+
+    let fake_bin = fakeclaude_bin();
+    let mut server = server_starten(
+        &daten,
+        &home,
+        &[
+            ("KALNOR_CLAUDE_BIN", fake_bin.to_str().unwrap()),
+            (
+                "KALNOR_RUNTIME_DIR",
+                laufordner.path().to_str().expect("runtime dir"),
+            ),
+        ],
+    );
+    let cookie = anmelden(&server);
+
+    // Launch a real run via POST /api/runs with `--mcp fakemcp`.
+    let (st_run, run_resp) = post_status(
+        &server,
+        &cookie,
+        "/api/runs",
+        serde_json::json!({
+            "backend": "claude",
+            "cwd": cwd.to_string_lossy(),
+            "access": "write",
+            "mcp": ["fakemcp"],
+            "prompt": format!("mcp:{}", skript_pfad.display())
+        }),
+    );
+    assert_eq!(st_run, 202, "run launch response={run_resp}");
+    let run_id = run_resp["run_id"].as_str().expect("run_id").to_owned();
+
+    // Poll the live Web API until `fakemcp`'s `elicitation/create` surfaces via `Werkzeugsatz` + `elicitation.rs`.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let elc = loop {
+        let liste = json_antwort(get_cookie(
+            &server,
+            &cookie,
+            &format!("/api/runs/{run_id}/elicitations"),
+        ));
+        if let Some(first) = liste["elicitations"]
+            .as_array()
+            .and_then(|arr| arr.first())
+            .cloned()
+        {
+            break first;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for fakemcp elicitation/create on /api/runs/{run_id}/elicitations"
+        );
+        thread::sleep(Duration::from_millis(50));
+    };
+
+    let elc_id = elc["elicitation_id"]
+        .as_str()
+        .expect("elicitation_id")
+        .to_owned();
+    assert_eq!(elc["server"], "fakemcp");
+    assert_eq!(elc["message"], "Select deployment target");
+
+    // Verify unified inbox also surfaces the live waiting elicitation.
+    let inbox = json_antwort(get_cookie(&server, &cookie, "/api/inbox"));
+    assert!(
+        inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|it| it["run_id"] == run_id && it["kind"] == "waiting_input"),
+        "live elicitation missing from /api/inbox: {inbox}"
+    );
+
+    // Invalid schema payload must be rejected with 400 and leave the elicitation pending.
+    let (st_bad, _) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{run_id}/elicitations/{elc_id}"),
+        serde_json::json!({
+            "action": "accept",
+            "content": { "target": "invalid-env" }
+        }),
+    );
+    assert_eq!(st_bad, 400);
+
+    // Submit the valid structured response through the real Web API to unblock `fakemcp`.
+    let (st_ok, ok_body) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{run_id}/elicitations/{elc_id}"),
+        serde_json::json!({
+            "action": "accept",
+            "content": { "target": "staging" }
+        }),
+    );
+    assert_eq!(st_ok, 200, "elicitation submit response={ok_body}");
+    assert_eq!(ok_body["run_id"], run_id);
+    assert_eq!(ok_body["elicitation_id"], elc_id);
+    assert_eq!(ok_body["action"], "accept");
+
+    // The blocked MCP tool call must now unblock and complete the run cleanly.
+    let endzustand = warte_auf_zustand(
+        &server,
+        &cookie,
+        &run_id,
+        &["succeeded", "failed", "cancelled"],
+    );
+    assert_eq!(
+        endzustand, "succeeded",
+        "run did not succeed after elicitation"
+    );
+
+    // Verify `fakemcp` actually received the submitted payload and returned it to the tool caller.
+    fn finde_datei(ort: &Path, name: &std::ffi::OsStr) -> Option<PathBuf> {
+        for eintrag in fs::read_dir(ort).ok()?.flatten() {
+            let pfad = eintrag.path();
+            let art = eintrag.file_type().ok()?;
+            if art.is_dir() {
+                if let Some(f) = finde_datei(&pfad, name) {
+                    return Some(f);
+                }
+            } else if art.is_file() && pfad.file_name() == Some(name) {
+                return Some(pfad);
+            }
+        }
+        None
+    }
+    let erg_datei = if ergebnis_pfad.exists() {
+        ergebnis_pfad
+    } else {
+        finde_datei(&daten, ergebnis_pfad.file_name().unwrap())
+            .expect("fakeclaude result file in working copy")
+    };
+    let erg: Value =
+        serde_json::from_str(&fs::read_to_string(&erg_datei).expect("read result")).unwrap();
+    let tool_res = &erg["ergebnisse"][0];
+    assert_eq!(
+        tool_res["result"]["content"][0]["text"], "elicited:accept:staging",
+        "unexpected fakemcp result: {tool_res}"
+    );
+    assert_eq!(tool_res["result"]["isError"], false);
+
+    // No pending elicitations remain after completion.
+    let after = json_antwort(get_cookie(
+        &server,
+        &cookie,
+        &format!("/api/runs/{run_id}/elicitations"),
+    ));
+    assert_eq!(after["elicitations"].as_array().unwrap().len(), 0);
+
+    server.stoppen();
+}

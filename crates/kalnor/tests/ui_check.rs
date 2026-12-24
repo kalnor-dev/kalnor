@@ -721,6 +721,358 @@ fn kalnor_web_ui_besteht_live_cdp_audit() {
 }
 
 #[test]
+fn kalnor_web_ui_mobil_390x844_besteht_live_cdp_audit() {
+    if !hat_node_und_chrome() {
+        return;
+    }
+
+    let (base_url, stop, handle) = starte_web_ui_server();
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let mut profil: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(repo_root.join(".kalnor/ui-profile.json")).unwrap(),
+    )
+    .unwrap();
+    profil["browser"] = serde_json::json!({
+        "viewports": [{ "name": "mobile", "width": 390, "height": 844 }],
+        "routes": [
+            { "name": "start", "path": "/" },
+            { "name": "detail", "path": "/#/lauf/run_00000000000000000000000000000001", "wait_selector": "#folge-box:not([hidden])" },
+            { "name": "einstellungen", "path": "/#/einstellungen", "wait_selector": "#ansicht-einstellungen:not([hidden])" }
+        ]
+    });
+
+    let tmp = tempfile::tempdir().unwrap();
+    let test_root = tmp.path();
+    let rel_web = test_root.join("crates/kalnor/src/web");
+    let rel_css = rel_web.join("css");
+    std::fs::create_dir_all(&rel_css).unwrap();
+    std::fs::copy(
+        repo_root.join("crates/kalnor/src/web/index.html"),
+        rel_web.join("index.html"),
+    )
+    .unwrap();
+    std::fs::copy(
+        repo_root.join("crates/kalnor/src/web/app.css"),
+        rel_web.join("app.css"),
+    )
+    .unwrap();
+    for css_datei in [
+        "tokens.css",
+        "themes.css",
+        "base.css",
+        "layout.css",
+        "components.css",
+        "views.css",
+    ] {
+        std::fs::copy(
+            repo_root.join("crates/kalnor/src/web/css").join(css_datei),
+            rel_css.join(css_datei),
+        )
+        .unwrap();
+    }
+    std::fs::create_dir_all(test_root.join(".kalnor")).unwrap();
+    let profil_pfad = test_root.join(".kalnor/ui-profile.json");
+    std::fs::write(&profil_pfad, profil.to_string()).unwrap();
+
+    let out = gemeinsam::kalnor_befehl()
+        .args(["ui-check", "--root"])
+        .arg(test_root)
+        .args(["--url", &base_url, "--json"])
+        .output()
+        .unwrap();
+
+    let bericht: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "ui-check Mobile JSON ungueltig ({e}): status={:?}\nstdout={}\nstderr={}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    });
+    let kritische_regeln = [
+        "horizontal_overflow",
+        "text_overlap",
+        "element_overlap",
+        "dark_low_contrast",
+        "low_contrast",
+        "offscreen_element",
+        "unlabeled_input",
+        "non_semantic_clickable",
+        "clipped_text",
+        "toolbar_orphan_wrap",
+    ];
+    let kritische: Vec<&serde_json::Value> = bericht["findings"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .filter(|f| {
+            f["regel"]
+                .as_str()
+                .is_some_and(|r| kritische_regeln.contains(&r))
+        })
+        .collect();
+    assert!(
+        kritische.is_empty(),
+        "Mobile-CDP-Audit (390x844) meldete Overflow/Overlap/Kontrast/A11y-Findings:\n{}",
+        serde_json::to_string_pretty(&kritische).unwrap()
+    );
+
+    // Direct headless Chrome CDP geometry probe at 390x844 verifying the single consolidated bottom bar.
+    let chrome_bin = std::env::var_os("KALNOR_CHROME_BIN")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            ["/usr/bin/google-chrome-stable", "/usr/bin/chromium"]
+                .into_iter()
+                .map(PathBuf::from)
+                .find(|p| p.is_file())
+        })
+        .expect("Chrome binary");
+    let probe_js = r#"
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const [chromeBin, baseUrl] = process.argv.slice(2);
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kalnor-mob-cdp-"));
+const chrome = spawn(chromeBin, [
+  "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+  "--remote-debugging-port=0", `--user-data-dir=${userDataDir}`, "about:blank"
+], { stdio: ["ignore", "ignore", "pipe"] });
+
+const wsUrl = await new Promise((resolve, reject) => {
+  let buf = "";
+  const t = setTimeout(() => reject(new Error("Chrome timeout: " + buf)), 15000);
+  chrome.stderr.on("data", (c) => {
+    buf += c.toString("utf8");
+    const m = buf.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+)/);
+    if (m) { clearTimeout(t); resolve(m[1]); }
+  });
+});
+
+const ws = new WebSocket(wsUrl);
+await new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
+let seq = 1;
+const pending = new Map();
+ws.addEventListener("message", (ev) => {
+  const m = JSON.parse(String(ev.data));
+  if (typeof m.id === "number" && pending.has(m.id)) {
+    const p = pending.get(m.id);
+    pending.delete(m.id);
+    if (m.error) p.rej(new Error(m.error.message)); else p.res(m.result);
+  }
+});
+const send = (method, params = {}, sessionId = undefined) => new Promise((res, rej) => {
+  const id = seq++;
+  pending.set(id, { res, rej });
+  ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
+});
+
+try {
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  await send("Page.enable", {}, sessionId);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390, height: 844, deviceScaleFactor: 2, mobile: true
+  }, sessionId);
+  const evalJs = async (expression) => {
+    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+
+  await send("Page.navigate", { url: baseUrl + "/" }, sessionId);
+  await new Promise((r) => setTimeout(r, 900));
+
+  const homeCheck = await evalJs(`(() => {
+    const legacy = document.getElementById("mobil-nav");
+    const rail = document.getElementById("rail");
+    const rr = rail.getBoundingClientRect();
+    const ids = [
+      "rail-start", "rail-gespraeche", "mobil-nav-inbox",
+      "mobil-nav-diff", "mobil-nav-status", "einstellungen-knopf", "menue-knopf"
+    ];
+    const btns = ids.map((id) => {
+      const el = document.getElementById(id);
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return { id, display: cs.display, x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom };
+    });
+    const hiddenIds = ["wissen-knopf", "kosten-knopf"];
+    const hiddenStates = hiddenIds.map((id) => ({ id, display: getComputedStyle(document.getElementById(id)).display }));
+    const badge = document.getElementById("mobil-nav-inbox-n");
+    badge.textContent = "3";
+    badge.hidden = false;
+    const br = badge.getBoundingClientRect();
+    const inboxRect = document.getElementById("mobil-nav-inbox").getBoundingClientRect();
+    document.getElementById("rail-gespraeche").click();
+    const fabRect = document.getElementById("fab").getBoundingClientRect();
+    const appModeAfterList = document.getElementById("app").dataset.mobil;
+    document.getElementById("menue-knopf").click();
+    const mw = getComputedStyle(document.getElementById("menue-wissen")).display;
+    const mk = getComputedStyle(document.getElementById("menue-kosten")).display;
+    const menueRect = document.getElementById("menue").getBoundingClientRect();
+    return {
+      legacyExists: Boolean(legacy),
+      scrollWidth: document.documentElement.scrollWidth,
+      rail: { top: rr.top, bottom: rr.bottom, left: rr.left, right: rr.right, height: rr.height },
+      btns,
+      hiddenStates,
+      badgeInsideInbox: br.width > 0 && br.height > 0 && br.left >= inboxRect.left - 2 && br.right <= inboxRect.right + 2 && br.top >= inboxRect.top - 2 && br.bottom <= inboxRect.bottom + 2,
+      appModeAfterList,
+      fabBottom: fabRect.bottom,
+      menueWissenDisplay: mw,
+      menueKostenDisplay: mk,
+      menueFits: menueRect.left >= 0 && menueRect.right <= 390.5 && menueRect.bottom <= rr.top + 1
+    };
+  })()`);
+
+  await send("Page.navigate", { url: baseUrl + "/#/lauf/run_00000000000000000000000000000001" }, sessionId);
+  await new Promise((r) => setTimeout(r, 700));
+  const detailCheck = await evalJs(`(async () => {
+    document.getElementById("mobil-nav-diff").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const modeDiff = document.getElementById("app").dataset.mobil;
+    const swDiff = document.documentElement.scrollWidth;
+    document.getElementById("mobil-nav-status").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const modeStatus = document.getElementById("app").dataset.mobil;
+    const swStatus = document.documentElement.scrollWidth;
+    document.getElementById("einstellungen-knopf").click();
+    await new Promise((r) => setTimeout(r, 180));
+    const settingsVisible = !document.getElementById("ansicht-einstellungen").hidden;
+    const swSettings = document.documentElement.scrollWidth;
+    document.getElementById("rail-start").click();
+    await new Promise((r) => setTimeout(r, 180));
+    const homeVisible = !document.getElementById("ansicht-start").hidden;
+    const swHome = document.documentElement.scrollWidth;
+    return { modeDiff, swDiff, modeStatus, swStatus, settingsVisible, swSettings, homeVisible, swHome };
+  })()`);
+
+  console.log(JSON.stringify({ homeCheck, detailCheck }));
+} finally {
+  ws.close();
+  chrome.kill("SIGKILL");
+  fs.rmSync(userDataDir, { recursive: true, force: true });
+}
+"#;
+    let probe_script = test_root.join("mobile_probe.mjs");
+    std::fs::write(&probe_script, probe_js).unwrap();
+    let probe_out = std::process::Command::new("/usr/bin/node")
+        .arg(&probe_script)
+        .arg(&chrome_bin)
+        .arg(&base_url)
+        .output()
+        .expect("run mobile CDP probe");
+    stop.store(true, Ordering::Relaxed);
+    let _ = handle.join();
+
+    assert!(
+        probe_out.status.success(),
+        "mobile CDP probe failed: stdout={}\nstderr={}",
+        String::from_utf8_lossy(&probe_out.stdout),
+        String::from_utf8_lossy(&probe_out.stderr)
+    );
+    let probe: serde_json::Value = serde_json::from_slice(&probe_out.stdout).unwrap();
+    let h = &probe["homeCheck"];
+    assert_eq!(
+        h["legacyExists"], false,
+        "legacy #mobil-nav bar still present"
+    );
+    assert!(
+        h["scrollWidth"].as_f64().unwrap() <= 390.5,
+        "horizontal overflow on mobile home: {h}"
+    );
+    let rail_h = h["rail"]["height"].as_f64().unwrap();
+    let rail_top = h["rail"]["top"].as_f64().unwrap();
+    let rail_bottom = h["rail"]["bottom"].as_f64().unwrap();
+    assert!(
+        (52.0..=64.5).contains(&rail_h) && (rail_bottom - 844.0).abs() <= 1.5,
+        "unexpected single bottom bar geometry: {}",
+        h["rail"]
+    );
+    let btns = h["btns"].as_array().unwrap();
+    assert_eq!(btns.len(), 7);
+    for b in btns {
+        assert_ne!(b["display"], "none", "mobile nav button hidden: {b}");
+        assert!(
+            b["w"].as_f64().unwrap() >= 44.0,
+            "touch target too narrow: {b}"
+        );
+        assert!(
+            b["h"].as_f64().unwrap() >= 44.0,
+            "touch target too short: {b}"
+        );
+        assert!(b["x"].as_f64().unwrap() >= -0.5, "button clipped left: {b}");
+        assert!(
+            b["right"].as_f64().unwrap() <= 390.5,
+            "button clipped right: {b}"
+        );
+    }
+    for i in 0..btns.len() {
+        for j in (i + 1)..btns.len() {
+            let a = &btns[i];
+            let b = &btns[j];
+            let overlap_x = a["x"].as_f64().unwrap() < b["right"].as_f64().unwrap() - 0.5
+                && b["x"].as_f64().unwrap() < a["right"].as_f64().unwrap() - 0.5;
+            let overlap_y = a["y"].as_f64().unwrap() < b["bottom"].as_f64().unwrap() - 0.5
+                && b["y"].as_f64().unwrap() < a["bottom"].as_f64().unwrap() - 0.5;
+            assert!(
+                !(overlap_x && overlap_y),
+                "mobile bottom bar buttons overlap: {a} vs {b}"
+            );
+        }
+    }
+    for hs in h["hiddenStates"].as_array().unwrap() {
+        assert_eq!(
+            hs["display"], "none",
+            "desktop-only rail button visible on mobile: {hs}"
+        );
+    }
+    assert_eq!(
+        h["badgeInsideInbox"], true,
+        "unread badge out of inbox bounds: {h}"
+    );
+    assert_eq!(h["appModeAfterList"], "liste");
+    assert!(
+        h["fabBottom"].as_f64().unwrap() <= rail_top + 0.5,
+        "FAB overlaps bottom bar: fabBottom={} railTop={rail_top}",
+        h["fabBottom"]
+    );
+    assert_ne!(
+        h["menueWissenDisplay"], "none",
+        "Knowledge missing in mobile menu"
+    );
+    assert_ne!(
+        h["menueKostenDisplay"], "none",
+        "Costs missing in mobile menu"
+    );
+    assert_eq!(
+        h["menueFits"], true,
+        "Menu popover overflows on mobile: {h}"
+    );
+
+    let d = &probe["detailCheck"];
+    assert_eq!(d["modeDiff"], "arbeit");
+    assert!(d["swDiff"].as_f64().unwrap() <= 390.5);
+    assert_eq!(d["modeStatus"], "details");
+    assert!(d["swStatus"].as_f64().unwrap() <= 390.5);
+    assert_eq!(
+        d["settingsVisible"], true,
+        "Settings view did not open: {d}"
+    );
+    assert!(d["swSettings"].as_f64().unwrap() <= 390.5);
+    assert_eq!(d["homeVisible"], true, "Home view did not open: {d}");
+    assert!(d["swHome"].as_f64().unwrap() <= 390.5);
+}
+
+#[test]
 fn flutter_und_wpf_end_to_end_adapter_erkennen_stil_und_copy_maengel() {
     // 1) Flutter-Projekt mit pubspec.yaml + theme.dart + home.dart + app_de.arb
     let fl = tempfile::tempdir().unwrap();
