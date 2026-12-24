@@ -565,7 +565,7 @@ fn schreibendes_werkzeug_nach_ablehnung_bekommt_das_modell_einen_fehlertext() {
         String::from_utf8_lossy(&aus.stderr)
     );
     let (out, fehler) = tool_ergebnis(&e);
-    assert!(fehler && out.contains("Freigabe abgelehnt"), "{out}");
+    assert!(fehler && out.contains("Approval denied"), "{out}");
     assert!(
         aufrufe_des_servers(&umg).is_empty(),
         "abgelehnter Aufruf darf nicht laufen"
@@ -580,10 +580,7 @@ fn schreibendes_werkzeug_nach_ablehnung_bekommt_das_modell_einen_fehlertext() {
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        tool_msg.starts_with("Fehler: Freigabe abgelehnt"),
-        "{tool_msg}"
-    );
+    assert!(tool_msg.starts_with("Error: Approval denied"), "{tool_msg}");
 }
 
 #[test]

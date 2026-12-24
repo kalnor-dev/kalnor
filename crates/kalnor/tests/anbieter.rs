@@ -147,7 +147,7 @@ fn list_zeigt_die_eingebetteten_anbieter_ohne_datei() {
     assert!(o.status.success());
     let t = text(&o.stdout);
     assert!(t.contains("https://api.deepseek.com"), "{t}");
-    assert!(t.contains("DEEPSEEK_API_KEY (nicht gesetzt)"), "{t}");
+    assert!(t.contains("DEEPSEEK_API_KEY (not set)"), "{t}");
 }
 
 #[test]
@@ -185,7 +185,7 @@ fn show_zeigt_details_und_lehnt_unbekannte_id_ab() {
     assert!(text(&o.stdout).contains("https://api.moonshot.ai/v1"));
     let o = u.ausfuehren(&["provider", "show", "gibt-es-nicht"]);
     assert_eq!(o.status.code(), Some(2));
-    assert!(text(&o.stderr).contains("unbekannter Anbieter"));
+    assert!(text(&o.stderr).contains("unknown provider"));
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn ungueltige_dateien_werden_abgelehnt_ohne_rueckfall_und_ohne_werte() {
     fs::write(u.konfig.join("providers.v1.json"), "{ nicht json").expect("schreiben");
     let o = u.ausfuehren(&["provider", "check"]);
     assert_eq!(o.status.code(), Some(2));
-    assert!(text(&o.stdout).contains("kein JSON"));
+    assert!(text(&o.stdout).contains("invalid JSON"));
 }
 
 #[test]
@@ -759,7 +759,7 @@ fn web_meldet_eine_ungueltige_datei_als_fehler_und_check_als_ergebnis() {
     let web = web_starten(&u);
     let (status, w) = web.json("/api/providers");
     assert_eq!(status, 500);
-    assert!(w["error"].as_str().expect("error").contains("R3 verletzt"));
+    assert!(w["error"].as_str().expect("error").contains("R3 violated"));
     assert!(!w.to_string().contains(GEHEIMER_WERT));
     assert_eq!(web.json("/api/providers/kimi").0, 500);
     let (status, w) = web.json("/api/providers/check");

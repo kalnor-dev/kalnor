@@ -162,22 +162,22 @@ impl fmt::Display for ZustandsFehler {
         match self {
             ZustandsFehler::Sqlite(text) => write!(f, "SQLite: {text}"),
             ZustandsFehler::LaufFehlt { run_id } => write!(f, "run not found: {run_id}"),
-            ZustandsFehler::Existiert { run_id } => write!(f, "Lauf existiert: {run_id}"),
-            ZustandsFehler::Beendet { run_id } => write!(f, "Lauf beendet: {run_id}"),
-            ZustandsFehler::LeaseBelegt { run_id } => write!(f, "Lease belegt: {run_id}"),
+            ZustandsFehler::Existiert { run_id } => write!(f, "run already exists: {run_id}"),
+            ZustandsFehler::Beendet { run_id } => write!(f, "run already finished: {run_id}"),
+            ZustandsFehler::LeaseBelegt { run_id } => write!(f, "lease held: {run_id}"),
             ZustandsFehler::VeralteteEpoche { erwartet, ist } => {
-                write!(f, "veraltete Epoche: erwartet {erwartet}, ist {ist}")
+                write!(f, "stale epoch: expected {erwartet}, got {ist}")
             }
             ZustandsFehler::Revisionskonflikt { erwartet, ist } => {
-                write!(f, "Revisionskonflikt: erwartet {erwartet}, ist {ist}")
+                write!(f, "revision conflict: expected {erwartet}, got {ist}")
             }
             ZustandsFehler::VerbotenerUebergang { von, nach } => {
-                write!(f, "verbotener Uebergang: {von} -> {nach}")
+                write!(f, "forbidden transition: {von} -> {nach}")
             }
             ZustandsFehler::ZustandUnbekannt(zustand) => {
-                write!(f, "unbekannter Zustand: {zustand}")
+                write!(f, "unknown state: {zustand}")
             }
-            ZustandsFehler::Lebenszyklus(text) => write!(f, "Lebenszyklus: {text}"),
+            ZustandsFehler::Lebenszyklus(text) => write!(f, "lifecycle: {text}"),
             ZustandsFehler::Intern(text) => write!(f, "internal error: {text}"),
         }
     }
@@ -254,16 +254,16 @@ pub enum LedgerFehler {
 impl fmt::Display for LedgerFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LedgerFehler::Oeffnen(text) => write!(f, "Datenbank oeffnen: {text}"),
-            LedgerFehler::Fehlt { pfad } => write!(f, "Datenbank fehlt: {pfad}"),
+            LedgerFehler::Oeffnen(text) => write!(f, "open database: {text}"),
+            LedgerFehler::Fehlt { pfad } => write!(f, "database missing: {pfad}"),
             LedgerFehler::ZuNeueDatenbank {
                 version,
                 unterstuetzt,
             } => write!(
                 f,
-                "Datenbank zu neu: Version {version}, unterstuetzt {unterstuetzt}"
+                "database too new: version {version}, supported {unterstuetzt}"
             ),
-            LedgerFehler::Einrichten(text) => write!(f, "Schema einrichten: {text}"),
+            LedgerFehler::Einrichten(text) => write!(f, "initialize schema: {text}"),
         }
     }
 }

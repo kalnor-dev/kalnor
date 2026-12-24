@@ -8563,22 +8563,22 @@ function zeigeKopfKette() {
       wtMergeEl.hidden = true;
       wtDiscardEl.hidden = true;
       if (offen > 0) {
-        $("d-arbeitsraum-ak-text").textContent = offen === 1 ? tr("app.s_9c0f0be22c", "Workcopy: 1 change") : "Arbeitskopie: " + offen + tr("app.s_bfb98b0329", " changes");
+        $("d-arbeitsraum-ak-text").textContent = offen === 1 ? tr("app.s_9c0f0be22c", "Working copy: 1 change") : "Working copy: " + offen + tr("app.s_bfb98b0329", " changes");
         akEl.classList.add("hat-aenderungen");
-        akEl.title = tr("app.s_982e380eab", "Review unapplied changes in the isolated workcopy (not yet in the folder on disk)");
+        akEl.title = tr("app.s_982e380eab", "Review unapplied changes in the isolated working copy (not yet in the folder on disk)");
         akEl.disabled = false;
         akEl.hidden = false;
         akUebernehmenEl.hidden = false;
         akUebernehmenEl.disabled = laeuft(letzt.state) || kettenLaeuft();
         akUebernehmenEl.title = akUebernehmenEl.disabled
           ? tr("app.s_91a239a22a", "Only available after the run finishes")
-          : tr("app.s_b2fd07eee7", "Apply changes from the workcopy to the workspace folder");
+          : tr("app.s_b2fd07eee7", "Apply changes from the working copy to the workspace folder");
         hatOffene = true;
       } else if (schreibt) {
-        $("d-arbeitsraum-ak-text").textContent = tr("app.s_1521e46746", "Workcopy: 0 changes");
+        $("d-arbeitsraum-ak-text").textContent = tr("app.s_1521e46746", "Working copy: 0 changes");
         akEl.classList.remove("hat-aenderungen");
         akEl.title = hatAkDaten
-          ? tr("app.s_a29e745bba", "Open workcopy (no changes yet)")
+          ? tr("app.s_a29e745bba", "Open working copy (no changes yet)")
           : tr("app.p1_dd6f491c41", "Write runs go into an isolated working copy; review here once changes exist");
         akEl.disabled = !hatAkDaten;
         akEl.hidden = false;
@@ -17061,7 +17061,7 @@ function renderDiff(eintrag, d) {
   }
   const hinweis = [];
   if (eintrag.ignored) {
-    hinweis.push("bleibt in der Arbeitskopie");
+    hinweis.push("stays in the working copy");
   }
   if (eintrag.blocked) {
     hinweis.push(tr("app.s_143c9b8f5d", "never applied"));
@@ -17184,12 +17184,12 @@ function fuelleUebernehmen() {
   artChips($("ue-zahlen"), zaehleArt(k.bereit));
   const bleibt = [];
   if (k.ignored.length) {
-    bleibt.push(k.ignored.length + " ignoriert");
+    bleibt.push(k.ignored.length + " ignored");
   }
   if (k.blocked.length) {
     bleibt.push(k.blocked.length + tr("app.p2_ab71662ee0", " blocked"));
   }
-  $("ue-bleibt").textContent = bleibt.length ? tr("app.s_ea0566fffd", "Not applied: ") + bleibt.join(", ") + ". Sie bleiben in der Arbeitskopie." : "";
+  $("ue-bleibt").textContent = bleibt.length ? tr("app.s_ea0566fffd", "Not applied: ") + bleibt.join(", ") + ". They stay in the working copy." : "";
   if ($("ue-branch-ergebnis")) {
     $("ue-branch-ergebnis").hidden = true;
   }
@@ -17202,7 +17202,7 @@ function fuelleUebernehmen() {
     : n === 1
       ? tr("app.s_0dd6d9ef58", "Apply 1 file")
       : n + tr("app.s_26083fc465", " files to apply");
-  $("ue-abbrechen").textContent = n === 0 ? tr("app.s_44424b1870", "Close") : "Abbrechen";
+  $("ue-abbrechen").textContent = n === 0 ? tr("app.s_44424b1870", "Close") : "Cancel";
   pruefeUebernehmen();
 }
 
@@ -20501,7 +20501,7 @@ function composerAktualisieren() {
     const zeigeWt = worktreeMoeglich();
     wtChip.hidden = !zeigeWt;
     wtChip.ariaPressed = N.worktree ? "true" : "false";
-    $("c-worktree-text").textContent = N.worktree ? "Git-Branch (Worktree)" : "Arbeitskopie (Overlay)";
+    $("c-worktree-text").textContent = N.worktree ? "Git branch (worktree)" : "Working copy (overlay)";
     wtChip.title = N.worktree
       ? tr("app.p2_60ff5fcd7c", "Writes to a dedicated task branch (Git worktree) if the folder is a Git repository")
       : tr("app.p2_d7fbbdcd73", "Writes only to an isolated working copy (no Git branch)");

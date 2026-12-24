@@ -132,11 +132,11 @@ impl fmt::Display for ProviderFehler {
             }
             ProviderFehler::MaxRunden => write!(f, "Provider max turns reached"),
             ProviderFehler::Zeitueberschritten => write!(f, "Provider timeout reached"),
-            ProviderFehler::Abgebrochen => write!(f, "Provider-Lauf abgebrochen"),
+            ProviderFehler::Abgebrochen => write!(f, "Provider run aborted"),
             ProviderFehler::Strom(grund) => {
                 write!(f, "Provider response stream aborted ({grund})")
             }
-            ProviderFehler::Budget(text) => write!(f, "Provider-Kostengrenze: {text}"),
+            ProviderFehler::Budget(text) => write!(f, "Provider budget limit: {text}"),
             ProviderFehler::Werkzeug(text) => write!(f, "Provider tool: {text}"),
             ProviderFehler::Rohstrom(text) => write!(f, "Provider-Rohstrom: {text}"),
             ProviderFehler::Ledger(text) => write!(f, "Provider-Ledger: {text}"),

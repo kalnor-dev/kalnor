@@ -146,7 +146,7 @@ pub(super) fn wal_einschalten(verbindung: &Connection) -> Result<(), LedgerFehle
             Ok(modus) if modus.eq_ignore_ascii_case("wal") => return Ok(()),
             Ok(modus) => {
                 return Err(LedgerFehler::Einrichten(format!(
-                    "Journalmodus WAL nicht moeglich, ist {modus}"
+                    "WAL journal mode unavailable, got {modus}"
                 )));
             }
             Err(fehler) if ist_busy(&fehler) && std::time::Instant::now() < frist => {

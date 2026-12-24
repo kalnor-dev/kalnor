@@ -427,7 +427,7 @@ fn pruefe_lauf_url(profil: &AnbieterProfil) -> Result<(), ProviderFehler> {
     } else {
         // S1 auch vor dem Start: kein Lauf gegen eine Adresse, an die kein Schluessel darf.
         crate::profil::externe_url_pruefen(&profil.base_url, profil.auth.mit_schluessel())
-            .map_err(|grund| ProviderFehler::Bedienung(format!("Anbieter-Adresse {grund}")))?;
+            .map_err(|grund| ProviderFehler::Bedienung(format!("provider address {grund}")))?;
     }
     Ok(())
 }
@@ -565,8 +565,7 @@ fn ergebnis_zu_laufbeendet(
                     Wert::Bekannt(text) => text.clone(),
                     _ => fehler.to_string(),
                 };
-                ende.detail =
-                    Wert::Bekannt(format!("{bisher}; Aufräumen fehlgeschlagen: {aufraeumen}"));
+                ende.detail = Wert::Bekannt(format!("{bisher}; cleanup failed: {aufraeumen}"));
                 ende
             }
         },
@@ -864,9 +863,9 @@ fn berechne_frist_ende(
 ) -> Result<Option<Instant>, ProviderFehler> {
     timeout
         .map(|timeout| {
-            start.checked_add(timeout).ok_or_else(|| {
-                ProviderFehler::Bedienung("Zeitlimit außerhalb des gültigen Bereichs".to_owned())
-            })
+            start
+                .checked_add(timeout)
+                .ok_or_else(|| ProviderFehler::Bedienung("timeout out of valid range".to_owned()))
         })
         .transpose()
 }
@@ -1064,7 +1063,7 @@ fn runde_nachbereiten(
     } else if spez.max_runden >= 4 && runde + 2 == spez.max_runden {
         nachrichten.push(json!({
             "role": "user",
-            "content": "[HARNESS-HINWEIS: Nur noch 1 Werkzeug-Runde verbleibend. Schließe die laufende Arbeit ab oder gib eine knappe Zusammenfassung des erreichten Stands und offener Punkte.]",
+            "content": "[HARNESS NOTE: Only 1 tool round remaining. Wrap up the current work or give a concise summary of progress and open items.]",
         }));
     }
 
@@ -1452,7 +1451,7 @@ fn pruefe_antwort_kopf<L: LaufSpeicher + ?Sized>(
         return Err(ProviderFehler::Http {
             status: antwort.status,
             code: antwort.fehler_code.clone(),
-            detail: "Antwort ohne choices[0].message".to_owned(),
+            detail: "response missing choices[0].message".to_owned(),
             klasse: FehlerKlasse::Other,
             retry_after: None,
         });
@@ -1578,7 +1577,7 @@ where
         ),
     };
     let fuer_modell = match &ergebnis.fehler {
-        Some(fehler) => format!("Fehler: {fehler}"),
+        Some(fehler) => format!("Error: {fehler}"),
         None => ergebnis.inhalt.clone(),
     };
     haenge_an(
@@ -1648,7 +1647,7 @@ where
     if spez.zugriff == Zugriff::Kein {
         return Ok(crate::werkzeug_kind::WerkzeugErgebnis {
             inhalt: String::new(),
-            fehler: Some("Keine Werkzeuge in dieser Zugriffsstufe (none).".to_owned()),
+            fehler: Some("No tools available at this access level (none).".to_owned()),
             exit_code: None,
         });
     }
@@ -1697,7 +1696,7 @@ where
             }
             FreigabeEntscheidung::Deny => crate::werkzeug_kind::WerkzeugErgebnis {
                 inhalt: String::new(),
-                fehler: Some("Freigabe abgelehnt: der Aufruf wurde nicht ausgeführt.".to_owned()),
+                fehler: Some("Approval denied: the call was not executed.".to_owned()),
                 exit_code: None,
             },
         });

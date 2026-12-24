@@ -833,7 +833,7 @@ impl<B: Backend> Sitzung<B> {
             .filter(|f| f.pid != 0 && pids.contains(&f.pid))
             .find_map(|f| fenster_blockiert(&self.konfig, f))
         {
-            return Err(fehler(format!("App '{id}' gesperrt: {grund}")));
+            return Err(fehler(format!("App '{id}' blocked: {grund}")));
         }
         let app = match self.backend.a11y_binden(id, &fenster).await {
             Ok(a) => a,

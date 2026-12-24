@@ -254,7 +254,7 @@ pub(crate) fn sichern(
                 summe += st.st_size as u64;
                 if summe > MAX_RUECK_BYTES {
                     return Ok(Sicherung::Unmoeglich(
-                        "mehr als 64 MiB zu sichern".to_owned(),
+                        "more than 64 MiB to back up".to_owned(),
                     ));
                 }
                 let mut quelle = File::from(fd);
@@ -464,7 +464,7 @@ fn vorzustand_laden<'a>(
 ) -> Result<Vec<Option<Wiederherstellung<'a>>>, ArbeitskopieFehler> {
     if journal.eintraege.len() > MAX_RUECK_DATEIEN {
         return Err(ArbeitskopieFehler::KeinRueckgaengig(
-            "zu viele Sicherungen".to_owned(),
+            "too many backups".to_owned(),
         ));
     }
     let start = oeffne_wurzel(wurzel, true)?;

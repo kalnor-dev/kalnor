@@ -432,7 +432,7 @@ async fn gesperrtes_fenster_derselben_app_sperrt_die_bindung() {
             .await
             .unwrap_err()
             .to_string();
-    assert!(e.contains("gesperrt"), "{e}");
+    assert!(e.contains("blocked"), "{e}");
     assert!(!a.s.laeuft());
 }
 

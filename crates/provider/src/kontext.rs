@@ -509,6 +509,7 @@ fn werte_tool_ergebnisse_aus(
             .unwrap_or_default();
         let ergebnis_roh = m.get("content").and_then(Value::as_str).unwrap_or("");
         let ist_fehler = m.get("is_error").and_then(Value::as_bool) == Some(true)
+            || ergebnis_roh.starts_with("Error:")
             || ergebnis_roh.starts_with("Fehler:");
 
         if let Some((name, ziel)) = aufrufe.get(call_id) {
@@ -519,7 +520,7 @@ fn werte_tool_ergebnisse_aus(
             }
             if name == "execute_command" || ist_fehler {
                 let erste_zeile = ergebnis_roh.lines().next().unwrap_or("").trim();
-                let status = if ist_fehler { "FEHLER" } else { "OK" };
+                let status = if ist_fehler { "ERROR" } else { "OK" };
                 let eintrag = format!(
                     "- {name}({ziel}) [{status}]: {}",
                     kuerze_zeichen(erste_zeile, 100)

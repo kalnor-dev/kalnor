@@ -7,7 +7,7 @@
           "max_tokens": null,
           "messages": [
             {
-              "content": "Du bist ein Codier-Agent. Nutze nur die Werkzeuge read_file, list_directory, find_files, repo_map, search und update_plan. Alle Pfade sind relativ zum Arbeitsverzeichnis. Orientiere dich zuerst gezielt mit find_files oder search und prüfe relevante Stellen mit read_file(line_numbers=true). Pflege bei mehrschrittigen Aufgaben zu Beginn und nach Meilensteinen einen kurzen Plan mit update_plan. Melde Lücken oder Unsicherheiten ehrlich. Antworte knapp.\n\nEntwicklungsstandards:\n- Clean Code (KISS/YAGNI): kleine, fokussierte Funktionen; keine Duplikate; Bugs an der Ursache beheben statt Workarounds.\n- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): beschreibung`, <=100 Zeichen, kein Punkt am Ende).\n- Versionierung: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, Breaking Change -> MAJOR); Versionsdateien konsistent halten.\n- Changelog: Änderungen nutzerverständlich unter `## [Version]` / `Unreleased` nach Keep a Changelog führen (wenn `CHANGELOG.md` existiert).\n- Git-Workflow: Nie unfertig direkt auf `main`; auf Task-Branch (`feat|fix|docs|refactor|test|chore/<name>`) arbeiten und erst nach grünen Tests mergen.\n- Sicherheit: Eingaben an Trust-Boundaries prüfen; keine Secrets in Code/Logs; keine eigenen Krypto-Primitiven.\n- Tests: Immer auch Fehler-, Grenz- und Missbrauchsfälle mit isolierten synthetischen Daten testen — nicht nur den Erfolgsfall.",
+              "content": "You are a coding agent. Use only the tools read_file, list_directory, find_files, repo_map, search, and update_plan. All paths are relative to the working directory. Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true). For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. Report gaps or uncertainties honestly. Respond concisely.\n\nEntwicklungsstandards:\n- Clean Code (KISS/YAGNI): small, focused functions; no duplication; fix root causes instead of workarounds.\n- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): description`, <=100 chars, no trailing period).\n- Versioning: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, breaking change -> MAJOR); keep version files consistent.\n- Changelog: keep user-facing changes under `## [Version]` / `Unreleased` following Keep a Changelog (when `CHANGELOG.md` exists).\n- Git workflow: never leave unfinished work on `main`; work on a task branch (`feat|fix|docs|refactor|test|chore/<name>`) and merge only after green tests.\n- Security: validate inputs at trust boundaries; no secrets in code or logs; no custom cryptographic primitives.\n- Tests: always test error, boundary, and abuse cases with isolated synthetic data — not just the happy path.",
               "role": "system"
             },
             {
@@ -24,24 +24,24 @@
           "tools": [
             {
               "function": {
-                "description": "Liest eine Textdatei relativ zum Arbeitsverzeichnis (Standard: höchstens 250 Zeilen, max. 2000 Zeilen, bis 256 KiB).",
+                "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
                 "name": "read_file",
                 "parameters": {
                   "properties": {
                     "limit": {
-                      "description": "Höchstens so viele Zeilen lesen (Standard 250, max. 2000)",
+                      "description": "Maximum number of lines to read (default 250, max 2000)",
                       "type": "integer"
                     },
                     "line_numbers": {
-                      "description": "Zeilennummern voranstellen (hilfreich vor replace_file); Standard false",
+                      "description": "Prefix lines with line numbers (helpful before replace_file); default false",
                       "type": "boolean"
                     },
                     "offset": {
-                      "description": "Anzahl Zeilen, die am Anfang übersprungen werden (Standard 0)",
+                      "description": "Number of lines to skip from the start (default 0)",
                       "type": "integer"
                     },
                     "path": {
-                      "description": "Pfad relativ zum Arbeitsverzeichnis",
+                      "description": "Path relative to the working directory",
                       "type": "string"
                     }
                   },
@@ -55,7 +55,7 @@
             },
             {
               "function": {
-                "description": "Listet ein Verzeichnis relativ zum Arbeitsverzeichnis.",
+                "description": "Lists a directory relative to the working directory.",
                 "name": "list_directory",
                 "parameters": {
                   "properties": {
@@ -73,16 +73,16 @@
             },
             {
               "function": {
-                "description": "Findet Dateipfade unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert standardmäßig .git, target, node_modules usw., höchstens 200 Treffer).",
+                "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
                 "name": "find_files",
                 "parameters": {
                   "properties": {
                     "path": {
-                      "description": "Startverzeichnis relativ zum Arbeitsverzeichnis (z. B. '.')",
+                      "description": "Start directory relative to the working directory (e.g. '.')",
                       "type": "string"
                     },
                     "pattern": {
-                      "description": "Optionales Glob-Muster (z. B. '*.rs' oder 'crates/**/*.toml')",
+                      "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')",
                       "type": "string"
                     }
                   },
@@ -96,20 +96,20 @@
             },
             {
               "function": {
-                "description": "Erzeugt eine deterministische Struktur- und Symbolkarte (Dateibaum + Top-Level-Signaturen für Rust, TypeScript/JS, Python, C#, Go), ignoriert .git/target/node_modules/geschützte Ordner und kappt auf max_chars (Standard 12288).",
+                "description": "Generates a deterministic structure and symbol map (file tree + top-level signatures for Rust, TypeScript/JS, Python, C#, Go), ignores .git/target/node_modules/protected directories, and caps at max_chars (default 12288).",
                 "name": "repo_map",
                 "parameters": {
                   "properties": {
                     "max_chars": {
-                      "description": "Zeichenbudget (Standard 12288, Bereich 512..65536)",
+                      "description": "Character budget (default 12288, range 512..65536)",
                       "type": "integer"
                     },
                     "max_depth": {
-                      "description": "Maximale Verzeichnistiefe (Standard 12, Bereich 1..32)",
+                      "description": "Maximum directory depth (default 12, range 1..32)",
                       "type": "integer"
                     },
                     "path": {
-                      "description": "Startverzeichnis relativ zum Arbeitsverzeichnis (Standard '.')",
+                      "description": "Start directory relative to the working directory (default '.')",
                       "type": "string"
                     }
                   },
@@ -121,28 +121,28 @@
             },
             {
               "function": {
-                "description": "Durchsucht Textdateien unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert .git, target, node_modules usw.).",
+                "description": "Searches text files under a path relative to the working directory (ignores .git, target, node_modules, etc.).",
                 "name": "search",
                 "parameters": {
                   "properties": {
                     "case_insensitive": {
-                      "description": "Groß-/Kleinschreibung ignorieren (Standard false)",
+                      "description": "Case-insensitive search (default false)",
                       "type": "boolean"
                     },
                     "file_glob": {
-                      "description": "Optionaler Dateifilter (z. B. '*.rs' oder 'src/**/*.ts')",
+                      "description": "Optional file filter (e.g. '*.rs' or 'src/**/*.ts')",
                       "type": "string"
                     },
                     "path": {
-                      "description": "Startpfad relativ zum Arbeitsverzeichnis",
+                      "description": "Start path relative to the working directory",
                       "type": "string"
                     },
                     "pattern": {
-                      "description": "Gesuchte Teilzeichenkette oder regulärer Ausdruck (mit regex=true)",
+                      "description": "Substring or regular expression to search for (with regex=true)",
                       "type": "string"
                     },
                     "regex": {
-                      "description": "Muster als regulären Ausdruck auswerten (Standard false)",
+                      "description": "Treat pattern as a regular expression (default false)",
                       "type": "boolean"
                     }
                   },
@@ -157,16 +157,16 @@
             },
             {
               "function": {
-                "description": "Pflegt einen kurzen strukturierten Arbeitsplan bei mehrschrittigen Aufgaben (bleibt bei langer Laufzeit und Kontext-Kompaktierung erhalten).",
+                "description": "Maintains a short structured plan for multi-step tasks (preserved across long runs and context compaction).",
                 "name": "update_plan",
                 "parameters": {
                   "properties": {
                     "notes": {
-                      "description": "Optionale knappe Notizen zu Entscheidungen oder Blockern",
+                      "description": "Optional brief notes on decisions or blockers",
                       "type": "string"
                     },
                     "steps": {
-                      "description": "Geordnete Arbeitsschritte (höchstens 16)",
+                      "description": "Ordered plan steps (max 16)",
                       "items": {
                         "properties": {
                           "status": {
@@ -179,7 +179,7 @@
                             "type": "string"
                           },
                           "title": {
-                            "description": "Kurzer Schritttitel (max. 120 Zeichen)",
+                            "description": "Short step title (max 120 characters)",
                             "type": "string"
                           }
                         },
@@ -223,7 +223,7 @@
           "max_completion_tokens": null,
           "messages": [
             {
-              "content": "Du bist ein Codier-Agent. Nutze nur die Werkzeuge read_file, list_directory, find_files, repo_map, search und update_plan. Alle Pfade sind relativ zum Arbeitsverzeichnis. Orientiere dich zuerst gezielt mit find_files oder search und prüfe relevante Stellen mit read_file(line_numbers=true). Pflege bei mehrschrittigen Aufgaben zu Beginn und nach Meilensteinen einen kurzen Plan mit update_plan. Melde Lücken oder Unsicherheiten ehrlich. Antworte knapp.\n\nEntwicklungsstandards:\n- Clean Code (KISS/YAGNI): kleine, fokussierte Funktionen; keine Duplikate; Bugs an der Ursache beheben statt Workarounds.\n- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): beschreibung`, <=100 Zeichen, kein Punkt am Ende).\n- Versionierung: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, Breaking Change -> MAJOR); Versionsdateien konsistent halten.\n- Changelog: Änderungen nutzerverständlich unter `## [Version]` / `Unreleased` nach Keep a Changelog führen (wenn `CHANGELOG.md` existiert).\n- Git-Workflow: Nie unfertig direkt auf `main`; auf Task-Branch (`feat|fix|docs|refactor|test|chore/<name>`) arbeiten und erst nach grünen Tests mergen.\n- Sicherheit: Eingaben an Trust-Boundaries prüfen; keine Secrets in Code/Logs; keine eigenen Krypto-Primitiven.\n- Tests: Immer auch Fehler-, Grenz- und Missbrauchsfälle mit isolierten synthetischen Daten testen — nicht nur den Erfolgsfall.",
+              "content": "You are a coding agent. Use only the tools read_file, list_directory, find_files, repo_map, search, and update_plan. All paths are relative to the working directory. Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true). For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. Report gaps or uncertainties honestly. Respond concisely.\n\nEntwicklungsstandards:\n- Clean Code (KISS/YAGNI): small, focused functions; no duplication; fix root causes instead of workarounds.\n- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): description`, <=100 chars, no trailing period).\n- Versioning: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, breaking change -> MAJOR); keep version files consistent.\n- Changelog: keep user-facing changes under `## [Version]` / `Unreleased` following Keep a Changelog (when `CHANGELOG.md` exists).\n- Git workflow: never leave unfinished work on `main`; work on a task branch (`feat|fix|docs|refactor|test|chore/<name>`) and merge only after green tests.\n- Security: validate inputs at trust boundaries; no secrets in code or logs; no custom cryptographic primitives.\n- Tests: always test error, boundary, and abuse cases with isolated synthetic data — not just the happy path.",
               "role": "system"
             },
             {
@@ -240,24 +240,24 @@
           "tools": [
             {
               "function": {
-                "description": "Liest eine Textdatei relativ zum Arbeitsverzeichnis (Standard: höchstens 250 Zeilen, max. 2000 Zeilen, bis 256 KiB).",
+                "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
                 "name": "read_file",
                 "parameters": {
                   "properties": {
                     "limit": {
-                      "description": "Höchstens so viele Zeilen lesen (Standard 250, max. 2000)",
+                      "description": "Maximum number of lines to read (default 250, max 2000)",
                       "type": "integer"
                     },
                     "line_numbers": {
-                      "description": "Zeilennummern voranstellen (hilfreich vor replace_file); Standard false",
+                      "description": "Prefix lines with line numbers (helpful before replace_file); default false",
                       "type": "boolean"
                     },
                     "offset": {
-                      "description": "Anzahl Zeilen, die am Anfang übersprungen werden (Standard 0)",
+                      "description": "Number of lines to skip from the start (default 0)",
                       "type": "integer"
                     },
                     "path": {
-                      "description": "Pfad relativ zum Arbeitsverzeichnis",
+                      "description": "Path relative to the working directory",
                       "type": "string"
                     }
                   },
@@ -271,7 +271,7 @@
             },
             {
               "function": {
-                "description": "Listet ein Verzeichnis relativ zum Arbeitsverzeichnis.",
+                "description": "Lists a directory relative to the working directory.",
                 "name": "list_directory",
                 "parameters": {
                   "properties": {
@@ -289,16 +289,16 @@
             },
             {
               "function": {
-                "description": "Findet Dateipfade unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert standardmäßig .git, target, node_modules usw., höchstens 200 Treffer).",
+                "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
                 "name": "find_files",
                 "parameters": {
                   "properties": {
                     "path": {
-                      "description": "Startverzeichnis relativ zum Arbeitsverzeichnis (z. B. '.')",
+                      "description": "Start directory relative to the working directory (e.g. '.')",
                       "type": "string"
                     },
                     "pattern": {
-                      "description": "Optionales Glob-Muster (z. B. '*.rs' oder 'crates/**/*.toml')",
+                      "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')",
                       "type": "string"
                     }
                   },
@@ -312,20 +312,20 @@
             },
             {
               "function": {
-                "description": "Erzeugt eine deterministische Struktur- und Symbolkarte (Dateibaum + Top-Level-Signaturen für Rust, TypeScript/JS, Python, C#, Go), ignoriert .git/target/node_modules/geschützte Ordner und kappt auf max_chars (Standard 12288).",
+                "description": "Generates a deterministic structure and symbol map (file tree + top-level signatures for Rust, TypeScript/JS, Python, C#, Go), ignores .git/target/node_modules/protected directories, and caps at max_chars (default 12288).",
                 "name": "repo_map",
                 "parameters": {
                   "properties": {
                     "max_chars": {
-                      "description": "Zeichenbudget (Standard 12288, Bereich 512..65536)",
+                      "description": "Character budget (default 12288, range 512..65536)",
                       "type": "integer"
                     },
                     "max_depth": {
-                      "description": "Maximale Verzeichnistiefe (Standard 12, Bereich 1..32)",
+                      "description": "Maximum directory depth (default 12, range 1..32)",
                       "type": "integer"
                     },
                     "path": {
-                      "description": "Startverzeichnis relativ zum Arbeitsverzeichnis (Standard '.')",
+                      "description": "Start directory relative to the working directory (default '.')",
                       "type": "string"
                     }
                   },
@@ -337,28 +337,28 @@
             },
             {
               "function": {
-                "description": "Durchsucht Textdateien unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert .git, target, node_modules usw.).",
+                "description": "Searches text files under a path relative to the working directory (ignores .git, target, node_modules, etc.).",
                 "name": "search",
                 "parameters": {
                   "properties": {
                     "case_insensitive": {
-                      "description": "Groß-/Kleinschreibung ignorieren (Standard false)",
+                      "description": "Case-insensitive search (default false)",
                       "type": "boolean"
                     },
                     "file_glob": {
-                      "description": "Optionaler Dateifilter (z. B. '*.rs' oder 'src/**/*.ts')",
+                      "description": "Optional file filter (e.g. '*.rs' or 'src/**/*.ts')",
                       "type": "string"
                     },
                     "path": {
-                      "description": "Startpfad relativ zum Arbeitsverzeichnis",
+                      "description": "Start path relative to the working directory",
                       "type": "string"
                     },
                     "pattern": {
-                      "description": "Gesuchte Teilzeichenkette oder regulärer Ausdruck (mit regex=true)",
+                      "description": "Substring or regular expression to search for (with regex=true)",
                       "type": "string"
                     },
                     "regex": {
-                      "description": "Muster als regulären Ausdruck auswerten (Standard false)",
+                      "description": "Treat pattern as a regular expression (default false)",
                       "type": "boolean"
                     }
                   },
@@ -373,16 +373,16 @@
             },
             {
               "function": {
-                "description": "Pflegt einen kurzen strukturierten Arbeitsplan bei mehrschrittigen Aufgaben (bleibt bei langer Laufzeit und Kontext-Kompaktierung erhalten).",
+                "description": "Maintains a short structured plan for multi-step tasks (preserved across long runs and context compaction).",
                 "name": "update_plan",
                 "parameters": {
                   "properties": {
                     "notes": {
-                      "description": "Optionale knappe Notizen zu Entscheidungen oder Blockern",
+                      "description": "Optional brief notes on decisions or blockers",
                       "type": "string"
                     },
                     "steps": {
-                      "description": "Geordnete Arbeitsschritte (höchstens 16)",
+                      "description": "Ordered plan steps (max 16)",
                       "items": {
                         "properties": {
                           "status": {
@@ -395,7 +395,7 @@
                             "type": "string"
                           },
                           "title": {
-                            "description": "Kurzer Schritttitel (max. 120 Zeichen)",
+                            "description": "Short step title (max 120 characters)",
                             "type": "string"
                           }
                         },
