@@ -163,7 +163,7 @@ fn windows_basis(wert: &Value) -> Result<String, Fehler> {
         });
     if !gueltig {
         return Err(Fehler::Bedienung(
-            "repo_basis.desktop.windows muss ein absoluter Laufwerkspfad ohne Git-Globzeichen sein"
+            "repo_basis.desktop.windows must be an absolute drive path without Git glob characters"
                 .to_owned(),
         ));
     }
@@ -172,16 +172,16 @@ fn windows_basis(wert: &Value) -> Result<String, Fehler> {
 
 fn remote_typ(repo: &Path) -> Result<Origin, Fehler> {
     let wurzel = Wurzel::oeffnen(repo)
-        .map_err(|_| Fehler::Bedienung("Repository muss lokal auf NTFS liegen".to_owned()))?;
+        .map_err(|_| Fehler::Bedienung("Repository must reside locally on NTFS".to_owned()))?;
     let bytes = wurzel
         .lies(Path::new(".git/config"), MAX_GIT_KONFIG)
         .ok()
         .flatten()
-        .ok_or_else(|| Fehler::Bedienung("Keine sicher lesbare lokale .git/config".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("No safely readable local .git/config".to_owned()))?;
     let config = std::str::from_utf8(&bytes)
         .ok()
         .and_then(|text| gix_config::File::try_from(text).ok())
-        .ok_or_else(|| Fehler::Bedienung("Lokale .git/config ist ungueltig".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("Local .git/config is invalid".to_owned()))?;
     let Some(url) = config.string("remote.origin.url") else {
         return Ok(Origin::Missing);
     };

@@ -53,7 +53,7 @@ impl Rolle {
                 || m.contains('\0')
                 || m.contains(char::is_whitespace))
         {
-            return Err(format!("ungültiges Modell in {text:?}"));
+            return Err(format!("invalid model in {text:?}"));
         }
         if let Some(e) = effort {
             crate::effort::pruefen(backend, e).map_err(|f| f.to_string())?;

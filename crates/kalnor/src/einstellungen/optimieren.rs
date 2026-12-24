@@ -372,7 +372,7 @@ pub fn empfehlen(
                     field: "managed.flash_attn",
                     old: json!(false),
                     new: json!(true),
-                    reason: "Der quantisierte V-Cache braucht Flash-Attention.".to_owned(),
+                    reason: "The quantized V-cache requires Flash Attention.".to_owned(),
                 });
             }
         }

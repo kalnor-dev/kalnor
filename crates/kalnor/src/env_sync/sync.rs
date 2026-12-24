@@ -32,7 +32,7 @@ fn client_transport(mut server: Value, home: &Path) -> Result<Value, &'static st
     let url = server.get("url").and_then(Value::as_str).unwrap_or("");
     if server["name"] == webhook::NAME {
         if server["transport"] != "http" || url != webhook::PLATZHALTER {
-            return Err("Home Assistant braucht den freigegebenen URL-Platzhalter");
+            return Err("Home Assistant requires the approved URL placeholder");
         }
         server["transport"] = Value::String("stdio".into());
         server["command"] = serde_json::json!(super::kalnor_binary_pfad(None, home));
@@ -657,7 +657,7 @@ fn sync_server_fuer_agent(
         }
         if let Err(err) = datei_schreiben_in(agent, name, &eintrag, ctx.home) {
             let sicher = maskiere_webhook_tokens(&err);
-            eprintln!("  FEHLER {agent}/{name}: {sicher}");
+            eprintln!("  ERROR {agent}/{name}: {sicher}");
             zaehler.fehler += 1;
             return;
         }
@@ -811,7 +811,7 @@ pub fn ausfuehren(dry_run: bool, env_dir_override: Option<&Path>) -> Result<i32,
     let mcp_list = daten
         .get("mcp")
         .and_then(Value::as_array)
-        .ok_or_else(|| Fehler::Bedienung("environment.json braucht eine MCP-Liste".to_owned()))?;
+        .ok_or_else(|| Fehler::Bedienung("environment.json requires an MCP list".to_owned()))?;
     let unbekannt = unbekannte_agenten(mcp_list);
 
     #[cfg(not(windows))]

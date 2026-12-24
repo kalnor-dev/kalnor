@@ -78,8 +78,8 @@ pub(super) fn ausfuehren(json: bool, env_dir: Option<&Path>) -> Result<i32, Fehl
             "MCP-Sperren",
             "Effective client approvals and project denials not validated",
         ),
-        CheckPunkt::offen("MCP-Live-Zugriff", "Clients and servers are not started"),
-        CheckPunkt::offen("Git-Zugriff", "Authenticated remote access not checked"),
+        CheckPunkt::offen("MCP live access", "Clients and servers are not started"),
+        CheckPunkt::offen("Git access", "Authenticated remote access not checked"),
         CheckPunkt::offen("Default-Branch", "Remote HEAD not checked"),
         CheckPunkt::offen("Resolver", "DNS resolution not checked"),
     ]);

@@ -741,10 +741,7 @@ pub fn quota(args: crate::cli::QuotaArgs) -> Result<i32, Fehler> {
     // Ein Speicherproblem verhindert die Anzeige nicht, bleibt aber nie still (stderr; im JSON
     // zusaetzlich das Feld `hinweise`).
     for hinweis in &snapshot.hinweise {
-        eprintln!(
-            "Hinweis: {}",
-            crate::terminal::terminal_sicher_zeile(hinweis)
-        );
+        eprintln!("Note: {}", crate::terminal::terminal_sicher_zeile(hinweis));
     }
     if args.json {
         println!("{}", serde_json::to_string(&snapshot)?);

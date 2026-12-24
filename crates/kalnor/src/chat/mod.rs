@@ -1280,10 +1280,7 @@ impl Sitzung {
             .zeile(&format!("Backend:      {}", einst.backend.name()));
         self.anzeige.zeile(&format!(
             "Model:        {}",
-            einst
-                .modell
-                .as_deref()
-                .unwrap_or("Standardmodell des Backends")
+            einst.modell.as_deref().unwrap_or("Backend default model")
         ));
         self.anzeige
             .zeile(&format!("Access:       {}", einst.zugriff));

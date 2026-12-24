@@ -71,12 +71,12 @@ fn rfc3339(sekunden: u64) -> Value {
 #[must_use]
 pub fn vor_text(sekunden: u64) -> String {
     match sekunden {
-        0..=59 => "gerade eben".to_owned(),
-        60..=3599 => format!("vor {} Min.", sekunden / 60),
-        3600..=86_399 => format!("vor {} Std.", sekunden / 3600),
+        0..=59 => "just now".to_owned(),
+        60..=3599 => format!("{} min ago", sekunden / 60),
+        3600..=86_399 => format!("{} hr ago", sekunden / 3600),
         _ => {
             let tage = sekunden / 86_400;
-            format!("vor {tage} {}", if tage == 1 { "Tag" } else { "Tagen" })
+            format!("{tage} {} ago", if tage == 1 { "day" } else { "days" })
         }
     }
 }
@@ -130,8 +130,8 @@ fn hilfe_abo(programm: &str, variable: &str, anbieter: &str) -> Hilfe {
             "Restart the web UI (`kalnor web`) after changing PATH or the variable: a running server does not see new environment variables.".to_owned(),
         ],
         befehle: vec![
-            (2, "fish", format!("set -gx {variable} /pfad/zu/{programm}")),
-            (2, "bash/zsh", format!("export {variable}=/pfad/zu/{programm}")),
+            (2, "fish", format!("set -gx {variable} /path/to/{programm}")),
+            (2, "bash/zsh", format!("export {variable}=/path/to/{programm}")),
         ],
         datenschutz: Some(format!("Data goes to {anbieter} under subscription terms.")),
     }
@@ -139,7 +139,7 @@ fn hilfe_abo(programm: &str, variable: &str, anbieter: &str) -> Hilfe {
 
 fn hilfe_lokal() -> Hilfe {
     Hilfe {
-        titel: "Lokale Server einrichten".to_owned(),
+        titel: "Set up local servers".to_owned(),
         schritte: vec![
             "Install and start Ollama, LM Studio, or llama.cpp (`llama-server`) on this machine. Start the service outside Kalnor, e.g. `systemctl start ollama`.".to_owned(),
             format!(
@@ -152,7 +152,7 @@ fn hilfe_lokal() -> Hilfe {
             "fish",
             "kalnor local add 'NAME' --kind 'ollama' --url 'http://127.0.0.1:11434'".to_owned(),
         )],
-        datenschutz: Some("Daten verlassen den Rechner nicht (Klasse `local`).".to_owned()),
+        datenschutz: Some("Data stays on this machine (class `local`).".to_owned()),
     }
 }
 
@@ -164,13 +164,13 @@ fn hilfe_anbieter(backend: Backend) -> Option<Hilfe> {
         .data_note
         .as_deref()
         .map(fremd::bereinigen)
-        .unwrap_or_else(|| format!("Daten gehen an {name} ({host})."));
+        .unwrap_or_else(|| format!("Data goes to {name} ({host})."));
     let Some(variable) = a.schluessel_variable() else {
         return Some(Hilfe {
-            titel: format!("{name} einrichten (API)"),
+            titel: format!("Set up {name} (API)"),
             schritte: vec![
-                format!("Dieser Anbieter braucht keinen Schlüssel (Host {host})."),
-                "Kalnor prüft nicht, ob er erreichbar ist; ein Lauf zeigt es.".to_owned(),
+                format!("This provider does not require a key (host {host})."),
+                "Kalnor does not check reachability ahead of time; a run verifies it.".to_owned(),
             ],
             befehle: Vec::new(),
             datenschutz: Some(datenschutz),
@@ -178,20 +178,19 @@ fn hilfe_anbieter(backend: Backend) -> Option<Hilfe> {
     };
     let mut befehle = Vec::new();
     if fremd::schluesselvariable_gueltig(variable) {
-        befehle.push((2, "fish", format!("set -gx {variable} <dein-schlüssel>")));
-        befehle.push((2, "bash/zsh", format!("export {variable}=<dein-schlüssel>")));
+        befehle.push((2, "fish", format!("set -gx {variable} <your-key>")));
+        befehle.push((2, "bash/zsh", format!("export {variable}=<your-key>")));
     }
     Some(Hilfe {
-        titel: format!("{name} einrichten (API)"),
+        titel: format!("Set up {name} (API)"),
         schritte: vec![
-            format!("Lege einen Schlüssel in deinem {name}-Konto an."),
+            format!("Create an API key in your {name} account."),
             format!(
-                "Trage ihn in `~/.config/kalnor/secrets/keys.env` (0600) ein oder setze ihn in der Shell (Variable `{}`).",
+                "Add it to `~/.config/kalnor/secrets/keys.env` (0600) or export it in your shell (variable `{}`).",
                 fremd::bereinigen(variable)
             ),
-            "Starte die Arbeitsfläche neu (`kalnor web`). Eine laufende Arbeitsfläche sieht neue Umgebungsvariablen nicht.".to_owned(),
-            "Prüfe den Schlüssel mit `kalnor settings check` oder dem Knopf „Schlüssel prüfen“."
-                .to_owned(),
+            "Restart the web UI (`kalnor web`). A running server does not see new environment variables.".to_owned(),
+            "Verify the key with `kalnor settings check` or the \"Check key\" button.".to_owned(),
         ],
         befehle,
         datenschutz: Some(datenschutz),
@@ -218,7 +217,7 @@ fn hilfe_json_wert(backend: &str, h: &Hilfe) -> Value {
     json!({
         "backend": backend,
         "title": h.titel,
-        "note": "Kalnor liest Schlüssel nur aus der Umgebung und speichert sie nie.",
+        "note": "Kalnor reads keys only from the environment and never stores them.",
         "steps": h.schritte,
         "commands": h.befehle.iter().map(|(schritt, shell, befehl)| json!({
             "step": schritt, "shell": shell, "command": befehl,
@@ -238,7 +237,7 @@ pub fn hilfe_json(backend: &str) -> Option<Value> {
 pub fn hilfe_text(backend: &str) -> Option<String> {
     let h = hilfe_fuer(backend)?;
     let mut aus = format!("{}\n", terminal_sicher_zeile(&h.titel));
-    aus.push_str("Kalnor liest Schlüssel nur aus der Umgebung und speichert sie nie.\n");
+    aus.push_str("Kalnor reads keys only from the environment and never stores them.\n");
     for (i, schritt) in h.schritte.iter().enumerate() {
         aus.push_str(&format!("{}. {}\n", i + 1, terminal_sicher_zeile(schritt)));
         for (_, shell, befehl) in h.befehle.iter().filter(|(s, _, _)| *s == i + 1) {
@@ -465,7 +464,7 @@ fn abo_zeile(
             "cli_missing",
             "warn",
             format!(
-                "Das Programm `{backend}` liegt nicht im PATH der Arbeitsfläche. Installiere es oder setze `{bin_variable}`."
+                "The program `{backend}` is not on the web UI PATH. Install it or set `{bin_variable}`."
             ),
             Some(backend),
         ));
@@ -477,7 +476,7 @@ fn abo_zeile(
                 "activity": activity, "quota": quota,
                 "check": json!({"available": false, "reason": "program_not_found"}),
                 "text": format!(
-                    "Das Programm `{backend}` liegt nicht im PATH der Arbeitsfläche. Installiere es oder setze `{bin_variable}`."
+                    "The program `{backend}` is not on the web UI PATH. Install it or set `{bin_variable}`."
                 ),
                 "next_step": next_step_hilfe(backend),
             }),
@@ -492,9 +491,7 @@ fn abo_zeile(
             hints.push(hinweis(
                 "cli_version_unknown",
                 "info",
-                format!(
-                    "Die Version von `{backend}` ist nicht lesbar; das Programm wurde gefunden."
-                ),
+                format!("The version of `{backend}` could not be read; the program was found."),
                 Some(backend),
             ));
             ("found", backend.to_owned())
@@ -502,10 +499,10 @@ fn abo_zeile(
     };
     let aktiv_text = match aktiv {
         Some(b) => format!(
-            "zuletzt aktiv {}",
+            "last active {}",
             vor_text(jetzt.saturating_sub(b.observed_at))
         ),
-        None => "Aktivität unbekannt".to_owned(),
+        None => "activity unknown".to_owned(),
     };
     let quota_text = quota
         .as_ref()
@@ -513,9 +510,9 @@ fn abo_zeile(
         .filter(|s| matches!(*s, "low" | "exhausted"))
         .map(|s| {
             if s == "low" {
-                ", Kontingent knapp"
+                ", quota low"
             } else {
-                ", Kontingent erschöpft"
+                ", quota exhausted"
             }
         })
         .unwrap_or_default();
@@ -535,7 +532,7 @@ fn abo_zeile(
 }
 
 fn cli_status_text(name_version: &str, aktiv_text: &str, quota_text: &str) -> String {
-    let satz = format!("{name_version} gefunden, {aktiv_text}{quota_text}");
+    let satz = format!("{name_version} found, {aktiv_text}{quota_text}");
     if satz.ends_with('.') {
         satz
     } else {
@@ -569,14 +566,14 @@ fn anbieter_zeile(
     let ueberschreibung_host = ueberschreibung.as_ref().map(|v| {
         std::env::var(v)
             .map(|w| host_anzeige(&w))
-            .unwrap_or_else(|_| "unbekannt".to_owned())
+            .unwrap_or_else(|_| "unknown".to_owned())
     });
     if let Some(host) = &ueberschreibung_host {
         hints.push(hinweis(
             "base_url_override",
             "warn",
             format!(
-                "Die Basis-URL von {id} ist überschrieben (Host {host}); die Schlüsselprobe ist aus Sicherheitsgründen gesperrt."
+                "The base URL of {id} is overridden (host {host}); the key probe is disabled for security reasons."
             ),
             Some(id),
         ));
@@ -704,12 +701,12 @@ fn anbieter_zustand(
         hints.push(hinweis(
             "key_missing",
             "warn",
-            format!("{var} fehlt im Prozess der Arbeitsfläche."),
+            format!("{var} is missing in the web UI process."),
             Some(id),
         ));
         return (
             "missing_key",
-            format!("{var} fehlt im Prozess der Arbeitsfläche."),
+            format!("{var} is missing in the web UI process."),
             false,
         );
     }
@@ -717,7 +714,7 @@ fn anbieter_zustand(
         return (
             "unknown",
             format!(
-                "Ohne Schlüssel konfiguriert (Host {}); die Erreichbarkeit wird nicht geprüft.",
+                "Configured without a key (host {}); reachability is not checked.",
                 host_anzeige(base_url)
             ),
             true,
@@ -734,15 +731,13 @@ fn anbieter_zustand(
             hints.push(hinweis(
                 "key_rejected",
                 "warn",
-                format!(
-                    "Der Anbieter hat den Schlüssel in {var} bei der letzten Prüfung abgelehnt."
-                ),
+                format!("The provider rejected the key in {var} during the last check."),
                 Some(id),
             ));
             (
                 "key_rejected",
                 format!(
-                    "Schlüssel abgelehnt (401 oder 403), geprüft {}.",
+                    "Key rejected (401 or 403), checked {}.",
                     vor_text(jetzt.saturating_sub(probe.map_or(jetzt, |b| b.observed_at)))
                 ),
                 // Ein abgelehnter Schluessel macht das Backend nicht startbar.
@@ -751,29 +746,20 @@ fn anbieter_zustand(
         }
         Some(kategorie) => (
             "unknown",
-            format!(
-                "{var} ist gesetzt. Letzte Prüfung: {}.",
-                kategorie_text(kategorie)
-            ),
+            format!("{var} is set. Last check: {}.", kategorie_text(kategorie)),
             true,
         ),
         None => match beob {
-            Some(b) if b.status(id) != "unknown" => ("ready", format!("{var} ist gesetzt."), true),
-            Some(_) => (
-                "unknown",
-                format!("{var} ist gesetzt. Letzte Abfrage fehlgeschlagen."),
-                true,
-            ),
+            Some(b) if b.status(id) != "unknown" => ("ready", format!("{var} is set."), true),
+            Some(_) => ("unknown", format!("{var} is set. Last probe failed."), true),
             None if pruefbar_art => (
                 "unknown",
-                format!("{var} ist gesetzt. Gültigkeit noch nicht geprüft."),
+                format!("{var} is set. Validity not yet checked."),
                 true,
             ),
             None => (
                 "unknown",
-                format!(
-                    "{var} ist gesetzt; die Gültigkeit lässt sich bei diesem Anbieter nicht prüfen."
-                ),
+                format!("{var} is set; validity cannot be probed for this provider."),
                 true,
             ),
         },
@@ -782,12 +768,12 @@ fn anbieter_zustand(
 
 fn kategorie_text(kategorie: &str) -> &'static str {
     match kategorie {
-        "rate_limited" => "Anfragegrenze erreicht (429), später erneut prüfen",
-        "provider_error" => "Anbieter meldet einen Fehler",
-        "network_error" => "Anbieter nicht erreichbar",
-        "invalid_response" => "Antwort nicht lesbar",
-        "connection_failed" => "Verbindung fehlgeschlagen",
-        _ => "unbekannt",
+        "rate_limited" => "rate limit reached (429), retry later",
+        "provider_error" => "provider returned an error",
+        "network_error" => "provider unreachable",
+        "invalid_response" => "unreadable response",
+        "connection_failed" => "connection failed",
+        _ => "unknown",
     }
 }
 
@@ -1594,11 +1580,11 @@ mod tests {
 
     #[test]
     fn vor_text_stufen() {
-        assert_eq!(vor_text(5), "gerade eben");
-        assert_eq!(vor_text(300), "vor 5 Min.");
-        assert_eq!(vor_text(7200), "vor 2 Std.");
-        assert_eq!(vor_text(86_400), "vor 1 Tag");
-        assert_eq!(vor_text(3 * 86_400), "vor 3 Tagen");
+        assert_eq!(vor_text(5), "just now");
+        assert_eq!(vor_text(300), "5 min ago");
+        assert_eq!(vor_text(7200), "2 hr ago");
+        assert_eq!(vor_text(86_400), "1 day ago");
+        assert_eq!(vor_text(3 * 86_400), "3 days ago");
     }
 
     #[test]
@@ -1612,28 +1598,19 @@ mod tests {
     fn hilfe_kennt_backends_und_nie_einen_echten_schluessel() {
         for b in ["claude", "codex", "local", "deepseek", "kimi"] {
             let text = hilfe_text(b).unwrap_or_else(|| panic!("{b}"));
-            assert!(text.contains("speichert sie nie"), "{b}");
+            assert!(text.contains("never stores them"), "{b}");
         }
         let ds = hilfe_text("deepseek").unwrap();
-        assert!(
-            ds.contains("set -gx DEEPSEEK_API_KEY <dein-schlüssel>"),
-            "{ds}"
-        );
-        assert!(
-            ds.contains("export DEEPSEEK_API_KEY=<dein-schlüssel>"),
-            "{ds}"
-        );
+        assert!(ds.contains("set -gx DEEPSEEK_API_KEY <your-key>"), "{ds}");
+        assert!(ds.contains("export DEEPSEEK_API_KEY=<your-key>"), "{ds}");
         assert!(hilfe_text("gibt-es-nicht").is_none());
     }
 
     #[test]
     fn cli_zeile_hat_keinen_doppelpunkt_bei_abgekuerztem_alter() {
-        let mit_std = cli_status_text("claude 2.1.332", "zuletzt aktiv vor 5 Std.", "");
-        assert_eq!(mit_std, "claude 2.1.332 gefunden, zuletzt aktiv vor 5 Std.");
-        let gerade_eben = cli_status_text("codex 0.171.0", "zuletzt aktiv gerade eben", "");
-        assert_eq!(
-            gerade_eben,
-            "codex 0.171.0 gefunden, zuletzt aktiv gerade eben."
-        );
+        let mit_std = cli_status_text("claude 2.1.332", "last active 5 hr ago.", "");
+        assert_eq!(mit_std, "claude 2.1.332 found, last active 5 hr ago.");
+        let gerade_eben = cli_status_text("codex 0.171.0", "last active just now", "");
+        assert_eq!(gerade_eben, "codex 0.171.0 found, last active just now.");
     }
 }

@@ -1363,7 +1363,7 @@ fn eine_falsche_stufe_in_vorher_oder_umsetzer_ist_ein_aufruffehler() {
     assert_eq!(falsch.tier, Some(2));
     falsch.tier = Some(3);
     let f = waehle(&p, &k, &eskalation(falsch.clone(), "hard")).unwrap_err();
-    assert!(f.contains("die Politik sagt Some(2)"), "{f}");
+    assert!(f.contains("policy says Some(2)"), "{f}");
     let f = waehle(&p, &k, &plan_retry(falsch.clone(), "small")).unwrap_err();
     assert!(f.contains("vorher"), "{f}");
     let wh = anf(
@@ -2312,7 +2312,7 @@ fn unzulaessige_kombinationen_sind_aufruffehler() {
     faelle.push(("plan_retry in Versuch 1", a));
     for (name, a) in faelle {
         let f = waehle(&p, &k, &a).expect_err(name);
-        assert!(f.starts_with("Router: Aufruffehler"), "{name}: {f}");
+        assert!(f.starts_with("Router: caller error"), "{name}: {f}");
     }
 }
 
@@ -3580,7 +3580,7 @@ fn erklaerung_zeigt_failover_und_sperren_nur_wenn_vorhanden() {
     assert!(nur_sperre.get("blocklist").is_some());
     let text = crate::kette::router_kontext::erklaerung_text(&mit);
     assert!(
-        text.contains("Failover rules") && text.contains("Gesperrt: claude"),
+        text.contains("Failover rules") && text.contains("Blocked: claude"),
         "{text}"
     );
 }

@@ -27,7 +27,7 @@ pub(super) fn ausfuehren() -> Result<i32, Fehler> {
         && let Some(token) = rest.split(['/', '?', '#']).next()
     {
         if token.chars().count() < kalnor_security::SCHWAERZEN_MIN {
-            return Err(Fehler::Bedienung("Webhook-Zugang zu kurz".into()));
+            return Err(Fehler::Bedienung("Webhook credential too short".into()));
         }
         geheim.push(("HA_MCP_URL".into(), token.to_owned()));
     }

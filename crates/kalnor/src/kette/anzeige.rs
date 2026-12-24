@@ -1114,11 +1114,11 @@ fn status_schritte_text(s: &Value, z: &mut Vec<String>) {
                 text(&e["escalation"]["from"]),
                 match e["escalation"]["trigger"].as_str() {
                     Some("check_failed") => "check failed",
-                    _ => "Befunde des Reviews",
+                    _ => "review findings",
                 }
             ),
             Some("blocked") => format!(
-                " (Eskalation blockiert: {})",
+                " (escalation blocked: {})",
                 text(&e["escalation"]["reason"])
             ),
             _ => String::new(),
@@ -1409,12 +1409,12 @@ fn status_kopf_text(s: &Value, z: &mut Vec<String>) {
     if let Some(d) = s["detail"].as_str()
         && s["status"].as_str() != Some("completed")
     {
-        z.push(format!("Grund: {d}"));
+        z.push(format!("Reason: {d}"));
     }
     if let Some(note) = s["ready"]["note"].as_str() {
-        z.push(format!("Hinweis: {note}"));
+        z.push(format!("Note: {note}"));
     }
-    z.push(format!("Kosten: {}", kosten_text(&s["cost"])));
+    z.push(format!("Cost: {}", kosten_text(&s["cost"])));
     if s["supervisor_gone"] == true {
         z.push(
             "Note: supervisor is no longer running; `kalnor recover` cleans up the chain"

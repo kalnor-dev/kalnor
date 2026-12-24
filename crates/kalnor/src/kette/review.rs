@@ -368,7 +368,7 @@ pub fn review_dokument(
         "findings": modell.json["findings"],
     });
     pruefe_vertrag("chain_review", &dokument)
-        .map_err(|fehler| format!("Das Review-Dokument verletzt den Vertrag: {fehler}"))?;
+        .map_err(|fehler| format!("review document violates the contract: {fehler}"))?;
     Ok(dokument)
 }
 

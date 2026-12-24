@@ -807,7 +807,7 @@ pub(super) fn waehle_aus_leiter(
 // --- waehle ----------------------------------------------------------------
 
 pub(super) fn anfrage_pruefen(a: &Anfrage) -> Result<(), String> {
-    let fehler = |text: &str| Err(format!("Router: Aufruffehler: {text}"));
+    let fehler = |text: &str| Err(format!("Router: caller error: {text}"));
     let schritt = a.schritt;
     let zulaessig = match (&a.anlass, schritt) {
         (Anlass::Initial, RouterSchritt::Repair) => false,
@@ -828,7 +828,7 @@ pub(super) fn anfrage_pruefen(a: &Anfrage) -> Result<(), String> {
     // (`max_sidesteps`, `--max-steps`).
     if let Anlass::Ausweichen { .. } = a.anlass {
         if a.versuch < 2 {
-            return fehler("der Anlass sidestep gilt erst ab Versuch 2");
+            return fehler("trigger sidestep is only valid from attempt 2");
         }
     } else if a.versuch == 0 || a.versuch > schritt.max_versuch() {
         return fehler(&format!(
@@ -853,7 +853,7 @@ pub(super) fn anfrage_pruefen(a: &Anfrage) -> Result<(), String> {
         (_, Some(_)) => return fehler("only review has a round"),
     }
     match (schritt, &a.umsetzer) {
-        (RouterSchritt::Review, None) => return fehler("review braucht den Umsetzer"),
+        (RouterSchritt::Review, None) => return fehler("review requires the builder"),
         (RouterSchritt::Review, Some(_)) | (_, None) => {}
         (_, Some(_)) => return fehler("only review has a builder"),
     }
@@ -869,7 +869,7 @@ pub(super) fn wahl_pruefen(p: &Politik, w: &Wahl, name: &str) -> Result<(), Stri
         return Ok(());
     }
     Err(format!(
-        "Router: Aufruffehler: {name} {} hat die Stufe {:?}, die Politik sagt {politik:?}",
+        "Router: caller error: {name} {} has tier {:?}, policy says {politik:?}",
         w.id(),
         w.tier
     ))

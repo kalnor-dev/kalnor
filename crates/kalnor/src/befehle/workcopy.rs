@@ -283,10 +283,10 @@ pub(super) fn aenderungen_text(aenderungen: &Aenderungen, basis_anzeige: &str) -
             art_anzeige(eintrag.art),
             typ_name(eintrag.typ),
             eintrag.groesse,
-            if eintrag.ignoriert { " ignoriert" } else { "" },
+            if eintrag.ignoriert { " ignored" } else { "" },
             if eintrag.gesperrt {
                 format!(
-                    " gesperrt ({})",
+                    " blocked ({})",
                     crate::terminal::terminal_sicher_zeile(
                         eintrag.gesperrt_grund.as_deref().unwrap_or("")
                     )

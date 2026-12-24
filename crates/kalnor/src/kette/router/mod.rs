@@ -484,12 +484,12 @@ fn failover_bauen(roh: RohFailover) -> Result<Failover, String> {
     }; 9];
     for (name, r) in roh.rules {
         let klasse = FehlerKlasse::aus_name(&name)
-            .ok_or_else(|| "router.v1.json: C9: failover.rules: unbekannte Klasse".to_owned())?;
+            .ok_or_else(|| "router.v1.json: C9: failover.rules: unknown class".to_owned())?;
         let dann = Ausweichregel::aus_name(&r.then)
-            .ok_or_else(|| "router.v1.json: C9: failover.rules: unbekannte Regel".to_owned())?;
+            .ok_or_else(|| "router.v1.json: C9: failover.rules: unknown rule".to_owned())?;
         if r.cooldown_ms.is_some() && dann != Ausweichregel::WaitThenSidestep {
             return Err(format!(
-                "router.v1.json: C9: failover.rules.{name}: cooldown_ms gibt es nur bei wait_then_sidestep"
+                "router.v1.json: C9: failover.rules.{name}: cooldown_ms is only valid with wait_then_sidestep"
             ));
         }
         let i = FehlerKlasse::ALLE

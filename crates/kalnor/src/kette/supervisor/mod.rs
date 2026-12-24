@@ -139,7 +139,7 @@ impl Route {
             "fixed" => Ok(Route::Fixed),
             "auto" => Ok(Route::Auto),
             _ => Err(format!(
-                "--route: ungültiger Wert {text:?} (erlaubt: auto, fixed)"
+                "--route: invalid value {text:?} (allowed: auto, fixed)"
             )),
         }
     }
@@ -166,7 +166,7 @@ impl KettenProfil {
             "full" => Ok(KettenProfil::Full),
             "fast" => Ok(KettenProfil::Fast),
             _ => Err(format!(
-                "--profile: ungültiger Wert {text:?} (erlaubt: full, fast)"
+                "--profile: invalid value {text:?} (allowed: full, fast)"
             )),
         }
     }
@@ -230,8 +230,8 @@ pub fn budget_equiv_parsen(text: &str) -> Result<u64, String> {
 fn betrag_parsen(text: &str, flag: &str) -> Result<u64, String> {
     let fehler = || {
         format!(
-            "{flag}: ungültiger Betrag {text:?} (erwartet eine Dezimalzahl in USD, \
-             höchstens 6 Nachkommastellen)"
+            "{flag}: invalid amount {text:?} (expected a decimal amount in USD, \
+             at most 6 decimal places)"
         )
     };
     let (ganz, rest) = match text.split_once('.') {
@@ -364,33 +364,35 @@ struct ValidierterStart {
 
 fn ausfuehren_validieren(optionen: &Optionen) -> Result<ValidierterStart, Fehler> {
     if optionen.prompt.trim().is_empty() {
-        return Err(bedienung("Auftrag fehlt (nach -- oder mit --prompt-stdin)"));
+        return Err(bedienung("prompt missing (after -- or via --prompt-stdin)"));
     }
     if optionen.prompt.starts_with('-') {
-        return Err(bedienung("der Auftrag darf nicht mit '-' beginnen"));
+        return Err(bedienung("prompt must not start with '-'"));
     }
     if !optionen.cwd.is_dir() {
         return Err(bedienung(format!(
-            "--cwd ist kein Verzeichnis: {}",
+            "--cwd is not a directory: {}",
             optionen.cwd.display()
         )));
     }
     if optionen.max_repairs > 1 {
-        return Err(bedienung("--max-repairs erlaubt nur 0 oder 1"));
+        return Err(bedienung("--max-repairs only allows 0 or 1"));
     }
     if optionen.max_check_fixes > MAX_CHECK_FIXES_LIMIT {
         return Err(bedienung(format!(
-            "max_check_fixes erlaubt höchstens {MAX_CHECK_FIXES_LIMIT}"
+            "max_check_fixes allows at most {MAX_CHECK_FIXES_LIMIT}"
         )));
     }
     if optionen.max_steps == 0 || optionen.timeout == 0 {
         return Err(bedienung(
-            "--max-steps und --timeout müssen größer als 0 sein",
+            "--max-steps and --timeout must be greater than 0",
         ));
     }
     let cwd = std::fs::canonicalize(&optionen.cwd)?;
     if optionen.profil == KettenProfil::Full && !optionen.fast_write_paths.is_empty() {
-        return Err(bedienung("--write-path ist nur mit --profile fast erlaubt"));
+        return Err(bedienung(
+            "--write-path is only allowed with --profile fast",
+        ));
     }
     let fast_write_paths = if optionen.profil == KettenProfil::Fast {
         fast_schreibpfade_aufloesen(&cwd, &optionen.fast_write_paths).map_err(bedienung)?
@@ -457,7 +459,7 @@ fn kette_reservieren(
         run_id,
         Path::new(kalnor_runner::typen::CGROUP_WURZEL_STANDARD),
     )
-    .map_err(|f| bedienung(format!("eigene cgroup nicht ermittelbar: {f}")))
+    .map_err(|f| bedienung(format!("cannot determine own cgroup: {f}")))
     .and_then(|pfad| {
         let basis = pfad.parent().map(Path::to_path_buf).unwrap_or(pfad);
         super::dateien::cgroup_basis_schreiben(&daten.wurzel, run_id.as_str(), &basis)
@@ -501,12 +503,12 @@ fn kette_start_zustand(
     let pruefdefinition = super::pruefung::laden(cwd, &optionen.check_json).map_err(bedienung)?;
     if optionen.profil == KettenProfil::Fast && pruefdefinition.pruefungen.is_empty() {
         return Err(bedienung(
-            "--profile fast braucht mindestens einen Prüfbefehl (--check-json oder .kalnor/checks.json)",
+            "--profile fast requires at least one check command (--check-json or .kalnor/checks.json)",
         ));
     }
     let baum = stand::basis_baum_start(cwd).map_err(|f| {
         bedienung(format!(
-            "{f} (Arbeitsordner zu groß? Grenze 2 GiB oder 200.000 Dateien)"
+            "{f} (working directory too large? limit 2 GiB or 200,000 files)"
         ))
     })?;
     let basis_hash = baum.sha256.clone();
@@ -520,7 +522,7 @@ fn kette_start_zustand(
             Some(kk)
         }
     };
-    let rollen = rollen.ok_or_else(|| bedienung("interner Fehler: keine Rollen"))?;
+    let rollen = rollen.ok_or_else(|| bedienung("internal error: no roles"))?;
     let workcopy_id = workcopy_id_neu().map_err(Fehler::Arbeitskopie)?;
     Ok(KettenStartZustand {
         pruefdefinition,
@@ -603,7 +605,7 @@ pub(crate) fn ausfuehren(
     }
     let _ = owner;
     let nachweis_leer = AufraeumNachweis::bestaetigt(true, true, true)
-        .ok_or_else(|| bedienung("interner Fehler: Nachweis"))?;
+        .ok_or_else(|| bedienung("internal error: cleanup proof"))?;
     let frei_geben = |daten: &Daten| {
         let _ = freigeben(&daten.wurzel, &cwd, run_id.as_str(), &nachweis_leer);
         if let Ok(ordner) = ketten_verzeichnis(&daten.wurzel, run_id.as_str()) {
@@ -637,7 +639,7 @@ pub(crate) fn ausfuehren(
     eprintln!("run: {run_id}");
     if lease.epoche != LEASE_EPOCHE {
         frei_geben(daten);
-        return Err(bedienung("interner Fehler: unerwartete Lease-Epoche"));
+        return Err(bedienung("internal error: unexpected lease epoch"));
     }
     let waechter_stop = Arc::new(AtomicBool::new(false));
     let waechter = waechter_starten(
@@ -737,19 +739,20 @@ fn fast_schreibpfade_aufloesen(cwd: &Path, vorgaben: &[String]) -> Result<Vec<St
             }
         }
         if pfade.len() > 8 {
-            return Err("--write-path: höchstens 8 Schreibpfade erlaubt".to_owned());
+            return Err("--write-path: at most 8 write paths allowed".to_owned());
         }
         return Ok(pfade);
     }
     let eintraege =
-        std::fs::read_dir(cwd).map_err(|f| format!("Arbeitsordner nicht lesbar: {f}"))?;
+        std::fs::read_dir(cwd).map_err(|f| format!("working directory not readable: {f}"))?;
     let mut kandidaten = Vec::new();
     for eintrag in eintraege {
-        let eintrag = eintrag.map_err(|f| format!("Eintrag im Arbeitsordner nicht lesbar: {f}"))?;
+        let eintrag =
+            eintrag.map_err(|f| format!("entry in working directory not readable: {f}"))?;
         let name = eintrag.file_name();
         let Some(name) = name.to_str() else {
             return Err(
-                "--profile fast: nicht-UTF-8-Dateiname im Arbeitsordner; bitte --write-path angeben"
+                "--profile fast: non-UTF-8 filename in working directory; specify --write-path"
                     .to_owned(),
             );
         };
@@ -767,13 +770,13 @@ fn fast_schreibpfade_aufloesen(cwd: &Path, vorgaben: &[String]) -> Result<Vec<St
     }
     if pfade.is_empty() {
         return Err(
-            "--profile fast: Arbeitsordner hat keine nicht-versteckten Einträge; bitte mit --write-path <PFAD> angeben"
+            "--profile fast: working directory has no non-hidden entries; specify with --write-path <PATH>"
                 .to_owned(),
         );
     }
     if pfade.len() > 8 {
         return Err(format!(
-            "--profile fast: Arbeitsordner hat {} Top-Level-Einträge (höchstens 8); bitte erlaubte Ziele mit --write-path <PFAD> eingrenzen",
+            "--profile fast: working directory has {} top-level entries (max 8); limit allowed targets with --write-path <PATH>",
             pfade.len()
         ));
     }

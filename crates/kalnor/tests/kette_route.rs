@@ -1512,13 +1512,13 @@ fn route_explain_lehnt_ungueltige_flags_in_cli_und_web_gleich_ab() {
             &["--budget-usd", "abc"],
             "budget_usd=abc",
             "budget_usd",
-            "ungültiger Betrag",
+            "invalid amount",
         ),
         (
             &["--budget-equiv-usd", "1.1234567"],
             "budget_equiv_usd=1.1234567",
             "budget_equiv_usd",
-            "ungültiger Betrag",
+            "invalid amount",
         ),
         (
             &["--plan", "deepseek:deepseek-flash"],

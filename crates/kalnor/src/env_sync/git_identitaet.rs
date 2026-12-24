@@ -210,7 +210,7 @@ fn remote_url(git: &Path, repo: &Path) -> String {
 /// Fuehrt nur die SSH/Remote-Probe auf `origin HEAD` ohne interaktive Prompts aus.
 pub fn zugriff_pruefen(repo: &Path, home: &Path) -> String {
     let Some(git) = which_programm("git") else {
-        return "KEIN Zugriff - git fehlt".to_owned();
+        return "NO access - git missing".to_owned();
     };
     let url = remote_url(&git, repo);
     let env = [
@@ -231,20 +231,20 @@ pub fn zugriff_pruefen(repo: &Path, home: &Path) -> String {
         LS_REMOTE_TIMEOUT,
         &env,
     ) {
-        Ok((0, _, _)) => "Zugriff steht".to_owned(),
+        Ok((0, _, _)) => "access ok".to_owned(),
         Ok((_, _, err)) => {
             let key = home.join(".ssh/github_personal");
             if github_ssh_remote(&url) && !key.is_file() {
                 format!(
-                    "KEIN Zugriff - {} fehlt. Schluessel erzeugen und bei GitHub hinterlegen, dann erneut laufen lassen.",
+                    "NO access - {} missing. Generate a key and add it to GitHub, then re-run.",
                     key.display()
                 )
             } else {
-                format!("KEIN Zugriff - {}", zugriffsfehler(&err))
+                format!("NO access - {}", zugriffsfehler(&err))
             }
         }
         Err(_) => format!(
-            "KEIN Zugriff - Zeitlimit nach {} Sekunden",
+            "NO access - timeout after {} seconds",
             LS_REMOTE_TIMEOUT.as_secs()
         ),
     }
@@ -312,23 +312,23 @@ fn identitaetsdateien_schreiben(home: &Path, meldungen: &mut Vec<String>) -> Res
             0o644,
         )
         .map_err(|e| format!("Identitaetsdatei: {e}"))?;
-        meldungen.push("Identitaetsdatei angelegt".to_owned());
+        meldungen.push("identity file created".to_owned());
     }
 
     let noreply_file = home.join(".gitconfig-github-noreply");
     let noreply_inhalt = format!("[user]\n\temail = {NOREPLY}\n");
     if fs::read_to_string(&noreply_file).ok().as_deref() == Some(noreply_inhalt.as_str()) {
-        meldungen.push("noreply-Datei vorhanden".to_owned());
+        meldungen.push("noreply file present".to_owned());
     } else {
         atomar_schreiben_modus(&noreply_file, noreply_inhalt.as_bytes(), 0o644)
-            .map_err(|e| format!("noreply-Datei: {e}"))?;
-        meldungen.push("noreply-Datei geschrieben".to_owned());
+            .map_err(|e| format!("noreply file: {e}"))?;
+        meldungen.push("noreply file written".to_owned());
     }
 
     let firma = home.join(".gitconfig-work");
     if !firma.is_file() {
         meldungen.push(format!(
-            "HINWEIS: {} fehlt, die Firmenregeln greifen erst mit dieser Datei",
+            "NOTE: {} missing; work rules only apply with this file",
             firma.display()
         ));
     }
@@ -340,7 +340,7 @@ fn maschinenregeln(git: &Path, env_dir: &Path, home: &Path) -> Result<Vec<String
     for (schluessel, wert) in [("user.name", NAME), ("user.email", MAIL)] {
         if global_git_get(git, schluessel) != wert {
             global_git_set(git, &[schluessel, wert])?;
-            meldungen.push(format!("{schluessel} als Standard gesetzt"));
+            meldungen.push(format!("{schluessel} set as default"));
         }
     }
     identitaetsdateien_schreiben(home, &mut meldungen)?;
@@ -424,18 +424,18 @@ pub fn ausfuehren(
         .unwrap_or_else(|| repo_root_fuer(&env_dir));
     if !repo.join(".git").exists() {
         return Err(Fehler::Bedienung(format!(
-            "kein Git-Repo: {}",
+            "not a Git repo: {}",
             repo.display()
         )));
     }
     if check_only {
         let erg = zugriff_pruefen(&repo, &home);
         println!("  {erg}");
-        return Ok(i32::from(erg.starts_with("KEIN")));
+        return Ok(i32::from(erg.starts_with("NO ")));
     }
 
     let git =
-        which_programm("git").ok_or_else(|| Fehler::Bedienung("git nicht im PATH".to_owned()))?;
+        which_programm("git").ok_or_else(|| Fehler::Bedienung("git not on PATH".to_owned()))?;
     let url = remote_url(&git, &repo);
     let host = remote_host(&url);
     let mut schritte = Vec::new();
@@ -459,30 +459,27 @@ pub fn ausfuehren(
                 Duration::from_secs(5),
                 &[],
             ) {
-                Ok((0, _, _)) => schritte.push("GitHub-Remote auf SSH-Alias umgestellt".to_owned()),
-                _ => {
-                    schritte.push("FEHLER: GitHub-Remote konnte nicht umgestellt werden".to_owned())
-                }
+                Ok((0, _, _)) => schritte.push("GitHub remote switched to SSH alias".to_owned()),
+                _ => schritte.push("ERROR: could not update GitHub remote".to_owned()),
             }
         } else {
-            schritte
-                .push("GitHub-Remote nicht umgestellt (URL-Format nicht unterstuetzt)".to_owned());
+            schritte.push("GitHub remote not updated (unsupported URL format)".to_owned());
         }
     } else if host == ALIAS {
-        schritte.push("Remote nutzt den Alias".to_owned());
+        schritte.push("remote uses the alias".to_owned());
     } else if !url.is_empty() {
-        schritte.push(format!("Remote auf {host} unveraendert"));
+        schritte.push(format!("remote on {host} unchanged"));
     }
 
     for s in &schritte {
         println!("  {s}");
     }
-    if schritte.iter().any(|s| s.starts_with("FEHLER:")) {
+    if schritte.iter().any(|s| s.starts_with("ERROR:")) {
         return Ok(1);
     }
     let erg = zugriff_pruefen(&repo, &home);
     println!("  {erg}");
-    Ok(i32::from(erg.starts_with("KEIN")))
+    Ok(i32::from(erg.starts_with("NO ")))
 }
 
 #[cfg(test)]

@@ -658,13 +658,13 @@ pub fn grund_text(code: &str) -> &str {
         "class_not_allowed" => "class does not allow backend",
         "codex_exec" => "codex never allowed with exec",
         "effort_unsupported" => "backend does not support effort",
-        "same_backend_as_builder" => "gleiches Backend wie der Umsetzer",
+        "same_backend_as_builder" => "same backend as builder",
         "below_builder_tier" => "below builder tier",
         "pinned_reviewer_conflict" => "does not match fixed reviewer",
         "no_price" => "no pricing",
         "quota_exhausted" => "quota exhausted",
         "quota_empty" => "quota empty",
-        "quota_low" => "Kontingent knapp",
+        "quota_low" => "quota low",
         "no_reviewer" => "no eligible reviewer",
         "over_budget_usd" => "over budget (USD)",
         "over_budget_equiv" => "over equivalent budget",
@@ -817,7 +817,7 @@ fn failover_zeile(w: &Value) -> Option<String> {
         })
         .collect();
     if !gesperrt.is_empty() {
-        teile.push(format!("Gesperrt: {}", gesperrt.join(", ")));
+        teile.push(format!("Blocked: {}", gesperrt.join(", ")));
     }
     (!teile.is_empty()).then(|| teile.join("; "))
 }

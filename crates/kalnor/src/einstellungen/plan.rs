@@ -247,7 +247,7 @@ impl Plan {
         }
         for f in &self.flags {
             if let Some(s) = flag_text(f) {
-                t.push_str(&format!("Hinweis: {s}\n"));
+                t.push_str(&format!("Note: {s}\n"));
             }
         }
         for h in self.unchanged.iter().chain(&self.warnings) {
@@ -600,7 +600,7 @@ pub fn planen_adopt(add: Option<Server>) -> Result<Plan, SchreibFehler> {
                 .as_ref()
                 .is_some_and(|l| l.iter().any(|v| port_von(&v.base_url) == port))
         {
-            return Err(fehler(Kat::InputInvalid, "Port ist schon eingetragen"));
+            return Err(fehler(Kat::InputInvalid, "port is already registered"));
         }
         if eingetragen
             .as_ref()
@@ -636,7 +636,7 @@ pub fn planen_adopt(add: Option<Server>) -> Result<Plan, SchreibFehler> {
                 scope: format!("server:{}", erkannt.name),
                 code: "port_owner_other".to_owned(),
                 text: format!(
-                    "Port {p} gehört einem anderen Benutzer und kommt nicht in die Liste; mit `kalnor local add` ausdrücklich eintragen."
+                    "Port {p} belongs to another user and will not be added automatically; register it explicitly with `kalnor local add`."
                 ),
             });
             continue;
@@ -664,7 +664,7 @@ pub fn planen_adopt(add: Option<Server>) -> Result<Plan, SchreibFehler> {
             Value::Null,
             serde_json::to_value(&server).unwrap_or(Value::Null),
             format!(
-                "Erkannt auf Port {}, noch nicht eingetragen.",
+                "Detected on port {}, not yet registered.",
                 port.unwrap_or(0)
             ),
         ));
@@ -677,11 +677,11 @@ pub fn planen_adopt(add: Option<Server>) -> Result<Plan, SchreibFehler> {
             "add",
             Value::Null,
             serde_json::to_value(&s).unwrap_or(Value::Null),
-            "Von dir angegeben.".to_owned(),
+            "Provided by you.".to_owned(),
         ));
     }
     if zeilen.is_empty() {
-        return Err(fehler(Kat::NothingToChange, "nichts zu übernehmen"));
+        return Err(fehler(Kat::NothingToChange, "nothing to adopt"));
     }
     let verlauf = schreiber::verlauf_lesen(&daten);
     let mut flags = Vec::new();
@@ -725,7 +725,7 @@ pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
             && id.starts_with("c-")
             && id[2..].bytes().all(|b| b.is_ascii_digit()))
     {
-        return Err(fehler(Kat::InputInvalid, "Änderungskennung"));
+        return Err(fehler(Kat::InputInvalid, "change ID"));
     }
     let gueltig = |bytes: &[u8]| {
         std::str::from_utf8(bytes)
@@ -766,12 +766,7 @@ pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
                 }
             }
         }
-        gefunden.ok_or_else(|| {
-            fehler(
-                Kat::ConfigInvalid,
-                "keine gültige Sicherung zum Wiederherstellen",
-            )
-        })?
+        gefunden.ok_or_else(|| fehler(Kat::ConfigInvalid, "no valid backup to restore"))?
     } else {
         let zeile = match change_id {
             Some(id) => schreiber::verlauf_zeile(&daten, id)
@@ -779,14 +774,11 @@ pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
             None => verlauf
                 .last()
                 .cloned()
-                .ok_or_else(|| fehler(Kat::ChangeUnknown, "Verlauf ist leer"))?,
+                .ok_or_else(|| fehler(Kat::ChangeUnknown, "history is empty"))?,
         };
         let id = zeile["change_id"].as_str().unwrap_or_default().to_owned();
         if zeile["recovery"] == "unknown" {
-            return Err(fehler(
-                Kat::BackupPruned,
-                "wiederhergestellt ohne Sicherung",
-            ));
+            return Err(fehler(Kat::BackupPruned, "restored without backup"));
         }
         let nach = zeile["revision"]["new_sha256"].as_str().map(str::to_owned);
         if zeile["revision"]["previous_sha256"].is_null() {
@@ -804,28 +796,21 @@ pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
                     .map(str::to_owned)
                 || !gueltig(&bytes)
             {
-                return Err(fehler(Kat::BackupPruned, "Sicherung unbrauchbar"));
+                return Err(fehler(Kat::BackupPruned, "backup unusable"));
             }
             (Some(name), Some(bytes), id, nach)
         }
     };
     let ziel_sha = ziel_bytes.as_deref().map(sha256_hex);
     if ziel_sha == stand.sha {
-        return Err(fehler(
-            Kat::NothingToChange,
-            "Stand entspricht schon dem Ziel",
-        ));
+        return Err(fehler(Kat::NothingToChange, "state already matches target"));
     }
     let ziel_server: Vec<Server> = ziel_bytes
         .as_deref()
         .and_then(|b| std::str::from_utf8(b).ok())
         .and_then(|t| lokal::parsen(t).ok())
         .unwrap_or_default();
-    let mut zeilen = diff_server(
-        &aktuell_server,
-        &ziel_server,
-        &format!("Zurücknehmen von {id}"),
-    );
+    let mut zeilen = diff_server(&aktuell_server, &ziel_server, &format!("Revert {id}"));
     let mut flags = Vec::new();
     let mut warnungen = Vec::new();
     if ziel_bytes.is_none() {
@@ -841,7 +826,7 @@ pub fn planen_undo(change_id: Option<&str>) -> Result<Plan, SchreibFehler> {
         warnungen.push(Hinweis {
             scope: "file".to_owned(),
             code: "config_invalid".to_owned(),
-            text: "Die aktuelle Datei ist ungültig; die letzte gültige Fassung wird wiederhergestellt."
+            text: "The current file is invalid; the last valid version will be restored."
                 .to_owned(),
         });
         zeilen.clear();
@@ -925,17 +910,15 @@ pub enum Optimiert {
 fn gpu_status_text(status: super::hardware::GpuStatus) -> &'static str {
     use super::hardware::GpuStatus;
     match status {
-        GpuStatus::Ok => "Die Grafikkarte dieses Servers wurde nicht gefunden.",
-        GpuStatus::None => {
-            "Keine Grafikkarte erkannt; ohne Grafikspeicher schlägt Kalnor nichts vor."
-        }
+        GpuStatus::Ok => "The GPU for this server was not found.",
+        GpuStatus::None => "No GPU detected; Kalnor makes no recommendation without VRAM.",
         GpuStatus::ToolMissing => {
-            "NVIDIA-Grafikkarte gefunden, aber nvidia-smi fehlt; ohne Treiberwerkzeug kann Kalnor den Grafikspeicher nicht lesen."
+            "NVIDIA GPU found, but nvidia-smi is missing; Kalnor cannot read VRAM without the driver tool."
         }
         GpuStatus::Unsupported => {
-            "Den Grafikspeicher dieser Grafikkarte liest Kalnor noch nicht; es gibt keinen Vorschlag."
+            "Kalnor does not yet read VRAM for this GPU; no recommendation available."
         }
-        GpuStatus::Timeout => "Die Grafikkarte antwortet nicht. Später erneut prüfen.",
+        GpuStatus::Timeout => "The GPU did not respond. Check again later.",
     }
 }
 
@@ -968,14 +951,14 @@ pub fn planen_optimize(name: &str, ziel: Ziel) -> Result<Optimiert, SchreibFehle
     };
     let Some(verwaltet) = &server.managed else {
         let hinweis = if server.kind == "ollama" {
-            " Bei Ollama gelten OLLAMA_CONTEXT_LENGTH und OLLAMA_KV_CACHE_TYPE (extern)."
+            " For Ollama, configure OLLAMA_CONTEXT_LENGTH and OLLAMA_KV_CACHE_TYPE externally."
         } else {
             ""
         };
         return Err(fehler(
             Kat::InputInvalid,
             format!(
-                "settings optimize: Server {name} ist nicht verwaltet; Kalnor ändert fremde Dienstkonfiguration nicht.{hinweis}"
+                "settings optimize: server {name} is not managed; Kalnor does not modify external service configuration.{hinweis}"
             ),
         ));
     };
@@ -1014,7 +997,7 @@ pub fn planen_optimize(name: &str, ziel: Ziel) -> Result<Optimiert, SchreibFehle
     let modell = match gguf_lesen(&verwaltet.model) {
         Ok(m) => m,
         Err(_) => {
-            let text = "Das Modell ist nicht lesbar (Details: kalnor local status).";
+            let text = "The model is unreadable (details: kalnor local status).";
             return keine(
                 "not_rated",
                 Some("model_unreadable"),
@@ -1028,8 +1011,7 @@ pub fn planen_optimize(name: &str, ziel: Ziel) -> Result<Optimiert, SchreibFehle
         None => None,
         Some(Ok(d)) => Some(d),
         Some(Err(_)) => {
-            let text =
-                "Das Entwurfsmodell ist nicht lesbar; ohne seine Größe rechnet Kalnor nicht.";
+            let text = "The draft model is unreadable; Kalnor cannot estimate without its size.";
             return keine(
                 "not_rated",
                 Some("draft_unreadable"),
@@ -1052,7 +1034,7 @@ pub fn planen_optimize(name: &str, ziel: Ziel) -> Result<Optimiert, SchreibFehle
     {
         warnungen.push(hinweis(
             "managed_server_running",
-            "Auf dieser GPU läuft ein verwalteter Server und belegt selbst Grafikspeicher; der Vorschlag fällt deshalb eher zu vorsichtig aus.",
+            "A managed server is running on this GPU and consuming VRAM; the suggestion may therefore be conservative.",
         ));
     }
     let empfehlung = optimieren::empfehlen(name, verwaltet, &hw, &modell, entwurf.as_ref(), ziel);
@@ -1061,7 +1043,7 @@ pub fn planen_optimize(name: &str, ziel: Ziel) -> Result<Optimiert, SchreibFehle
             return keine(
                 "nothing_to_change",
                 None,
-                format!("Schon passend für das Ziel „{}“.", ziel.titel()),
+                format!("Already fits goal \"{}\".", ziel.titel()),
                 empfehlung.unchanged,
                 warnungen,
             );
