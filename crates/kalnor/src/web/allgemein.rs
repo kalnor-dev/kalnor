@@ -79,9 +79,9 @@ fn wurzel_pruefen(pfad: &Path, home: &Path, daten: &Path) -> Result<PathBuf, Str
     let geschuetzt = crate::konfig::geschuetzte_pfade_mit(daten.to_path_buf())
         .map_err(|_| "protected paths could not be determined".to_owned())?;
     crate::konfig::ueberschneidung_pruefen(
-        &[("Gesprächsordner".to_owned(), pfad.to_path_buf())],
+        &[("Conversation folder".to_owned(), pfad.to_path_buf())],
         &geschuetzt,
-        "Gespräche ohne Projekt",
+        "Conversations without project",
     )
     .map_err(|fehler| format!("{}: {fehler}", super::CWD_GESCHUETZT_PRAEFIX))?;
     Ok(pfad.to_path_buf())
@@ -169,23 +169,23 @@ pub(super) fn waehrung_setzen(waehrung: &str) -> Result<(), &'static str> {
 }
 
 fn feld_setzen(feld: &str, neu: serde_json::Value) -> Result<(), &'static str> {
-    let ordner = crate::konfig::konfig_verzeichnis().ok_or("Konfigurationsordner unbekannt")?;
+    let ordner = crate::konfig::konfig_verzeichnis().ok_or("Configuration directory unknown")?;
     let ziel = ordner.join(DATEI);
     let mut wert = if ziel.exists() {
-        let text = std::fs::read_to_string(&ziel).map_err(|_| "web.v1.json nicht lesbar")?;
+        let text = std::fs::read_to_string(&ziel).map_err(|_| "web.v1.json not readable")?;
         serde_json::from_str::<serde_json::Value>(&text)
             .ok()
             .filter(serde_json::Value::is_object)
-            .ok_or("web.v1.json ist ungültig; nichts geschrieben")?
+            .ok_or("web.v1.json is invalid; nothing written")?
     } else {
         serde_json::json!({})
     };
     wert[feld] = neu;
-    let mut text = serde_json::to_string_pretty(&wert).map_err(|_| "Konfiguration ungültig")?;
+    let mut text = serde_json::to_string_pretty(&wert).map_err(|_| "Invalid configuration")?;
     text.push('\n');
-    std::fs::create_dir_all(&ordner).map_err(|_| "Konfigurationsordner nicht schreibbar")?;
+    std::fs::create_dir_all(&ordner).map_err(|_| "Configuration directory not writable")?;
     crate::kette::dateien::atomar_schreiben(&ziel, text.as_bytes())
-        .map_err(|_| "web.v1.json konnte nicht geschrieben werden")
+        .map_err(|_| "web.v1.json could not be written")
 }
 
 /// Ob das Terminal in der App erlaubt ist. Jeder Fehler (Datei fehlt, unlesbar, ungueltig)
@@ -209,15 +209,14 @@ pub(super) fn terminal_setzen(an: bool) -> Result<(), String> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
     let ordner = crate::konfig::konfig_verzeichnis()
-        .ok_or_else(|| "Konfigurationsordner nicht bestimmbar".to_owned())?;
-    std::fs::create_dir_all(&ordner)
-        .map_err(|fehler| format!("{DATEI} nicht schreibbar: {fehler}"))?;
+        .ok_or_else(|| "Cannot determine configuration directory".to_owned())?;
+    std::fs::create_dir_all(&ordner).map_err(|fehler| format!("{DATEI} not writable: {fehler}"))?;
     let datei = ordner.join(DATEI);
     let mut wert = if datei.exists() {
         let text = std::fs::read_to_string(&datei)
-            .map_err(|fehler| format!("{DATEI} nicht lesbar: {fehler}"))?;
+            .map_err(|fehler| format!("{DATEI} not readable: {fehler}"))?;
         serde_json::from_str::<serde_json::Value>(&text)
-            .map_err(|fehler| format!("{DATEI} ungültig: {fehler}"))?
+            .map_err(|fehler| format!("{DATEI} invalid: {fehler}"))?
     } else {
         serde_json::json!({})
     };
@@ -232,11 +231,11 @@ pub(super) fn terminal_setzen(an: bool) -> Result<(), String> {
         .create_new(true)
         .mode(0o600)
         .open(&neu)
-        .map_err(|fehler| format!("{DATEI} nicht schreibbar: {fehler}"))?;
+        .map_err(|fehler| format!("{DATEI} not writable: {fehler}"))?;
     let text = serde_json::to_string_pretty(&wert).map_err(|fehler| fehler.to_string())?;
     ziel.write_all(text.as_bytes())
         .and_then(|()| ziel.write_all(b"\n"))
         .and_then(|()| ziel.sync_all())
-        .map_err(|fehler| format!("{DATEI} nicht schreibbar: {fehler}"))?;
-    std::fs::rename(&neu, &datei).map_err(|fehler| format!("{DATEI} nicht schreibbar: {fehler}"))
+        .map_err(|fehler| format!("{DATEI} not writable: {fehler}"))?;
+    std::fs::rename(&neu, &datei).map_err(|fehler| format!("{DATEI} not writable: {fehler}"))
 }

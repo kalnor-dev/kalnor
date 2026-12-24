@@ -298,7 +298,7 @@ fn xlsx_begrenzt_shared_strings_vor_dem_kopieren_ueber_alle_blaetter() {
             speichern(dir.path(), "gross.xlsx", &xlsx)
                 .unwrap_err()
                 .1
-                .contains("XLSX-Text")
+                .contains("XLSX text")
         );
     }
 }
@@ -434,7 +434,7 @@ fn office_lehnt_zip_bombe_traversal_symlink_und_kaputtes_zip_ab() {
     let err = speichern(dir.path(), "bombe.docx", &bomb).unwrap_err();
     assert_eq!(err.0, StatusCode::BAD_REQUEST);
     assert!(
-        err.1.contains("ZIP-Bombe") || err.1.contains("Limit"),
+        err.1.contains("ZIP bomb") || err.1.contains("limit"),
         "{}",
         err.1
     );
@@ -464,7 +464,7 @@ fn office_lehnt_zip_bombe_traversal_symlink_und_kaputtes_zip_ab() {
     let zu_viele = test_zip_bauen(&viele);
     let err = speichern(dir.path(), "viele.docx", &zu_viele).unwrap_err();
     assert_eq!(err.0, StatusCode::BAD_REQUEST);
-    assert!(err.1.contains("zu viele Einträge"), "{}", err.1);
+    assert!(err.1.contains("too many entries"), "{}", err.1);
 
     // 6. Path-Traversal im ZIP-Eintrag
     let trav = test_zip_bauen(&[TestZipEintrag::stored("../etc/passwd", b"x")]);
@@ -570,7 +570,7 @@ fn pdf_vision_fail_open_ohne_pdftoppm_und_rendert_bis_max_3_seiten() {
     .unwrap();
     assert_eq!(vorb.bilder.len(), 1);
     assert_eq!(vorb.bilder[0].id, seite_id);
-    assert!(vorb.prompt.contains("Beschreibe die angehängten Inhalte."));
+    assert!(vorb.prompt.contains("Describe the attached content."));
     assert_eq!(trennen(&vorb.prompt).0, "");
 
     // Verbrauchen raeumt PDF UND gerenderte Seiten-PNGs vollstaendig auf.

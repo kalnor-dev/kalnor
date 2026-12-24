@@ -146,7 +146,7 @@ pub(super) async fn starte_lauf_kind_intern(
                 None,
                 "failed",
                 Some("stderr"),
-                Some("stderr fehlt"),
+                Some("stderr missing"),
             );
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -316,7 +316,7 @@ pub(super) fn pruefe_agent_eingabe(
         return Ok(None);
     }
     if backend != Backend::Agy {
-        return Err("Eingabe ungültig: agent gilt nur für agy");
+        return Err("Invalid input: agent is only valid for agy");
     }
     if getrimmt.starts_with('-')
         || getrimmt.len() > 64
@@ -324,7 +324,7 @@ pub(super) fn pruefe_agent_eingabe(
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
     {
-        return Err("Eingabe ungültig: agent");
+        return Err("Invalid input: agent");
     }
     Ok(Some(getrimmt.to_owned()))
 }
@@ -348,10 +348,10 @@ pub(super) fn pruefe_service_tier_eingabe(
         return Ok(None);
     }
     if !matches!(getrimmt, "fast" | "flex") {
-        return Err("Eingabe ungültig: service_tier");
+        return Err("Invalid input: service_tier");
     }
     if !service_tier_erlaubt(backend, getrimmt) {
-        return Err("Eingabe ungültig: service_tier für dieses Backend nicht unterstützt");
+        return Err("Invalid input: service_tier is not supported for this backend");
     }
     Ok(Some(getrimmt.to_owned()))
 }
@@ -368,10 +368,10 @@ pub(super) fn pruefe_fallback_model_eingabe(
         return Ok(None);
     }
     if backend != Backend::Claude {
-        return Err("Eingabe ungültig: fallback_model gilt nur für claude");
+        return Err("Invalid input: fallback_model is only valid for claude");
     }
     if getrimmt.starts_with('-') || getrimmt.len() > 128 {
-        return Err("Eingabe ungültig: fallback_model");
+        return Err("Invalid input: fallback_model");
     }
     Ok(Some(getrimmt.to_owned()))
 }
@@ -388,10 +388,10 @@ pub(super) fn pruefe_max_budget_eingabe(
         return Ok(None);
     }
     if backend != Backend::Claude {
-        return Err("Eingabe ungültig: max_budget_usd gilt nur für claude");
+        return Err("Invalid input: max_budget_usd is only valid for claude");
     }
     kalnor_runner::claude_pruefe_budget("max_budget_usd", getrimmt)
-        .map_err(|_| "Eingabe ungültig: max_budget_usd")?;
+        .map_err(|_| "Invalid input: max_budget_usd")?;
     Ok(Some(getrimmt.to_owned()))
 }
 
@@ -443,7 +443,7 @@ async fn lese_erste_lauf_id_zeile(
                 None,
                 "failed",
                 Some("run_id_timeout"),
-                Some("keine Lauf-ID-Zeile innerhalb von 15 s"),
+                Some("no run ID line within 15 s"),
             );
             beende_kind(kind, zustand, None).await;
             None
@@ -470,7 +470,7 @@ async fn lese_erste_lauf_id_zeile(
                     None,
                     "failed",
                     Some("not_resumable"),
-                    Some("Kind beendet mit Exit 2 vor Lauf-ID"),
+                    Some("child exited with code 2 before run ID"),
                 );
                 let _ = id_sender.send(Err(()));
                 return None;
@@ -481,7 +481,7 @@ async fn lese_erste_lauf_id_zeile(
                 None,
                 "failed",
                 Some("kind_beendet"),
-                Some("Kind beendet ohne Lauf-ID"),
+                Some("child exited without run ID"),
             );
             beende_kind(kind, zustand, None).await;
             None
@@ -563,7 +563,7 @@ pub(super) fn betreue_lauf_kind(
                         None,
                         "failed",
                         Some("not_resumable"),
-                        Some("Kind beendet mit Exit 2 vor Lauf-ID"),
+                        Some("child exited with code 2 before run ID"),
                     );
                     let _ = id_sender.send(Err(()));
                     return;
@@ -661,7 +661,7 @@ pub(super) async fn lauf_beenden_per_kill(
                 id,
                 "failed",
                 Some("zeitueberschreitung"),
-                Some("kill lief in eine Zeitüberschreitung"),
+                Some("kill timed out"),
             );
             Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -835,10 +835,8 @@ pub(super) async fn warteschlange_nach_laufende(zustand: &AppState, id: &str, ex
             let mut karte = zustand.warteschlange.innere.lock().await;
             let q = karte.entry(chain_id).or_default();
             q.eintraege.clear();
-            q.hinweis = Some(
-                "Warteschlange gestoppt, da der nächste Auftrag nicht vorbereitet werden konnte."
-                    .to_owned(),
-            );
+            q.hinweis =
+                Some("Queue stopped because the next prompt could not be prepared.".to_owned());
             return;
         }
     };
@@ -851,9 +849,6 @@ pub(super) async fn warteschlange_nach_laufende(zustand: &AppState, id: &str, ex
         let mut karte = zustand.warteschlange.innere.lock().await;
         let q = karte.entry(chain_id).or_default();
         q.eintraege.clear();
-        q.hinweis = Some(
-            "Warteschlange gestoppt, da der nächste Auftrag nicht gestartet werden konnte."
-                .to_owned(),
-        );
+        q.hinweis = Some("Queue stopped because the next prompt could not be started.".to_owned());
     }
 }

@@ -28,7 +28,7 @@ pub(super) fn meta_setzen(
         m.title = if titel.is_null() {
             None
         } else {
-            Some(text_pruefen(titel, MAX_TITEL, "Titel ungültig")?)
+            Some(text_pruefen(titel, MAX_TITEL, "Invalid title")?)
         };
     }
     if let Some(wert) = body.get("pinned") {

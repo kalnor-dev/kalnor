@@ -44,15 +44,15 @@ const MAX_LISTE: usize = 50;
 /// Hoechste Unterverzeichnis-Tiefe der Dateiliste.
 const MAX_TIEFE: usize = 3;
 
-const SKRIPTE_GESPERRT: &str = "Diese Unterhaltung ist als nur lokal eingestuft. Der Browser blockiert WebRTC nicht; mit Skripten könnte die Seite Daten ins Netz senden.";
+const SKRIPTE_GESPERRT: &str = "This conversation is marked local-only. Browsers do not block WebRTC; scripts could send data over the network.";
 
-const MELDUNG_HOST: &str = "ungültiger Host-Header";
-const MELDUNG_UNBEKANNT: &str = "Vorschau unbekannt";
-const MELDUNG_NICHT_GEFUNDEN: &str = "Datei nicht gefunden";
-const MELDUNG_TYP: &str = "Dateityp nicht erlaubt";
+const MELDUNG_HOST: &str = "invalid Host header";
+const MELDUNG_UNBEKANNT: &str = "Unknown preview";
+const MELDUNG_NICHT_GEFUNDEN: &str = "File not found";
+const MELDUNG_TYP: &str = "File type not allowed";
 const MELDUNG_SERVICE_WORKER: &str = "Service-Worker abgelehnt";
-const MELDUNG_NUR_IM_RAHMEN: &str = "Nur im Rahmen verfügbar";
-const MELDUNG_ZU_GROSS: &str = "Datei zu groß";
+const MELDUNG_NUR_IM_RAHMEN: &str = "Only available inside frame";
+const MELDUNG_ZU_GROSS: &str = "File too large";
 const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
 const MELDUNG_GESCHLOSSEN: &str = "Vorschau geschlossen";
 
@@ -73,10 +73,10 @@ pub(super) enum VorschauFehler {
 impl fmt::Display for VorschauFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            VorschauFehler::PfadUngueltig => write!(f, "Vorschau: Pfad ungültig"),
-            VorschauFehler::NichtGefunden => write!(f, "Vorschau: Datei nicht gefunden"),
-            VorschauFehler::ZuGross => write!(f, "Vorschau: Datei zu groß"),
-            VorschauFehler::Lesen => write!(f, "Vorschau: Datei nicht lesbar"),
+            VorschauFehler::PfadUngueltig => write!(f, "Preview: invalid path"),
+            VorschauFehler::NichtGefunden => write!(f, "Preview: file not found"),
+            VorschauFehler::ZuGross => write!(f, "Preview: file too large"),
+            VorschauFehler::Lesen => write!(f, "Preview: file not readable"),
         }
     }
 }
@@ -124,7 +124,7 @@ impl Vorschauen {
         skripte_gesperrt: bool,
     ) -> Result<String, String> {
         let Ok(mut liste) = self.innere.lock() else {
-            return Err("Vorschau-Verwaltung nicht verfügbar".to_owned());
+            return Err("Preview manager unavailable".to_owned());
         };
         let jetzt = Instant::now();
         liste.retain(|eintrag| jetzt.duration_since(eintrag.zuletzt) < VORSCHAU_DAUER);
@@ -189,7 +189,7 @@ impl Vorschauen {
         let mut wahl = self
             .skriptwahl
             .lock()
-            .map_err(|_| "Vorschau-Verwaltung nicht verfügbar".to_owned())?;
+            .map_err(|_| "Preview manager unavailable".to_owned())?;
         wahl.insert(unterhaltung.to_owned(), skripte);
         Ok(())
     }
@@ -226,7 +226,7 @@ async fn schutz(State(zustand): State<AppState>, mut anfrage: Request, next: Nex
             audit_abgewiesen_vorschau(
                 &zustand,
                 StatusCode::MISDIRECTED_REQUEST,
-                "Vorschau-Host ungültig",
+                "Invalid preview host",
                 &pfad,
             );
             return vorschau_abgewiesen(&zustand, StatusCode::MISDIRECTED_REQUEST, MELDUNG_HOST);
@@ -236,7 +236,7 @@ async fn schutz(State(zustand): State<AppState>, mut anfrage: Request, next: Nex
         audit_abgewiesen_vorschau(
             &zustand,
             StatusCode::NOT_FOUND,
-            "Vorschau-Token unbekannt",
+            "Unknown preview token",
             &pfad,
         );
         return vorschau_abgewiesen(&zustand, StatusCode::NOT_FOUND, MELDUNG_UNBEKANNT);
@@ -255,7 +255,7 @@ async fn liefern(State(zustand): State<AppState>, anfrage: Request) -> Response 
     let mut relativ = match relativer_pfad(pfad) {
         Ok(relativ) => relativ,
         Err(_) => {
-            audit_abgewiesen_vorschau(&zustand, StatusCode::NOT_FOUND, "Pfad ungültig", pfad);
+            audit_abgewiesen_vorschau(&zustand, StatusCode::NOT_FOUND, "Invalid path", pfad);
             return vorschau_abgewiesen(&zustand, StatusCode::NOT_FOUND, MELDUNG_NICHT_GEFUNDEN);
         }
     };
@@ -293,14 +293,19 @@ async fn liefern(State(zustand): State<AppState>, anfrage: Request) -> Response 
     };
 
     let Some(endung) = dateiendung(&relativ) else {
-        audit_abgewiesen_vorschau(&zustand, StatusCode::NOT_FOUND, "Datei ohne Endung", pfad);
+        audit_abgewiesen_vorschau(
+            &zustand,
+            StatusCode::NOT_FOUND,
+            "File without extension",
+            pfad,
+        );
         return vorschau_abgewiesen(&zustand, StatusCode::NOT_FOUND, MELDUNG_NICHT_GEFUNDEN);
     };
     let Some(inhaltstyp) = content_type(&endung) else {
         audit_abgewiesen_vorschau(
             &zustand,
             StatusCode::FORBIDDEN,
-            "Endung nicht erlaubt",
+            "Extension not allowed",
             pfad,
         );
         return vorschau_abgewiesen(&zustand, StatusCode::FORBIDDEN, MELDUNG_TYP);
@@ -314,12 +319,7 @@ async fn liefern(State(zustand): State<AppState>, anfrage: Request) -> Response 
             == Some("iframe");
         let mode_gesetzt = anfrage.headers().contains_key("sec-fetch-mode");
         if !dest_ok || !mode_gesetzt {
-            audit_abgewiesen_vorschau(
-                &zustand,
-                StatusCode::FORBIDDEN,
-                "HTML außerhalb des Rahmens",
-                pfad,
-            );
+            audit_abgewiesen_vorschau(&zustand, StatusCode::FORBIDDEN, "HTML outside frame", pfad);
             return vorschau_abgewiesen(&zustand, StatusCode::FORBIDDEN, MELDUNG_NUR_IM_RAHMEN);
         }
     }

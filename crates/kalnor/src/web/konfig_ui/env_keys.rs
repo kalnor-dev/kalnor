@@ -25,23 +25,23 @@ pub(super) fn secret_in_datei_setzen(
     name: &str,
     value: &str,
 ) -> Result<(), &'static str> {
-    let parent = pfad.parent().ok_or("Ungültiger Geheimnispfad")?;
+    let parent = pfad.parent().ok_or("Invalid secret path")?;
     dir_0700(parent)?;
     let bestehend = if pfad.exists() {
-        fs::read_to_string(pfad).map_err(|_| "Geheimnisdatei nicht lesbar")?
+        fs::read_to_string(pfad).map_err(|_| "Secret file not readable")?
     } else {
         String::new()
     };
     let out = kalnor_security::env_codec::upsert_env_text(&bestehend, name, value);
     atomar_schreiben_modus(pfad, out.as_bytes(), 0o600)
-        .map_err(|_| "Geheimnisdatei konnte nicht geschrieben werden")
+        .map_err(|_| "Secret file could not be written")
 }
 
 pub(super) fn secret_aus_datei_entfernen(pfad: &Path, name: &str) -> Result<(), &'static str> {
     if !pfad.exists() {
         return Ok(());
     }
-    let bestehend = fs::read_to_string(pfad).map_err(|_| "Geheimnisdatei nicht lesbar")?;
+    let bestehend = fs::read_to_string(pfad).map_err(|_| "Secret file not readable")?;
     let mut zeilen = Vec::new();
     for z in bestehend.lines() {
         let t = z.trim();
@@ -60,7 +60,7 @@ pub(super) fn secret_aus_datei_entfernen(pfad: &Path, name: &str) -> Result<(), 
         out.push('\n');
     }
     atomar_schreiben_modus(pfad, out.as_bytes(), 0o600)
-        .map_err(|_| "Geheimnisdatei konnte nicht geschrieben werden")
+        .map_err(|_| "Secret file could not be written")
 }
 
 pub(super) fn geheimnis_liste_bauen(pfad: &Path, standard: &[&str]) -> Vec<Value> {
@@ -88,7 +88,7 @@ pub(super) fn geheimnis_liste_bauen(pfad: &Path, standard: &[&str]) -> Vec<Value
 pub(in crate::web) async fn geheimnisse_lesen() -> Response {
     let antwort = tokio::task::spawn_blocking(|| {
         let dir = crate::konfig::konfig_verzeichnis_fuer_geheimnisse()
-            .ok_or("Geheimnisordner unbekannt")?
+            .ok_or("Secrets directory unknown")?
             .join("secrets");
         let keys = geheimnis_liste_bauen(&dir.join("keys.env"), STANDARD_KEYS);
         let mcp = geheimnis_liste_bauen(&dir.join("mcp.env"), STANDARD_MCPS);
@@ -124,7 +124,7 @@ pub(super) fn secret_dateiname(file: &str) -> Result<&'static str, &'static str>
     match file {
         "keys" => Ok("keys.env"),
         "mcp" => Ok("mcp.env"),
-        _ => Err("Ungültige Geheimnisdatei (erlaubt: keys oder mcp)"),
+        _ => Err("Invalid secret file (allowed: keys or mcp)"),
     }
 }
 
@@ -164,7 +164,7 @@ pub(in crate::web) async fn geheimnisse_setzen(
         let dir = crate::konfig::konfig_verzeichnis_fuer_geheimnisse()
             .ok_or((
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Geheimnisordner unbekannt",
+                "Secrets directory unknown",
             ))?
             .join("secrets");
         secret_in_datei_setzen(&dir.join(dateiname), &name, &value)
@@ -219,7 +219,7 @@ pub(in crate::web) async fn geheimnisse_loeschen(
         let dir = crate::konfig::konfig_verzeichnis_fuer_geheimnisse()
             .ok_or((
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Geheimnisordner unbekannt",
+                "Secrets directory unknown",
             ))?
             .join("secrets");
         secret_aus_datei_entfernen(&dir.join(dateiname), &name)

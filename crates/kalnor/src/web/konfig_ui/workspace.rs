@@ -106,7 +106,8 @@ pub(super) fn workspace_zusammenfassen(
 pub(in crate::web) async fn workspace_lesen() -> Response {
     let antwort = tokio::task::spawn_blocking(|| {
         let home = home_pfad()?;
-        let konfig = crate::konfig::konfig_verzeichnis().ok_or("Konfigurationsordner unbekannt")?;
+        let konfig =
+            crate::konfig::konfig_verzeichnis().ok_or("Configuration directory unknown")?;
         let state = crate::konfig::daten_verzeichnis_lesend()
             .unwrap_or_else(|_| home.join(".local/state/kalnor"));
         workspace_zusammenfassen(&konfig, &state, &home)
@@ -200,7 +201,7 @@ pub(super) fn sources_speichern_in(
     let u_path = form.usage_sync.path.trim();
     let u_machine = form.usage_sync.machine_id.trim();
     if u_machine.len() > 64 || u_machine.chars().any(|c| c.is_control()) {
-        return Err((StatusCode::BAD_REQUEST, "Maschinenkennung ungültig"));
+        return Err((StatusCode::BAD_REQUEST, "Invalid machine identifier"));
     }
     if !form.usage_sync.enabled && u_path.is_empty() && u_machine.is_empty() {
         obj.remove("usage_sync");
@@ -240,7 +241,7 @@ pub(in crate::web) async fn sources_setzen(
         let home = home_pfad().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
         let konfig = crate::konfig::konfig_verzeichnis().ok_or((
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Konfigurationsordner unbekannt",
+            "Configuration directory unknown",
         ))?;
         sources_speichern_in(&konfig, &home, &form)
     })
@@ -283,7 +284,7 @@ pub(super) fn wissen_init_in(
     fs::create_dir_all(&ziel).map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Ordner konnte nicht erstellt werden",
+            "Directory could not be created",
         )
     })?;
     let mut erstellt = Vec::new();
@@ -293,7 +294,7 @@ pub(super) fn wissen_init_in(
             fs::create_dir_all(&p).map_err(|_| {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    "Unterordner konnte nicht erstellt werden",
+                    "Subdirectory could not be created",
                 )
             })?;
             erstellt.push(format!("{unter}/"));
@@ -316,7 +317,7 @@ pub(super) fn wissen_init_in(
             atomar_schreiben_modus(&p, inhalt.as_bytes(), 0o644).map_err(|_| {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
-                    "Starter-Datei konnte nicht geschrieben werden",
+                    "Starter file could not be written",
                 )
             })?;
             erstellt.push(rel.to_owned());
@@ -357,7 +358,7 @@ pub(in crate::web) async fn wissen_init(
         let home = home_pfad().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
         let konfig = crate::konfig::konfig_verzeichnis().ok_or((
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Konfigurationsordner unbekannt",
+            "Configuration directory unknown",
         ))?;
         wissen_init_in(&konfig, &home, &form.path)
     })

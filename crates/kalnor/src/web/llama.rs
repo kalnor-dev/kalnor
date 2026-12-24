@@ -93,8 +93,8 @@ fn modell_pfad(modell: &str) -> Option<&str> {
     modell.find(":/").map(|i| &modell[i + 1..])
 }
 
-const HINWEIS_MESSUNG: &str = "Messung unvollständig; Details: kalnor local bench (CLI)";
-const HINWEIS_BEREINIGUNG: &str = "Aufräumen unvollständig; Details: kalnor local bench (CLI)";
+const HINWEIS_MESSUNG: &str = "Measurement incomplete; details: kalnor local bench (CLI)";
+const HINWEIS_BEREINIGUNG: &str = "Cleanup incomplete; details: kalnor local bench (CLI)";
 
 /// `GET /api/local/managed`: verwaltete Server mit Konfiguration und Zustand,
 /// installierte Ollama-Modelle und erlaubte Zusatzoptionen. Die Konfiguration zeigt statt
@@ -167,7 +167,7 @@ pub(super) async fn anlegen(
             "local_add",
             "rejected",
             &name,
-            Some(("reason", "Server ungültig")),
+            Some(("reason", "Invalid server")),
         );
         return kategorie_antwort(StatusCode::BAD_REQUEST, Kategorie::KonfigUngueltig);
     }

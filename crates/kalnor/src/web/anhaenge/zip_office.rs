@@ -82,7 +82,7 @@ fn lese_eocd(bytes: &[u8]) -> Result<EocdInfo, String> {
             break;
         }
     }
-    let eocd = eocd_pos.ok_or_else(|| "Ungültiges ZIP-Archiv (EOCD fehlt).".to_owned())?;
+    let eocd = eocd_pos.ok_or_else(|| "Invalid ZIP archive (missing EOCD).".to_owned())?;
     let disk_nr = lese_u16_le(bytes, eocd + 4).unwrap_or(1);
     let cd_disk = lese_u16_le(bytes, eocd + 6).unwrap_or(1);
     let anzahl_disk = lese_u16_le(bytes, eocd + 8).unwrap_or(0);
@@ -98,18 +98,18 @@ fn lese_eocd(bytes: &[u8]) -> Result<EocdInfo, String> {
     }
     let anzahl = usize::from(anzahl_gesamt);
     if anzahl == 0 {
-        return Err("Das ZIP-Archiv ist leer.".to_owned());
+        return Err("The ZIP archive is empty.".to_owned());
     }
     if anzahl > OFFICE_MAX_EINTRAEGE {
         return Err(format!(
-            "ZIP-Archiv enthält zu viele Einträge ({anzahl}, erlaubt höchstens {OFFICE_MAX_EINTRAEGE})."
+            "ZIP archive contains too many entries ({anzahl}, max {OFFICE_MAX_EINTRAEGE})."
         ));
     }
     let cd_start = cd_offset as usize;
     let cd_ende = cd_start
         .checked_add(cd_groesse as usize)
         .filter(|&e| e <= eocd)
-        .ok_or_else(|| "Ungültiges ZIP-Inhaltsverzeichnis.".to_owned())?;
+        .ok_or_else(|| "Invalid ZIP central directory.".to_owned())?;
     Ok(EocdInfo {
         anzahl,
         cd_start,
@@ -147,11 +147,11 @@ fn pruefe_lokalen_zip_header(
         .checked_add(30)
         .and_then(|v| v.checked_add(l_name_len))
         .and_then(|v| v.checked_add(l_extra_len))
-        .ok_or_else(|| "Ungültiger ZIP-Datenversatz.".to_owned())?;
+        .ok_or_else(|| "Invalid ZIP data offset.".to_owned())?;
     let daten_ende = daten_start
         .checked_add(komprimiert as usize)
         .filter(|&e| e <= cd_start)
-        .ok_or_else(|| "ZIP-Daten überschreiten Archivgrenze.".to_owned())?;
+        .ok_or_else(|| "ZIP data exceeds archive bounds.".to_owned())?;
     Ok((daten_start, daten_ende))
 }
 
@@ -162,21 +162,16 @@ fn pruefe_zip_bombe_grenzen(
     summe_entpackt: &mut u64,
 ) -> Result<(), String> {
     if u64::from(entpackt) > OFFICE_MAX_ENTPACKT_EINZELN {
-        return Err(
-            "ZIP-Bombe oder zu großer Eintrag erkannt (Einzeldatei-Limit überschritten)."
-                .to_owned(),
-        );
+        return Err("ZIP bomb or oversized entry detected (per-file limit exceeded).".to_owned());
     }
     *summe_komprimiert = summe_komprimiert
         .checked_add(u64::from(komprimiert))
         .filter(|&s| s <= MAX_DATEI as u64)
-        .ok_or_else(|| "ZIP-Kompressionsgröße überschreitet das Limit.".to_owned())?;
+        .ok_or_else(|| "ZIP compressed size exceeds limit.".to_owned())?;
     *summe_entpackt = summe_entpackt
         .checked_add(u64::from(entpackt))
         .filter(|&s| s <= OFFICE_MAX_ENTPACKT_GESAMT)
-        .ok_or_else(|| {
-            "ZIP-Bombe erkannt (entpackte Gesamtgröße überschreitet 20 MiB).".to_owned()
-        })?;
+        .ok_or_else(|| "ZIP bomb detected (total uncompressed size exceeds 20 MiB).".to_owned())?;
     if entpackt > 65_536
         && (komprimiert == 0 || u64::from(entpackt) / u64::from(komprimiert) > OFFICE_MAX_RATIO)
     {
@@ -242,9 +237,9 @@ pub(super) fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, S
         let name_ende = name_start
             .checked_add(name_len)
             .filter(|&e| e <= cd_ende)
-            .ok_or_else(|| "Beschädigter ZIP-Dateiname.".to_owned())?;
+            .ok_or_else(|| "Corrupted ZIP filename.".to_owned())?;
         let name = std::str::from_utf8(&bytes[name_start..name_ende])
-            .map_err(|_| "ZIP-Dateiname ist kein gültiges UTF-8.".to_owned())?
+            .map_err(|_| "ZIP filename is not valid UTF-8.".to_owned())?
             .to_owned();
         if !zip_pfad_sicher(&name) {
             return Err(format!("Disallowed path in ZIP archive: {name}"));
@@ -283,7 +278,7 @@ pub(super) fn zip_verzeichnis_pruefen(bytes: &[u8]) -> Result<Vec<ZipEintrag>, S
             .checked_add(extra_len)
             .and_then(|v| v.checked_add(kommentar_len))
             .filter(|&e| e <= cd_ende)
-            .ok_or_else(|| "Beschädigter ZIP-Verzeichniseintrag.".to_owned())?;
+            .ok_or_else(|| "Corrupted ZIP directory entry.".to_owned())?;
     }
 
     Ok(eintraege)
@@ -304,19 +299,17 @@ pub(super) fn zip_eintrag_entpacken(
         }
         let slice = zip_bytes
             .get(eintrag.daten_start..eintrag.daten_ende)
-            .ok_or_else(|| "ZIP-Eintrag außerhalb der Archivgrenzen.".to_owned())?;
+            .ok_or_else(|| "ZIP entry outside archive bounds.".to_owned())?;
         if slice.len() as u64 > OFFICE_MAX_ENTPACKT_EINZELN || slice.len() as u64 > *rest_gesamt {
             return Err("ZIP bomb detected (decompression limit exceeded).".to_owned());
         }
         slice.to_vec()
     } else {
         let Some(programm) = programm_suchen("unzip") else {
-            return Err(
-                "Office-Datei kann nicht entpackt werden: unzip ist nicht installiert.".to_owned(),
-            );
+            return Err("Cannot extract Office file: unzip is not installed.".to_owned());
         };
         let abs_zip = std::path::absolute(zip_pfad)
-            .map_err(|_| "Archivpfad konnte nicht aufgelöst werden.".to_owned())?;
+            .map_err(|_| "Could not resolve archive path.".to_owned())?;
         let einzel_limit = OFFICE_MAX_ENTPACKT_EINZELN.min(*rest_gesamt);
         let mut kind = Command::new(programm)
             .args(["-p", "-qq"])
@@ -355,7 +348,7 @@ pub(super) fn zip_eintrag_entpacken(
             return Err("ZIP bomb detected (extracted data exceeds limit).".to_owned());
         }
         let Some(status) = status else {
-            return Err("Entpacken der Office-Datei dauert zu lange (Frist 15 s).".to_owned());
+            return Err("Extracting Office file took too long (15 s timeout).".to_owned());
         };
         if !status.success() {
             return Err("Office file is corrupted and cannot be extracted.".to_owned());
@@ -369,7 +362,7 @@ pub(super) fn zip_eintrag_entpacken(
     *rest_gesamt = rest_gesamt.saturating_sub(roh.len() as u64);
     let ohne_bom = roh.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&roh);
     String::from_utf8(ohne_bom.to_vec())
-        .map_err(|_| "XML-Inhalt der Office-Datei ist kein gültiges UTF-8.".to_owned())
+        .map_err(|_| "XML content of Office file is not valid UTF-8.".to_owned())
 }
 
 /// Dekodiert ausschliesslich die 5 vordefinierten XML-Zeichenreferenzen sowie sichere
@@ -739,7 +732,7 @@ pub(super) fn xlsx_sheet_text(
 }
 
 pub(super) fn xlsx_limit_fehler() -> String {
-    format!("Der XLSX-Text ist zu lang. Erlaubt sind höchstens {MAX_GESAMT_ZEICHEN} Zeichen.")
+    format!("XLSX text is too long. Max {MAX_GESAMT_ZEICHEN} characters allowed.")
 }
 
 pub(super) fn pptx_slide_text(xml: &str) -> String {
@@ -863,7 +856,7 @@ pub(super) fn office_text(
     let roh = match format {
         OfficeFormat::Docx => {
             let doc = finde("word/document.xml")
-                .ok_or_else(|| "Keine gültige DOCX-Datei (word/document.xml fehlt).".to_owned())?;
+                .ok_or_else(|| "Not a valid DOCX file (word/document.xml missing).".to_owned())?;
             let mut teile = Vec::new();
             let mut kopf_fuss: Vec<&ZipEintrag> = eintraege
                 .iter()
@@ -948,7 +941,7 @@ pub(super) fn office_text(
         }
         OfficeFormat::Ods => {
             let content = finde("content.xml")
-                .ok_or_else(|| "Keine gültige ODS-Datei (content.xml fehlt).".to_owned())?;
+                .ok_or_else(|| "Not a valid ODS file (content.xml missing).".to_owned())?;
             let xml = zip_eintrag_entpacken(zip_pfad, bytes, content, &mut rest_gesamt)?;
             ods_content_text(&xml)
         }

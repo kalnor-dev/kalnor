@@ -183,7 +183,7 @@ pub(super) async fn einstellungen_pruefung(
                 ue::fehler_json(
                     &backend,
                     "check_busy",
-                    "Für dieses Backend läuft eine Prüfung oder die letzte war eben erst; später erneut prüfen.",
+                    "A check is already running or just completed for this backend; try again later.",
                 ),
             );
             if let Ok(wert) = warte.to_string().parse() {
@@ -231,7 +231,7 @@ pub(super) async fn einstellungen_pruefung(
 pub(super) async fn anbieter_ansicht() -> Result<crate::anbieter::Ansicht, String> {
     tokio::task::spawn_blocking(crate::anbieter::Ansicht::laden)
         .await
-        .unwrap_or_else(|_| Err("Anbieter-Registry konnte nicht geladen werden".to_owned()))
+        .unwrap_or_else(|_| Err("Provider registry could not be loaded".to_owned()))
 }
 
 pub(super) fn anbieter_fehler(zustand: &AppState, pfad: &str, text: &str) -> Response {
@@ -321,7 +321,7 @@ pub(super) async fn lokal_hinzu(
             "local_add",
             "rejected",
             &server.name,
-            Some(("reason", "Server ungültig")),
+            Some(("reason", "Invalid server")),
         );
         return json_fehler(StatusCode::BAD_REQUEST, grund);
     }
@@ -384,7 +384,7 @@ pub(super) async fn lokal_weg(
                 "local_remove",
                 "rejected",
                 &gesucht,
-                Some(("reason", "Server nicht in der Konfiguration")),
+                Some(("reason", "Server not in configuration")),
             );
             json_fehler(StatusCode::NOT_FOUND, "Server not in configuration")
         }

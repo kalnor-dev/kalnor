@@ -199,7 +199,7 @@ pub fn geschuetzte_pfade() -> Result<Vec<(String, PathBuf)>, Fehler> {
 pub fn geschuetzte_pfade_mit(daten: PathBuf) -> Result<Vec<(String, PathBuf)>, Fehler> {
     let mut g: Vec<(String, PathBuf)> = vec![("Datenordner (KALNOR_DATA)".to_owned(), daten)];
     if let Some(k) = konfig_verzeichnis() {
-        g.push(("Konfigurationsordner (KALNOR_CONFIG)".to_owned(), k));
+        g.push(("Configuration directory (KALNOR_CONFIG)".to_owned(), k));
     }
     // Fail-closed: eine vorhandene, aber ungueltige oder unlesbare `catalog.v1.json` ist ein
     // Fehler (die Registry koennte sonst unbemerkt ungeschuetzt bleiben); nur "nicht
@@ -294,7 +294,9 @@ fn geheimnis_ordner(geschuetzt: &[(String, PathBuf)]) -> Vec<PathBuf> {
     geschuetzt
         .iter()
         .filter_map(|(name, pfad)| {
-            if name.starts_with("Registry repository") || name.starts_with("Konfigurationsordner") {
+            if name.starts_with("Registry repository")
+                || name.starts_with("Configuration directory")
+            {
                 Some(pfad.join("secrets"))
             } else if name.contains("secrets directory") || name == "~/.ssh" || name == "~/.gnupg" {
                 Some(pfad.clone())
@@ -1446,7 +1448,7 @@ mod tests {
         std::fs::create_dir_all(w.join("dev/projekt")).unwrap();
         std::fs::write(konfig.join("secrets/keys.env"), "x").unwrap();
         let geschuetzt = vec![(
-            "Konfigurationsordner (KALNOR_CONFIG)".to_owned(),
+            "Configuration directory (KALNOR_CONFIG)".to_owned(),
             konfig.clone(),
         )];
         std::fs::hard_link(konfig.join("secrets/keys.env"), w.join("dev/projekt/k")).unwrap();

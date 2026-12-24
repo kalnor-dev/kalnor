@@ -63,7 +63,7 @@ pub(super) fn art_bestimmen(name: &str, bytes: &[u8]) -> Result<Art, String> {
         return Ok(Art::Text);
     }
     Err(
-        "Dateityp nicht unterstützt. Erlaubt sind PDF, DOCX, XLSX, PPTX, ODS, txt, md, csv, json und log."
+        "Unsupported file type. Allowed: PDF, DOCX, XLSX, PPTX, ODS, txt, md, csv, json, and log."
             .to_owned(),
     )
 }
@@ -73,9 +73,8 @@ pub(super) fn text_dekodieren(bytes: &[u8]) -> Result<String, String> {
     if bytes.contains(&0) {
         return Err("The file is not text (contains binary data).".to_owned());
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| {
-        "Die Datei ist kein gültiges UTF-8. Speichere sie als UTF-8-Text.".to_owned()
-    })?;
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| "The file is not valid UTF-8. Save it as UTF-8 text.".to_owned())?;
     Ok(text.replace("\r\n", "\n").replace('\r', "\n"))
 }
 
@@ -94,10 +93,7 @@ pub(super) fn programm_suchen(name: &str) -> Option<PathBuf> {
 /// PDF-Text ueber `pdftotext` (ohne Shell, Datei als Argument, mit Frist und Ausgabegrenze).
 pub(super) fn pdf_text(datei: &Path) -> Result<String, String> {
     let Some(programm) = programm_suchen("pdftotext") else {
-        return Err(
-            "PDF-Text kann nicht gelesen werden: pdftotext (poppler-utils) ist nicht installiert."
-                .to_owned(),
-        );
+        return Err("Cannot read PDF text: pdftotext (poppler-utils) is not installed.".to_owned());
     };
     let mut kind = Command::new(programm)
         .args(["-enc", "UTF-8", "-layout"])
@@ -133,7 +129,7 @@ pub(super) fn pdf_text(datei: &Path) -> Result<String, String> {
     };
     let ausgabe = leser.join().unwrap_or_default();
     let Some(status) = status else {
-        return Err("Das PDF braucht zu lange zum Lesen (Frist 30 s).".to_owned());
+        return Err("PDF took too long to read (30 s timeout).".to_owned());
     };
     if !status.success() {
         return Err("Could not read PDF (encrypted or corrupted).".to_owned());
@@ -154,12 +150,13 @@ pub(super) struct TempOrdner(PathBuf);
 
 impl TempOrdner {
     fn neu(praefix: &str) -> Result<Self, String> {
-        let zufall = zufalls_hex(8).map_err(|_| "Temporärer Ordner nicht erzeugbar.".to_owned())?;
+        let zufall =
+            zufalls_hex(8).map_err(|_| "Could not create temporary directory.".to_owned())?;
         let pfad = std::env::temp_dir().join(format!("{praefix}-{zufall}"));
         fs::DirBuilder::new()
             .mode(0o700)
             .create(&pfad)
-            .map_err(|_| "Temporärer Ordner nicht anlegbar.".to_owned())?;
+            .map_err(|_| "Could not create temporary directory.".to_owned())?;
         Ok(Self(pfad))
     }
 
@@ -209,8 +206,8 @@ pub(super) fn pdf_seiten_rendern_mit(
     };
     let seiten_limit = max_seiten.clamp(1, PDF_VISION_MAX_SEITEN);
     let temp = TempOrdner::neu("kalnor-pdf")?;
-    let abs_pdf = std::path::absolute(pdf_datei)
-        .map_err(|_| "PDF-Pfad konnte nicht aufgelöst werden.".to_owned())?;
+    let abs_pdf =
+        std::path::absolute(pdf_datei).map_err(|_| "Could not resolve PDF path.".to_owned())?;
     let praefix = temp.pfad().join("page");
 
     let mut kind = Command::new(programm)
@@ -229,7 +226,7 @@ pub(super) fn pdf_seiten_rendern_mit(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| "pdftoppm lässt sich nicht starten.".to_owned())?;
+        .map_err(|_| "Could not start pdftoppm.".to_owned())?;
 
     let start = std::time::Instant::now();
     let status = loop {
@@ -246,15 +243,15 @@ pub(super) fn pdf_seiten_rendern_mit(
         }
     };
     let Some(status) = status else {
-        return Err("PDF-Rendering braucht zu lange (Frist 30 s).".to_owned());
+        return Err("PDF rendering took too long (30 s timeout).".to_owned());
     };
     if !status.success() {
-        return Err("PDF-Seiten konnten nicht gerendert werden.".to_owned());
+        return Err("Could not render PDF pages.".to_owned());
     }
 
     let mut dateien: Vec<(u32, PathBuf)> = Vec::new();
     let eintraege =
-        fs::read_dir(temp.pfad()).map_err(|_| "Gerenderte Seiten nicht lesbar.".to_owned())?;
+        fs::read_dir(temp.pfad()).map_err(|_| "Rendered pages not readable.".to_owned())?;
     for eintrag in eintraege.flatten() {
         let name = eintrag.file_name();
         let Some(name_str) = name.to_str() else {
@@ -274,10 +271,10 @@ pub(super) fn pdf_seiten_rendern_mit(
             .read(true)
             .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
             .open(&pfad)
-            .map_err(|_| "Gerenderte PDF-Seite nicht lesbar.".to_owned())?;
+            .map_err(|_| "Rendered PDF page not readable.".to_owned())?;
         let meta = datei
             .metadata()
-            .map_err(|_| "Metadaten der PDF-Seite nicht lesbar.".to_owned())?;
+            .map_err(|_| "Rendered PDF page metadata not readable.".to_owned())?;
         if !meta.is_file() || meta.size() > BILD_MAX_BYTES as u64 {
             return Err("Rendered PDF page exceeds 5 MiB.".to_owned());
         }
@@ -285,7 +282,7 @@ pub(super) fn pdf_seiten_rendern_mit(
         datei
             .take(BILD_MAX_BYTES as u64 + 1)
             .read_to_end(&mut roh)
-            .map_err(|_| "Gerenderte PDF-Seite nicht lesbar.".to_owned())?;
+            .map_err(|_| "Rendered PDF page not readable.".to_owned())?;
         if roh.len() > BILD_MAX_BYTES {
             return Err("Rendered PDF page exceeds 5 MiB.".to_owned());
         }
@@ -296,7 +293,7 @@ pub(super) fn pdf_seiten_rendern_mit(
         gesamt_bytes = gesamt_bytes
             .checked_add(bereinigt.len())
             .filter(|&summe| summe <= PDF_VISION_GESAMT_MAX_BYTES)
-            .ok_or_else(|| "Gerenderte PDF-Seiten überschreiten das Gesamtlimit.".to_owned())?;
+            .ok_or_else(|| "Rendered PDF pages exceed total size limit.".to_owned())?;
         ergebnis.push(bereinigt);
     }
     Ok(ergebnis)

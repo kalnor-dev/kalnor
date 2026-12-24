@@ -47,19 +47,19 @@ fn error_response(error: ThemeError) -> Response {
     let (status, message) = match error {
         ThemeError::Conflict => (
             StatusCode::CONFLICT,
-            "Paketstand geändert oder ID bereits vorhanden. Auswahl neu laden.",
+            "Package state changed or ID already exists. Reload selection.",
         ),
         ThemeError::InUse => (
             StatusCode::CONFLICT,
-            "Aktives Theme oder Standardpaar kann nicht entfernt werden",
+            "Active theme or default pair cannot be removed",
         ),
-        ThemeError::NotFound => (StatusCode::NOT_FOUND, "Theme nicht gefunden"),
+        ThemeError::NotFound => (StatusCode::NOT_FOUND, "Theme not found"),
         ThemeError::Io(_)
         | ThemeError::PublicationSync(_)
         | ThemeError::Registry
         | ThemeError::InvalidFile => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Theme-Ablage konnte nicht verarbeitet werden",
+            "Theme storage could not be processed",
         ),
         ThemeError::Contrast { .. } => (
             StatusCode::BAD_REQUEST,
@@ -67,11 +67,11 @@ fn error_response(error: ThemeError) -> Response {
         ),
         ThemeError::SizeLimit => (
             StatusCode::PAYLOAD_TOO_LARGE,
-            "Theme-Paket überschreitet die Größenbegrenzung",
+            "Theme package exceeds size limit",
         ),
         _ => (
             StatusCode::BAD_REQUEST,
-            "Ungültiges Theme-Paket: Schema, Farben oder Symbolpfade prüfen",
+            "Invalid theme package: check schema, colors, or icon paths",
         ),
     };
     json_fehler(status, message)

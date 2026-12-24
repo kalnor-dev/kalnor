@@ -304,7 +304,7 @@ fn git_cmd(dir: &Path, args: &[&str]) -> Result<std::process::Output, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     cmd.output()
-        .map_err(|fehler| format!("git konnte nicht gestartet werden: {fehler}"))
+        .map_err(|fehler| format!("git could not be started: {fehler}"))
 }
 
 fn hat_symlink_im_pfad(wurzel: &Path, relativ: &str) -> bool {
@@ -361,7 +361,7 @@ fn eindeutiger_apply_branch(basis: &Path, kurz: &str) -> Result<String, ApplyBra
     Err(ApplyBranchFehler::Status(
         StatusCode::CONFLICT,
         "branch_exists",
-        "Kein freier Branch-Name verfügbar.",
+        "No free branch name available.",
     ))
 }
 
@@ -378,7 +378,7 @@ fn eintraege_in_worktree_kopieren(
     for eintrag in &sortiert {
         if !gueltiger_auswahl_pfad(&eintrag.pfad) {
             return Err(ApplyBranchFehler::Intern(format!(
-                "ungueltiger Pfad in Arbeitskopie: {}",
+                "invalid path in working copy: {}",
                 eintrag.pfad
             )));
         }
@@ -386,7 +386,7 @@ fn eintraege_in_worktree_kopieren(
             return Err(ApplyBranchFehler::Status(
                 StatusCode::CONFLICT,
                 "symlink_target",
-                "Zielpfad im Repository enthält einen Symlink.",
+                "Target path in repository contains a symlink.",
             ));
         }
         let ziel = wt_basis.join(&eintrag.pfad);
@@ -447,7 +447,7 @@ fn worktree_committen(wt_pfad: &Path, kurz: &str) -> Result<String, ApplyBranchF
         return Err(ApplyBranchFehler::Status(
             StatusCode::CONFLICT,
             "no_changes",
-            "Arbeitskopie entspricht bereits HEAD — kein neuer Commit nötig.",
+            "Working copy already matches HEAD — no new commit needed.",
         ));
     }
     let hat_name = git_cmd(wt_pfad, &["config", "--get", "user.name"])
@@ -532,18 +532,16 @@ fn apply_branch_in(
     erwarteter_stand: Option<&str>,
 ) -> Result<ApplyBranchErgebnis, ApplyBranchFehler> {
     let ak = Arbeitskopie::oeffnen(daten, session, basis).map_err(|fehler| match fehler {
-        ArbeitskopieFehler::Fehlt(_) => ApplyBranchFehler::Status(
-            StatusCode::NOT_FOUND,
-            "no_working_copy",
-            "Keine Arbeitskopie",
-        ),
+        ArbeitskopieFehler::Fehlt(_) => {
+            ApplyBranchFehler::Status(StatusCode::NOT_FOUND, "no_working_copy", "No working copy")
+        }
         sonst => ApplyBranchFehler::Intern(sonst.to_string()),
     })?;
     let _sperre = ak.sperren().map_err(|fehler| match fehler {
         ArbeitskopieFehler::Gesperrt => ApplyBranchFehler::Status(
             StatusCode::CONFLICT,
             "run_active",
-            "In dieser Unterhaltung läuft noch ein Auftrag.",
+            "A prompt is still running in this conversation.",
         ),
         sonst => ApplyBranchFehler::Intern(sonst.to_string()),
     })?;
@@ -553,7 +551,7 @@ fn apply_branch_in(
         return Err(ApplyBranchFehler::Status(
             StatusCode::CONFLICT,
             "not_git_repo",
-            "Arbeitsordner ist kein Git-Repository mit gültigem HEAD-Commit.",
+            "Workspace folder is not a Git repository with a valid HEAD commit.",
         ));
     }
     let aenderungen = ak
@@ -565,7 +563,7 @@ fn apply_branch_in(
         return Err(ApplyBranchFehler::Status(
             StatusCode::CONFLICT,
             "state_hash",
-            "Die Änderungen haben sich seit dem Ansehen geändert. Bitte neu prüfen.",
+            "Changes have changed since you viewed them. Please review again.",
         ));
     }
     let uebernehmbar: Vec<_> = aenderungen
@@ -577,7 +575,7 @@ fn apply_branch_in(
         return Err(ApplyBranchFehler::Status(
             StatusCode::CONFLICT,
             "no_changes",
-            "Keine übernehmbaren Änderungen in der Arbeitskopie.",
+            "No applicable changes in the working copy.",
         ));
     }
     let kurz: String = run_id_str
@@ -603,7 +601,7 @@ fn apply_branch_in(
             return Err(ApplyBranchFehler::Status(
                 StatusCode::CONFLICT,
                 "symlink_target",
-                "Zielpfad im Repository enthält einen Symlink.",
+                "Target path in repository contains a symlink.",
             ));
         }
         wt_pfad.join(&repo_prefix)
@@ -818,7 +816,7 @@ fn kind_aktion_fehler_antwort(code: i32, stdout: &[u8], rueckgaengig: bool) -> R
                         .and_then(Value::as_str)
                         .map(str::to_owned)
                 })
-                .unwrap_or_else(|| "Auswahl ungültig".to_owned());
+                .unwrap_or_else(|| "Invalid selection".to_owned());
             (
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error": meldung, "reason": "invalid_selection", "code": "invalid_selection"})),
@@ -850,7 +848,7 @@ fn kind_aktion_fehler_antwort(code: i32, stdout: &[u8], rueckgaengig: bool) -> R
                         .and_then(Value::as_str)
                         .map(str::to_owned)
                 })
-                .unwrap_or_else(|| "Rückgängig ist nicht möglich".to_owned());
+                .unwrap_or_else(|| "Undo is not possible".to_owned());
             (
                 StatusCode::CONFLICT,
                 Json(json!({"error": meldung, "reason": "undo_unavailable", "code": "undo_unavailable"})),
@@ -1018,11 +1016,11 @@ pub(super) async fn kind_ausfuehren_mit_daten(
     let stdout = kind
         .stdout
         .take()
-        .ok_or_else(|| "stdout des Kindes fehlt".to_owned())?;
+        .ok_or_else(|| "child stdout missing".to_owned())?;
     let stderr = kind
         .stderr
         .take()
-        .ok_or_else(|| "stderr des Kindes fehlt".to_owned())?;
+        .ok_or_else(|| "child stderr missing".to_owned())?;
     let stdout_leser = tokio::spawn(lies_kanal(stdout));
     let stderr_leser = tokio::spawn(lies_kanal(stderr));
 

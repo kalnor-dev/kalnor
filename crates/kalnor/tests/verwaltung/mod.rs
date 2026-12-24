@@ -1144,7 +1144,7 @@ fn inbox_http_auth_sortierung_pending_apply_und_leerer_zustand() {
         items[2]["detail"]
             .as_str()
             .expect("detail")
-            .contains("offene Änderung")
+            .contains("pending change")
     );
     assert_eq!(items[3]["run_id"], r_fail);
     assert_eq!(items[0]["project"], "inbox-proj");

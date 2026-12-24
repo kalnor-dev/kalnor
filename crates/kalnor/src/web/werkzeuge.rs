@@ -209,7 +209,7 @@ impl WerkzeugWahl {
             },
             None => {
                 eprintln!(
-                    "Hinweis: Werkzeugauswahl des Vorlaufs nicht lesbar; Folgeauftrag ohne MCP und Skills"
+                    "Note: tool selection from the previous run is not readable; continuing without MCP and skills"
                 );
                 Self {
                     skills: Some("none".to_owned()),
@@ -271,7 +271,7 @@ impl WerkzeugWahl {
             Ok(())
         })
         .await
-        .unwrap_or_else(|_| Err("Prüfung fehlgeschlagen".to_owned()))
+        .unwrap_or_else(|_| Err("Check failed".to_owned()))
     }
 
     /// Ob keine Server und keine Skills gewaehlt sind.
@@ -655,8 +655,8 @@ pub(super) async fn desktop_installiert_lesen() -> Response {
 async fn fenster_laden() -> Result<Vec<Fenster>, &'static str> {
     if let Some(datei) = std::env::var_os("KALNOR_DESKTOP_FENSTER_DATEI").filter(|d| !d.is_empty())
     {
-        let text = std::fs::read_to_string(datei).map_err(|_| "Fensterliste nicht lesbar")?;
-        return serde_json::from_str(&text).map_err(|_| "Fensterliste ungueltig");
+        let text = std::fs::read_to_string(datei).map_err(|_| "Window list not readable")?;
+        return serde_json::from_str(&text).map_err(|_| "Invalid window list");
     }
     #[cfg(target_os = "linux")]
     {
@@ -666,17 +666,17 @@ async fn fenster_laden() -> Result<Vec<Fenster>, &'static str> {
         };
         match tokio::time::timeout(std::time::Duration::from_secs(5), abfrage).await {
             Ok(Ok(liste)) => Ok(liste),
-            Ok(Err(_)) => Err("KWin nicht erreichbar"),
-            Err(_) => Err("KWin antwortet nicht"),
+            Ok(Err(_)) => Err("KWin unreachable"),
+            Err(_) => Err("KWin not responding"),
         }
     }
     #[cfg(windows)]
     {
-        kalnor_desktop::windows::fenster_liste().map_err(|_| "Fensterliste nicht lesbar")
+        kalnor_desktop::windows::fenster_liste().map_err(|_| "Window list not readable")
     }
     #[cfg(target_os = "macos")]
     {
-        kalnor_desktop::macos::fenster_liste().map_err(|_| "Fensterliste nicht lesbar")
+        kalnor_desktop::macos::fenster_liste().map_err(|_| "Window list not readable")
     }
 }
 
@@ -814,7 +814,7 @@ fn desktop_schreiben(f: &DesktopEinstellung) -> Result<Vec<&'static str>, Abgele
             .filter(serde_json::Value::is_object)
             .ok_or((
                 StatusCode::CONFLICT,
-                "desktop.v1.json ist ungültig; nichts geschrieben",
+                "desktop.v1.json is invalid; nothing written",
             ))?
     } else {
         json!({})
@@ -822,7 +822,7 @@ fn desktop_schreiben(f: &DesktopEinstellung) -> Result<Vec<&'static str>, Abgele
     let Some(aktuell) = modus_aus(&wert) else {
         return Err((
             StatusCode::CONFLICT,
-            "desktop.v1.json ist ungültig; nichts geschrieben",
+            "desktop.v1.json is invalid; nothing written",
         ));
     };
     let bisher = tabelle_aus_wert(&wert, false).unwrap_or_default();
@@ -875,7 +875,7 @@ fn desktop_schreiben(f: &DesktopEinstellung) -> Result<Vec<&'static str>, Abgele
     if Konfig::aus_text(&text, PathBuf::new()).is_err() {
         return Err((
             StatusCode::CONFLICT,
-            "desktop.v1.json wäre ungültig; nichts geschrieben",
+            "desktop.v1.json would be invalid; nothing written",
         ));
     }
     std::fs::create_dir_all(&ordner).map_err(|_| io)?;
@@ -891,8 +891,8 @@ pub(super) async fn desktop_setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/desktop";
     let Ok(Json(formular)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig");
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input");
     };
     match tokio::task::spawn_blocking(move || desktop_schreiben(&formular)).await {
         Ok(Ok(felder)) => {
@@ -917,7 +917,7 @@ pub(super) async fn desktop_setzen(
                 Some(("reason", grund)),
             );
             let text = if status == StatusCode::BAD_REQUEST {
-                format!("Eingabe ungültig: {grund}")
+                format!("Invalid input: {grund}")
             } else {
                 grund.to_owned()
             };
@@ -940,8 +940,8 @@ pub(super) async fn recherche_setzen(
 ) -> Response {
     const PFAD: &str = "/api/settings/research";
     let Ok(Json(formular)) = koerper else {
-        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Formular ungültig", PFAD);
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: enabled");
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid form", PFAD);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: enabled");
     };
     let an = formular.enabled;
     match tokio::task::spawn_blocking(move || allgemein::recherche_setzen(an)).await {
@@ -995,7 +995,7 @@ fn jetzt_epoch_s() -> u64 {
 /// eines Laufs (nur lesend; ohne Sitzung `{active: false}`).
 pub(super) async fn desktop_stand_lesen(AxumPfad(id): AxumPfad<String>) -> Response {
     let Ok(run_id) = RunId::parse(&id) else {
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     match tokio::task::spawn_blocking(move || desktop_stand(&run_id)).await {
         Ok(Some((app, ende, gestoppt))) => {
@@ -1018,13 +1018,8 @@ pub(super) async fn desktop_stoppen(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/desktop/stop");
     let Ok(run_id) = RunId::parse(&id) else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     let rid = run_id.clone();
     let angelegt = tokio::task::spawn_blocking(move || -> Result<bool, std::io::Error> {
@@ -1051,10 +1046,7 @@ pub(super) async fn desktop_stoppen(
     match angelegt {
         Ok(Ok(true)) => {}
         Ok(Ok(false)) => {
-            return json_fehler(
-                StatusCode::NOT_FOUND,
-                "Keine Desktop-Sitzung in diesem Lauf",
-            );
+            return json_fehler(StatusCode::NOT_FOUND, "No desktop session in this run");
         }
         Ok(Err(_)) | Err(_) => {
             audit_lokal(&zustand, "desktop_stop", "failed", &id, None);
@@ -1092,13 +1084,8 @@ pub(super) async fn target_stoppen(
 ) -> Response {
     let pfad = format!("/api/runs/{id}/target-stop");
     let Ok(run_id) = RunId::parse(&id) else {
-        audit_abgewiesen(
-            &zustand,
-            StatusCode::BAD_REQUEST,
-            "ungültige Lauf-ID",
-            &pfad,
-        );
-        return json_fehler(StatusCode::BAD_REQUEST, "Eingabe ungültig: id");
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     let rid = run_id.clone();
     let angelegt = tokio::task::spawn_blocking(move || -> Result<bool, std::io::Error> {
@@ -1121,7 +1108,7 @@ pub(super) async fn target_stoppen(
         Ok(Ok(false)) => {
             return json_fehler(
                 StatusCode::NOT_FOUND,
-                "Keine zielgebundene Sitzungsfreigabe in diesem Lauf",
+                "No target-bound session approval in this run",
             );
         }
         Ok(Err(_)) | Err(_) => {

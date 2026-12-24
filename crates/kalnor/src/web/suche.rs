@@ -63,7 +63,7 @@ pub(super) async fn suchen(
         audit_abgewiesen(
             &zustand,
             StatusCode::BAD_REQUEST,
-            "Suchanfrage zu lang",
+            "Search query too long",
             PFAD,
         );
         return json_fehler(

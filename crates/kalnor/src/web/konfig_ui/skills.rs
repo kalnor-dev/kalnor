@@ -60,13 +60,13 @@ pub(super) fn skill_markdown_bauen(
         || name.chars().count() > MAX_SKILL_NAME
         || name.chars().any(char::is_control)
     {
-        return Err("Skill-Name ungültig (1–128 Zeichen, ohne Steuerzeichen)");
+        return Err("Invalid skill name (1-128 characters, no control characters)");
     }
     if desc.chars().count() > MAX_SKILL_DESC || desc.chars().any(char::is_control) {
-        return Err("Beschreibung ungültig (max. 1024 Zeichen, ohne Steuerzeichen)");
+        return Err("Invalid description (max 1024 characters, no control characters)");
     }
     if body.contains('\0') {
-        return Err("Skill-Inhalt enthält ungültige Zeichen");
+        return Err("Skill content contains invalid characters");
     }
     let mut out = format!(
         "---\nname: {}\ndescription: {}\n---\n",
@@ -82,10 +82,10 @@ pub(super) fn skill_markdown_bauen(
         }
     }
     if out.len() > crate::skilldatei::DATEI_GRENZE {
-        return Err("SKILL.md ist größer als 256 KiB");
+        return Err("SKILL.md exceeds 256 KiB");
     }
     if crate::katalog::skill_kopf(&out).is_none() {
-        return Err("SKILL.md-Frontmatter ungültig");
+        return Err("Invalid SKILL.md frontmatter");
     }
     Ok(out)
 }
@@ -199,7 +199,7 @@ pub(super) fn skill_detail_lesen_in(
     home: &Path,
 ) -> Result<Value, (StatusCode, &'static str)> {
     if !gueltiger_skill_slug(slug) {
-        return Err((StatusCode::BAD_REQUEST, "Skill-Slug ungültig"));
+        return Err((StatusCode::BAD_REQUEST, "Invalid skill slug"));
     }
     for wurzel in wurzeln {
         if !wurzel.exists() {
@@ -227,7 +227,7 @@ pub(super) fn skill_detail_lesen_in(
             "path": mit_tilde(&datei_pfad, home),
         }));
     }
-    Err((StatusCode::NOT_FOUND, "Skill nicht gefunden"))
+    Err((StatusCode::NOT_FOUND, "Skill not found"))
 }
 
 pub(super) fn pruefe_schreib_wurzel_sicher(
@@ -243,7 +243,7 @@ pub(super) fn pruefe_schreib_wurzel_sicher(
     crate::skilldatei::skill_wurzel_oeffnen(wurzel).map_err(|_| {
         (
             StatusCode::BAD_REQUEST,
-            "Skill-Ordner nicht sicher lesbar (Symlink im Pfad)",
+            "Skill directory not safely readable (symlink in path)",
         )
     })?;
     Ok(())
@@ -277,32 +277,32 @@ fn skill_loeschen_in(primaer: &Path, home: &Path, slug: &str) -> Result<Value, S
     if !gueltiger_skill_slug(slug) {
         return Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "Skill-Slug ungültig",
+            "Invalid skill slug",
         ));
     }
     pruefe_schreib_wurzel_sicher(primaer, home).map_err(|(s, m)| SkillFehler::Status(s, m))?;
     let ordner = primaer.join(slug);
     let meta_dir = fs::symlink_metadata(&ordner)
-        .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill nicht gefunden"))?;
+        .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill not found"))?;
     if meta_dir.file_type().is_symlink() || !meta_dir.is_dir() {
         return Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "Skill-Ordner ist kein reguläres Verzeichnis",
+            "Skill directory is not a regular directory",
         ));
     }
     let datei = ordner.join("SKILL.md");
     let meta_file = fs::symlink_metadata(&datei)
-        .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill nicht gefunden"))?;
+        .map_err(|_| SkillFehler::Status(StatusCode::NOT_FOUND, "Skill not found"))?;
     if meta_file.file_type().is_symlink() || !meta_file.is_file() || meta_file.nlink() > 1 {
         return Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "SKILL.md ist keine reguläre Datei",
+            "SKILL.md is not a regular file",
         ));
     }
     fs::remove_file(&datei).map_err(|_| {
         SkillFehler::Status(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "SKILL.md konnte nicht gelöscht werden",
+            "SKILL.md could not be deleted",
         )
     })?;
     // Leeren Skill-Ordner mit aufraeumen; zusaetzliche Nutzerdateien bleiben erhalten.
@@ -321,20 +321,20 @@ fn skill_inhalt_vorbereiten(form: &SkillForm) -> Result<String, SkillFehler> {
         if roh.trim().is_empty() || roh.contains('\0') {
             return Err(SkillFehler::Status(
                 StatusCode::BAD_REQUEST,
-                "SKILL.md-Inhalt ungültig oder leer",
+                "SKILL.md content is invalid or empty",
             ));
         }
         if roh.len() > crate::skilldatei::DATEI_GRENZE {
             return Err(SkillFehler::Status(
                 StatusCode::BAD_REQUEST,
-                "SKILL.md ist größer als 256 KiB",
+                "SKILL.md exceeds 256 KiB",
             ));
         }
         let mut norm = roh.replace("\r\n", "\n").replace('\r', "\n");
         if crate::katalog::skill_kopf(&norm).is_none() {
             return Err(SkillFehler::Status(
                 StatusCode::BAD_REQUEST,
-                "SKILL.md benötigt gültiges YAML-Frontmatter mit name: (--- ... ---)",
+                "SKILL.md requires valid YAML frontmatter with name: (--- ... ---)",
             ));
         }
         if !norm.ends_with('\n') {
@@ -343,7 +343,7 @@ fn skill_inhalt_vorbereiten(form: &SkillForm) -> Result<String, SkillFehler> {
         if norm.len() > crate::skilldatei::DATEI_GRENZE {
             return Err(SkillFehler::Status(
                 StatusCode::BAD_REQUEST,
-                "SKILL.md ist größer als 256 KiB",
+                "SKILL.md exceeds 256 KiB",
             ));
         }
         Ok(norm)
@@ -362,7 +362,7 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
     let inhalt = skill_inhalt_vorbereiten(form)?;
     let kopf = crate::katalog::skill_kopf(&inhalt).ok_or(SkillFehler::Status(
         StatusCode::BAD_REQUEST,
-        "SKILL.md-Frontmatter ungültig",
+        "Invalid SKILL.md frontmatter",
     ))?;
     if kopf.name.trim().is_empty()
         || kopf.name.chars().count() > MAX_SKILL_NAME
@@ -370,7 +370,7 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
     {
         return Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "Skill-Name ungültig (1–128 Zeichen, ohne Steuerzeichen)",
+            "Invalid skill name (1-128 characters, no control characters)",
         ));
     }
     if kopf.beschreibung.chars().count() > MAX_SKILL_DESC
@@ -378,7 +378,7 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
     {
         return Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "Beschreibung ungültig (max. 1024 Zeichen, ohne Steuerzeichen)",
+            "Invalid description (max 1024 characters, no control characters)",
         ));
     }
 
@@ -387,14 +387,14 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
         if !gueltiger_skill_slug(&s) {
             return Err(SkillFehler::Status(
                 StatusCode::BAD_REQUEST,
-                "Skill-Slug ungültig (nur Kleinbuchstaben, Ziffern, - und _)",
+                "Invalid skill slug (lowercase letters, digits, - and _ only)",
             ));
         }
         s
     } else {
         skill_slug_ableiten(&kopf.name).ok_or(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "Aus dem Skill-Namen konnte kein gültiger Slug abgeleitet werden",
+            "Could not derive a valid slug from the skill name",
         ))?
     };
 
@@ -407,14 +407,14 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
     {
         return Err(SkillFehler::Status(
             StatusCode::BAD_REQUEST,
-            "Zielordner ist ein Symlink oder kein Verzeichnis",
+            "Target directory is a symlink or not a directory",
         ));
     }
     if let Ok(meta_file) = fs::symlink_metadata(&datei) {
         if meta_file.file_type().is_symlink() || !meta_file.is_file() || meta_file.nlink() > 1 {
             return Err(SkillFehler::Status(
                 StatusCode::BAD_REQUEST,
-                "Ziel-SKILL.md ist keine reguläre Datei",
+                "Target SKILL.md is not a regular file",
             ));
         }
         if !form.overwrite {
@@ -426,7 +426,7 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
         fs::create_dir(&ordner).map_err(|_| {
             SkillFehler::Status(
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Skill-Ordner konnte nicht angelegt werden",
+                "Skill directory could not be created",
             )
         })?;
         let _ = fs::set_permissions(&ordner, fs::Permissions::from_mode(0o755));
@@ -434,7 +434,7 @@ fn skill_schreiben_in(primaer: &Path, home: &Path, form: &SkillForm) -> Result<V
     atomar_schreiben_modus(&datei, inhalt.as_bytes(), 0o644).map_err(|_| {
         SkillFehler::Status(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "SKILL.md konnte nicht gespeichert werden",
+            "SKILL.md could not be saved",
         )
     })?;
 
@@ -466,7 +466,8 @@ pub(super) fn skill_bearbeiten_in(
 pub(in crate::web) async fn skills_lesen() -> Response {
     let antwort = tokio::task::spawn_blocking(|| {
         let home = home_pfad()?;
-        let konfig = crate::konfig::konfig_verzeichnis().ok_or("Konfigurationsordner unbekannt")?;
+        let konfig =
+            crate::konfig::konfig_verzeichnis().ok_or("Configuration directory unknown")?;
         let (primaer, wurzeln) = skill_wurzeln(&konfig);
         Ok::<Value, &'static str>(skills_zusammenfassen(&primaer, &wurzeln, &home))
     })
@@ -484,7 +485,7 @@ pub(in crate::web) async fn skill_lesen(AxumPfad(slug): AxumPfad<String>) -> Res
         let home = home_pfad().map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
         let konfig = crate::konfig::konfig_verzeichnis().ok_or((
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Konfigurationsordner unbekannt",
+            "Configuration directory unknown",
         ))?;
         let (primaer, wurzeln) = skill_wurzeln(&konfig);
         skill_detail_lesen_in(&primaer, &wurzeln, &slug, &home)
@@ -514,7 +515,7 @@ pub(in crate::web) async fn skills_setzen(
             home_pfad().map_err(|e| SkillFehler::Status(StatusCode::INTERNAL_SERVER_ERROR, e))?;
         let konfig = crate::konfig::konfig_verzeichnis().ok_or(SkillFehler::Status(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "Konfigurationsordner unbekannt",
+            "Configuration directory unknown",
         ))?;
         let (primaer, _) = skill_wurzeln(&konfig);
         skill_bearbeiten_in(&primaer, &home, &form)
@@ -542,7 +543,7 @@ pub(in crate::web) async fn skills_setzen(
             (
                 StatusCode::CONFLICT,
                 Json(json!({
-                    "error": "Ein Skill mit diesem Slug existiert bereits.",
+                    "error": "A skill with this slug already exists.",
                     "code": "exists",
                     "slug": slug,
                 })),

@@ -162,7 +162,7 @@ async fn worktree_kind(
             let msg = parsed
                 .as_ref()
                 .and_then(|v| v.get("error").and_then(Value::as_str))
-                .unwrap_or("Kein Git-Worktree")
+                .unwrap_or("Not a Git worktree")
                 .to_owned();
             json_fehler(StatusCode::NOT_FOUND, &msg)
         }

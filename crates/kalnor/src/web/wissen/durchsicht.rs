@@ -92,7 +92,7 @@ impl Zustand {
     }
 
     pub fn speichern(&self) -> Result<(), String> {
-        let ordner = daten_wissen().ok_or("Datenordner unbekannt")?;
+        let ordner = daten_wissen().ok_or("Data directory unknown")?;
         super::pflege::ordner_anlegen(&ordner)?;
         let w = json!({
             "version": 1,
@@ -191,27 +191,27 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
     let geaendert = zusatz.seit_bestaetigung_geaendert(n);
     let mut gruende: Vec<(&str, String)> = Vec::new();
     if n.widerspruch {
-        gruende.push(("conflict", "Widerspruch offen".into()));
+        gruende.push(("conflict", "Open conflict".into()));
     }
     if geaendert {
         let seit = zusatz
             .bestaetigt_am(n)
-            .map(|d| format!(" am {}", datum_de(&d)))
+            .map(|d| format!(" on {}", datum_de(&d)))
             .unwrap_or_default();
-        gruende.push(("changed", format!("Seit deiner Bestätigung{seit} geändert")));
+        gruende.push(("changed", format!("Modified since your confirmation{seit}")));
     }
     if n.veraltet {
         let tage = tage_zwischen(&n.stale_after, heute).unwrap_or(0);
         gruende.push((
             "stale",
             format!(
-                "Prüfdatum seit {} überschritten",
-                mehrzahl(tage as usize, "Tag", "Tagen")
+                "Review date overdue by {}",
+                mehrzahl(tage as usize, "day", "days")
             ),
         ));
     }
     if n.entwurf && !n.widerspruch {
-        gruende.push(("draft", "Entwurf, noch nie bestätigt".into()));
+        gruende.push(("draft", "Draft, never confirmed".into()));
     }
     let rang = match gruende.first().map(|g| g.0) {
         Some("conflict") => 0,
@@ -235,20 +235,17 @@ fn pruefen(n: &Notiz, zusatz: &Zusatz, stems: &BTreeSet<String>, heute: &str) ->
         .collect::<BTreeSet<_>>()
         .len();
     if tot > 0 {
-        hinweise.push(format!(
-            "{} ins Leere",
-            if tot == 1 {
-                "1 Verweis führt".to_owned()
-            } else {
-                format!("{tot} Verweise führen")
-            }
-        ));
+        hinweise.push(if tot == 1 {
+            "1 broken link".to_owned()
+        } else {
+            format!("{tot} broken links")
+        });
     }
     if n.widerspruch {
-        hinweise.push("Widerspruch offen".into());
+        hinweise.push("Open conflict".into());
     }
     if !n.kopf_fehler.is_empty() {
-        hinweise.push("Kopfdaten unvollständig".into());
+        hinweise.push("Incomplete frontmatter".into());
     }
     let mut zeile = angereichert_leicht(n, zusatz);
     zeile["why"] = json!(gruende[0].1);
