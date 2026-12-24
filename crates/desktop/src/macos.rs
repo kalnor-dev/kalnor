@@ -37,8 +37,7 @@ use crate::fenster::Fenster;
 use crate::knoten_id::KnotenId;
 use crate::sitzung::{Achse, Backend, Frame, Strom};
 
-const NUR_HINTERGRUND: &str =
-    "Pixel-Modus wird unter macOS nicht unterstuetzt (nur modus=hintergrund)";
+const NUR_HINTERGRUND: &str = "Pixel mode is not supported on macOS (only modus=hintergrund)";
 
 /// RAII-Huellen fuer `AXUIElementRef` (`CFRelease` beim Drop).
 struct AxElement(AXUIElementRef);
@@ -324,27 +323,26 @@ fn baum_rekursiv(el: AXUIElementRef, kid: &KnotenId, tiefe: usize, budget: &mut 
 fn element_aufloesen(gebunden_pid: u32, id: &str) -> Ergebnis<(AxElement, Knoten)> {
     let kid = KnotenId::lesen(id).map_err(|e| fehler(e.to_string()))?;
     if kid.anker != u64::from(gebunden_pid) {
-        return Err(fehler("Kennung gehoert nicht zur gebundenen App"));
+        return Err(fehler("Identifier does not belong to the bound app"));
     }
-    let pid = i32::try_from(gebunden_pid).map_err(|_| fehler("ungueltige PID"))?;
-    let mut akt = AxElement::create_app(pid)
-        .ok_or_else(|| fehler("App ist ueber AXUIElement nicht erreichbar"))?;
+    let pid = i32::try_from(gebunden_pid).map_err(|_| fehler("Invalid PID"))?;
+    let mut akt =
+        AxElement::create_app(pid).ok_or_else(|| fehler("App is unreachable via AXUIElement"))?;
     for &schritt in &kid.weg {
         let (rolle_nr, rolle, name) = rollen_und_name(akt.raw());
         if let Some(grund) = gesperrt_grund(rolle_nr, &rolle, &name) {
             return Err(fehler(grund));
         }
         let kinder = sichtbare_kinder(akt.raw());
-        akt = kinder.into_iter().nth(schritt as usize).ok_or_else(|| {
-            fehler(
-                "Element nicht gefunden (Oberflaeche hat sich geaendert; desktop_baum neu abrufen)",
-            )
-        })?;
+        akt = kinder
+            .into_iter()
+            .nth(schritt as usize)
+            .ok_or_else(|| fehler("Element not found (UI changed; fetch desktop_baum again)"))?;
     }
     let k = knoten_eigenschaften(akt.raw(), &kid);
     if !kid.passt(&k.rolle, &k.name) {
         return Err(fehler(
-            "Element hat sich verschoben (Pruefsumme passt nicht mehr; desktop_baum neu abrufen)",
+            "Element moved (checksum mismatch; fetch desktop_baum again)",
         ));
     }
     Ok((akt, k))
@@ -443,7 +441,7 @@ impl MacOsBackend {
 
     fn pid(&self) -> Ergebnis<u32> {
         self.gebunden_pid
-            .ok_or_else(|| fehler("keine App ueber AXUIElement gebunden"))
+            .ok_or_else(|| fehler("No app bound via AXUIElement"))
     }
 }
 
@@ -492,8 +490,8 @@ impl Backend for MacOsBackend {
         // SAFETY: Stateless macOS Accessibility permission query with no pointer arguments.
         if !unsafe { AXIsProcessTrusted() } {
             return Err(fehler(
-                "macOS-Bedienungshilfen (Accessibility) sind fuer Kalnor nicht freigegeben \
-                 (Systemeinstellungen -> Datenschutz & Sicherheit -> Bedienungshilfen)",
+                "macOS Accessibility permission is not granted for Kalnor \
+                 (System Settings -> Privacy & Security -> Accessibility)",
             ));
         }
         let f = fenster
@@ -501,15 +499,15 @@ impl Backend for MacOsBackend {
             .find(|f| f.hat_app_id(app_id) && f.pid != 0)
             .ok_or_else(|| {
                 fehler(format!(
-                    "kein Fenster der App '{app_id}' mit Prozesskennung gefunden"
+                    "No window found for app '{app_id}' with a process ID"
                 ))
             })?;
-        let pid_i32 = i32::try_from(f.pid).map_err(|_| fehler("ungueltige PID"))?;
+        let pid_i32 = i32::try_from(f.pid).map_err(|_| fehler("Invalid PID"))?;
         let ax_app = AxElement::create_app(pid_i32)
-            .ok_or_else(|| fehler(format!("App '{app_id}' ueber AXUIElement nicht erreichbar")))?;
+            .ok_or_else(|| fehler(format!("App '{app_id}' is unreachable via AXUIElement")))?;
         if ax_string(ax_app.raw(), kAXRoleAttribute).is_none() {
             return Err(fehler(format!(
-                "App '{app_id}' antwortet nicht auf Accessibility-Abfragen"
+                "App '{app_id}' did not respond to Accessibility queries"
             )));
         }
         let name = ax_string(ax_app.raw(), kAXTitleAttribute)
@@ -530,9 +528,9 @@ impl Backend for MacOsBackend {
             let kid = KnotenId::lesen(w).map_err(|e| fehler(e.to_string()))?;
             return Ok(baum_rekursiv(el.raw(), &kid, g.tiefe, &mut budget));
         }
-        let pid_i32 = i32::try_from(pid).map_err(|_| fehler("ungueltige PID"))?;
+        let pid_i32 = i32::try_from(pid).map_err(|_| fehler("Invalid PID"))?;
         let ax_app = AxElement::create_app(pid_i32)
-            .ok_or_else(|| fehler("App ist ueber AXUIElement nicht erreichbar"))?;
+            .ok_or_else(|| fehler("App is unreachable via AXUIElement"))?;
         let (_, rolle, name) = rollen_und_name(ax_app.raw());
         let kid = KnotenId::neu(u64::from(pid), Vec::new(), &rolle, &name);
         Ok(baum_rekursiv(ax_app.raw(), &kid, g.tiefe, &mut budget))
@@ -552,7 +550,7 @@ impl Backend for MacOsBackend {
         }
         let aktionen = ax_aktionen(el.raw());
         let Some((_, ax_name)) = aktionen.get(index) else {
-            return Err(fehler("Aktionsindex ungueltig"));
+            return Err(fehler("Invalid action index"));
         };
         let cf_action: CFString = CFString::new(ax_name);
         let action_ref: CFStringRef = cf_action.as_concrete_TypeRef();
@@ -568,7 +566,7 @@ impl Backend for MacOsBackend {
             return Err(fehler(grund));
         }
         if !ax_setzbar(el.raw(), kAXValueAttribute) {
-            return Err(fehler("Element ist nicht bearbeitbar"));
+            return Err(fehler("Element is not editable"));
         }
         let attr = CFString::new(kAXValueAttribute);
         let val = CFString::new(text);
@@ -586,7 +584,7 @@ impl Backend for MacOsBackend {
             return Err(fehler(grund));
         }
         if !ax_setzbar(el.raw(), kAXValueAttribute) {
-            return Err(fehler("Element hat keinen setzbaren Wert"));
+            return Err(fehler("Element does not have a settable value"));
         }
         let attr = CFString::new(kAXValueAttribute);
         let val = CFNumber::from(wert);
@@ -597,9 +595,7 @@ impl Backend for MacOsBackend {
         if err == kAXErrorSuccess {
             Ok(())
         } else {
-            Err(fehler(format!(
-                "AXUIElementSetAttributeValue: Fehler {err}"
-            )))
+            Err(fehler(format!("AXUIElementSetAttributeValue: error {err}")))
         }
     }
 }

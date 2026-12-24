@@ -122,7 +122,7 @@ impl Atspi {
                 .map_err(|e| zf("GetAddress", e))
         })
         .await
-        .map_err(|_| fehler("AT-SPI: org.a11y.Bus antwortet nicht"))??;
+        .map_err(|_| fehler("AT-SPI: org.a11y.Bus did not respond"))??;
         let bus = zbus::connection::Builder::address(adresse.as_str())
             .build()
             .await
@@ -147,7 +147,7 @@ impl Atspi {
     fn ziel(&self) -> Ergebnis<String> {
         self.gebunden
             .clone()
-            .ok_or_else(|| fehler("keine App am Barrierefreiheits-Bus gebunden"))
+            .ok_or_else(|| fehler("No app bound on the accessibility bus"))
     }
 
     /// Findet die App am Bus: PID eines KWin-Fensters der App-ID gleich der PID
@@ -165,14 +165,14 @@ impl Atspi {
             .collect();
         if pids.is_empty() {
             return Err(fehler(format!(
-                "kein Fenster der App '{app_id}' mit Prozesskennung gefunden"
+                "No window found for app '{app_id}' with a process ID"
             )));
         }
         let wurzel = self.proxy(REGISTRY, WURZEL, ACCESSIBLE).await?;
         let apps: Vec<(String, OwnedObjectPath)> =
             tokio::time::timeout(FRIST, wurzel.call("GetChildren", &()))
                 .await
-                .map_err(|_| fehler("AT-SPI: Registry antwortet nicht"))?
+                .map_err(|_| fehler("AT-SPI: registry did not respond"))?
                 .map_err(|e| zf("Registry", e))?;
         let dbus = Proxy::new(
             &self.bus,
@@ -199,15 +199,15 @@ impl Atspi {
         let (bus, pfad, pid) = match treffer.as_slice() {
             [] => {
                 return Err(fehler(format!(
-                    "App '{app_id}' ist nicht am Barrierefreiheits-Bus (AT-SPI aus oder App \
-                     ohne Unterstuetzung; Qt-Apps nach dem Einschalten neu starten oder mit \
-                     QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 starten)"
+                    "App '{app_id}' is not registered on the accessibility bus (AT-SPI disabled or app \
+                     unsupported; restart Qt apps after enabling or launch with \
+                     QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1)"
                 )));
             }
             [eins] => eins.clone(),
             _ => {
                 return Err(fehler(format!(
-                    "mehrere AT-SPI-Eintraege fuer '{app_id}': Bindung nicht eindeutig"
+                    "Multiple AT-SPI entries for '{app_id}': binding is ambiguous"
                 )));
             }
         };
@@ -272,7 +272,7 @@ impl Atspi {
         let i = i32::try_from(index).map_err(|_| fehler("Aktionsindex"))?;
         tokio::time::timeout(FRIST, p.call("DoAction", &(i,)))
             .await
-            .map_err(|_| fehler("AT-SPI: DoAction antwortet nicht"))?
+            .map_err(|_| fehler("AT-SPI: DoAction did not respond"))?
             .map_err(|e| zf("DoAction", e))
     }
 
@@ -287,7 +287,7 @@ impl Atspi {
         let p = self.proxy(&bus, id, EDITABLE).await?;
         tokio::time::timeout(FRIST, p.call("SetTextContents", &(text,)))
             .await
-            .map_err(|_| fehler("AT-SPI: SetTextContents antwortet nicht"))?
+            .map_err(|_| fehler("AT-SPI: SetTextContents did not respond"))?
             .map_err(|e| zf("SetTextContents", e))
     }
 
@@ -302,7 +302,7 @@ impl Atspi {
         let p = self.proxy(&bus, id, VALUE).await?;
         tokio::time::timeout(FRIST, p.set_property("CurrentValue", wert))
             .await
-            .map_err(|_| fehler("AT-SPI: Value antwortet nicht"))?
+            .map_err(|_| fehler("AT-SPI: Value did not respond"))?
             .map_err(|e| zf("CurrentValue", e))
     }
 }
@@ -341,7 +341,7 @@ fn lesen<'a>(
             .unwrap_or_default();
         let rolle_nr: u32 = tokio::time::timeout(FRIST, acc.call("GetRole", &()))
             .await
-            .map_err(|_| fehler("AT-SPI: GetRole antwortet nicht"))?
+            .map_err(|_| fehler("AT-SPI: GetRole did not respond"))?
             .map_err(|e| zf("GetRole", e))?;
         let rolle: String = tokio::time::timeout(FRIST, acc.call("GetRoleName", &()))
             .await

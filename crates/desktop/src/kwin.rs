@@ -106,7 +106,7 @@ impl Kwin {
             .map_err(|e| fehler(format!("Session-Bus: {e}")))?;
         let rt = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
-            .ok_or_else(|| fehler("XDG_RUNTIME_DIR fehlt"))?;
+            .ok_or_else(|| fehler("XDG_RUNTIME_DIR missing"))?;
         let ordner = rt.join("kalnor-desktop");
         std::fs::create_dir_all(&ordner).map_err(|e| fehler(format!("Skriptordner: {e}")))?;
         Ok(Self {
@@ -128,16 +128,16 @@ impl Kwin {
         self.zaehler += 1;
         let nonce = format!("n{}x{}", std::process::id(), self.zaehler);
         if !sicher(&self.name) || !sicher(&nonce) {
-            return Err(fehler("Name/Nonce ungueltig"));
+            return Err(fehler("Invalid name/nonce"));
         }
         // Alte Antworten verwerfen.
         while self.empfang.try_recv().is_ok() {}
         let datei = self.ordner.join(format!("{nonce}.js"));
         std::fs::write(&datei, skript(&self.name, &nonce))
-            .map_err(|e| fehler(format!("Skript schreiben: {e}")))?;
+            .map_err(|e| fehler(format!("Write script: {e}")))?;
         let ergebnis = self.ausfuehren(&datei, &nonce).await;
         let _ = std::fs::remove_file(&datei);
-        serde_json::from_str(&ergebnis?).map_err(|e| fehler(format!("Fensterliste ungueltig: {e}")))
+        serde_json::from_str(&ergebnis?).map_err(|e| fehler(format!("Invalid window list: {e}")))
     }
 
     /// Aktiviert das Fenster mit dieser UUID und holt es nach vorn. Ob KWin es
@@ -149,23 +149,23 @@ impl Kwin {
     /// Fenster minimiert ist oder nicht gefunden wurde.
     pub async fn aktivieren(&mut self, uuid: &str) -> Ergebnis<()> {
         if !sicher_uuid(uuid) {
-            return Err(fehler("Fenster-UUID ungueltig"));
+            return Err(fehler("Invalid window UUID"));
         }
         self.zaehler += 1;
         let nonce = format!("n{}x{}", std::process::id(), self.zaehler);
         if !sicher(&self.name) || !sicher(&nonce) {
-            return Err(fehler("Name/Nonce ungueltig"));
+            return Err(fehler("Invalid name/nonce"));
         }
         while self.empfang.try_recv().is_ok() {}
         let datei = self.ordner.join(format!("{nonce}.js"));
         std::fs::write(&datei, aktivieren_skript(&self.name, &nonce, uuid))
-            .map_err(|e| fehler(format!("Skript schreiben: {e}")))?;
+            .map_err(|e| fehler(format!("Write script: {e}")))?;
         let ergebnis = self.ausfuehren(&datei, &nonce).await;
         let _ = std::fs::remove_file(&datei);
         match ergebnis?.as_str() {
             "ok" => Ok(()),
-            "minimiert" => Err(fehler("Fenster minimiert: nicht aktiviert")),
-            _ => Err(fehler("Fenster nicht gefunden: nicht aktiviert")),
+            "minimiert" => Err(fehler("Window minimized: not activated")),
+            _ => Err(fehler("Window not found: not activated")),
         }
     }
 
@@ -177,7 +177,7 @@ impl Kwin {
             "org.kde.kwin.Scripting",
         )
         .await
-        .map_err(|e| fehler(format!("KWin nicht erreichbar: {e}")))?;
+        .map_err(|e| fehler(format!("KWin unreachable: {e}")))?;
         let plugin = format!("kalnor_desktop_{nonce}");
         let id: i32 = scripting
             .call(
@@ -215,7 +215,7 @@ impl Kwin {
         };
         let _: Result<bool, _> = scripting.call("unloadScript", &(plugin.as_str(),)).await;
         lauf?;
-        antwort.ok_or_else(|| fehler("KWin-Skript antwortete nicht"))
+        antwort.ok_or_else(|| fehler("KWin script did not respond"))
     }
 }
 

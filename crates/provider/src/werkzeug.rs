@@ -208,7 +208,7 @@ impl WerkzeugAntwort {
             }
             self.inhalt.truncate(ende);
             self.gekuerzt = true;
-            self.hinweis = Some("Antwort wurde gekürzt".to_owned());
+            self.hinweis = Some("Response was truncated".to_owned());
         }
     }
 
@@ -225,6 +225,6 @@ impl WerkzeugAntwort {
         gekuerzt.truncate(ende);
         self.inhalt = gekuerzt;
         self.gekuerzt = true;
-        self.hinweis = Some("Antwort wurde auf 256 KiB gekürzt".to_owned());
+        self.hinweis = Some("Response was truncated to 256 KiB".to_owned());
     }
 }

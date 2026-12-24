@@ -579,7 +579,7 @@ fn zugriff_none_sendet_keine_werkzeuge_und_weist_erfundene_aufrufe_ab() {
         assert!(koerper.get("tools").is_none(), "{anfrage}");
         assert!(koerper.get("tool_choice").is_none());
         let system = koerper["messages"][0]["content"].as_str().unwrap();
-        assert!(system.contains("keine Werkzeuge"), "{system}");
+        assert!(system.contains("no tools"), "{system}");
     }
     // Der erfundene Aufruf lief nicht (MockWerkzeug antwortet sonst mit Inhalt), sondern
     // endete mit einem Fehler-Ergebnis.
@@ -998,7 +998,7 @@ fn sitzung_wird_nach_werkzeugfehler_gespeichert_und_offene_aufrufe_geschlossen()
     let letzte = nachrichten.last().unwrap();
     assert_eq!(letzte["role"], json!("tool"));
     assert_eq!(letzte["tool_call_id"], json!("call_b"));
-    assert!(letzte["content"].as_str().unwrap().contains("abgebrochen"));
+    assert!(letzte["content"].as_str().unwrap().contains("aborted"));
     // Das erste Ergebnis ist das echte.
     let erstes = nachrichten
         .iter()
@@ -2533,7 +2533,7 @@ fn ungueltiges_argument_json_wird_abgefangen_repariert_und_in_runde_2_geheilt() 
     assert_eq!(tool_1["tool_call_id"], json!("call_1"));
     let hint = tool_1["content"].as_str().unwrap();
     assert!(
-        hint.contains("Ungueltiges Argument-JSON fuer Werkzeug 'read_file'"),
+        hint.contains("Invalid argument JSON for tool 'read_file'"),
         "{hint}"
     );
     assert!(hint.contains("path (required)"), "{hint}");
@@ -2705,7 +2705,7 @@ fn agents_md_wird_im_system_prompt_geladen_gekappt_und_symlinks_ignoriert() {
         "{sys:.200}"
     );
     assert!(
-        sys.contains("[... AGENTS.md bei 8 KiB gekürzt]"),
+        sys.contains("[... AGENTS.md truncated at 8 KiB]"),
         "{sys:.200}"
     );
 
@@ -2804,7 +2804,7 @@ fn update_plan_laeuft_im_elternprozess_und_schreibt_ledger_ereignisse() {
         tool_msg["content"]
             .as_str()
             .unwrap()
-            .contains("Plan aktualisiert (1/2 erledigt)"),
+            .contains("Plan updated (1/2 done)"),
         "{tool_msg}"
     );
     assert!(ereignisse(&lauf, &run_id).iter().any(|e| matches!(
@@ -2861,7 +2861,7 @@ fn reaktive_context_length_kompaktierung_rettet_lauf_maximal_zweimal() {
         retry_msgs[1]["content"]
             .as_str()
             .unwrap()
-            .contains("[KONTEXT-HANDOFF nach Runde 4]"),
+            .contains("[CONTEXT-HANDOFF after turn 4]"),
         "{retry_msgs:?}"
     );
 
@@ -2997,7 +2997,7 @@ fn festfahr_waechter_und_wrap_up_hinweis_erreichen_das_modell() {
     let anfragen = transport.anfragen();
     assert_eq!(anfragen.len(), 4);
     assert!(
-        anfragen[2].contains("Wiederholter identischer Fehlschlag"),
+        anfragen[2].contains("Repeated identical failure"),
         "{}",
         anfragen[2]
     );
@@ -3041,7 +3041,7 @@ fn ui_profil_wird_im_system_prompt_geladen_und_symlinks_ignoriert() {
     let req: Value = serde_json::from_str(&transport.anfragen()[0]).unwrap();
     let sys = req["messages"][0]["content"].as_str().unwrap();
     assert!(
-        sys.contains("UI- & Sprach-Vertrag (.kalnor/ui-profile.json)"),
+        sys.contains("UI & Language Contract (.kalnor/ui-profile.json)"),
         "{sys}"
     );
     assert!(sys.contains("\"domain\":\"tool-dense\""), "{sys}");

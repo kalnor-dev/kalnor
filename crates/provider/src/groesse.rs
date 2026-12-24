@@ -43,16 +43,16 @@ impl fmt::Display for GroessenFehler {
         match self {
             Self::ZuGross { bytes, grenze } => write!(
                 f,
-                "Die Arbeitskopie ist zu groß geworden ({} MiB, Grenze {} MiB)",
+                "Workcopy exceeded size limit ({} MiB, limit {} MiB)",
                 bytes / (1024 * 1024),
                 grenze / (1024 * 1024)
             ),
             Self::ZuVieleEintraege { grenze } => write!(
                 f,
-                "Die Arbeitskopie enthält zu viele Dateien (Grenze {grenze} Einträge)"
+                "Workcopy contains too many files (limit {grenze} entries)"
             ),
             Self::NichtLesbar(grund) => {
-                write!(f, "Die Größe der Arbeitskopie ist nicht prüfbar: {grund}")
+                write!(f, "Workcopy size cannot be checked: {grund}")
             }
         }
     }

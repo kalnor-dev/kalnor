@@ -74,7 +74,7 @@ fn standard_status() -> u16 {
 fn main() {
     let argumente: Vec<String> = std::env::args().collect();
     if argumente.len() != 4 {
-        eprintln!("fakeanbieter: erwarte <skript> <anfragen_datei> <port_datei>");
+        eprintln!("fakeanbieter: expected <script> <requests_file> <port_file>");
         std::process::exit(2);
     }
     if let Err(fehler) = server(&argumente[1], &argumente[2], &argumente[3]) {
@@ -175,7 +175,7 @@ fn lade_skript(pfad: &str) -> io::Result<Vec<AntwortEintrag>> {
             Err(fehler) => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("Skriptzeile ungültig: {fehler}"),
+                    format!("Invalid script line: {fehler}"),
                 ));
             }
         }
@@ -201,7 +201,7 @@ fn lese_anfrage(stream: &mut TcpStream) -> io::Result<Anfrage> {
         puffer.extend_from_slice(&stueck[..gelesen]);
     }
     let position = suche(&puffer, ende)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Kopfende fehlt"))?;
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Missing header terminator"))?;
     let kopf = String::from_utf8_lossy(&puffer[..position]).into_owned();
     let mut rest: Vec<u8> = puffer[position + 4..].to_vec();
 

@@ -354,7 +354,7 @@ where
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 return Err(ProviderFehler::Netzwerk(
-                    "Transportfaden ohne Antwort beendet".to_owned(),
+                    "Transport thread exited without response".to_owned(),
                 ));
             }
         }

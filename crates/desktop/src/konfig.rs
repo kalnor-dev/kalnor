@@ -135,7 +135,7 @@ pub fn tabelle_aus_wert(wert: &serde_json::Value, streng: bool) -> Ergebnis<AppT
     let mut alt = false;
     let ungueltig = |name: &str| -> Ergebnis<()> {
         if streng {
-            Err(fehler(format!("{name}: nur exakte App-IDs, keine Muster")))
+            Err(fehler(format!("{name}: exact app IDs only, no wildcards")))
         } else {
             Ok(())
         }
@@ -148,13 +148,13 @@ pub fn tabelle_aus_wert(wert: &serde_json::Value, streng: bool) -> Ergebnis<AppT
                 match (app_schluessel(k), z) {
                     (Some(id), Some(z)) => eintraege.push((id, z)),
                     (_, None) if streng => {
-                        return Err(fehler("apps: Zustand 'erlaubt' oder 'gesperrt'"));
+                        return Err(fehler("apps: state must be 'erlaubt' or 'gesperrt'"));
                     }
                     _ => ungueltig("apps")?,
                 }
             }
         }
-        Some(_) if streng => return Err(fehler("apps: Objekt {app_id: Zustand} erwartet")),
+        Some(_) if streng => return Err(fehler("apps: expected object {app_id: state}")),
         Some(_) => {}
     }
     let mut verworfen: Vec<String> = Vec::new();
@@ -193,7 +193,7 @@ pub fn tabelle_aus_wert(wert: &serde_json::Value, streng: bool) -> Ergebnis<AppT
                 }
             }
             Value::Null => {}
-            _ if streng => return Err(fehler(format!("{feld}: Liste erwartet"))),
+            _ if streng => return Err(fehler(format!("{feld}: expected array"))),
             _ => {}
         }
     }
@@ -276,22 +276,22 @@ impl Konfig {
     /// Modus, ungueltigen Zeitlimits oder fehlerhaften App-Tabelleneintraegen.
     pub fn aus_text(text: &str, notaus_standard: PathBuf) -> Ergebnis<Self> {
         let roh: Roh = serde_json::from_str(text)
-            .map_err(|e| fehler(format!("desktop.v1.json ungueltig: {e}")))?;
+            .map_err(|e| fehler(format!("Invalid desktop.v1.json: {e}")))?;
         let zeit = |wert: Option<u64>, std: u64, max: u64, name: &str| -> Ergebnis<Duration> {
             let s = wert.unwrap_or(std);
             if s == 0 || s > max {
-                return Err(fehler(format!("{name} muss 1..={max} sein")));
+                return Err(fehler(format!("{name} must be 1..={max}")));
             }
             Ok(Duration::from_secs(s))
         };
         let modus = match (roh.modus.as_deref(), &roh.allowlist) {
             (Some("sperrliste"), _) | (None, None) => SperrModus::Sperrliste,
             (Some("allowlist"), _) | (None, Some(_)) => SperrModus::Allowlist,
-            (Some(_), _) => return Err(fehler("modus: 'sperrliste' oder 'allowlist'")),
+            (Some(_), _) => return Err(fehler("modus: must be 'sperrliste' or 'allowlist'")),
         };
         let tabelle = tabelle_aus_wert(
             &serde_json::from_str::<serde_json::Value>(text)
-                .map_err(|e| fehler(format!("desktop.v1.json ungueltig: {e}")))?,
+                .map_err(|e| fehler(format!("Invalid desktop.v1.json: {e}")))?,
             true,
         )?;
         Ok(Self {
@@ -328,7 +328,7 @@ impl Konfig {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 Ok(Self::standard(notaus_standard))
             }
-            Err(e) => Err(fehler(format!("{} nicht lesbar: {e}", pfad.display()))),
+            Err(e) => Err(fehler(format!("Cannot read {}: {e}", pfad.display()))),
         }
     }
 }

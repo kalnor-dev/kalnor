@@ -67,8 +67,7 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-const NUR_HINTERGRUND: &str =
-    "Pixel-Modus wird unter Windows nicht unterstuetzt (nur modus=hintergrund)";
+const NUR_HINTERGRUND: &str = "Pixel mode is not supported on Windows (only modus=hintergrund)";
 
 #[derive(Default)]
 pub struct WindowsBackend {
@@ -86,9 +85,9 @@ impl WindowsBackend {
     fn sicherstellen_gebunden(&self) -> Ergebnis<(u64, &BTreeSet<u32>)> {
         let hwnd = self
             .haupt_hwnd
-            .ok_or_else(|| fehler("keine App ueber UI Automation gebunden"))?;
+            .ok_or_else(|| fehler("No app bound via UI Automation"))?;
         if self.gebunden_pids.is_empty() {
-            return Err(fehler("keine App ueber UI Automation gebunden"));
+            return Err(fehler("No app bound via UI Automation"));
         }
         Ok((hwnd, &self.gebunden_pids))
     }
@@ -567,11 +566,11 @@ fn fenster_walk_pids(hwnd: HWND, erlaubte_pids: &BTreeSet<u32>) -> Ergebnis<BTre
         GetWindowThreadProcessId(hwnd, Some(&raw mut host_pid));
     }
     if host_pid == 0 {
-        return Err(fehler("Fenster der Kennung existiert nicht mehr"));
+        return Err(fehler("Window with that identifier no longer exists"));
     }
     let (eff_pid, _, _) = fenster_prozess(hwnd, host_pid);
     if !erlaubte_pids.contains(&eff_pid) {
-        return Err(fehler("Kennung gehoert nicht zur gebundenen App"));
+        return Err(fehler("Identifier does not belong to the bound app"));
     }
     let mut walk_pids = erlaubte_pids.clone();
     walk_pids.insert(host_pid);
@@ -587,7 +586,7 @@ fn element_aufloesen(
 ) -> Ergebnis<(IUIAutomationElement, Knoten)> {
     let kid = KnotenId::lesen(id).map_err(|e| fehler(e.to_string()))?;
     if kid.anker != haupt_anker {
-        return Err(fehler("Kennung gehoert nicht zum gebundenen Fenster"));
+        return Err(fehler("Identifier does not belong to the bound window"));
     }
     let hwnd = HWND(haupt_anker as usize as *mut c_void);
     let walk_pids = fenster_walk_pids(hwnd, erlaubte_pids)?;
@@ -601,16 +600,15 @@ fn element_aufloesen(
             return Err(fehler(grund));
         }
         let kinder = sichtbare_kinder(walker, &akt, &walk_pids);
-        akt = kinder.into_iter().nth(schritt as usize).ok_or_else(|| {
-            fehler(
-                "Element nicht gefunden (Oberflaeche hat sich geaendert; desktop_baum neu abrufen)",
-            )
-        })?;
+        akt = kinder
+            .into_iter()
+            .nth(schritt as usize)
+            .ok_or_else(|| fehler("Element not found (UI changed; fetch desktop_baum again)"))?;
     }
     let k = knoten_eigenschaften(&akt, &kid);
     if !kid.passt(&k.rolle, &k.name) {
         return Err(fehler(
-            "Element hat sich verschoben (Pruefsumme passt nicht mehr; desktop_baum neu abrufen)",
+            "Element moved (checksum mismatch; fetch desktop_baum again)",
         ));
     }
     Ok((akt, k))
@@ -666,7 +664,7 @@ impl Backend for WindowsBackend {
             .collect();
         if treffer.is_empty() {
             return Err(fehler(format!(
-                "kein Fenster der App '{app_id}' mit Prozesskennung gefunden"
+                "No window found for app '{app_id}' with a process ID"
             )));
         }
         let haupt = treffer
@@ -676,15 +674,12 @@ impl Backend for WindowsBackend {
             .or_else(|| treffer.iter().copied().find(|f| !f.minimiert))
             .unwrap_or(treffer[0]);
         let anker = u64::from_str_radix(&haupt.uuid, 16)
-            .map_err(|_| fehler("ungueltige Fenster-Kennung"))?;
+            .map_err(|_| fehler("Invalid window identifier"))?;
         let (uia, _) = uia_starten()?;
         let hwnd = HWND(anker as usize as *mut c_void);
         // SAFETY: `uia` is a live COM `IUIAutomation` interface; error result is handled cleanly.
-        let _ = unsafe { uia.ElementFromHandle(hwnd) }.map_err(|e| {
-            fehler(format!(
-                "App '{app_id}' ueber UI Automation nicht erreichbar: {e}"
-            ))
-        })?;
+        let _ = unsafe { uia.ElementFromHandle(hwnd) }
+            .map_err(|e| fehler(format!("App '{app_id}' unreachable via UI Automation: {e}")))?;
 
         let pids: BTreeSet<u32> = treffer.iter().map(|f| f.pid).collect();
         self.gebunden_app = Some(app_id.to_owned());
@@ -759,24 +754,24 @@ impl Backend for WindowsBackend {
             return Err(fehler(grund));
         }
         let Some(name) = k.aktionen.get(index).map(String::as_str) else {
-            return Err(fehler("Aktionsindex ungueltig"));
+            return Err(fehler("Invalid action index"));
         };
         let res = match name {
             "invoke" => pattern::<IUIAutomationInvokePattern>(&el, UIA_InvokePatternId)
-                .ok_or_else(|| fehler("InvokePattern fehlt"))
+                .ok_or_else(|| fehler("InvokePattern missing"))
                 .and_then(|p| {
                     // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
                     unsafe { p.Invoke() }.map_err(|e| fehler(format!("Invoke: {e}")))
                 }),
             "toggle" => pattern::<IUIAutomationTogglePattern>(&el, UIA_TogglePatternId)
-                .ok_or_else(|| fehler("TogglePattern fehlt"))
+                .ok_or_else(|| fehler("TogglePattern missing"))
                 .and_then(|p| {
                     // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
                     unsafe { p.Toggle() }.map_err(|e| fehler(format!("Toggle: {e}")))
                 }),
             "select" => {
                 pattern::<IUIAutomationSelectionItemPattern>(&el, UIA_SelectionItemPatternId)
-                    .ok_or_else(|| fehler("SelectionItemPattern fehlt"))
+                    .ok_or_else(|| fehler("SelectionItemPattern missing"))
                     .and_then(|p| {
                         // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
                         unsafe { p.Select() }.map_err(|e| fehler(format!("Select: {e}")))
@@ -784,7 +779,7 @@ impl Backend for WindowsBackend {
             }
             "expand" => {
                 pattern::<IUIAutomationExpandCollapsePattern>(&el, UIA_ExpandCollapsePatternId)
-                    .ok_or_else(|| fehler("ExpandCollapsePattern fehlt"))
+                    .ok_or_else(|| fehler("ExpandCollapsePattern missing"))
                     .and_then(|p| {
                         // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
                         unsafe { p.Expand() }.map_err(|e| fehler(format!("Expand: {e}")))
@@ -792,7 +787,7 @@ impl Backend for WindowsBackend {
             }
             "collapse" => {
                 pattern::<IUIAutomationExpandCollapsePattern>(&el, UIA_ExpandCollapsePatternId)
-                    .ok_or_else(|| fehler("ExpandCollapsePattern fehlt"))
+                    .ok_or_else(|| fehler("ExpandCollapsePattern missing"))
                     .and_then(|p| {
                         // SAFETY: COM UI Automation action on a live pattern pointer obtained from a non-password element.
                         unsafe { p.Collapse() }.map_err(|e| fehler(format!("Collapse: {e}")))
@@ -812,10 +807,10 @@ impl Backend for WindowsBackend {
             return Err(fehler(grund));
         }
         let vp = pattern::<IUIAutomationValuePattern>(&el, UIA_ValuePatternId)
-            .ok_or_else(|| fehler("Element unterstuetzt kein ValuePattern"))?;
+            .ok_or_else(|| fehler("Element does not support ValuePattern"))?;
         // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
         if schutz_aktiv(unsafe { vp.CurrentIsReadOnly() }) {
-            return Err(fehler("Element ist schreibgeschuetzt"));
+            return Err(fehler("Element is read-only"));
         }
         let bstr = BSTR::from(text);
         // SAFETY: COM UI Automation setter on a live non-read-only, non-password pattern pointer.
@@ -835,13 +830,13 @@ impl Backend for WindowsBackend {
         if let Some(rv) = pattern::<IUIAutomationRangeValuePattern>(&el, UIA_RangeValuePatternId) {
             // SAFETY: COM UI Automation method on a live interface pointer; errors are handled fail-closed.
             if schutz_aktiv(unsafe { rv.CurrentIsReadOnly() }) {
-                return Err(fehler("Element ist schreibgeschuetzt"));
+                return Err(fehler("Element is read-only"));
             }
             // SAFETY: COM UI Automation setter on a live non-read-only, non-password pattern pointer.
             return unsafe { rv.SetValue(wert) }
                 .map_err(|e| fehler(format!("RangeValuePattern::SetValue: {e}")));
         }
-        Err(fehler("Element hat keinen setzbaren Zahlenwert"))
+        Err(fehler("Element does not have a settable numeric value"))
     }
 }
 

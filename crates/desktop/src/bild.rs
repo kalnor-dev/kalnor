@@ -42,7 +42,7 @@ pub const PNG_MAX: usize = 4_500_000;
 pub fn zu_rgba(f: Pixel, b: usize, h: usize, stride: usize, daten: &[u8]) -> Ergebnis<Vec<u8>> {
     let bpp = f.bytes();
     if b == 0 || h == 0 || stride < b * bpp || daten.len() < stride * (h - 1) + b * bpp {
-        return Err(fehler("Frame passt nicht zu Groesse/Stride"));
+        return Err(fehler("Frame does not match size/stride"));
     }
     let mut aus = Vec::with_capacity(b * h * 4);
     for zeile in 0..h {
@@ -89,7 +89,7 @@ pub fn zuschneiden(
     (x, y, b, h): (usize, usize, usize, usize),
 ) -> Ergebnis<crate::sitzung::Frame> {
     if b == 0 || h == 0 || x + b > fb || y + h > fh || rgba.len() < fb * fh * 4 {
-        return Err(fehler("Zuschnitt liegt nicht im Monitorbild"));
+        return Err(fehler("Crop region is outside the monitor frame"));
     }
     let mut aus = Vec::with_capacity(b * h * 4);
     for zeile in y..y + h {
@@ -140,7 +140,7 @@ pub fn zu_png(rgba: &[u8], b: usize, h: usize, max: usize) -> Ergebnis<(Vec<u8>,
             return Ok((png, b, h));
         }
         if b <= 1 && h <= 1 {
-            return Err(fehler("PNG laesst sich nicht unter die Grenze bringen"));
+            return Err(fehler("PNG cannot be compressed under the size limit"));
         }
         (daten, b, h) = halbieren(&daten, b, h);
     }

@@ -76,7 +76,7 @@ pub fn sitzungs_verzeichnis(daten_wurzel: &Path) -> PathBuf {
 fn sitzungs_datei(verzeichnis: &Path, session: &str) -> Result<PathBuf, ProviderFehler> {
     if !session_id_gueltig(session) {
         return Err(ProviderFehler::Bedienung(format!(
-            "ungültige Session-ID: {session}"
+            "Invalid session ID: {session}"
         )));
     }
     Ok(verzeichnis.join(format!("{session}.json")))
@@ -94,13 +94,13 @@ pub fn sitzung_laden(verzeichnis: &Path, session: &str) -> Result<SessionVerlauf
         Ok(text) => text,
         Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => {
             return Err(ProviderFehler::Bedienung(format!(
-                "Session {session} unbekannt"
+                "Session {session} unknown"
             )));
         }
         Err(fehler) => return Err(ProviderFehler::Io(fehler.to_string())),
     };
     serde_json::from_str(&text).map_err(|fehler| {
-        ProviderFehler::Bedienung(format!("Session {session} nicht lesbar: {fehler}"))
+        ProviderFehler::Bedienung(format!("Cannot read session {session}: {fehler}"))
     })
 }
 
@@ -119,7 +119,7 @@ pub fn sitzung_speichern(
     fs::create_dir_all(verzeichnis).map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
     if let Err(fehler) = fs::set_permissions(verzeichnis, fs::Permissions::from_mode(0o700)) {
         return Err(ProviderFehler::Io(format!(
-            "Rechte 0700 für {} nicht gesetzt: {fehler}",
+            "Failed to set mode 0700 on {}: {fehler}",
             verzeichnis.display()
         )));
     }

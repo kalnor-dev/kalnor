@@ -227,7 +227,7 @@ impl HttpClient {
         // den Wert nicht.
         if schluessel.chars().any(char::is_control) {
             return Err(ProviderFehler::Bedienung(
-                "Schlüssel enthält Steuerzeichen oder Zeilenumbrüche".to_owned(),
+                "Key contains control characters or newlines".to_owned(),
             ));
         }
         Ok(lokal)
@@ -285,7 +285,7 @@ impl ChatTransport for HttpClient {
             return Err(ProviderFehler::Http {
                 status,
                 code: Some("invalid_response".to_owned()),
-                detail: "Antwort ohne content-Liste (keine Messages-API-Antwort)".to_owned(),
+                detail: "Response missing content list (not a Messages API response)".to_owned(),
                 klasse: kalnor_protocol::FehlerKlasse::Other,
                 retry_after: None,
             });
@@ -551,7 +551,7 @@ fn werte_strom_aus(
             }
             Err(RecvTimeoutError::Disconnected) => {
                 fehler = Some(ProviderFehler::Netzwerk(
-                    "Transportfaden ohne Antwort beendet".to_owned(),
+                    "Transport thread exited without response".to_owned(),
                 ));
                 break;
             }
@@ -602,7 +602,7 @@ fn werte_strom_aus(
     // Kein Kopf: Fehler vor der Antwort; der Aufrufer wiederholt nach den normalen Regeln.
     let Some(_) = kopf else {
         return Err(fehler.unwrap_or_else(|| {
-            ProviderFehler::Netzwerk("Verbindung ohne Antwort beendet".to_owned())
+            ProviderFehler::Netzwerk("Connection closed without response".to_owned())
         }));
     };
     if !sse || !(200..300).contains(&status) {
@@ -715,7 +715,7 @@ fn strom_nicht_sse_abschliessen(
         return Err(ProviderFehler::Http {
             status,
             code: Some("invalid_response".to_owned()),
-            detail: "Antwort ohne content-Liste (keine Messages-API-Antwort)".to_owned(),
+            detail: "Response missing content list (not a Messages API response)".to_owned(),
             klasse: kalnor_protocol::FehlerKlasse::Other,
             retry_after: None,
         });
@@ -795,7 +795,7 @@ fn strom_sse_abschliessen(
         StromEnde::Fehler(ProviderFehler::Strom("ohne_ende".to_owned()))
     } else {
         return Err(ProviderFehler::Netzwerk(
-            "Antwortstrom ohne Inhalt beendet".to_owned(),
+            "Response stream ended without content".to_owned(),
         ));
     };
     if matches!(ende, StromEnde::Regulaer | StromEnde::OhneDone) {
@@ -886,7 +886,7 @@ fn netz_fehler(profil: &AnbieterProfil, fehler: ureq::Error) -> ProviderFehler {
 
 /// Praefix eines Netzfehlers, der vor dem Senden der Anfrage auftrat (Namensaufloesung,
 /// Verbindungsaufbau): der Anbieter hat nichts erzeugt, es kann nichts berechnet sein.
-pub const VERBINDUNG: &str = "verbindung: ";
+pub const VERBINDUNG: &str = "connection: ";
 
 /// Fehler im Verbindungsaufbau, vor dem Senden. Alles danach (Antwortfrist, abgerissene
 /// Antwort) kann nach einer Generierung liegen und ist moeglicherweise berechnet.

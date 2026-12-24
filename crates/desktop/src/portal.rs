@@ -49,7 +49,7 @@ impl PortalBackend {
     fn offen(&self) -> Ergebnis<&Offen> {
         self.offen
             .as_ref()
-            .ok_or_else(|| fehler("keine Portalsitzung"))
+            .ok_or_else(|| fehler("No portal session"))
     }
 
     async fn a11y(&mut self) -> Ergebnis<&mut Atspi> {
@@ -102,7 +102,7 @@ impl Backend for PortalBackend {
         let o = self
             .offen
             .as_ref()
-            .ok_or_else(|| fehler("keine Portalsitzung"))?;
+            .ok_or_else(|| fehler("No portal session"))?;
         let gewaehlt = tokio::time::timeout(DIALOG_FRIST, async {
             o.rd.start(&o.session, None, Default::default())
                 .await
@@ -111,24 +111,24 @@ impl Backend for PortalBackend {
                 .map_err(pf)
         })
         .await
-        .map_err(|_| fehler("Zustimmungsdialog nicht beantwortet (Frist)"))??;
+        .map_err(|_| fehler("Consent dialog not answered before timeout"))??;
         if !gewaehlt
             .devices()
             .contains(DeviceType::KEYBOARD | DeviceType::POINTER)
         {
-            return Err(fehler("Tastatur und Zeiger nicht freigegeben"));
+            return Err(fehler("Keyboard and pointer not granted"));
         }
         let strom = gewaehlt
             .streams()
             .first()
-            .ok_or_else(|| fehler("kein Fenster freigegeben"))?;
+            .ok_or_else(|| fehler("No window shared"))?;
         // KDE gibt bei RemoteDesktop+ScreenCast einen Bildschirm frei (MONITOR), keine
         // Fensterwahl. Monitor (oder fehlender Quelltyp mit Stromposition): der Server bindet
         // die Sitzung selbst an ein Fenster und schneidet zu (siehe sitzung.rs). Fenster wie
         // bisher; virtuelle Quellen werden abgelehnt.
         let (b, h) = strom
             .size()
-            .ok_or_else(|| fehler("Strom ohne Groesse: Quelle nicht pruefbar"))?;
+            .ok_or_else(|| fehler("Stream has no size: source cannot be verified"))?;
         let quelle = match (strom.source_type(), strom.position()) {
             (Some(SourceType::WINDOW), _) | (None, None) => Quelle::Fenster,
             (Some(SourceType::MONITOR) | None, Some((x, y))) => Quelle::Monitor {
@@ -137,13 +137,11 @@ impl Backend for PortalBackend {
             },
             (Some(SourceType::MONITOR), None) => {
                 return Err(fehler(
-                    "Bildschirmquelle ohne Stromposition: Fensterlage nicht berechenbar",
+                    "Monitor source has no stream position: window bounds cannot be computed",
                 ));
             }
             (Some(anders), _) => {
-                return Err(fehler(format!(
-                    "freigegebene Quelle nicht unterstuetzt ({anders:?})"
-                )));
+                return Err(fehler(format!("Unsupported shared source ({anders:?})")));
             }
         };
         let knoten = strom.pipe_wire_node_id();

@@ -156,24 +156,24 @@ fn bereinige_mime_hinweis(mime: &str) -> String {
 fn bild_block_bauen(mime: &str, b64: &str) -> Result<Value, String> {
     let Some(norm_mime) = normalisiere_bild_mime(mime) else {
         return Err(format!(
-            "[Bild abgelehnt: nicht unterstuetzter Medientyp {}]",
+            "[Image rejected: unsupported media type {}]",
             bereinige_mime_hinweis(mime)
         ));
     };
     if b64.is_empty() {
-        return Err("[Bild abgelehnt: leere Base64-Daten]".to_owned());
+        return Err("[Image rejected: empty base64 data]".to_owned());
     }
     if b64.len() > MAX_BILD_B64_BYTES {
-        return Err("[Bild abgelehnt: groesser als 5 MiB]".to_owned());
+        return Err("[Image rejected: larger than 5 MiB]".to_owned());
     }
     let Ok(daten) = base64::engine::general_purpose::STANDARD.decode(b64) else {
-        return Err("[Bild abgelehnt: ungueltige Base64-Daten]".to_owned());
+        return Err("[Image rejected: invalid base64 data]".to_owned());
     };
     if daten.is_empty() {
-        return Err("[Bild abgelehnt: leere Base64-Daten]".to_owned());
+        return Err("[Image rejected: empty base64 data]".to_owned());
     }
     if daten.len() > MAX_BILD_BYTES {
-        return Err("[Bild abgelehnt: groesser als 5 MiB]".to_owned());
+        return Err("[Image rejected: larger than 5 MiB]".to_owned());
     }
     Ok(json!({
         "type": "image",
@@ -208,7 +208,7 @@ fn inhalt_bloecke(teile: &[Value]) -> Vec<Value> {
                     } else {
                         bloecke.push(json!({
                             "type": "text",
-                            "text": "[Bild abgelehnt: ungueltige Daten-URI]",
+                            "text": "[Image rejected: invalid data URI]",
                         }));
                     }
                 } else if !url.is_empty() {
@@ -227,7 +227,7 @@ fn inhalt_bloecke(teile: &[Value]) -> Vec<Value> {
                     } else {
                         bloecke.push(json!({
                             "type": "text",
-                            "text": "[Bild abgelehnt: nur Base64-Quelle unterstuetzt]",
+                            "text": "[Image rejected: only base64 source supported]",
                         }));
                     }
                 } else {
@@ -1240,7 +1240,7 @@ mod tests {
             inhalt[0]["text"]
                 .as_str()
                 .unwrap()
-                .contains("nicht unterstuetzter Medientyp")
+                .contains("unsupported media type")
         );
         assert!(inhalt[0]["text"].as_str().unwrap().len() < 128);
         assert!(
@@ -1253,25 +1253,25 @@ mod tests {
             inhalt[2]["text"]
                 .as_str()
                 .unwrap()
-                .contains("ungueltige Base64-Daten")
+                .contains("invalid base64 data")
         );
         assert!(
             inhalt[3]["text"]
                 .as_str()
                 .unwrap()
-                .contains("leere Base64-Daten")
+                .contains("empty base64 data")
         );
         assert!(
             inhalt[4]["text"]
                 .as_str()
                 .unwrap()
-                .contains("nur Base64-Quelle unterstuetzt")
+                .contains("only base64 source supported")
         );
         assert!(
             inhalt[5]["text"]
                 .as_str()
                 .unwrap()
-                .contains("ungueltige Daten-URI")
+                .contains("invalid data URI")
         );
         assert_eq!(inhalt[6]["text"], "[bild:image/png,16B,sha256:01234567]");
     }
@@ -1316,14 +1316,14 @@ mod tests {
             inhalt[2]["text"]
                 .as_str()
                 .unwrap()
-                .contains("groesser als 5 MiB")
+                .contains("larger than 5 MiB")
         );
         assert_eq!(inhalt[3]["type"], "text");
         assert!(
             inhalt[3]["text"]
                 .as_str()
                 .unwrap()
-                .contains("groesser als 5 MiB")
+                .contains("larger than 5 MiB")
         );
     }
 

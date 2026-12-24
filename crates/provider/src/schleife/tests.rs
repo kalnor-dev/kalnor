@@ -31,7 +31,7 @@ mod einheit_tests {
                 .lines()
                 .nth(2)
                 .unwrap()
-                .strip_prefix("Argumente: ")
+                .strip_prefix("Arguments: ")
                 .unwrap();
             assert_eq!(
                 serde_json::from_str::<serde_json::Value>(json).unwrap(),

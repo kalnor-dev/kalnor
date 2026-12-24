@@ -26,7 +26,7 @@ pub fn zeichen_keysym(c: char) -> Ergebnis<i32> {
         '\n' => Ok(0xff0d),
         '\t' => Ok(0xff09),
         c if c.is_control() => Err(fehler(format!(
-            "Steuerzeichen U+{:04X} nicht erlaubt",
+            "Control character U+{:04X} is not allowed",
             c as u32
         ))),
         c if (c as u32) < 0x100 => Ok(c as i32),
@@ -74,12 +74,12 @@ pub struct Kombination {
 pub fn kombination(text: &str) -> Ergebnis<Kombination> {
     let text = text.trim();
     if text.is_empty() || text.len() > 40 {
-        return Err(fehler("Kombination leer oder zu lang"));
+        return Err(fehler("Key combination is empty or too long"));
     }
     let teile: Vec<String> = text.split('+').map(|t| t.trim().to_lowercase()).collect();
     let (tasten, mods) = teile
         .split_last()
-        .ok_or_else(|| fehler("Kombination leer"))?;
+        .ok_or_else(|| fehler("Key combination is empty"))?;
     let mut modifier = Vec::new();
     for m in mods {
         let sym = match m.as_str() {
@@ -87,12 +87,12 @@ pub fn kombination(text: &str) -> Ergebnis<Kombination> {
             "alt" => ALT,
             "shift" | "umschalt" => SHIFT,
             "super" | "meta" | "win" | "windows" | "cmd" | "altgr" | "hyper" => {
-                return Err(fehler(format!("Modifier '{m}' ist gesperrt")));
+                return Err(fehler(format!("Modifier '{m}' is blocked")));
             }
-            _ => return Err(fehler(format!("unbekannter Modifier '{m}'"))),
+            _ => return Err(fehler(format!("Unknown modifier '{m}'"))),
         };
         if modifier.contains(&sym) {
-            return Err(fehler("Modifier doppelt"));
+            return Err(fehler("Duplicate modifier"));
         }
         modifier.push(sym);
     }
@@ -100,21 +100,21 @@ pub fn kombination(text: &str) -> Ergebnis<Kombination> {
         sym
     } else if let Some(n) = tasten.strip_prefix('f').and_then(|n| n.parse::<i32>().ok()) {
         if !(1..=12).contains(&n) {
-            return Err(fehler("nur F1..F12"));
+            return Err(fehler("only F1..F12 allowed"));
         }
         0xffbd + n
     } else {
         let mut z = tasten.chars();
         match (z.next(), z.next()) {
             (Some(c), None) => zeichen_keysym(c)?,
-            _ => return Err(fehler(format!("unbekannte Taste '{tasten}'"))),
+            _ => return Err(fehler(format!("Unknown key '{tasten}'"))),
         }
     };
     if modifier.contains(&STRG)
         && modifier.contains(&ALT)
         && (taste == 0xffff || taste == 0xff08 || (0xffbe..=0xffc9).contains(&taste))
     {
-        return Err(fehler("Strg+Alt+Entf/Backspace/F-Tasten gesperrt"));
+        return Err(fehler("Ctrl+Alt+Delete/Backspace/F-keys are blocked"));
     }
     Ok(Kombination { modifier, taste })
 }

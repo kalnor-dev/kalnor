@@ -112,9 +112,9 @@ pub fn ist_gesperrter_knoten(rolle_nr: u32, rolle: &str, name: &str) -> bool {
 #[must_use]
 pub fn gesperrt_grund(rolle_nr: u32, rolle: &str, name: &str) -> Option<&'static str> {
     if ist_passwort(rolle_nr, rolle, name) {
-        Some("Passwortfeld: nie gelesen oder beschrieben")
+        Some("Password field: never read or written")
     } else if ist_terminal(rolle_nr, rolle) {
-        Some("Terminal: nie gelesen oder beschrieben")
+        Some("Terminal: never read or written")
     } else {
         None
     }
@@ -314,7 +314,7 @@ mod tests {
         assert!(!ist_gesperrter_knoten(0, "push button", "Close Terminal"));
         assert_eq!(
             gesperrt_grund(ROLLE_TERMINAL, "unknown", ""),
-            Some("Terminal: nie gelesen oder beschrieben")
+            Some("Terminal: never read or written")
         );
     }
 
@@ -330,7 +330,7 @@ mod tests {
         let (v, n) = baum_json(&term, 3);
         let text = v.to_string();
         assert_eq!(n, 1);
-        assert!(text.contains("Terminal: nie gelesen oder beschrieben"));
+        assert!(text.contains("Terminal: never read or written"));
         assert!(!text.contains("secret output"));
         assert!(!text.contains("aktionen"));
         assert!(!text.contains("text_setzbar"));
