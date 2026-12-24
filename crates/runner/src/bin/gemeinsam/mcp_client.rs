@@ -32,7 +32,7 @@ pub fn ausfuehren(
         .stderr(Stdio::null())
         .spawn()
     else {
-        fail("MCP-Server starten");
+        fail("start MCP server");
     };
     let Some(mut eingang) = kind.stdin.take() else {
         fail("stdin");

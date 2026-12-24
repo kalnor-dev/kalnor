@@ -107,7 +107,7 @@ pub struct UebernahmeDatei {
 pub(crate) fn komponenten(pfad: &str) -> Result<Vec<OsString>, ArbeitskopieFehler> {
     if pfad.bytes().any(|b| b == 0) {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "ungültiger relativer Pfad beim Übernehmen (NUL-Zeichen): {pfad}"
+            "Invalid relative path during apply (NUL byte): {pfad}"
         )));
     }
     let teile: Vec<OsString> = pfad.split('/').map(OsString::from).collect();
@@ -116,7 +116,7 @@ pub(crate) fn komponenten(pfad: &str) -> Result<Vec<OsString>, ArbeitskopieFehle
         .any(|teil| teil.is_empty() || teil == "." || teil == "..")
     {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "ungültiger relativer Pfad beim Übernehmen: {pfad}"
+            "Invalid relative path during apply: {pfad}"
         )));
     }
     Ok(teile)
@@ -126,7 +126,7 @@ fn validiere_auswahl_pfad(pfad: &str) -> Result<Vec<OsString>, ArbeitskopieFehle
     let teile = komponenten(pfad)?;
     if teile.iter().any(|teil| teil == ".git") {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Pfad enthält einen .git-Bestandteil und ist nicht übernehmbar: {pfad}"
+            "Path contains a .git component and cannot be applied: {pfad}"
         )));
     }
     Ok(teile)
@@ -151,19 +151,19 @@ fn lies_text_seite(
     let st = fstat(&fd).map_err(io_fehler)?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Hunk-Auswahl ist nur für reguläre Textdateien möglich: {pfad}"
+            "Hunk selection is only supported for regular text files: {pfad}"
         )));
     }
     if st.st_size as u64 > DIFF_MAX_BYTES as u64 {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Datei ist zu groß für Hunk-Auswahl: {pfad}"
+            "File is too large for hunk selection: {pfad}"
         )));
     }
     let mode = st.st_mode & 0o777;
     let (bytes, zu_gross) = lies_begrenzt(File::from(fd), DIFF_MAX_BYTES as u64).map_err(io)?;
     if zu_gross {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Datei ist zu groß für Hunk-Auswahl: {pfad}"
+            "File is too large for hunk selection: {pfad}"
         )));
     }
     let hash = sha256_bytes(&bytes);
@@ -186,7 +186,7 @@ fn bereite_hunk_plan<'a>(
         &komp,
     )? {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "{pfad} ist im Ausgangsstand ignoriert und für Hunk-Auswahl nicht verfügbar"
+            "{pfad} is ignored in the baseline and not available for hunk selection"
         )));
     }
     let (alt_bytes, alt_mode, alt_sha256) = lies_text_seite(basis, &komp, pfad)?;
@@ -195,25 +195,25 @@ fn bereite_hunk_plan<'a>(
         DiffErgebnis::Hunks(hunks) => hunks,
         DiffErgebnis::Binaer => {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Hunk-Auswahl ist für Binärdateien nicht möglich: {pfad}"
+                "Hunk selection is not supported for binary files: {pfad}"
             )));
         }
         DiffErgebnis::ZuGross => {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Datei ist zu groß für Hunk-Auswahl: {pfad}"
+                "File is too large for hunk selection: {pfad}"
             )));
         }
     };
     if alle_hunks.is_empty() {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Datei hat keine Text-Hunks (z. B. nur Rechte- oder Zeilenende-Änderung): {pfad}"
+            "File has no text hunks (e.g., mode or line-ending change only): {pfad}"
         )));
     }
     let mut gewaehlt: Vec<Hunk> = Vec::with_capacity(indizes.len());
     for &idx in indizes {
         let Some(hunk) = alle_hunks.get(idx) else {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "unbekannter Hunk-Index {idx} für {pfad} (vorhanden: 0..{})",
+                "Unknown hunk index {idx} for {pfad} (available: 0..{})",
                 alle_hunks.len()
             )));
         };
@@ -221,17 +221,17 @@ fn bereite_hunk_plan<'a>(
     }
     let alt_text = std::str::from_utf8(&alt_bytes).map_err(|_| {
         ArbeitskopieFehler::Bedienung(format!(
-            "Hunk-Auswahl ist für Binärdateien nicht möglich: {pfad}"
+            "Hunk selection is not supported for binary files: {pfad}"
         ))
     })?;
     let neu_text = std::str::from_utf8(&neu_bytes).map_err(|_| {
         ArbeitskopieFehler::Bedienung(format!(
-            "Hunk-Auswahl ist für Binärdateien nicht möglich: {pfad}"
+            "Hunk selection is not supported for binary files: {pfad}"
         ))
     })?;
     let endet_mit_umbruch = ergebnis_endet_mit_umbruch(alt_text, neu_text, &alle_hunks, indizes);
     let patched = anwenden_geprueft(alt_text, &gewaehlt, endet_mit_umbruch).map_err(|grund| {
-        ArbeitskopieFehler::Bedienung(format!("Hunk-Anwendung für {pfad} gescheitert: {grund}"))
+        ArbeitskopieFehler::Bedienung(format!("Hunk apply failed for {pfad}: {grund}"))
     })?;
     let oben_entfernen = patched.as_bytes() == neu_bytes.as_slice() && alt_mode == oben_mode;
     Ok(HunkPlan {
@@ -285,7 +285,7 @@ fn pruefe_eltern(
                     return Ok(());
                 }
                 return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Ziel blockiert: {} ist kein Ordner",
+                    "Target blocked: {} is not a directory",
                     teilpfad()
                 )));
             }
@@ -311,13 +311,13 @@ fn pruefe_eintrag(
     let st = fstat(&quelle).map_err(io_fehler)?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Quelle ist keine reguläre Datei: {}",
+            "Source is not a regular file: {}",
             eintrag.pfad
         )));
     }
     if st.st_size as u64 > MAX_DATEIGROESSE {
         return Err(ArbeitskopieFehler::Grenze(format!(
-            "Datei größer als 1 GiB: {}",
+            "File larger than 1 GiB: {}",
             eintrag.pfad
         )));
     }
@@ -334,7 +334,7 @@ fn pruefe_eintrag(
             }
             Knoten::Ordner if eintrag.dateien.is_none() => {
                 return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Ziel ist ein nicht erfasster Ordner: {}",
+                    "Target is an untracked directory: {}",
                     eintrag.pfad
                 )));
             }
@@ -359,7 +359,7 @@ fn auswahl_aufloesen<'a>(
     };
     if auswahl.ist_leer() {
         return Err(ArbeitskopieFehler::Bedienung(
-            "leere Auswahl beim selektiven Übernehmen".to_owned(),
+            "Empty selection for selective apply".to_owned(),
         ));
     }
     let nach_pfad: BTreeMap<&str, &Eintrag> =
@@ -376,29 +376,29 @@ fn auswahl_aufloesen<'a>(
         validiere_auswahl_pfad(pfad)?;
         if datei_menge.contains(pfad) {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Pfad sowohl als Datei als auch mit Hunks angegeben: {pfad}"
+                "Path specified both as whole file and with hunks: {pfad}"
             )));
         }
         if indizes.is_empty() {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "keine Hunk-Indizes für {pfad} angegeben"
+                "No hunk indices specified for {pfad}"
             )));
         }
         let eintrag = pruefe_auswahl_eintrag(&nach_pfad, pfad)?;
         if eintrag.typ != Typ::Datei || eintrag.dateien.is_some() {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Hunk-Auswahl ist nur für reguläre Textdateien möglich: {pfad}"
+                "Hunk selection is only supported for regular text files: {pfad}"
             )));
         }
         match eintrag.art {
             Art::Neu => {
                 return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Hunk-Auswahl ist für neue Dateien nicht möglich (Datei vollständig übernehmen): {pfad}"
+                    "Hunk selection is not supported for new files (apply whole file): {pfad}"
                 )));
             }
             Art::Geloescht => {
                 return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Hunk-Auswahl ist für gelöschte Dateien nicht möglich (Datei vollständig übernehmen): {pfad}"
+                    "Hunk selection is not supported for deleted files (apply whole file): {pfad}"
                 )));
             }
             Art::Geaendert => {}
@@ -419,18 +419,18 @@ fn pruefe_auswahl_eintrag<'a>(
 ) -> Result<&'a Eintrag, ArbeitskopieFehler> {
     let Some(&eintrag) = nach_pfad.get(pfad) else {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Pfad nicht in den offenen Änderungen: {pfad}"
+            "Path not in pending changes: {pfad}"
         )));
     };
     if eintrag.gesperrt {
         let grund = eintrag.gesperrt_grund.as_deref().unwrap_or("gesperrt");
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Pfad ist gesperrt und nicht übernehmbar: {pfad} ({grund})"
+            "Path is locked and cannot be applied: {pfad} ({grund})"
         )));
     }
     if eintrag.ignoriert {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Pfad ist ignoriert und nicht übernehmbar: {pfad}"
+            "Path is ignored and cannot be applied: {pfad}"
         )));
     }
     Ok(eintrag)
@@ -633,7 +633,7 @@ fn vorpruefen_und_plaene<'a>(
             Typ::Datei | Typ::Ordner => pruefe_eintrag(oben, basis, eintrag, &geloeschte)?,
             Typ::Symlink | Typ::Sonderdatei => {
                 return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "Eintrag ist nicht übernehmbar: {}",
+                    "Entry cannot be applied: {}",
                     eintrag.pfad
                 )));
             }
@@ -800,7 +800,7 @@ fn journal_und_stempel_speichern(
                 oben_behalten,
             );
             if !bericht.rueckgaengig_moeglich {
-                bericht.rueckgaengig_grund = Some("Sicherung nicht schreibbar".to_owned());
+                bericht.rueckgaengig_grund = Some("Backup is not writable".to_owned());
             }
         }
         Sicherung::Unmoeglich(grund) => bericht.rueckgaengig_grund = Some(grund),
@@ -856,7 +856,7 @@ fn schreibe_datei(
     let st = fstat(&quelle_fd).map_err(io_fehler)?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "Quelle ist keine reguläre Datei: {pfad}"
+            "Source is not a regular file: {pfad}"
         )));
     }
     let mode = st.st_mode & 0o777;
@@ -889,7 +889,7 @@ pub(crate) fn schreibe_quelle(
     vorgabe: Schreibziel<'_>,
 ) -> Result<(u64, String), ArbeitskopieFehler> {
     let Some(name) = komp.last() else {
-        return Err(ArbeitskopieFehler::Bedienung("leerer Pfad".to_owned()));
+        return Err(ArbeitskopieFehler::Bedienung("Empty path".to_owned()));
     };
     let eltern = lege_eltern_an(basis, komp, pfad)?;
     for lauf in 0..1000_u32 {
@@ -941,7 +941,7 @@ pub(crate) fn schreibe_quelle(
         };
     }
     Err(ArbeitskopieFehler::Bedienung(
-        "keine temporäre Datei anlegbar".to_owned(),
+        "Cannot create temporary file".to_owned(),
     ))
 }
 

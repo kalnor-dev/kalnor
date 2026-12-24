@@ -163,7 +163,7 @@ impl fmt::Display for Grund {
             Grund::Beendet => f.write_str("beendet"),
             Grund::Timeout => f.write_str("timeout"),
             Grund::Abgebrochen => f.write_str("abgebrochen"),
-            Grund::Fehler(text) => write!(f, "fehler: {text}"),
+            Grund::Fehler(text) => write!(f, "error: {text}"),
         }
     }
 }

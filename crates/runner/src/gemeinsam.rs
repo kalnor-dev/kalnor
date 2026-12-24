@@ -751,7 +751,7 @@ where
     let (mut beendet, offene) = {
         let mut mapper = match mapper.lock() {
             Ok(mapper) => mapper,
-            Err(_) => return schliesse_fehler(lauf, spez, lease, "mapper verriegelt"),
+            Err(_) => return schliesse_fehler(lauf, spez, lease, "mapper lock poisoned"),
         };
         let ergebnis = mapper.abschluss(&abschluss);
         let aktionen = mapper.live_aktionen();
@@ -765,7 +765,7 @@ where
     for payload in offene {
         if let Err(fehler) = lauf.anhaengen(&spez.run_id, &neues_ereignis(&spez.actor_id, payload))
         {
-            return schliesse_fehler(lauf, spez, lease, &format!("abschluss: {fehler}"));
+            return schliesse_fehler(lauf, spez, lease, &format!("finalize: {fehler}"));
         }
     }
 
@@ -819,7 +819,7 @@ fn seitenstrom_einlesen<L: LaufSpeicher + ?Sized>(
                     SeitenEreignis::Angefragt(_) | SeitenEreignis::Entschieden(_)
                 ) && std::env::var_os("KALNOR_TEST_PERSIST_FAIL").is_some()
                 {
-                    return Err("Ledger nicht beschreibbar (Testhaken)".to_owned());
+                    return Err("Ledger not writable (test hook)".to_owned());
                 }
                 let (payload, nach) = match anfrage.ereignis.clone() {
                     SeitenEreignis::Aufruf(a) => (Payload::ToolCall(a), ""),
@@ -833,7 +833,7 @@ fn seitenstrom_einlesen<L: LaufSpeicher + ?Sized>(
                     }
                     SeitenEreignis::Entschieden(e) => {
                         if !offen.remove(&e.approval_id) {
-                            return Err("keine offene Anfrage zu dieser Freigabe".to_owned());
+                            return Err("No open request for this approval".to_owned());
                         }
                         let nach = if offen.is_empty() {
                             "running"
@@ -848,7 +848,7 @@ fn seitenstrom_einlesen<L: LaufSpeicher + ?Sized>(
             // Nur Persistenzfehler machen den Lauf zum Fehler; eine unpassende Entscheidung
             // (ohne offene Anfrage) wird lediglich nicht quittiert.
             if let Err(text) = &ergebnis
-                && !text.starts_with("keine offene Anfrage")
+                && !text.starts_with("No open request")
                 && let Ok(mut f) = fehler.lock()
             {
                 f.get_or_insert(format!("broker_ereignis: {text}"));
@@ -902,7 +902,7 @@ fn seiten_ereignis_anhaengen<L: LaufSpeicher + ?Sized>(
             Err(_) => std::thread::sleep(Duration::from_millis(20)),
         }
     }
-    Err("Uebergang nach mehreren Versuchen nicht moeglich".to_owned())
+    Err("Transition failed after multiple attempts".to_owned())
 }
 
 #[cfg(target_os = "linux")]
@@ -1126,7 +1126,7 @@ impl<L: LaufSpeicher + ?Sized, M: StromAbbilder> AbbilderZiel<L, M> {
             if let Err(fehler) = self.lauf.anhaengen(&self.run_id, &ereignis) {
                 self.abbruch.ausloesen();
                 if let Ok(mut wert) = self.anhaeng_fehler.lock() {
-                    wert.get_or_insert_with(|| format!("ereignisse: {fehler}"));
+                    wert.get_or_insert_with(|| format!("events: {fehler}"));
                 }
                 return;
             }

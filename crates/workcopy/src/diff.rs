@@ -177,7 +177,7 @@ pub fn anwenden_geprueft(
 
     for hunk in hunks {
         if hunk.alt_start == 0 {
-            return Err(format!("Hunk {} hat ungültige Startzeile 0", hunk.index));
+            return Err(format!("Hunk {} has invalid start line 0", hunk.index));
         }
         let erwartet: Vec<&str> = hunk
             .zeilen
@@ -187,19 +187,19 @@ pub fn anwenden_geprueft(
             .collect();
         let start = hunk.alt_start - 1;
         let Some(ende) = start.checked_add(erwartet.len()) else {
-            return Err(format!("Hunk {} überschreitet Zeilengrenze", hunk.index));
+            return Err(format!("Hunk {} exceeds line limit", hunk.index));
         };
         if let Some((vorher_ende, war_leer)) = letztes
             && (start < vorher_ende || (start == vorher_ende && war_leer && erwartet.is_empty()))
         {
             return Err(format!(
-                "Hunk {} überlappt oder ist nicht aufsteigend sortiert",
+                "Hunk {} overlaps or is not sorted in ascending order",
                 hunk.index
             ));
         }
         if ende > alt_zeilen.len() {
             return Err(format!(
-                "Hunk {} passt nicht zur Datei (Zeilen {}..{} außerhalb von {} Zeilen)",
+                "Hunk {} does not match file (lines {}..{} out of {} lines)",
                 hunk.index,
                 hunk.alt_start,
                 ende,
@@ -208,7 +208,7 @@ pub fn anwenden_geprueft(
         }
         if alt_zeilen[start..ende] != erwartet[..] {
             return Err(format!(
-                "Kontext von Hunk {} weicht vom aktuellen Dateiinhalt ab",
+                "Context of hunk {} differs from current file content",
                 hunk.index
             ));
         }

@@ -30,16 +30,16 @@ use crate::meta::Meta;
 /// Frist fuer die Git-Aufrufe.
 const GIT_FRIST: Duration = Duration::from_secs(60);
 
-const GRUND_SYMLINK: &str = "Symlinks werden nicht übernommen";
-const GRUND_SYMLINK_WEG: &str = "Im echten Ordner liegt ein Symlink auf dem Weg";
-const GRUND_SYMLINK_ZIEL: &str = "Im echten Ordner liegt an dieser Stelle ein Symlink";
-const GRUND_GIT: &str = "Pfad enthält einen .git-Bestandteil";
-const GRUND_GIT_UNTEN: &str = "Darunter liegt ein .git";
-const GRUND_IGNORIERT_UNTEN: &str = "Darunter liegt ein ignorierter Pfad";
-const GRUND_GESPERRT_UNTEN: &str = "Darunter liegt ein gesperrter Eintrag";
-const GRUND_UTF8: &str = "Name ist kein gültiges UTF-8";
-const GRUND_SONDER: &str = "Sonderdatei (FIFO, Socket oder Gerät)";
-const GRUND_GROSS: &str = "Datei ist größer als 1 GiB";
+const GRUND_SYMLINK: &str = "Symlinks are not applied";
+const GRUND_SYMLINK_WEG: &str = "A symlink exists along the path in the real directory";
+const GRUND_SYMLINK_ZIEL: &str = "A symlink exists at this location in the real directory";
+const GRUND_GIT: &str = "Path contains a .git component";
+const GRUND_GIT_UNTEN: &str = "Contains a .git entry underneath";
+const GRUND_IGNORIERT_UNTEN: &str = "Contains an ignored path underneath";
+const GRUND_GESPERRT_UNTEN: &str = "Contains a locked entry underneath";
+const GRUND_UTF8: &str = "Name is not valid UTF-8";
+const GRUND_SONDER: &str = "Special file (FIFO, socket, or device)";
+const GRUND_GROSS: &str = "File is larger than 1 GiB";
 
 /// Opaker Ordner in `oben`.
 #[derive(Debug, Clone)]
@@ -233,7 +233,7 @@ impl Lauf<'_> {
     ) -> Result<(), ArbeitskopieFehler> {
         if tiefe > MAX_TIEFE {
             return Err(ArbeitskopieFehler::Grenze(format!(
-                "Verzeichnistiefe über {MAX_TIEFE} Ebenen"
+                "Directory depth exceeds {MAX_TIEFE} levels"
             )));
         }
         let opak = ist_opaque(oben);
@@ -604,7 +604,7 @@ impl Lauf<'_> {
     ) -> Result<(), ArbeitskopieFehler> {
         if tiefe > MAX_TIEFE {
             return Err(ArbeitskopieFehler::Grenze(format!(
-                "Verzeichnistiefe über {MAX_TIEFE} Ebenen"
+                "Directory depth exceeds {MAX_TIEFE} levels"
             )));
         }
         let eigener = fstat(dir).map_err(io_fehler)?;
@@ -716,7 +716,7 @@ pub(crate) fn im_arbeitsbaum(basis: &Path) -> Result<bool, ArbeitskopieFehler> {
             // `.git` im Weg, ist das ein Fehler und kein "nichts ignoriert".
             if basis.ancestors().any(sieht_nach_git_aus) {
                 Err(ArbeitskopieFehler::GitPruefung(format!(
-                    "git rev-parse endete mit {}",
+                    "git rev-parse exited with {}",
                     ausgabe.status
                 )))
             } else {
@@ -753,7 +753,7 @@ pub(crate) fn git_ignorierte(
     let (Some(mut eingabe), Some(mut ausgabe)) = (kind.stdin.take(), kind.stdout.take()) else {
         let _ = kind.kill();
         let _ = kind.wait();
-        return Err(fehler("keine Pipes zu git".to_owned()));
+        return Err(fehler("No pipes to git".to_owned()));
     };
     // Schreiben und Lesen laufen parallel, sonst blockiert git bei grosser Ausgabe.
     let schreiber = std::thread::spawn(move || -> std::io::Result<()> {
@@ -782,17 +782,17 @@ pub(crate) fn git_ignorierte(
         Err(_) => {
             let _ = kind.kill();
             let _ = kind.wait();
-            return Err(fehler("Zeitüberschreitung".to_owned()));
+            return Err(fehler("Timeout".to_owned()));
         }
     };
     let status = kind.wait().map_err(|e| fehler(e.to_string()))?;
     if !matches!(status.code(), Some(0 | 1)) {
-        return Err(fehler(format!("git check-ignore endete mit {status}")));
+        return Err(fehler(format!("git check-ignore exited with {status}")));
     }
     match schreiber.join() {
         Ok(Ok(())) => {}
         Ok(Err(e)) => return Err(fehler(e.to_string())),
-        Err(_) => return Err(fehler("Schreiber-Thread abgestürzt".to_owned())),
+        Err(_) => return Err(fehler("Writer thread panicked".to_owned())),
     }
     let mut treffer = BTreeSet::new();
     for teil in puffer.split(|byte| *byte == 0) {

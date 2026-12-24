@@ -30,7 +30,7 @@ const POLL_INTERVALL: Duration = Duration::from_millis(20);
 const RECOVERY_FRIST: Duration = Duration::from_secs(5);
 const MAX_REST_PROZESSE: usize = 16;
 /// Fehlertext, wenn das Kind vor dem vollstaendigen Beitritt-Handschlag endet.
-const KIND_ENDETE_VOR_BEITRITT: &str = "Kind endete vor dem Beitritt";
+const KIND_ENDETE_VOR_BEITRITT: &str = "Child exited before joining cgroup";
 
 /// Supervisor, der einen Lauf in einer eigenen cgroup ueberwacht.
 pub struct Supervisor {
@@ -60,7 +60,7 @@ impl Supervisor {
     ) -> Result<Abschlussergebnis, SupervisorFehler> {
         if self.konfiguration.max_zeilenlaenge == 0 {
             return Err(SupervisorFehler::Konfiguration(
-                "max_zeilenlaenge muss groesser als 0 sein".to_owned(),
+                "max_zeilenlaenge must be greater than 0".to_owned(),
             ));
         }
 
@@ -374,7 +374,8 @@ impl Supervisor {
             let _ = pump_stdout.join();
             let _ = pump_stderr.join();
         } else {
-            ausgabe_detail.get_or_insert_with(|| "Ausgabe blieb nach Prozessende offen".to_owned());
+            ausgabe_detail
+                .get_or_insert_with(|| "Output remained open after process exit".to_owned());
             // Erst nach abgelaufener Nachlauffrist geben die Pumpen die
             // Zustellung auf; vorher darf keine Zeile verworfen werden.
             ausgabe_abbrechen.store(true, Ordering::Relaxed);
@@ -401,7 +402,7 @@ impl Supervisor {
         let aufraeumung = cgroup.aufraeumen(self.konfiguration.kill_frist, true);
         let mut text = grund.to_owned();
         if let Some(fehler) = &aufraeumung.fehler {
-            text.push_str(&format!("; Aufraeumen: {fehler}"));
+            text.push_str(&format!("; cleanup: {fehler}"));
         }
         if !aufraeumung.entfernt {
             text.push_str("; cgroup blieb bestehen");
@@ -512,8 +513,9 @@ impl Supervisor {
                 }
                 let beginn = *nachlauf_beginn.get_or_insert_with(Instant::now);
                 if beginn.elapsed() >= self.konfiguration.ausgabe_nachlauf_frist {
-                    ausgabe_detail
-                        .get_or_insert_with(|| "Ausgabe blieb nach Prozessende offen".to_owned());
+                    ausgabe_detail.get_or_insert_with(|| {
+                        "Output remained open after process exit".to_owned()
+                    });
                     ausgabe_abbrechen.store(true, Ordering::Relaxed);
                     break;
                 }
@@ -682,7 +684,7 @@ fn warte_auf_handschlag(
     while gelesen < TRAMPOLIN_HANDSCHLAG.len() {
         let rest = ende.saturating_duration_since(Instant::now());
         if rest.is_zero() {
-            return Err("Frist fuer den cgroup-Beitritt abgelaufen");
+            return Err("Timeout waiting for cgroup join");
         }
         let revents = {
             let mut pollfds = [PollFd::new(&*stdout, PollFlags::IN)];
@@ -695,7 +697,7 @@ fn warte_auf_handschlag(
                 // Ein Signal unterbricht poll (EINTR); das ist kein Fehler des
                 // Kindes, sondern verlangt einen neuen Versuch.
                 Err(rustix::io::Errno::INTR) => continue,
-                Err(_) => return Err("Beitritt-Handschlag fehlgeschlagen"),
+                Err(_) => return Err("Cgroup join handshake failed"),
             }
         };
         if revents.intersects(PollFlags::IN) {
@@ -707,7 +709,7 @@ fn warte_auf_handschlag(
                 Err(_) => return Err(KIND_ENDETE_VOR_BEITRITT),
             }
             if byte[0] != TRAMPOLIN_HANDSCHLAG[gelesen] {
-                return Err("unerwartete Ausgabe vor dem Beitritt");
+                return Err("Unexpected output before cgroup join");
             }
             gelesen += 1;
         } else if revents.intersects(PollFlags::HUP | PollFlags::ERR | PollFlags::NVAL) {
@@ -1297,7 +1299,7 @@ fn pumpe<R: Read + Send + 'static>(
                 if let Some(roh) = rohstrom.as_mut()
                     && let Err(fehler) = roh.schreiben(&puffer[..anzahl])
                 {
-                    status.merke_fehler(format!("Rohstrom {kanal}: {fehler}"));
+                    status.merke_fehler(format!("Raw stream {kanal}: {fehler}"));
                     rohstrom = None;
                 }
                 if verworfen {
@@ -1321,7 +1323,7 @@ fn pumpe<R: Read + Send + 'static>(
                 }
             }
             Err(fehler) => {
-                status.merke_fehler(format!("{kanal} lesen: {fehler}"));
+                status.merke_fehler(format!("Read {kanal}: {fehler}"));
                 break;
             }
         }
@@ -1341,12 +1343,12 @@ fn pumpe<R: Read + Send + 'static>(
         });
     }
     if verworfen {
-        status.merke_fehler(format!("{kanal}: Zeilen nicht an das Ziel zugestellt"));
+        status.merke_fehler(format!("{kanal}: lines not delivered to target"));
     }
     if let Some(rohstrom) = rohstrom
         && let Err(fehler) = rohstrom.abschliessen()
     {
-        status.merke_fehler(format!("Rohstrom {kanal} abschliessen: {fehler}"));
+        status.merke_fehler(format!("Close raw stream {kanal}: {fehler}"));
     }
     status.kanal_fertig(kanal);
 }

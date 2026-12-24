@@ -78,7 +78,7 @@ pub fn meta_laden(pfad: &Path) -> Result<Meta, ArbeitskopieFehler> {
     let meta: Meta = serde_json::from_str(&text)?;
     if meta.version != META_VERSION {
         return Err(ArbeitskopieFehler::Bedienung(format!(
-            "meta.json hat Version {}, erwartet {}",
+            "meta.json has version {}, expected {}",
             meta.version, META_VERSION
         )));
     }
@@ -94,9 +94,9 @@ pub fn meta_laden(pfad: &Path) -> Result<Meta, ArbeitskopieFehler> {
 /// [`ArbeitskopieFehler::Io`] bei Datei- oder Umbenennungsfehlern.
 #[cfg(target_os = "linux")]
 pub fn meta_schreiben(pfad: &Path, meta: &Meta) -> Result<(), ArbeitskopieFehler> {
-    let ordner = pfad
-        .parent()
-        .ok_or_else(|| ArbeitskopieFehler::Bedienung("meta.json ohne Elternordner".to_owned()))?;
+    let ordner = pfad.parent().ok_or_else(|| {
+        ArbeitskopieFehler::Bedienung("meta.json has no parent directory".to_owned())
+    })?;
     let tmp: PathBuf = ordner.join(".meta.json.tmp");
     let text = serde_json::to_string(meta)?;
     {

@@ -477,7 +477,7 @@ fn unbekannter_hunk_index_binaer_neu_und_geloescht_hunk_abgelehnt() {
         u.ak.uebernehmen_auswahl(false, None, &unbekannt)
             .unwrap_err();
     assert!(
-        matches!(&err, ArbeitskopieFehler::Bedienung(m) if m.contains("unbekannter Hunk-Index")),
+        matches!(&err, ArbeitskopieFehler::Bedienung(m) if m.contains("Unknown hunk index")),
         "{err:?}"
     );
 
@@ -490,7 +490,7 @@ fn unbekannter_hunk_index_binaer_neu_und_geloescht_hunk_abgelehnt() {
         u.ak.uebernehmen_auswahl(false, None, &binaer_hunk)
             .unwrap_err();
     assert!(
-        matches!(&err_bin, ArbeitskopieFehler::Bedienung(m) if m.contains("Binärdateien")),
+        matches!(&err_bin, ArbeitskopieFehler::Bedienung(m) if m.contains("binary files")),
         "{err_bin:?}"
     );
     let binaer_datei = UebernahmeAuswahl {
@@ -513,7 +513,7 @@ fn unbekannter_hunk_index_binaer_neu_und_geloescht_hunk_abgelehnt() {
         u.ak.uebernehmen_auswahl(false, None, &neu_hunk)
             .unwrap_err();
     assert!(
-        matches!(&err_neu, ArbeitskopieFehler::Bedienung(m) if m.contains("neue Dateien")),
+        matches!(&err_neu, ArbeitskopieFehler::Bedienung(m) if m.contains("new files")),
         "{err_neu:?}"
     );
 
@@ -526,7 +526,7 @@ fn unbekannter_hunk_index_binaer_neu_und_geloescht_hunk_abgelehnt() {
         u.ak.uebernehmen_auswahl(false, None, &weg_hunk)
             .unwrap_err();
     assert!(
-        matches!(&err_weg, ArbeitskopieFehler::Bedienung(m) if m.contains("gelöschte Dateien")),
+        matches!(&err_weg, ArbeitskopieFehler::Bedienung(m) if m.contains("deleted files")),
         "{err_weg:?}"
     );
 }

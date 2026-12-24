@@ -74,7 +74,7 @@ fn laufen(argumente: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         Some("supervisor") => supervisor(argumente),
         Some("supervisor_env") => supervisor_env(argumente),
         _ => {
-            eprintln!("unbekannter Modus");
+            eprintln!("unknown mode");
             std::process::exit(2);
         }
     }
@@ -205,7 +205,7 @@ fn starte_enkel_ignoriert_term() -> io::Result<u32> {
         io::BufReader::new(stdout).read_line(&mut quittung)?;
     }
     if quittung.trim_end() != "bereit" {
-        return Err(io::Error::other("Enkel quittierte trap nicht"));
+        return Err(io::Error::other("grandchild did not acknowledge trap"));
     }
     Ok(pid)
 }
@@ -315,7 +315,7 @@ fn neue_run_id() -> RunId {
     match RunId::neu() {
         Ok(id) => id,
         Err(fehler) => {
-            eprintln!("RunId erzeugen: {fehler}");
+            eprintln!("generate RunId: {fehler}");
             std::process::exit(1);
         }
     }

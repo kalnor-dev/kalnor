@@ -53,17 +53,17 @@ enum Aufgeloest {
 pub(crate) fn relative_komponenten(relativ: &Path) -> Result<Vec<OsString>, ArbeitskopieFehler> {
     if relativ.as_os_str().is_empty() {
         return Err(ArbeitskopieFehler::Bedienung(
-            "leerer relativer Pfad".to_owned(),
+            "Empty relative path".to_owned(),
         ));
     }
     if relativ.is_absolute() {
         return Err(ArbeitskopieFehler::Bedienung(
-            "Pfad darf nicht absolut sein".to_owned(),
+            "Path must not be absolute".to_owned(),
         ));
     }
     if relativ.as_os_str().as_encoded_bytes().contains(&0) {
         return Err(ArbeitskopieFehler::Bedienung(
-            "Pfad enthält ein NUL-Zeichen".to_owned(),
+            "Path contains a NUL byte".to_owned(),
         ));
     }
     let mut teile = Vec::new();
@@ -73,19 +73,19 @@ pub(crate) fn relative_komponenten(relativ: &Path) -> Result<Vec<OsString>, Arbe
             std::path::Component::CurDir => {}
             std::path::Component::ParentDir => {
                 return Err(ArbeitskopieFehler::Bedienung(
-                    "Pfad darf kein .. enthalten".to_owned(),
+                    "Path must not contain ..".to_owned(),
                 ));
             }
             std::path::Component::RootDir | std::path::Component::Prefix(_) => {
                 return Err(ArbeitskopieFehler::Bedienung(
-                    "Pfad darf nicht absolut sein".to_owned(),
+                    "Path must not be absolute".to_owned(),
                 ));
             }
         }
     }
     if teile.is_empty() {
         return Err(ArbeitskopieFehler::Bedienung(
-            "leerer relativer Pfad".to_owned(),
+            "Empty relative path".to_owned(),
         ));
     }
     Ok(teile)
@@ -103,7 +103,7 @@ pub(crate) fn relative_pfad(relativ: &Path) -> Result<String, ArbeitskopieFehler
             Some(teil) => text.push_str(teil),
             None => {
                 return Err(ArbeitskopieFehler::Bedienung(
-                    "Pfad ist kein gültiges UTF-8".to_owned(),
+                    "Path is not valid UTF-8".to_owned(),
                 ));
             }
         }

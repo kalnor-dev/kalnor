@@ -211,11 +211,11 @@ pub(crate) fn sichern(
 ) -> Result<Sicherung, ArbeitskopieFehler> {
     rueck_ordner_loeschen(wurzel)?;
     if anzuwenden.is_empty() {
-        return Ok(Sicherung::Unmoeglich("nichts übernommen".to_owned()));
+        return Ok(Sicherung::Unmoeglich("Nothing applied".to_owned()));
     }
     if anzuwenden.len() > MAX_RUECK_DATEIEN {
         return Ok(Sicherung::Unmoeglich(format!(
-            "mehr als {MAX_RUECK_DATEIEN} Dateien"
+            "More than {MAX_RUECK_DATEIEN} files"
         )));
     }
     if let Some(eintrag) = anzuwenden
@@ -223,7 +223,7 @@ pub(crate) fn sichern(
         .find(|e| e.typ != Typ::Datei || e.dateien.is_some())
     {
         return Ok(Sicherung::Unmoeglich(format!(
-            "{} ist ein Ordner (Ordner werden nicht gesichert)",
+            "{} is a directory (directories are not backed up)",
             eintrag.pfad
         )));
     }
@@ -247,7 +247,7 @@ pub(crate) fn sichern(
                 let st = fstat(&fd).map_err(io_fehler)?;
                 if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
                     return Ok(Sicherung::Unmoeglich(format!(
-                        "{} ist im echten Ordner keine reguläre Datei",
+                        "{} is not a regular file in the real directory",
                         eintrag.pfad
                     )));
                 }
@@ -298,7 +298,7 @@ pub(crate) fn sichern(
         Err(fehler) => {
             let _ = loesche_ordner(&ordner);
             Ok(Sicherung::Unmoeglich(format!(
-                "Vorzustand nicht sicherbar: {fehler}"
+                "Cannot back up previous state: {fehler}"
             )))
         }
     }
@@ -475,7 +475,7 @@ fn vorzustand_laden<'a>(
     for (nr, e) in journal.eintraege.iter().enumerate() {
         let defekt = || {
             ArbeitskopieFehler::KeinRueckgaengig(format!(
-                "Sicherung von {} ist beschädigt; sie bleibt aufbewahrt",
+                "Backup of {} is corrupted; keeping it preserved",
                 e.pfad
             ))
         };
@@ -556,7 +556,7 @@ fn phase_a_nach_oben(
                 ArbeitskopieFehler::RueckgaengigKonflikte(p)
             }
             andere => ArbeitskopieFehler::KeinRueckgaengig(format!(
-                "die Änderungen lassen sich nicht in die Arbeitskopie zurücklegen: {andere}"
+                "Cannot restore changes to workcopy: {andere}"
             )),
         });
     }
@@ -652,12 +652,12 @@ pub(crate) fn uebernahme_rueckgaengig(
     let _wache = ak.sperren()?;
     let wurzel = ak.wurzel().to_path_buf();
     let text = fs::read_to_string(journal_pfad(&wurzel)).map_err(|_| {
-        ArbeitskopieFehler::KeinRueckgaengig("die Übernahme ist nicht gesichert".to_owned())
+        ArbeitskopieFehler::KeinRueckgaengig("The apply is not backed up".to_owned())
     })?;
     let journal: Journal = serde_json::from_str(&text)?;
     if journal.version != 1 || Path::new(&journal.basis) != ak.basis() {
         return Err(ArbeitskopieFehler::KeinRueckgaengig(
-            "Aufbewahrung gehört nicht zu diesem Arbeitsordner".to_owned(),
+            "Backup does not belong to this working directory".to_owned(),
         ));
     }
     let oben = oeffne_wurzel(ak.oben(), true)?;
@@ -671,12 +671,12 @@ pub(crate) fn uebernahme_rueckgaengig(
             && oben_stand_hash(&roh)? != *erwartet
         {
             return Err(ArbeitskopieFehler::KeinRueckgaengig(
-                "in der Arbeitskopie liegen inzwischen neue Änderungen".to_owned(),
+                "New changes now exist in the workcopy".to_owned(),
             ));
         }
     } else if roh.eintraege.iter().any(|e| !e.ignoriert && !e.gesperrt) {
         return Err(ArbeitskopieFehler::KeinRueckgaengig(
-            "in der Arbeitskopie liegen inzwischen neue Änderungen".to_owned(),
+            "New changes now exist in the workcopy".to_owned(),
         ));
     }
 
@@ -727,14 +727,13 @@ pub(crate) fn verwerfen_rueckgaengig(ak: &Arbeitskopie) -> Result<usize, Arbeits
     let aufbewahrt = ordner.join("oben");
     if !aufbewahrt.is_dir() {
         return Err(ArbeitskopieFehler::KeinRueckgaengig(
-            "es ist nichts Verworfenes aufbewahrt".to_owned(),
+            "No discarded changes are preserved".to_owned(),
         ));
     }
     let leer = fs::read_dir(ak.oben()).map_err(io)?.next().is_none();
     if !leer {
         return Err(ArbeitskopieFehler::KeinRueckgaengig(
-            "in der Arbeitskopie liegen inzwischen neue Änderungen; die verworfenen bleiben aufbewahrt"
-                .to_owned(),
+            "New changes now exist in the workcopy; discarded changes remain preserved".to_owned(),
         ));
     }
     let anzahl = fs::read_to_string(ordner.join("info.json"))

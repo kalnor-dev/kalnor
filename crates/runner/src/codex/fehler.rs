@@ -36,36 +36,36 @@ pub enum CodexFehler {
 impl fmt::Display for CodexFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CodexFehler::LeererPrompt => write!(f, "Codex-Adapter: Prompt ist leer"),
+            CodexFehler::LeererPrompt => write!(f, "Codex adapter: prompt is empty"),
             CodexFehler::PromptBeginntMitBindestrich => {
-                write!(f, "Codex-Adapter: Prompt darf nicht mit '-' beginnen")
+                write!(f, "Codex adapter: prompt must not start with '-'")
             }
             CodexFehler::WertBeginntMitBindestrich(name) => {
-                write!(f, "Codex-Adapter: Wert {name} darf nicht mit '-' beginnen")
+                write!(f, "Codex adapter: value {name} must not start with '-'")
             }
             CodexFehler::ArbeitsverzeichnisNichtAbsolut(pfad) => {
                 write!(
                     f,
-                    "Codex-Adapter: Arbeitsverzeichnis ist nicht absolut: {pfad}"
+                    "Codex adapter: working directory is not absolute: {pfad}"
                 )
             }
             CodexFehler::PfadUngueltig(pfad) => {
-                write!(f, "Codex-Adapter: Pfad der Rechte-Tabelle ungültig: {pfad}")
+                write!(f, "Codex adapter: invalid permission table path: {pfad}")
             }
             CodexFehler::HuelleUnpassend => write!(
                 f,
-                "Codex-Adapter: Huelle traegt die Codex-Argumente nicht unveraendert"
+                "Codex adapter: wrapper does not pass Codex arguments unchanged"
             ),
             CodexFehler::AboPolicy(text) => {
-                write!(f, "Codex-Adapter: Abo-Policy verletzt ({text})")
+                write!(f, "Codex adapter: subscription policy violated ({text})")
             }
             CodexFehler::Zustand(fehler) => {
-                write!(f, "Codex-Adapter: Zustands-Speicher: {fehler}")
+                write!(f, "Codex adapter: state store: {fehler}")
             }
             CodexFehler::Lebenszyklus(fehler) => {
-                write!(f, "Codex-Adapter: Lebenszyklus: {fehler}")
+                write!(f, "Codex adapter: lifecycle: {fehler}")
             }
-            CodexFehler::Supervisor(fehler) => write!(f, "Codex-Adapter: Supervisor: {fehler}"),
+            CodexFehler::Supervisor(fehler) => write!(f, "Codex adapter: supervisor: {fehler}"),
         }
     }
 }

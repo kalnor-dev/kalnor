@@ -14,8 +14,8 @@ pub enum StatFehler {
 impl fmt::Display for StatFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            StatFehler::Io(fehler) => write!(f, "Prozessstatus lesen: {fehler}"),
-            StatFehler::Ungueltig => write!(f, "Prozessstatus hat ein ungueltiges Format"),
+            StatFehler::Io(fehler) => write!(f, "Read process status: {fehler}"),
+            StatFehler::Ungueltig => write!(f, "Process status has invalid format"),
         }
     }
 }
@@ -49,9 +49,9 @@ pub enum ProzessFehler {
 impl fmt::Display for ProzessFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ProzessFehler::Io(fehler) => write!(f, "Prozessoperation: {fehler}"),
-            ProzessFehler::Stat(fehler) => write!(f, "Prozessstatus: {fehler}"),
-            ProzessFehler::UngueltigePid => write!(f, "Ungueltige Prozess-ID"),
+            ProzessFehler::Io(fehler) => write!(f, "Process operation: {fehler}"),
+            ProzessFehler::Stat(fehler) => write!(f, "Process status: {fehler}"),
+            ProzessFehler::UngueltigePid => write!(f, "Invalid process ID"),
         }
     }
 }
@@ -102,24 +102,21 @@ impl fmt::Display for CgroupFehler {
         match self {
             CgroupFehler::Io(fehler) => write!(f, "cgroup: {fehler}"),
             CgroupFehler::EigeneCgroupFehlt => {
-                write!(
-                    f,
-                    "cgroup: eigene cgroup aus /proc/self/cgroup nicht lesbar"
-                )
+                write!(f, "cgroup: cannot read own cgroup from /proc/self/cgroup")
             }
             CgroupFehler::KeinCgroup2Dateisystem => {
-                write!(f, "cgroup: Wurzel ist kein cgroup-v2-Dateisystem")
+                write!(f, "cgroup: root is not a cgroup v2 filesystem")
             }
             CgroupFehler::WurzelNichtAbsolut => {
-                write!(f, "cgroup: Wurzel muss absolut sein")
+                write!(f, "cgroup: root must be absolute")
             }
             CgroupFehler::CgroupKillFehlt => {
-                write!(f, "cgroup: cgroup.kill ist nicht vorhanden")
+                write!(f, "cgroup: cgroup.kill is not available")
             }
             CgroupFehler::NichtBeschreibbar => {
-                write!(f, "cgroup: Lauf-cgroup ist nicht beschreibbar")
+                write!(f, "cgroup: run cgroup is not writable")
             }
-            CgroupFehler::UngueltigerInhalt(text) => write!(f, "cgroup ungueltig: {text}"),
+            CgroupFehler::UngueltigerInhalt(text) => write!(f, "Invalid cgroup: {text}"),
         }
     }
 }
@@ -151,8 +148,8 @@ pub enum PidDateiFehler {
 impl fmt::Display for PidDateiFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PidDateiFehler::Io(fehler) => write!(f, "PID-Datei: {fehler}"),
-            PidDateiFehler::Ungueltig(text) => write!(f, "PID-Datei ungueltig: {text}"),
+            PidDateiFehler::Io(fehler) => write!(f, "PID file: {fehler}"),
+            PidDateiFehler::Ungueltig(text) => write!(f, "Invalid PID file: {text}"),
         }
     }
 }
@@ -182,7 +179,7 @@ pub enum RohstromFehler {
 impl fmt::Display for RohstromFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RohstromFehler::Io(fehler) => write!(f, "Rohstrom: {fehler}"),
+            RohstromFehler::Io(fehler) => write!(f, "Raw stream: {fehler}"),
         }
     }
 }
@@ -227,14 +224,14 @@ impl fmt::Display for SupervisorFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             SupervisorFehler::Konfiguration(text) => write!(f, "Konfiguration: {text}"),
-            SupervisorFehler::Cgroup(fehler) => write!(f, "Lauf-cgroup: {fehler}"),
-            SupervisorFehler::KindStart(fehler) => write!(f, "Kind starten: {fehler}"),
-            SupervisorFehler::KindVerschwunden => write!(f, "Kind ist bereits verschwunden"),
+            SupervisorFehler::Cgroup(fehler) => write!(f, "Run cgroup: {fehler}"),
+            SupervisorFehler::KindStart(fehler) => write!(f, "Spawn child: {fehler}"),
+            SupervisorFehler::KindVerschwunden => write!(f, "Child process has already exited"),
             SupervisorFehler::KindBeitritt(text) => write!(f, "Kind-Beitritt: {text}"),
-            SupervisorFehler::Stat(fehler) => write!(f, "Prozessstatus: {fehler}"),
-            SupervisorFehler::Prozess(fehler) => write!(f, "Prozessoperation: {fehler}"),
-            SupervisorFehler::PidDatei(fehler) => write!(f, "PID-Datei schreiben: {fehler}"),
-            SupervisorFehler::Rohstrom(fehler) => write!(f, "Rohstrom oeffnen: {fehler}"),
+            SupervisorFehler::Stat(fehler) => write!(f, "Process status: {fehler}"),
+            SupervisorFehler::Prozess(fehler) => write!(f, "Process operation: {fehler}"),
+            SupervisorFehler::PidDatei(fehler) => write!(f, "Write PID file: {fehler}"),
+            SupervisorFehler::Rohstrom(fehler) => write!(f, "Open raw stream: {fehler}"),
         }
     }
 }
@@ -297,8 +294,8 @@ pub enum RecoveryFehler {
 impl fmt::Display for RecoveryFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RecoveryFehler::PidDatei(fehler) => write!(f, "PID-Datei: {fehler}"),
-            RecoveryFehler::Cgroup(fehler) => write!(f, "Lauf-cgroup: {fehler}"),
+            RecoveryFehler::PidDatei(fehler) => write!(f, "PID file: {fehler}"),
+            RecoveryFehler::Cgroup(fehler) => write!(f, "Run cgroup: {fehler}"),
         }
     }
 }

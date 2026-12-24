@@ -299,7 +299,7 @@ fn uebernehmen_von_ordnerloeschung_ist_nicht_rueckgaengig_machbar_und_meldet_gru
     // Der Ordner entstand nach der Arbeitskopie: als Konflikt gemeldet, bewusst ueberschrieben.
     let bericht = u.ak.uebernehmen(true).unwrap();
     assert!(!bericht.rueckgaengig_moeglich);
-    assert!(bericht.rueckgaengig_grund.unwrap().contains("Ordner"));
+    assert!(bericht.rueckgaengig_grund.unwrap().contains("directory"));
     assert!(!u.basis.join("ordner").exists());
     assert!(matches!(
         u.ak.uebernahme_rueckgaengig(),
