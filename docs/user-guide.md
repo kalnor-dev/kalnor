@@ -341,3 +341,17 @@ Your **knowledge repository** (e.g. `kalnor-wissen`) and any optional external *
   ```
   On Arch/Debian, `fish scripts/uninstall.fish` cleans up user services/files and then removes the system package (`sudo pacman -Rns kalnor` or `sudo apt purge kalnor`).
 - **macOS:** Move `/Applications/Kalnor.app` to Trash and optionally remove `~/.config/kalnor`, `~/Library/Application Support/Kalnor`, `~/Library/Application Support/kalnor`, and `~/Library/Caches/Kalnor` (or run `kalnor uninstall`).
+
+---
+
+## 15. Connectors, Side Modes, Context Doctor & Mobile PWA
+
+- **Plugin & Connector Bundles** (*Settings → Configuration*): Install curated bundles (GitHub, Cloudflare, Spotify, PostgreSQL Read-Only, Local Filesystem) or import your own JSON manifest (up to 64 KiB). Bundles combine MCP server templates (`${KEY}` placeholder enforcement and atomic staging), skills, active runtime rules (`rules/*.md`), and `https://`-validated secret/OAuth templates.
+- **MCP Elicitation:** When an MCP server requests structured input mid-tool-call, Kalnor pauses the tool-call timeout, surfaces an inline form card (`Accept` / `Decline` / `Cancel`), and lists the pending prompt under **Needs you**.
+- **Diff Line Click-to-Quote:** Click a line, `Shift+Click` a range (including expanded rows), or double-click in the diff viewer to quote `path:L12-L18` or the code snippet directly into the composer.
+- **Parallel `/btw` Side Chat & Drag & Drop Context:** Ask quick isolated side questions via `/btw` without blocking or cluttering the main conversation or Inbox. Drag another conversation from the sidebar into the composer to attach it (or its compact summary) as context (up to 5 conversations, `local_only` enforced).
+- **`/rubber-duck` & `/grill-me` Modes:** Run `/rubber-duck` for an independent second-model review of the plan and secret-filtered working-copy diff; run `/grill-me <topic>` to lock down open design decisions in a concise Q&A interview before editing files.
+- **Context & Cache Doctor:** Inspect per-run and per-conversation prompt cache hit rates from the ledger plus token shares for rules, skills, MCP tool schemas, and conversation history in the **Details** panel.
+- **Mobile PWA over LAN / Tailscale:** Start with `kalnor web --bind <LAN-or-Tailscale-IP> --allow-host <host>` (public IPs are rejected; `/manifest.webmanifest` remains auth-protected), generate a one-time mobile login link, and use the consolidated mobile bottom bar (`Chats`, `Inbox`, `Changes`, `Status`).
+- **Push-to-Talk Voice Input:** Click/hold the microphone button or press `Alt+Space` in the composer to dictate via local `whisper.cpp` (offline) or the browser Web Speech API fallback.
+- **Seasonal Composer Overlay** (*Settings → Interface → Seasonal effect*): Optional strict-CSP `<canvas>` overlay above the composer (`Auto`, `Off`, `Winter`, `New Year's Eve`). Respects `prefers-reduced-motion` and pauses when tabs are hidden.

@@ -422,6 +422,128 @@ pub(super) async fn btw_leeren(
     }
 }
 
+struct SideChatPrep {
+    root: String,
+    backend: Backend,
+    model: Option<String>,
+    prompt: String,
+    cwd: PathBuf,
+    local_only: bool,
+}
+
+fn prepare_btw_run(
+    daten: &Path,
+    run_id: &RunId,
+    req_backend: Option<&str>,
+    req_model: Option<&str>,
+    question: &str,
+) -> Result<SideChatPrep, (StatusCode, String)> {
+    let Some(ledger) = ledger_lesen(daten).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?
+    else {
+        return Err((StatusCode::NOT_FOUND, "Unknown run".to_owned()));
+    };
+    let (root, kette) = chain_root_fuer(&ledger, run_id).map_err(|e| (StatusCode::NOT_FOUND, e))?;
+    let local_only = verwaltung::ist_local_only(&ledger, daten, run_id)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_owned()))?;
+    let evs = ledger
+        .ereignisse(run_id)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let (meta_backend, meta_model, _meta_cwd) = lauf_meta(&evs);
+    let default_backend =
+        Backend::parsen(Some(externer_backend_name(&meta_backend))).unwrap_or(Backend::Claude);
+    let backend = match req_backend.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(b) => Backend::parsen(Some(b))
+            .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid input: backend".to_owned()))?,
+        None => default_backend,
+    };
+    if local_only && backend != Backend::Lokal {
+        return Err((
+            StatusCode::CONFLICT,
+            "Conversation is locked to local-only; side chat must also use a local backend"
+                .to_owned(),
+        ));
+    }
+    let model = req_model
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            (backend == default_backend)
+                .then(|| meta_model.bekannt().cloned())
+                .flatten()
+        });
+    let snapshot =
+        baue_gespraechskontext(&ledger, &kette, backend, model.as_deref()).unwrap_or_default();
+    let bounded = kuerzen_zeichen(&snapshot, 8_000);
+    let prompt = format!(
+        "[Side question (/btw) — answer briefly and directly without modifying files. \
+         This side chat is isolated from the main conversation.]\n\n\
+         {bounded}\n\n[Side question]\n{question}"
+    );
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "HOME not set".to_owned()))?;
+    let cwd = allgemein::wurzel(&home, daten)
+        .and_then(|w| allgemein::gespraech_anlegen(&w, &home, daten))
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(SideChatPrep {
+        root,
+        backend,
+        model,
+        prompt,
+        cwd,
+        local_only,
+    })
+}
+
+fn side_chat_plan(
+    backend: Backend,
+    cwd: PathBuf,
+    model: Option<String>,
+    prompt: String,
+    timeout_s: u64,
+    local_only: bool,
+) -> StartPlan {
+    StartPlan {
+        backend,
+        klasse: modelle::klasse_name(backend),
+        cwd,
+        modell: model,
+        zugriff: "none".to_owned(),
+        timeout_s: Some(timeout_s),
+        resume: None,
+        folgt_auf: None,
+        unterhaltung_fortsetzen: false,
+        prompt,
+        zugriff_im_audit: Some("none".to_owned()),
+        reasoning: None,
+        effort: None,
+        agent: None,
+        service_tier: None,
+        fallback_model: None,
+        max_budget_usd: None,
+        werkzeuge: werkzeuge::WerkzeugWahl::default(),
+        prompt_stdin: true,
+        anhaenge: Vec::new(),
+        bild_kennungen: Vec::new(),
+        worktree: false,
+        worktree_branch: None,
+        local_only,
+    }
+}
+
+fn side_chat_prep_error(err: Result<(StatusCode, String), tokio::task::JoinError>) -> Response {
+    match err {
+        Ok((StatusCode::CONFLICT, msg)) => json_fehler_code(
+            StatusCode::CONFLICT,
+            json!({ "code": "local_only_locked", "error": msg }),
+        ),
+        Ok((status, msg)) => json_fehler(status, msg),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
+    }
+}
+
 /// `POST /api/runs/{id}/btw`: asks a quick parallel side question without blocking or polluting the main run.
 pub(super) async fn btw_fragen(
     State(zustand): State<AppState>,
@@ -447,106 +569,30 @@ pub(super) async fn btw_fragen(
     let daten = zustand.daten.clone();
     let req_backend = form.backend.clone();
     let req_model = form.model.clone();
-    let question_for_prompt = question.clone();
+    let q_clone = question.clone();
     let prep = tokio::task::spawn_blocking(move || {
-        let Some(ledger) =
-            ledger_lesen(&daten).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?
-        else {
-            return Err((StatusCode::NOT_FOUND, "Unknown run".to_owned()));
-        };
-        let (root, kette) =
-            chain_root_fuer(&ledger, &run_id).map_err(|e| (StatusCode::NOT_FOUND, e))?;
-        let local_only = verwaltung::ist_local_only(&ledger, &daten, &run_id)
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_owned()))?;
-        let evs = ledger
-            .ereignisse(&run_id)
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        let (meta_backend, meta_model, _meta_cwd) = lauf_meta(&evs);
-        let default_backend =
-            Backend::parsen(Some(externer_backend_name(&meta_backend))).unwrap_or(Backend::Claude);
-        let backend = match req_backend
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(b) => Backend::parsen(Some(b))
-                .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid input: backend".to_owned()))?,
-            None => default_backend,
-        };
-        if local_only && backend != Backend::Lokal {
-            return Err((
-                StatusCode::CONFLICT,
-                "Conversation is locked to local-only; side chat must also use a local backend"
-                    .to_owned(),
-            ));
-        }
-        let model = req_model
-            .map(|m| m.trim().to_owned())
-            .filter(|m| !m.is_empty())
-            .or_else(|| {
-                if backend == default_backend {
-                    meta_model.bekannt().cloned()
-                } else {
-                    None
-                }
-            });
-        let snapshot =
-            baue_gespraechskontext(&ledger, &kette, backend, model.as_deref()).unwrap_or_default();
-        let bounded = kuerzen_zeichen(&snapshot, 8_000);
-        let prompt = format!(
-            "[Side question (/btw) — answer briefly and directly without modifying files. \
-             This side chat is isolated from the main conversation.]\n\n\
-             {bounded}\n\n[Side question]\n{question_for_prompt}"
-        );
-        let home = std::env::var_os("HOME")
-            .filter(|h| !h.is_empty())
-            .map(PathBuf::from)
-            .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "HOME not set".to_owned()))?;
-        let cwd = allgemein::wurzel(&home, &daten)
-            .and_then(|w| allgemein::gespraech_anlegen(&w, &home, &daten))
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
-        Ok((root, backend, model, prompt, cwd, local_only))
+        prepare_btw_run(
+            &daten,
+            &run_id,
+            req_backend.as_deref(),
+            req_model.as_deref(),
+            &q_clone,
+        )
     })
     .await;
-    let (root, backend, model, prompt, cwd, local_only) = match prep {
-        Ok(Ok(v)) => v,
-        Ok(Err((StatusCode::CONFLICT, msg))) => {
-            return json_fehler_code(
-                StatusCode::CONFLICT,
-                json!({ "code": "local_only_locked", "error": msg }),
-            );
-        }
-        Ok(Err((status, msg))) => return json_fehler(status, msg),
-        Err(_) => return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
-    };
-
-    let plan = StartPlan {
+    let SideChatPrep {
+        root,
         backend,
-        klasse: modelle::klasse_name(backend),
-        cwd,
-        modell: model.clone(),
-        zugriff: "none".to_owned(),
-        timeout_s: Some(120),
-        resume: None,
-        folgt_auf: None,
-        unterhaltung_fortsetzen: false,
+        model,
         prompt,
-        zugriff_im_audit: Some("none".to_owned()),
-        reasoning: None,
-        effort: None,
-        agent: None,
-        service_tier: None,
-        fallback_model: None,
-        max_budget_usd: None,
-        werkzeuge: werkzeuge::WerkzeugWahl::default(),
-        prompt_stdin: true,
-        anhaenge: Vec::new(),
-        bild_kennungen: Vec::new(),
-        worktree: false,
-        worktree_branch: None,
+        cwd,
         local_only,
+    } = match prep {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => return side_chat_prep_error(Ok(e)),
+        Err(e) => return side_chat_prep_error(Err(e)),
     };
-
+    let plan = side_chat_plan(backend, cwd, model.clone(), prompt, 120, local_only);
     let spawned_id = match starte_lauf_kind_intern(&zustand, plan, &pfad).await {
         Ok(rid) => rid,
         Err(resp) => return resp,
@@ -564,9 +610,8 @@ pub(super) async fn btw_fragen(
     };
     let daten_save = zustand.daten.clone();
     let root_save = root.clone();
-    let entry_save = entry.clone();
     let saved =
-        tokio::task::spawn_blocking(move || eintrag_speichern(&daten_save, &root_save, entry_save))
+        tokio::task::spawn_blocking(move || eintrag_speichern(&daten_save, &root_save, entry))
             .await;
     if !matches!(saved, Ok(Ok(()))) {
         return json_fehler(
@@ -628,6 +673,93 @@ pub(super) async fn rubber_duck_lesen(
     }
 }
 
+fn prepare_rubber_duck_run(
+    zustand: &AppState,
+    run_id: &RunId,
+    req_backend: Option<&str>,
+    req_model: Option<&str>,
+    focus: &str,
+    verfuegbare: &[Value],
+) -> Result<SideChatPrep, (StatusCode, String)> {
+    let daten = &zustand.daten;
+    let Some(ledger) = ledger_lesen(daten).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?
+    else {
+        return Err((StatusCode::NOT_FOUND, "Unknown run".to_owned()));
+    };
+    let (root, kette) = chain_root_fuer(&ledger, run_id).map_err(|e| (StatusCode::NOT_FOUND, e))?;
+    let local_only = verwaltung::ist_local_only(&ledger, daten, run_id)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_owned()))?;
+    let evs = ledger
+        .ereignisse(run_id)
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    let (meta_backend, meta_model, _meta_cwd) = lauf_meta(&evs);
+    let primaer_backend =
+        Backend::parsen(Some(externer_backend_name(&meta_backend))).unwrap_or(Backend::Claude);
+    let primaer_modell = meta_model.bekannt().map(String::as_str);
+    let (backend, model) = match req_backend.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(b) => {
+            let parsed = Backend::parsen(Some(b))
+                .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid input: backend".to_owned()))?;
+            if local_only && parsed != Backend::Lokal {
+                return Err((
+                    StatusCode::CONFLICT,
+                    "Conversation is locked to local-only; reviewer must be local".to_owned(),
+                ));
+            }
+            let m = req_model
+                .map(str::trim)
+                .filter(|x| !x.is_empty())
+                .map(str::to_owned);
+            (parsed, m)
+        }
+        None => {
+            waehle_unabhaengigen_reviewer(primaer_backend, primaer_modell, local_only, verfuegbare)
+                .unwrap_or(if local_only {
+                    (Backend::Lokal, None)
+                } else {
+                    (primaer_backend, None)
+                })
+        }
+    };
+    let snapshot =
+        baue_gespraechskontext(&ledger, &kette, backend, model.as_deref()).unwrap_or_default();
+    let bounded = kuerzen_zeichen(&snapshot, 12_000);
+    let diff_block = sammle_arbeitskopie_diff(zustand, &ledger, &kette)
+        .map(|d| format!("\n\n[Working Copy Diff Under Review]\n```diff\n{d}\n```"))
+        .unwrap_or_default();
+    let focus_block = if focus.is_empty() {
+        String::new()
+    } else {
+        format!("\nFocus area requested by user: {focus}\n")
+    };
+    let prompt = format!(
+        "[Rubber-Duck Independent Review]\n\
+         You are an independent second reviewer evaluating another model's plan/work.\n\
+         Your job is to find blind spots, fragile assumptions, edge cases, security/data-loss risks, \
+         and missing tests. Be concise, direct, and concrete. Do not rubber-stamp.{focus_block}\n\
+         Output structure:\n\
+         1. Critical blind spots & risks (ordered by severity)\n\
+         2. Edge cases & failure paths to test\n\
+         3. Concrete recommendations\n\n\
+         [Conversation & Plan Under Review]\n{bounded}{diff_block}"
+    );
+    let home = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "HOME not set".to_owned()))?;
+    let cwd = allgemein::wurzel(&home, daten)
+        .and_then(|w| allgemein::gespraech_anlegen(&w, &home, daten))
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(SideChatPrep {
+        root,
+        backend,
+        model,
+        prompt,
+        cwd,
+        local_only,
+    })
+}
+
 /// `POST /api/runs/{id}/rubber-duck`: launches an independent second-model review of the plan/diff.
 pub(super) async fn rubber_duck_starten(
     State(zustand): State<AppState>,
@@ -649,127 +781,33 @@ pub(super) async fn rubber_duck_starten(
     }
     let verfuegbare = modelle::backend_liste(&zustand.preise).await;
     let zustand_prep = zustand.clone();
-    let daten = zustand.daten.clone();
     let req_backend = form.backend.clone();
     let req_model = form.model.clone();
     let focus_clone = focus.clone();
     let prep = tokio::task::spawn_blocking(move || {
-        let Some(ledger) = ledger_lesen(&daten).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?
-        else {
-            return Err((StatusCode::NOT_FOUND, "Unknown run".to_owned()));
-        };
-        let (root, kette) = chain_root_fuer(&ledger, &run_id)
-            .map_err(|e| (StatusCode::NOT_FOUND, e))?;
-        let local_only = verwaltung::ist_local_only(&ledger, &daten, &run_id)
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_owned()))?;
-        let evs = ledger
-            .ereignisse(&run_id)
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-        let (meta_backend, meta_model, _meta_cwd) = lauf_meta(&evs);
-        let primaer_backend = Backend::parsen(Some(externer_backend_name(&meta_backend)))
-            .unwrap_or(Backend::Claude);
-        let primaer_modell = meta_model.bekannt().map(String::as_str);
-
-        let (backend, model) = match req_backend.as_deref().map(str::trim).filter(|s| !s.is_empty())
-        {
-            Some(b) => {
-                let parsed = Backend::parsen(Some(b))
-                    .map_err(|_| (StatusCode::BAD_REQUEST, "Invalid input: backend".to_owned()))?;
-                if local_only && parsed != Backend::Lokal {
-                    return Err((
-                        StatusCode::CONFLICT,
-                        "Conversation is locked to local-only; reviewer must be local".to_owned(),
-                    ));
-                }
-                let m = req_model
-                    .map(|x| x.trim().to_owned())
-                    .filter(|x| !x.is_empty());
-                (parsed, m)
-            }
-            None => waehle_unabhaengigen_reviewer(
-                primaer_backend,
-                primaer_modell,
-                local_only,
-                &verfuegbare,
-            )
-            .unwrap_or(if local_only {
-                (Backend::Lokal, None)
-            } else {
-                (primaer_backend, None)
-            }),
-        };
-
-        let snapshot = baue_gespraechskontext(&ledger, &kette, backend, model.as_deref())
-            .unwrap_or_default();
-        let bounded = kuerzen_zeichen(&snapshot, 12_000);
-        let diff_block = sammle_arbeitskopie_diff(&zustand_prep, &ledger, &kette)
-            .map(|d| format!("\n\n[Working Copy Diff Under Review]\n```diff\n{d}\n```"))
-            .unwrap_or_default();
-        let focus_block = if focus_clone.is_empty() {
-            String::new()
-        } else {
-            format!("\nFocus area requested by user: {focus_clone}\n")
-        };
-        let prompt = format!(
-            "[Rubber-Duck Independent Review]\n\
-             You are an independent second reviewer evaluating another model's plan/work.\n\
-             Your job is to find blind spots, fragile assumptions, edge cases, security/data-loss risks, \
-             and missing tests. Be concise, direct, and concrete. Do not rubber-stamp.{focus_block}\n\
-             Output structure:\n\
-             1. Critical blind spots & risks (ordered by severity)\n\
-             2. Edge cases & failure paths to test\n\
-             3. Concrete recommendations\n\n\
-             [Conversation & Plan Under Review]\n{bounded}{diff_block}"
-        );
-        let home = std::env::var_os("HOME")
-            .filter(|h| !h.is_empty())
-            .map(PathBuf::from)
-            .ok_or_else(|| (StatusCode::INTERNAL_SERVER_ERROR, "HOME not set".to_owned()))?;
-        let cwd = allgemein::wurzel(&home, &daten)
-            .and_then(|w| allgemein::gespraech_anlegen(&w, &home, &daten))
-            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
-        Ok((root, backend, model, prompt, cwd, local_only))
+        prepare_rubber_duck_run(
+            &zustand_prep,
+            &run_id,
+            req_backend.as_deref(),
+            req_model.as_deref(),
+            &focus_clone,
+            &verfuegbare,
+        )
     })
     .await;
-    let (root, backend, model, prompt, cwd, local_only) = match prep {
-        Ok(Ok(v)) => v,
-        Ok(Err((StatusCode::CONFLICT, msg))) => {
-            return json_fehler_code(
-                StatusCode::CONFLICT,
-                json!({ "code": "local_only_locked", "error": msg }),
-            );
-        }
-        Ok(Err((status, msg))) => return json_fehler(status, msg),
-        Err(_) => return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
-    };
-
-    let plan = StartPlan {
+    let SideChatPrep {
+        root,
         backend,
-        klasse: modelle::klasse_name(backend),
-        cwd,
-        modell: model.clone(),
-        zugriff: "none".to_owned(),
-        timeout_s: Some(180),
-        resume: None,
-        folgt_auf: None,
-        unterhaltung_fortsetzen: false,
+        model,
         prompt,
-        zugriff_im_audit: Some("none".to_owned()),
-        reasoning: None,
-        effort: None,
-        agent: None,
-        service_tier: None,
-        fallback_model: None,
-        max_budget_usd: None,
-        werkzeuge: werkzeuge::WerkzeugWahl::default(),
-        prompt_stdin: true,
-        anhaenge: Vec::new(),
-        bild_kennungen: Vec::new(),
-        worktree: false,
-        worktree_branch: None,
+        cwd,
         local_only,
+    } = match prep {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => return side_chat_prep_error(Ok(e)),
+        Err(e) => return side_chat_prep_error(Err(e)),
     };
-
+    let plan = side_chat_plan(backend, cwd, model.clone(), prompt, 180, local_only);
     let spawned_id = match starte_lauf_kind_intern(&zustand, plan, &pfad).await {
         Ok(rid) => rid,
         Err(resp) => return resp,
@@ -792,9 +830,8 @@ pub(super) async fn rubber_duck_starten(
     };
     let daten_save = zustand.daten.clone();
     let root_save = root.clone();
-    let entry_save = entry.clone();
     let saved =
-        tokio::task::spawn_blocking(move || eintrag_speichern(&daten_save, &root_save, entry_save))
+        tokio::task::spawn_blocking(move || eintrag_speichern(&daten_save, &root_save, entry))
             .await;
     if !matches!(saved, Ok(Ok(()))) {
         return json_fehler(

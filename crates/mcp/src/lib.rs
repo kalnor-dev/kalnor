@@ -246,138 +246,18 @@ impl Client {
         let stdin = kind.stdin.take().ok_or(Fehler::Beendet)?;
         let stdout = kind.stdout.take().ok_or(Fehler::Beendet)?;
         let stderr = kind.stderr.take().ok_or(Fehler::Beendet)?;
-        let diagnose = Arc::new(Mutex::new(Vec::new()));
-        let d = diagnose.clone();
-        thread::spawn(move || {
-            let mut r = stderr;
-            let mut b = [0; 1024];
-            while let Ok(n) = r.read(&mut b) {
-                if n == 0 {
-                    break;
-                }
-                if let Ok(mut v) = d.lock() {
-                    let frei = 4096_usize.saturating_sub(v.len());
-                    v.extend_from_slice(&b[..n.min(frei)]);
-                }
-            }
-        });
+        let diagnose = spawn_stderr_drain(stderr);
         let stdin = Arc::new(Mutex::new(Some(stdin)));
-        let writer_stdin = stdin.clone();
         let (tx, rx) = mpsc::sync_channel::<Auftrag>(1);
-        let handschlag = optionen.handschlag.clone();
-        let elicitation = optionen.elicitation.clone();
         let in_elicitation = Arc::new(AtomicBool::new(false));
-        let in_elc_reader = in_elicitation.clone();
-        thread::spawn(move || {
-            struct ElicitationGuard(Arc<AtomicBool>);
-            impl Drop for ElicitationGuard {
-                fn drop(&mut self) {
-                    self.0.store(false, Ordering::SeqCst);
-                }
-            }
-            let mut reader = BufReader::new(stdout);
-            if let Some(erwartet) = handschlag {
-                match lese_zeile(&mut reader) {
-                    Ok(zeile) if zeile == erwartet.as_bytes() => {}
-                    _ => return,
-                }
-            }
-            while let Ok(a) = rx.recv() {
-                let result = (|| {
-                    {
-                        let mut guard = writer_stdin.lock().map_err(|_| Fehler::Beendet)?;
-                        let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
-                        writer.write_all(a.text.as_bytes())?;
-                        writer.write_all(b"\n")?;
-                        writer.flush()?;
-                    }
-                    if !a.antwort {
-                        return Ok(None);
-                    }
-                    loop {
-                        let line = lese_zeile(&mut reader)?;
-                        let v: Value = serde_json::from_slice(&line)?;
-                        if let (Some(req_id), Some(method)) =
-                            (v.get("id"), v.get("method").and_then(Value::as_str))
-                        {
-                            let reply = if method == "elicitation/create" {
-                                match (&elicitation, v.get("params")) {
-                                    (Some(handler), Some(params)) => {
-                                        match serde_json::from_value::<ElicitationRequest>(
-                                            params.clone(),
-                                        ) {
-                                            Ok(req) => {
-                                                in_elc_reader.store(true, Ordering::SeqCst);
-                                                let _guard =
-                                                    ElicitationGuard(in_elc_reader.clone());
-                                                let resp = handler(&req);
-                                                drop(_guard);
-                                                json!({
-                                                    "jsonrpc": "2.0",
-                                                    "id": req_id,
-                                                    "result": resp,
-                                                })
-                                            }
-                                            Err(_) => json!({
-                                                "jsonrpc": "2.0",
-                                                "id": req_id,
-                                                "error": {
-                                                    "code": -32602,
-                                                    "message": "Invalid elicitation params",
-                                                },
-                                            }),
-                                        }
-                                    }
-                                    (None, _) => json!({
-                                        "jsonrpc": "2.0",
-                                        "id": req_id,
-                                        "result": ElicitationResponse::decline(),
-                                    }),
-                                    (_, None) => json!({
-                                        "jsonrpc": "2.0",
-                                        "id": req_id,
-                                        "error": {
-                                            "code": -32602,
-                                            "message": "Missing elicitation params",
-                                        },
-                                    }),
-                                }
-                            } else {
-                                json!({
-                                    "jsonrpc": "2.0",
-                                    "id": req_id,
-                                    "error": {
-                                        "code": -32601,
-                                        "message": "Method not found",
-                                    },
-                                })
-                            };
-                            let text = serde_json::to_string(&reply)?;
-                            if text.len() > NACHRICHT_MAX {
-                                return Err(Fehler::ZuGross);
-                            }
-                            let mut guard = writer_stdin.lock().map_err(|_| Fehler::Beendet)?;
-                            let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
-                            writer.write_all(text.as_bytes())?;
-                            writer.write_all(b"\n")?;
-                            writer.flush()?;
-                            continue;
-                        }
-                        if v.get("id").is_some() {
-                            return Ok(Some(v));
-                        }
-                        if v.get("method").is_none() {
-                            return Err(Fehler::Protokoll("message missing id or method".into()));
-                        }
-                    }
-                })();
-                let fehler = result.is_err();
-                let _ = a.kanal.send(result);
-                if fehler {
-                    break;
-                }
-            }
-        });
+        spawn_stdio_worker(
+            stdout,
+            stdin.clone(),
+            rx,
+            optionen.handschlag.clone(),
+            optionen.elicitation.clone(),
+            in_elicitation.clone(),
+        );
         Ok(Self {
             transport: Transport::Stdio {
                 kanal: Some(tx),
@@ -759,6 +639,146 @@ impl Drop for Client {
         self.beenden()
     }
 }
+fn spawn_stderr_drain(mut stderr: std::process::ChildStderr) -> Arc<Mutex<Vec<u8>>> {
+    let diagnose = Arc::new(Mutex::new(Vec::new()));
+    let d = diagnose.clone();
+    thread::spawn(move || {
+        let mut b = [0; 1024];
+        while let Ok(n) = stderr.read(&mut b) {
+            if n == 0 {
+                break;
+            }
+            if let Ok(mut v) = d.lock() {
+                let frei = 4096_usize.saturating_sub(v.len());
+                v.extend_from_slice(&b[..n.min(frei)]);
+            }
+        }
+    });
+    diagnose
+}
+
+struct ElicitationGuard(Arc<AtomicBool>);
+impl Drop for ElicitationGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+fn handle_stdio_server_request(
+    v: &Value,
+    req_id: &Value,
+    method: &str,
+    elicitation: Option<&ElicitationHandler>,
+    in_elicitation: &Arc<AtomicBool>,
+) -> Value {
+    if method != "elicitation/create" {
+        return json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": { "code": -32601, "message": "Method not found" },
+        });
+    }
+    match (elicitation, v.get("params")) {
+        (Some(handler), Some(params)) => {
+            match serde_json::from_value::<ElicitationRequest>(params.clone()) {
+                Ok(req) => {
+                    in_elicitation.store(true, Ordering::SeqCst);
+                    let _guard = ElicitationGuard(in_elicitation.clone());
+                    let resp = handler(&req);
+                    drop(_guard);
+                    json!({ "jsonrpc": "2.0", "id": req_id, "result": resp })
+                }
+                Err(_) => json!({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": { "code": -32602, "message": "Invalid elicitation params" },
+                }),
+            }
+        }
+        (None, _) => json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": ElicitationResponse::decline(),
+        }),
+        (_, None) => json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": { "code": -32602, "message": "Missing elicitation params" },
+        }),
+    }
+}
+
+fn write_stdio_line(
+    stdin: &Arc<Mutex<Option<std::process::ChildStdin>>>,
+    text: &str,
+) -> Result<(), Fehler> {
+    let mut guard = stdin.lock().map_err(|_| Fehler::Beendet)?;
+    let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
+    writer.write_all(text.as_bytes())?;
+    writer.write_all(b"\n")?;
+    writer.flush()?;
+    Ok(())
+}
+
+fn spawn_stdio_worker(
+    stdout: std::process::ChildStdout,
+    writer_stdin: Arc<Mutex<Option<std::process::ChildStdin>>>,
+    rx: mpsc::Receiver<Auftrag>,
+    handschlag: Option<String>,
+    elicitation: Option<ElicitationHandler>,
+    in_elicitation: Arc<AtomicBool>,
+) {
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        if let Some(erwartet) = handschlag {
+            match lese_zeile(&mut reader) {
+                Ok(zeile) if zeile == erwartet.as_bytes() => {}
+                _ => return,
+            }
+        }
+        while let Ok(a) = rx.recv() {
+            let result = (|| {
+                write_stdio_line(&writer_stdin, &a.text)?;
+                if !a.antwort {
+                    return Ok(None);
+                }
+                loop {
+                    let line = lese_zeile(&mut reader)?;
+                    let v: Value = serde_json::from_slice(&line)?;
+                    if let (Some(req_id), Some(method)) =
+                        (v.get("id"), v.get("method").and_then(Value::as_str))
+                    {
+                        let reply = handle_stdio_server_request(
+                            &v,
+                            req_id,
+                            method,
+                            elicitation.as_ref(),
+                            &in_elicitation,
+                        );
+                        let text = serde_json::to_string(&reply)?;
+                        if text.len() > NACHRICHT_MAX {
+                            return Err(Fehler::ZuGross);
+                        }
+                        write_stdio_line(&writer_stdin, &text)?;
+                        continue;
+                    }
+                    if v.get("id").is_some() {
+                        return Ok(Some(v));
+                    }
+                    if v.get("method").is_none() {
+                        return Err(Fehler::Protokoll("message missing id or method".into()));
+                    }
+                }
+            })();
+            let fehler = result.is_err();
+            let _ = a.kanal.send(result);
+            if fehler {
+                break;
+            }
+        }
+    });
+}
+
 fn lese_zeile(reader: &mut impl BufRead) -> Result<Vec<u8>, Fehler> {
     let mut b = Vec::new();
     loop {

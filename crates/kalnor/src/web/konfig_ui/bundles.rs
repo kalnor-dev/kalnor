@@ -124,212 +124,234 @@ struct BundleRegistry {
 #[must_use]
 pub(super) fn builtin_bundles() -> Vec<BundleManifest> {
     vec![
-        BundleManifest {
-            version: 1,
-            id: "github".to_owned(),
-            name: "GitHub Connector".to_owned(),
-            description: "GitHub MCP server with PR review skill, workflow rules, and token template."
-                .to_owned(),
-            category: "development".to_owned(),
-            mcp_servers: vec![BundleMcpTemplate {
-                name: "github".to_owned(),
-                transport: "stdio".to_owned(),
-                command: "npx".to_owned(),
-                args: vec![
-                    "-y".to_owned(),
-                    "@modelcontextprotocol/server-github".to_owned(),
-                ],
-                url: String::new(),
-                env: BTreeMap::from([(
-                    "GITHUB_PERSONAL_ACCESS_TOKEN".to_owned(),
-                    "${GITHUB_TOKEN}".to_owned(),
-                )]),
-                headers: BTreeMap::new(),
-                note: "GitHub repositories, issues, and pull requests".to_owned(),
-            }],
-            skills: vec![BundleSkillTemplate {
-                name: "github-pr-review".to_owned(),
-                description: "Inspect pull requests, review diffs, and check CI status via GitHub MCP."
-                    .to_owned(),
-                content: "# GitHub PR Review\n\n1. Fetch PR metadata and changed files first.\n2. Highlight correctness, security, and test coverage gaps with file/line references.\n3. Never merge or close PRs without explicit user approval.\n".to_owned(),
-            }],
-            rules: vec![BundleRuleTemplate {
-                name: "github-safety".to_owned(),
-                content: "# GitHub Connector Rules\n\n- Never force-push or rewrite shared branches.\n- Confirm target repository and branch before creating issues or pull requests.\n".to_owned(),
-            }],
-            secrets: vec![BundleSecretTemplate {
-                key: "GITHUB_TOKEN".to_owned(),
-                label: "GitHub Personal Access Token".to_owned(),
-                hint: "Fine-grained PAT with repo/pull-request scope".to_owned(),
-                oauth: Some(BundleOAuthTemplate {
-                    authorize_url: "https://github.com/login/oauth/authorize".to_owned(),
-                    token_url: "https://github.com/login/oauth/access_token".to_owned(),
-                    scopes: vec!["repo".to_owned(), "read:org".to_owned()],
-                    docs_url: "https://github.com/settings/tokens".to_owned(),
-                }),
-            }],
-        },
-        BundleManifest {
-            version: 1,
-            id: "cloudflare".to_owned(),
-            name: "Cloudflare Connector".to_owned(),
-            description: "Cloudflare MCP server with Workers skill, deployment rules, and API token template."
-                .to_owned(),
-            category: "cloud".to_owned(),
-            mcp_servers: vec![BundleMcpTemplate {
-                name: "cloudflare".to_owned(),
-                transport: "stdio".to_owned(),
-                command: "npx".to_owned(),
-                args: vec!["-y".to_owned(), "@cloudflare/mcp-server-cloudflare".to_owned()],
-                url: String::new(),
-                env: BTreeMap::from([(
-                    "CLOUDFLARE_API_TOKEN".to_owned(),
-                    "${CLOUDFLARE_API_TOKEN}".to_owned(),
-                )]),
-                headers: BTreeMap::new(),
-                note: "Cloudflare Workers, KV, D1, R2, and DNS inspection".to_owned(),
-            }],
-            skills: vec![BundleSkillTemplate {
-                name: "cloudflare-ops".to_owned(),
-                description: "Inspect Cloudflare Workers, KV namespaces, and D1 databases safely."
-                    .to_owned(),
-                content: "# Cloudflare Operations\n\n1. Inspect read-only state before proposing mutations.\n2. Confirm account ID and zone before any DNS or production Worker change.\n".to_owned(),
-            }],
-            rules: vec![BundleRuleTemplate {
-                name: "cloudflare-safety".to_owned(),
-                content: "# Cloudflare Connector Rules\n\n- Treat production DNS and Worker deployments as approval-required actions.\n".to_owned(),
-            }],
-            secrets: vec![BundleSecretTemplate {
-                key: "CLOUDFLARE_API_TOKEN".to_owned(),
-                label: "Cloudflare API Token".to_owned(),
-                hint: "Scoped API token from Cloudflare Dashboard -> My Profile -> API Tokens"
-                    .to_owned(),
-                oauth: None,
-            }],
-        },
-        BundleManifest {
-            version: 1,
-            id: "spotify".to_owned(),
-            name: "Spotify Connector".to_owned(),
-            description: "Spotify MCP integration with playback skill and OAuth client template."
-                .to_owned(),
-            category: "media".to_owned(),
-            mcp_servers: vec![BundleMcpTemplate {
-                name: "spotify".to_owned(),
-                transport: "stdio".to_owned(),
-                command: "uvx".to_owned(),
-                args: vec!["spotify-mcp".to_owned()],
-                url: String::new(),
-                env: BTreeMap::from([
-                    (
-                        "SPOTIFY_CLIENT_ID".to_owned(),
-                        "${SPOTIFY_CLIENT_ID}".to_owned(),
-                    ),
-                    (
-                        "SPOTIFY_CLIENT_SECRET".to_owned(),
-                        "${SPOTIFY_CLIENT_SECRET}".to_owned(),
-                    ),
-                ]),
-                headers: BTreeMap::new(),
-                note: "Spotify playback, search, and playlist lookup".to_owned(),
-            }],
-            skills: vec![BundleSkillTemplate {
-                name: "spotify-playback".to_owned(),
-                description: "Search tracks, inspect queues, and manage Spotify playback."
-                    .to_owned(),
-                content: "# Spotify Playback\n\n- Confirm before modifying collaborative or personal playlists.\n".to_owned(),
-            }],
-            rules: vec![],
-            secrets: vec![
-                BundleSecretTemplate {
-                    key: "SPOTIFY_CLIENT_ID".to_owned(),
-                    label: "Spotify Client ID".to_owned(),
-                    hint: "Client ID from Spotify Developer Dashboard".to_owned(),
-                    oauth: Some(BundleOAuthTemplate {
-                        authorize_url: "https://accounts.spotify.com/authorize".to_owned(),
-                        token_url: "https://accounts.spotify.com/api/token".to_owned(),
-                        scopes: vec![
-                            "user-read-playback-state".to_owned(),
-                            "user-modify-playback-state".to_owned(),
-                            "playlist-read-private".to_owned(),
-                        ],
-                        docs_url: "https://developer.spotify.com/dashboard".to_owned(),
-                    }),
-                },
-                BundleSecretTemplate {
-                    key: "SPOTIFY_CLIENT_SECRET".to_owned(),
-                    label: "Spotify Client Secret".to_owned(),
-                    hint: "Client Secret from Spotify Developer Dashboard".to_owned(),
-                    oauth: None,
-                },
-            ],
-        },
-        BundleManifest {
-            version: 1,
-            id: "postgres".to_owned(),
-            name: "PostgreSQL Read-Only".to_owned(),
-            description: "Read-only PostgreSQL MCP server with SQL review skill and connection secret."
-                .to_owned(),
-            category: "data".to_owned(),
-            mcp_servers: vec![BundleMcpTemplate {
-                name: "postgres".to_owned(),
-                transport: "stdio".to_owned(),
-                command: "npx".to_owned(),
-                args: vec![
-                    "-y".to_owned(),
-                    "@modelcontextprotocol/server-postgres".to_owned(),
-                ],
-                url: String::new(),
-                env: BTreeMap::from([("DATABASE_URL".to_owned(), "${POSTGRES_URL}".to_owned())]),
-                headers: BTreeMap::new(),
-                note: "Read-only PostgreSQL schema and query inspection".to_owned(),
-            }],
-            skills: vec![BundleSkillTemplate {
-                name: "postgres-inspect".to_owned(),
-                description: "Inspect tables, indexes, and EXPLAIN plans safely on PostgreSQL."
-                    .to_owned(),
-                content: "# PostgreSQL Inspection\n\n- Always limit exploratory SELECT queries with LIMIT.\n- Use EXPLAIN (ANALYZE, BUFFERS) only on read-only queries.\n".to_owned(),
-            }],
-            rules: vec![BundleRuleTemplate {
-                name: "postgres-readonly".to_owned(),
-                content: "# PostgreSQL Safety Rule\n\n- Never execute destructive DDL/DML without explicit approval.\n".to_owned(),
-            }],
-            secrets: vec![BundleSecretTemplate {
-                key: "POSTGRES_URL".to_owned(),
-                label: "PostgreSQL Connection URI".to_owned(),
-                hint: "Read-only connection string (postgres://user:pass@host/db)".to_owned(),
-                oauth: None,
-            }],
-        },
-        BundleManifest {
-            version: 1,
-            id: "filesystem".to_owned(),
-            name: "Local Filesystem".to_owned(),
-            description: "Scoped local filesystem MCP server with workspace hygiene rule."
-                .to_owned(),
-            category: "local".to_owned(),
-            mcp_servers: vec![BundleMcpTemplate {
-                name: "filesystem".to_owned(),
-                transport: "stdio".to_owned(),
-                command: "npx".to_owned(),
-                args: vec![
-                    "-y".to_owned(),
-                    "@modelcontextprotocol/server-filesystem".to_owned(),
-                    "~/Documents".to_owned(),
-                ],
-                url: String::new(),
-                env: BTreeMap::new(),
-                headers: BTreeMap::new(),
-                note: "Scoped local filesystem access".to_owned(),
-            }],
-            skills: vec![],
-            rules: vec![BundleRuleTemplate {
-                name: "filesystem-scope".to_owned(),
-                content: "# Filesystem Scope\n\n- Restrict file access to explicitly allowed directories.\n".to_owned(),
-            }],
-            secrets: vec![],
-        },
+        github_bundle(),
+        cloudflare_bundle(),
+        spotify_bundle(),
+        postgres_bundle(),
+        filesystem_bundle(),
     ]
+}
+
+fn github_bundle() -> BundleManifest {
+    BundleManifest {
+        version: 1,
+        id: "github".to_owned(),
+        name: "GitHub Connector".to_owned(),
+        description: "GitHub MCP server with PR review skill, workflow rules, and token template."
+            .to_owned(),
+        category: "development".to_owned(),
+        mcp_servers: vec![BundleMcpTemplate {
+            name: "github".to_owned(),
+            transport: "stdio".to_owned(),
+            command: "npx".to_owned(),
+            args: vec![
+                "-y".to_owned(),
+                "@modelcontextprotocol/server-github".to_owned(),
+            ],
+            url: String::new(),
+            env: BTreeMap::from([(
+                "GITHUB_PERSONAL_ACCESS_TOKEN".to_owned(),
+                "${GITHUB_TOKEN}".to_owned(),
+            )]),
+            headers: BTreeMap::new(),
+            note: "GitHub repositories, issues, and pull requests".to_owned(),
+        }],
+        skills: vec![BundleSkillTemplate {
+            name: "github-pr-review".to_owned(),
+            description: "Inspect pull requests, review diffs, and check CI status via GitHub MCP."
+                .to_owned(),
+            content: "# GitHub PR Review\n\n1. Fetch PR metadata and changed files first.\n2. Highlight correctness, security, and test coverage gaps with file/line references.\n3. Never merge or close PRs without explicit user approval.\n".to_owned(),
+        }],
+        rules: vec![BundleRuleTemplate {
+            name: "github-safety".to_owned(),
+            content: "# GitHub Connector Rules\n\n- Never force-push or rewrite shared branches.\n- Confirm target repository and branch before creating issues or pull requests.\n".to_owned(),
+        }],
+        secrets: vec![BundleSecretTemplate {
+            key: "GITHUB_TOKEN".to_owned(),
+            label: "GitHub Personal Access Token".to_owned(),
+            hint: "Fine-grained PAT with repo/pull-request scope".to_owned(),
+            oauth: Some(BundleOAuthTemplate {
+                authorize_url: "https://github.com/login/oauth/authorize".to_owned(),
+                token_url: "https://github.com/login/oauth/access_token".to_owned(),
+                scopes: vec!["repo".to_owned(), "read:org".to_owned()],
+                docs_url: "https://github.com/settings/tokens".to_owned(),
+            }),
+        }],
+    }
+}
+
+fn cloudflare_bundle() -> BundleManifest {
+    BundleManifest {
+        version: 1,
+        id: "cloudflare".to_owned(),
+        name: "Cloudflare Connector".to_owned(),
+        description:
+            "Cloudflare MCP server with Workers skill, deployment rules, and API token template."
+                .to_owned(),
+        category: "cloud".to_owned(),
+        mcp_servers: vec![BundleMcpTemplate {
+            name: "cloudflare".to_owned(),
+            transport: "stdio".to_owned(),
+            command: "npx".to_owned(),
+            args: vec!["-y".to_owned(), "@cloudflare/mcp-server-cloudflare".to_owned()],
+            url: String::new(),
+            env: BTreeMap::from([(
+                "CLOUDFLARE_API_TOKEN".to_owned(),
+                "${CLOUDFLARE_API_TOKEN}".to_owned(),
+            )]),
+            headers: BTreeMap::new(),
+            note: "Cloudflare Workers, KV, D1, R2, and DNS inspection".to_owned(),
+        }],
+        skills: vec![BundleSkillTemplate {
+            name: "cloudflare-ops".to_owned(),
+            description: "Inspect Cloudflare Workers, KV namespaces, and D1 databases safely."
+                .to_owned(),
+            content: "# Cloudflare Operations\n\n1. Inspect read-only state before proposing mutations.\n2. Confirm account ID and zone before any DNS or production Worker change.\n".to_owned(),
+        }],
+        rules: vec![BundleRuleTemplate {
+            name: "cloudflare-safety".to_owned(),
+            content: "# Cloudflare Connector Rules\n\n- Treat production DNS and Worker deployments as approval-required actions.\n".to_owned(),
+        }],
+        secrets: vec![BundleSecretTemplate {
+            key: "CLOUDFLARE_API_TOKEN".to_owned(),
+            label: "Cloudflare API Token".to_owned(),
+            hint: "Scoped API token from Cloudflare Dashboard -> My Profile -> API Tokens"
+                .to_owned(),
+            oauth: None,
+        }],
+    }
+}
+
+fn spotify_bundle() -> BundleManifest {
+    BundleManifest {
+        version: 1,
+        id: "spotify".to_owned(),
+        name: "Spotify Connector".to_owned(),
+        description: "Spotify MCP integration with playback skill and OAuth client template."
+            .to_owned(),
+        category: "media".to_owned(),
+        mcp_servers: vec![BundleMcpTemplate {
+            name: "spotify".to_owned(),
+            transport: "stdio".to_owned(),
+            command: "uvx".to_owned(),
+            args: vec!["spotify-mcp".to_owned()],
+            url: String::new(),
+            env: BTreeMap::from([
+                (
+                    "SPOTIFY_CLIENT_ID".to_owned(),
+                    "${SPOTIFY_CLIENT_ID}".to_owned(),
+                ),
+                (
+                    "SPOTIFY_CLIENT_SECRET".to_owned(),
+                    "${SPOTIFY_CLIENT_SECRET}".to_owned(),
+                ),
+            ]),
+            headers: BTreeMap::new(),
+            note: "Spotify playback, search, and playlist lookup".to_owned(),
+        }],
+        skills: vec![BundleSkillTemplate {
+            name: "spotify-playback".to_owned(),
+            description: "Search tracks, inspect queues, and manage Spotify playback.".to_owned(),
+            content: "# Spotify Playback\n\n- Confirm before modifying collaborative or personal playlists.\n".to_owned(),
+        }],
+        rules: vec![],
+        secrets: vec![
+            BundleSecretTemplate {
+                key: "SPOTIFY_CLIENT_ID".to_owned(),
+                label: "Spotify Client ID".to_owned(),
+                hint: "Client ID from Spotify Developer Dashboard".to_owned(),
+                oauth: Some(BundleOAuthTemplate {
+                    authorize_url: "https://accounts.spotify.com/authorize".to_owned(),
+                    token_url: "https://accounts.spotify.com/api/token".to_owned(),
+                    scopes: vec![
+                        "user-read-playback-state".to_owned(),
+                        "user-modify-playback-state".to_owned(),
+                        "playlist-read-private".to_owned(),
+                    ],
+                    docs_url: "https://developer.spotify.com/dashboard".to_owned(),
+                }),
+            },
+            BundleSecretTemplate {
+                key: "SPOTIFY_CLIENT_SECRET".to_owned(),
+                label: "Spotify Client Secret".to_owned(),
+                hint: "Client Secret from Spotify Developer Dashboard".to_owned(),
+                oauth: None,
+            },
+        ],
+    }
+}
+
+fn postgres_bundle() -> BundleManifest {
+    BundleManifest {
+        version: 1,
+        id: "postgres".to_owned(),
+        name: "PostgreSQL Read-Only".to_owned(),
+        description:
+            "Read-only PostgreSQL MCP server with SQL review skill and connection secret."
+                .to_owned(),
+        category: "data".to_owned(),
+        mcp_servers: vec![BundleMcpTemplate {
+            name: "postgres".to_owned(),
+            transport: "stdio".to_owned(),
+            command: "npx".to_owned(),
+            args: vec![
+                "-y".to_owned(),
+                "@modelcontextprotocol/server-postgres".to_owned(),
+            ],
+            url: String::new(),
+            env: BTreeMap::from([("DATABASE_URL".to_owned(), "${POSTGRES_URL}".to_owned())]),
+            headers: BTreeMap::new(),
+            note: "Read-only PostgreSQL schema and query inspection".to_owned(),
+        }],
+        skills: vec![BundleSkillTemplate {
+            name: "postgres-inspect".to_owned(),
+            description: "Inspect tables, indexes, and EXPLAIN plans safely on PostgreSQL."
+                .to_owned(),
+            content: "# PostgreSQL Inspection\n\n- Always limit exploratory SELECT queries with LIMIT.\n- Use EXPLAIN (ANALYZE, BUFFERS) only on read-only queries.\n".to_owned(),
+        }],
+        rules: vec![BundleRuleTemplate {
+            name: "postgres-readonly".to_owned(),
+            content: "# PostgreSQL Safety Rule\n\n- Never execute destructive DDL/DML without explicit approval.\n".to_owned(),
+        }],
+        secrets: vec![BundleSecretTemplate {
+            key: "POSTGRES_URL".to_owned(),
+            label: "PostgreSQL Connection URI".to_owned(),
+            hint: "Read-only connection string (postgres://user:pass@host/db)".to_owned(),
+            oauth: None,
+        }],
+    }
+}
+
+fn filesystem_bundle() -> BundleManifest {
+    BundleManifest {
+        version: 1,
+        id: "filesystem".to_owned(),
+        name: "Local Filesystem".to_owned(),
+        description: "Scoped local filesystem MCP server with workspace hygiene rule.".to_owned(),
+        category: "local".to_owned(),
+        mcp_servers: vec![BundleMcpTemplate {
+            name: "filesystem".to_owned(),
+            transport: "stdio".to_owned(),
+            command: "npx".to_owned(),
+            args: vec![
+                "-y".to_owned(),
+                "@modelcontextprotocol/server-filesystem".to_owned(),
+                "~/Documents".to_owned(),
+            ],
+            url: String::new(),
+            env: BTreeMap::new(),
+            headers: BTreeMap::new(),
+            note: "Scoped local filesystem access".to_owned(),
+        }],
+        skills: vec![],
+        rules: vec![BundleRuleTemplate {
+            name: "filesystem-scope".to_owned(),
+            content:
+                "# Filesystem Scope\n\n- Restrict file access to explicitly allowed directories.\n"
+                    .to_owned(),
+        }],
+        secrets: vec![],
+    }
 }
 
 fn gueltige_bundle_id(id: &str) -> bool {
@@ -522,18 +544,12 @@ pub(super) fn bundles_zusammenfassen(
     })
 }
 
-pub(super) fn bundle_installieren_in(
+fn stage_and_apply_mcps(
     konfig_dir: &Path,
     env_datei: &Path,
-    skills_root: &Path,
-    secrets_dir: &Path,
-    manifest: BundleManifest,
-) -> Result<Value, (StatusCode, &'static str)> {
-    validate_manifest(&manifest)?;
-    // Stage all MCP server edits against a scratch copy first so a failing second
-    // server never leaves partial mutations in the real environment.json.
-    let mcp_forms: Vec<crate::web::konfig_ui::mcps::McpForm> = manifest
-        .mcp_servers
+    servers: &[BundleMcpTemplate],
+) -> Result<Vec<String>, (StatusCode, &'static str)> {
+    let mcp_forms: Vec<crate::web::konfig_ui::mcps::McpForm> = servers
         .iter()
         .map(|srv| crate::web::konfig_ui::mcps::McpForm {
             action: "upsert".to_owned(),
@@ -564,11 +580,23 @@ pub(super) fn bundle_installieren_in(
         let _ = fs::remove_file(&staging);
         stage_res?;
     }
-    let mut installed_servers = Vec::new();
+    let mut installed = Vec::new();
     for form in &mcp_forms {
         mcp_bearbeiten_in(env_datei, form)?;
-        installed_servers.push(form.name.trim().to_owned());
+        installed.push(form.name.trim().to_owned());
     }
+    Ok(installed)
+}
+
+pub(super) fn bundle_installieren_in(
+    konfig_dir: &Path,
+    env_datei: &Path,
+    skills_root: &Path,
+    secrets_dir: &Path,
+    manifest: BundleManifest,
+) -> Result<Value, (StatusCode, &'static str)> {
+    validate_manifest(&manifest)?;
+    let installed_servers = stage_and_apply_mcps(konfig_dir, env_datei, &manifest.mcp_servers)?;
 
     let mut installed_skills = Vec::new();
     if !manifest.skills.is_empty() {

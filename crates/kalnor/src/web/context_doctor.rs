@@ -222,135 +222,162 @@ pub(super) async fn lesen(
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
     };
     let daten = zustand.daten.clone();
-    let res = tokio::task::spawn_blocking(move || -> Result<Value, (StatusCode, &'static str)> {
-        let Some(ledger) = ledger_lesen(&daten)
-            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Ledger error"))?
-        else {
-            return Err((StatusCode::NOT_FOUND, "Unknown run"));
-        };
-        let (kette, _) = kette_und_zweige(&ledger, &run_id, None)
-            .map_err(|_| (StatusCode::NOT_FOUND, "Unknown run"))?;
-        let run_evs = ledger
-            .ereignisse(&run_id)
-            .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Ledger error"))?;
-        let (run_cache, per_request) = sammle_cache_aus_ereignissen(&run_evs);
-
-        let mut conv_cache = CacheZaehler::default();
-        let mut conv_text_bytes = 0_u64;
-        for cid in &kette {
-            let Ok(crid) = RunId::parse(cid) else {
-                continue;
-            };
-            let Ok(evs) = ledger.ereignisse(&crid) else {
-                continue;
-            };
-            let (c, _) = sammle_cache_aus_ereignissen(&evs);
-            conv_cache.input_uncached = conv_cache.input_uncached.saturating_add(c.input_uncached);
-            conv_cache.cache_read = conv_cache.cache_read.saturating_add(c.cache_read);
-            conv_cache.cache_write = conv_cache.cache_write.saturating_add(c.cache_write);
-            conv_cache.output = conv_cache.output.saturating_add(c.output);
-            conv_cache.requests = conv_cache.requests.saturating_add(c.requests);
-            if let Some(prompt) = super::auftrag(&evs) {
-                conv_text_bytes = conv_text_bytes.saturating_add(prompt.len() as u64);
-            }
-            if let Some(ans) = letzter_assistent_text(&evs) {
-                conv_text_bytes = conv_text_bytes.saturating_add(ans.len() as u64);
-            }
-        }
-
-        let start = lauf_start(&run_evs);
-        let cwd = start.and_then(|s| s.cwd.bekannt()).map(PathBuf::from);
-        let konfig_dir = crate::konfig::konfig_verzeichnis();
-        let (rules_tokens, rule_sources) =
-            schaetze_regeln_tokens(cwd.as_deref(), konfig_dir.as_deref());
-        let (skills_tokens, skills_count) =
-            schaetze_skills_tokens(start.and_then(|s| s.skills.as_ref()), konfig_dir.as_deref());
-        let (mcp_tokens, mcp_count) = schaetze_mcp_tokens(start.and_then(|s| s.mcp.as_deref()));
-        let conversation_tokens = (conv_text_bytes / 4).max(
-            conv_cache.input_uncached.saturating_sub(
-                rules_tokens
-                    .saturating_add(skills_tokens)
-                    .saturating_add(mcp_tokens),
-            ),
-        );
-        let breakdown_total = rules_tokens
-            .saturating_add(skills_tokens)
-            .saturating_add(mcp_tokens)
-            .saturating_add(conversation_tokens);
-
-        let mut hints: Vec<&'static str> = Vec::new();
-        if let Some(pm) = conv_cache.hit_permille() {
-            if pm < 250 && conv_cache.requests >= 2 {
-                hints.push("low_cache_hit");
-            } else if pm >= 600 {
-                hints.push("healthy_cache");
-            }
-        }
-        if anteil_permille(mcp_tokens, breakdown_total) >= 350 && mcp_count > 0 {
-            hints.push("high_mcp_share");
-        }
-        if anteil_permille(rules_tokens, breakdown_total) >= 350 && rules_tokens > 0 {
-            hints.push("high_rules_share");
-        }
-        if anteil_permille(skills_tokens, breakdown_total) >= 300 && skills_count > 0 {
-            hints.push("high_skills_share");
-        }
-
-        Ok(json!({
-            "run_id": id,
-            "run_cache": {
-                "input_uncached": run_cache.input_uncached,
-                "cache_read": run_cache.cache_read,
-                "cache_write": run_cache.cache_write,
-                "output": run_cache.output,
-                "total_prompt": run_cache.total_prompt(),
-                "requests": run_cache.requests,
-                "hit_permille": run_cache.hit_permille(),
-                "status": run_cache.status(),
-            },
-            "conversation_cache": {
-                "input_uncached": conv_cache.input_uncached,
-                "cache_read": conv_cache.cache_read,
-                "cache_write": conv_cache.cache_write,
-                "output": conv_cache.output,
-                "total_prompt": conv_cache.total_prompt(),
-                "requests": conv_cache.requests,
-                "turns": kette.len(),
-                "hit_permille": conv_cache.hit_permille(),
-                "status": conv_cache.status(),
-            },
-            "per_request": per_request,
-            "breakdown": {
-                "total_estimated_tokens": breakdown_total,
-                "rules": {
-                    "tokens": rules_tokens,
-                    "share_permille": anteil_permille(rules_tokens, breakdown_total),
-                    "sources": rule_sources,
-                },
-                "skills": {
-                    "tokens": skills_tokens,
-                    "share_permille": anteil_permille(skills_tokens, breakdown_total),
-                    "count": skills_count,
-                },
-                "mcp": {
-                    "tokens": mcp_tokens,
-                    "share_permille": anteil_permille(mcp_tokens, breakdown_total),
-                    "server_count": mcp_count,
-                },
-                "conversation": {
-                    "tokens": conversation_tokens,
-                    "share_permille": anteil_permille(conversation_tokens, breakdown_total),
-                },
-            },
-            "hints": hints,
-        }))
-    })
-    .await;
+    let res = tokio::task::spawn_blocking(move || build_doctor_report(&daten, &run_id, &id)).await;
     match res {
         Ok(Ok(val)) => Json(val).into_response(),
         Ok(Err((status, msg))) => json_fehler(status, msg),
         Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
+}
+
+fn collect_conversation_cache(
+    ledger: &kalnor_ledger::SqliteLedger,
+    kette: &[String],
+) -> (CacheZaehler, u64) {
+    let mut conv_cache = CacheZaehler::default();
+    let mut conv_text_bytes = 0_u64;
+    for cid in kette {
+        let Ok(crid) = RunId::parse(cid) else {
+            continue;
+        };
+        let Ok(evs) = ledger.ereignisse(&crid) else {
+            continue;
+        };
+        let (c, _) = sammle_cache_aus_ereignissen(&evs);
+        conv_cache.input_uncached = conv_cache.input_uncached.saturating_add(c.input_uncached);
+        conv_cache.cache_read = conv_cache.cache_read.saturating_add(c.cache_read);
+        conv_cache.cache_write = conv_cache.cache_write.saturating_add(c.cache_write);
+        conv_cache.output = conv_cache.output.saturating_add(c.output);
+        conv_cache.requests = conv_cache.requests.saturating_add(c.requests);
+        if let Some(prompt) = super::auftrag(&evs) {
+            conv_text_bytes = conv_text_bytes.saturating_add(prompt.len() as u64);
+        }
+        if let Some(ans) = letzter_assistent_text(&evs) {
+            conv_text_bytes = conv_text_bytes.saturating_add(ans.len() as u64);
+        }
+    }
+    (conv_cache, conv_text_bytes)
+}
+
+fn compute_doctor_hints(
+    conv_cache: &CacheZaehler,
+    rules_tokens: u64,
+    skills_tokens: u64,
+    skills_count: usize,
+    mcp_tokens: u64,
+    mcp_count: usize,
+    total: u64,
+) -> Vec<&'static str> {
+    let mut hints: Vec<&'static str> = Vec::new();
+    if let Some(pm) = conv_cache.hit_permille() {
+        if pm < 250 && conv_cache.requests >= 2 {
+            hints.push("low_cache_hit");
+        } else if pm >= 600 {
+            hints.push("healthy_cache");
+        }
+    }
+    if anteil_permille(mcp_tokens, total) >= 350 && mcp_count > 0 {
+        hints.push("high_mcp_share");
+    }
+    if anteil_permille(rules_tokens, total) >= 350 && rules_tokens > 0 {
+        hints.push("high_rules_share");
+    }
+    if anteil_permille(skills_tokens, total) >= 300 && skills_count > 0 {
+        hints.push("high_skills_share");
+    }
+    hints
+}
+
+fn build_doctor_report(
+    daten: &Path,
+    run_id: &RunId,
+    id: &str,
+) -> Result<Value, (StatusCode, &'static str)> {
+    let Some(ledger) =
+        ledger_lesen(daten).map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Ledger error"))?
+    else {
+        return Err((StatusCode::NOT_FOUND, "Unknown run"));
+    };
+    let (kette, _) = kette_und_zweige(&ledger, run_id, None)
+        .map_err(|_| (StatusCode::NOT_FOUND, "Unknown run"))?;
+    let run_evs = ledger
+        .ereignisse(run_id)
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Ledger error"))?;
+    let (run_cache, per_request) = sammle_cache_aus_ereignissen(&run_evs);
+    let (conv_cache, conv_text_bytes) = collect_conversation_cache(&ledger, &kette);
+    let start = lauf_start(&run_evs);
+    let cwd = start.and_then(|s| s.cwd.bekannt()).map(PathBuf::from);
+    let konfig_dir = crate::konfig::konfig_verzeichnis();
+    let (rules_tokens, rule_sources) =
+        schaetze_regeln_tokens(cwd.as_deref(), konfig_dir.as_deref());
+    let (skills_tokens, skills_count) =
+        schaetze_skills_tokens(start.and_then(|s| s.skills.as_ref()), konfig_dir.as_deref());
+    let (mcp_tokens, mcp_count) = schaetze_mcp_tokens(start.and_then(|s| s.mcp.as_deref()));
+    let overhead = rules_tokens
+        .saturating_add(skills_tokens)
+        .saturating_add(mcp_tokens);
+    let conversation_tokens =
+        (conv_text_bytes / 4).max(conv_cache.input_uncached.saturating_sub(overhead));
+    let total = overhead.saturating_add(conversation_tokens);
+    let hints = compute_doctor_hints(
+        &conv_cache,
+        rules_tokens,
+        skills_tokens,
+        skills_count,
+        mcp_tokens,
+        mcp_count,
+        total,
+    );
+    Ok(json!({
+        "run_id": id,
+        "run_cache": cache_json(&run_cache),
+        "conversation_cache": cache_json_with_turns(&conv_cache, kette.len()),
+        "per_request": per_request,
+        "breakdown": {
+            "total_estimated_tokens": total,
+            "rules": {
+                "tokens": rules_tokens,
+                "share_permille": anteil_permille(rules_tokens, total),
+                "sources": rule_sources,
+            },
+            "skills": {
+                "tokens": skills_tokens,
+                "share_permille": anteil_permille(skills_tokens, total),
+                "count": skills_count,
+            },
+            "mcp": {
+                "tokens": mcp_tokens,
+                "share_permille": anteil_permille(mcp_tokens, total),
+                "server_count": mcp_count,
+            },
+            "conversation": {
+                "tokens": conversation_tokens,
+                "share_permille": anteil_permille(conversation_tokens, total),
+            },
+        },
+        "hints": hints,
+    }))
+}
+
+fn cache_json(cache: &CacheZaehler) -> Value {
+    json!({
+        "input_uncached": cache.input_uncached,
+        "cache_read": cache.cache_read,
+        "cache_write": cache.cache_write,
+        "output": cache.output,
+        "total_prompt": cache.total_prompt(),
+        "requests": cache.requests,
+        "hit_permille": cache.hit_permille(),
+        "status": cache.status(),
+    })
+}
+
+fn cache_json_with_turns(cache: &CacheZaehler, turns: usize) -> Value {
+    let mut obj = cache_json(cache);
+    if let Some(map) = obj.as_object_mut() {
+        map.insert("turns".to_owned(), json!(turns));
+    }
+    obj
 }
 
 #[cfg(test)]

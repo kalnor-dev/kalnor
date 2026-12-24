@@ -1871,6 +1871,29 @@ pub fn web_oeffnen(als_app: bool, als_desktop: bool) -> Result<i32, WebFehler> {
     Ok(0)
 }
 
+fn resolve_bind_and_hosts(args: &WebArgs) -> Result<(std::net::IpAddr, Vec<String>), WebFehler> {
+    let mut allowed_hosts = Vec::new();
+    for raw_host in &args.allow_host {
+        let host = auth::validate_allow_host(raw_host)
+            .map_err(|msg| WebFehler::Bedienung(msg.to_owned()))?;
+        if !allowed_hosts.contains(&host) {
+            allowed_hosts.push(host);
+        }
+    }
+    let bind_ip = match args.bind.as_deref() {
+        Some(raw) => auth::validate_bind_ip(raw, !allowed_hosts.is_empty())
+            .map_err(|msg| WebFehler::Bedienung(msg.to_owned()))?,
+        None => std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
+    };
+    if !bind_ip.is_loopback() && !bind_ip.is_unspecified() {
+        let ip_str = bind_ip.to_string();
+        if !allowed_hosts.contains(&ip_str) {
+            allowed_hosts.push(ip_str);
+        }
+    }
+    Ok((bind_ip, allowed_hosts))
+}
+
 async fn web_server_vorbereiten(
     args: &WebArgs,
 ) -> Result<
@@ -1907,25 +1930,7 @@ async fn web_server_vorbereiten(
     schreibe_token_datei(&token_pfad, &token)?;
     let token_guard = TokenDatei::neu(token_pfad.clone());
 
-    let mut allowed_hosts = Vec::new();
-    for raw_host in &args.allow_host {
-        let host = auth::validate_allow_host(raw_host)
-            .map_err(|msg| WebFehler::Bedienung(msg.to_owned()))?;
-        if !allowed_hosts.contains(&host) {
-            allowed_hosts.push(host);
-        }
-    }
-    let bind_ip = match args.bind.as_deref() {
-        Some(raw) => auth::validate_bind_ip(raw, !allowed_hosts.is_empty())
-            .map_err(|msg| WebFehler::Bedienung(msg.to_owned()))?,
-        None => std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST),
-    };
-    if !bind_ip.is_loopback() && !bind_ip.is_unspecified() {
-        let ip_str = bind_ip.to_string();
-        if !allowed_hosts.contains(&ip_str) {
-            allowed_hosts.push(ip_str);
-        }
-    }
+    let (bind_ip, allowed_hosts) = resolve_bind_and_hosts(args)?;
 
     let listener = tokio::net::TcpListener::bind((bind_ip, port)).await?;
     let tatsaechlicher_port = listener.local_addr()?.port();
@@ -2080,6 +2085,21 @@ async fn web_async(args: WebArgs) -> Result<i32, WebFehler> {
 }
 
 fn router_runs() -> Router<AppState> {
+    router_run_core()
+        .merge(router_run_artifacts())
+        .route("/api/catalog", get(werkzeuge::katalog))
+        .route(
+            "/api/runs/{id}/approvals/{aid}",
+            post(werkzeuge::freigabe_entscheiden),
+        )
+        .route(
+            "/api/runs/{id}/preview",
+            get(vorschau::liste).post(vorschau::starten),
+        )
+        .route("/api/runs/{id}/preview/close", post(vorschau::schliessen))
+}
+
+fn router_run_core() -> Router<AppState> {
     Router::new()
         .route("/api/runs", get(laeufe).post(start_lauf))
         .route("/api/inbox", get(inbox::lesen))
@@ -2130,6 +2150,10 @@ fn router_runs() -> Router<AppState> {
             post(warteschlange_eintrag_sofort),
         )
         .route("/api/runs/{id}/cancel", post(abbrechen))
+}
+
+fn router_run_artifacts() -> Router<AppState> {
+    Router::new()
         .route(
             "/api/runs/{id}/desktop",
             get(werkzeuge::desktop_stand_lesen),
@@ -2185,16 +2209,6 @@ fn router_runs() -> Router<AppState> {
             "/api/runs/{id}/answer/blocks/{seq}/{index}",
             get(ergebnisse::codeblock),
         )
-        .route("/api/catalog", get(werkzeuge::katalog))
-        .route(
-            "/api/runs/{id}/approvals/{aid}",
-            post(werkzeuge::freigabe_entscheiden),
-        )
-        .route(
-            "/api/runs/{id}/preview",
-            get(vorschau::liste).post(vorschau::starten),
-        )
-        .route("/api/runs/{id}/preview/close", post(vorschau::schliessen))
 }
 
 fn router_settings() -> Router<AppState> {

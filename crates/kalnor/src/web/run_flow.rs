@@ -746,6 +746,29 @@ async fn start_lauf_modell_liste_pruefen(
 }
 
 #[allow(clippy::result_large_err)]
+fn finalize_start_cwd(
+    zustand: &AppState,
+    pfad: &str,
+    cwd: PathBuf,
+    allgemein_wurzel: Option<PathBuf>,
+    home: &Path,
+) -> Result<(PathBuf, bool), Response> {
+    let ist_allgemein = allgemein_wurzel.is_some();
+    let final_cwd = allgemein_wurzel.map_or(Ok(cwd), |wurzel| {
+        allgemein::gespraech_anlegen(&wurzel, home, &zustand.daten).map_err(|grund| {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
+            let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
+                MELDUNG_ALLGEMEIN_GESCHUETZT
+            } else {
+                MELDUNG_ALLGEMEIN_UNGUELTIG
+            };
+            json_fehler(StatusCode::BAD_REQUEST, meldung)
+        })
+    })?;
+    Ok((final_cwd, ist_allgemein))
+}
+
+#[allow(clippy::result_large_err)]
 async fn start_lauf_plan_bauen(
     zustand: &AppState,
     pfad: &str,
@@ -810,18 +833,7 @@ async fn start_lauf_plan_bauen(
         klasse,
     )
     .await?;
-    let ist_allgemein = allgemein_wurzel.is_some();
-    let cwd = allgemein_wurzel.map_or(Ok(cwd), |wurzel| {
-        allgemein::gespraech_anlegen(&wurzel, &home, &zustand.daten).map_err(|grund| {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
-            let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
-                MELDUNG_ALLGEMEIN_GESCHUETZT
-            } else {
-                MELDUNG_ALLGEMEIN_UNGUELTIG
-            };
-            json_fehler(StatusCode::BAD_REQUEST, meldung)
-        })
-    })?;
+    let (cwd, ist_allgemein) = finalize_start_cwd(zustand, pfad, cwd, allgemein_wurzel, &home)?;
     Ok(StartPlan {
         backend,
         klasse,
