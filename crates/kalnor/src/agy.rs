@@ -655,6 +655,43 @@ pub fn agy_modelle() -> Vec<AgyModellGruppe> {
     ergebnis
 }
 
+/// Selects the concrete CLI slug from the effort variants `(level, slug)` of a
+/// grouped `agy` model (exact match or default `medium -> high -> first`).
+#[must_use]
+pub fn variante_aufloesen(varianten: &[(String, String)], effort: Option<&str>) -> Option<String> {
+    if varianten.is_empty() {
+        return None;
+    }
+    if let Some(gewuenscht) = effort
+        && let Some((_, slug)) = varianten.iter().find(|(s, _)| s == gewuenscht)
+    {
+        return Some(slug.clone());
+    }
+    agy_standard_variante(varianten).map(|(_, slug)| slug.clone())
+}
+
+/// Returns the allowed effort levels for a known `agy` model (base ID or
+/// concrete variant slug); `None` for unknown model names.
+#[must_use]
+pub fn stufen_fuer_modell(gruppen: &[AgyModellGruppe], modell: &str) -> Option<Vec<&'static str>> {
+    let eintrag = gruppen
+        .iter()
+        .find(|m| m.id == modell || m.varianten.iter().any(|(_, slug)| slug == modell))?;
+    let stufen: Vec<&'static str> = crate::effort::STUFEN
+        .iter()
+        .copied()
+        .filter(|stufe| eintrag.effort_levels.iter().any(|l| l == stufe))
+        .collect();
+    (!stufen.is_empty()).then_some(stufen)
+}
+
+/// Convenience wrapper for CLI, terminal chat, and chains: checks against [`agy_modelle`].
+#[must_use]
+pub fn stufen_fuer_modell_standard(modell: &str) -> Option<Vec<&'static str>> {
+    let gruppen = agy_modelle();
+    stufen_fuer_modell(&gruppen, modell)
+}
+
 /// Loest eine gruppierte `agy`-Basismodell-ID samt optionaler Effort-Stufe auf den
 /// konkreten CLI-Slug auf. Ungruppierte Modelle und bereits konkrete Slugs bleiben unveraendert.
 #[must_use]
@@ -667,15 +704,9 @@ pub fn modell_aufloesen(
     if let Some(eintrag) = gruppen
         .iter()
         .find(|m| m.id == id && !m.varianten.is_empty())
+        && let Some(slug) = variante_aufloesen(&eintrag.varianten, effort)
     {
-        if let Some(gewuenscht) = effort
-            && let Some((_, slug)) = eintrag.varianten.iter().find(|(s, _)| s == gewuenscht)
-        {
-            return Some(slug.clone());
-        }
-        if let Some((_, slug)) = agy_standard_variante(&eintrag.varianten) {
-            return Some(slug.clone());
-        }
+        return Some(slug);
     }
     Some(id.to_owned())
 }
@@ -963,6 +994,26 @@ mod tests {
             super::modell_aufloesen_standard(Some("gemini-pro-orchestrator-neon"), Some("high"))
                 .as_deref(),
             Some("gemini-pro-orchestrator-neon")
+        );
+        assert_eq!(
+            super::stufen_fuer_modell_standard("claude-opus-5-5").as_deref(),
+            Some(&["low", "medium", "high"][..])
+        );
+        assert_eq!(
+            super::stufen_fuer_modell_standard("claude-opus-5-5-high").as_deref(),
+            Some(&["low", "medium", "high"][..])
+        );
+        assert_eq!(
+            super::stufen_fuer_modell_standard("gpt-oss-120b").as_deref(),
+            Some(&["medium"][..])
+        );
+        assert_eq!(
+            super::stufen_fuer_modell_standard("gemini-pro-orchestrator-neon").as_deref(),
+            Some(&["low", "medium", "high", "xhigh", "max"][..])
+        );
+        assert_eq!(
+            super::stufen_fuer_modell_standard("unbekanntes-modell"),
+            None
         );
     }
 }

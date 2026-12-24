@@ -433,7 +433,7 @@ fn ausfuehren_validieren(optionen: &Optionen) -> Result<ValidierterStart, Fehler
             .zip(optionen.efforts.iter().zip(["plan", "implement", "review"]))
     {
         if let (Some(stufe), Some(rolle)) = (effort, ziel) {
-            crate::effort::pruefen(rolle.backend, stufe)
+            crate::effort::pruefen_modell(rolle.backend, rolle.modell.as_deref(), stufe)
                 .map_err(|f| bedienung(format!("--{name}-effort: {f}")))?;
             rolle.effort = Some(stufe.clone());
         }

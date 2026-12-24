@@ -89,6 +89,9 @@ pub fn lauf_argumente(
     } else if let Some(stufe) = &einst.reasoning {
         argumente.extend(["--effort".into(), stufe.clone()]);
     }
+    if let Some(tier) = &einst.service_tier {
+        argumente.extend(["--service-tier".into(), tier.clone()]);
+    }
     // Stufe none: keine Werkzeuge, also auch keine MCP-Server und Skills.
     let werkzeuge_erlaubt = einst.zugriff != "none";
     if werkzeuge_erlaubt && !einst.mcp.is_empty() {
@@ -764,6 +767,7 @@ mod tests {
             modell: Some("m".to_owned()),
             zugriff: zugriff.to_owned(),
             reasoning: None,
+            service_tier: None,
             cwd: PathBuf::from("/tmp/x"),
             mcp: Vec::new(),
             mcp_write: Vec::new(),

@@ -1670,6 +1670,17 @@
             <option value="" data-i18n="html.new_run.model_default">Model default</option>
           </select>
         </div>
+        <div id="neu-tier-box" hidden>
+          <label class="legende" for="neu-tier" data-i18n="composer.service_tier_label">Speed tier</label>
+          <select id="neu-tier" class="eingabe"></select>
+        </div>
+        <div id="neu-claude-box" hidden>
+          <label class="legende" for="neu-fallback-model" data-i18n="html.new_run.fallback_model">Backup model (optional)</label>
+          <select id="neu-fallback-model" class="eingabe"></select>
+          <label class="legende" for="neu-max-budget" data-i18n="html.new_run.max_budget_usd">Per-run budget in USD (optional)</label>
+          <input id="neu-max-budget" class="eingabe schmal" type="text" inputmode="decimal" autocomplete="off" placeholder="no limit" data-i18n-placeholder="html.new_run.no_limit">
+          <p class="feld-fehler" data-fehler="budget" role="alert"></p>
+        </div>
         <p class="feld-fehler" data-fehler="modell" role="alert"></p>
       </div>
       <div class="gruppe">

@@ -845,12 +845,14 @@ fn plan_rollen_pruefen(
         (&ziele[2], &efforts[2], "review"),
     ] {
         if let (Some(stufe), Some(rolle)) = (effort, rolle) {
-            crate::effort::pruefen(rolle.backend, stufe).map_err(|f| {
-                ungueltig(
-                    &format!("roles.{name}.effort"),
-                    f.to_string().trim_start_matches("run: "),
-                )
-            })?;
+            crate::effort::pruefen_modell(rolle.backend, rolle.modell.as_deref(), stufe).map_err(
+                |f| {
+                    ungueltig(
+                        &format!("roles.{name}.effort"),
+                        f.to_string().trim_start_matches("run: "),
+                    )
+                },
+            )?;
         }
     }
     Ok(([plan_text, impl_text, rev_text], efforts))

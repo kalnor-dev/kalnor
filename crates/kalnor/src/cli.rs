@@ -805,6 +805,10 @@ pub struct ChatArgs {
     #[arg(long, visible_alias = "effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max", "off"], value_name = "LEVEL")]
     pub reasoning: Option<String>,
 
+    /// Speed/cost tier (codex: fast|flex; claude: fast).
+    #[arg(long = "service-tier", hide_possible_values = true, value_parser = ["fast", "flex"], value_name = "TIER")]
+    pub service_tier: Option<String>,
+
     /// Working directory; defaults to the current directory.
     #[arg(long, value_name = "DIR")]
     pub cwd: Option<PathBuf>,

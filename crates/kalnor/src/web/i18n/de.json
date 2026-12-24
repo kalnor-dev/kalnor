@@ -2184,5 +2184,11 @@
   "time.yesterday": "gestern",
   "time.days_ago": "vor {n} Tagen",
   "knowledge.banner_stock": " aus dem Bestand",
-  "knowledge.banner_portion": " · Portion "
+  "knowledge.banner_portion": " · Portion ",
+  "html.new_run.fallback_model": "Ausweichmodell (optional)",
+  "html.new_run.no_fallback_model": "Kein Ausweichmodell",
+  "html.new_run.max_budget_usd": "Einzellauf-Budget in USD (optional)",
+  "html.new_run.budget_invalid": "Betrag in USD > 0, höchstens 4 Nachkommastellen, etwa 2,50",
+  "composer.extra_fallback": "Ausweichmodell ",
+  "composer.extra_budget": "Budget $"
 }

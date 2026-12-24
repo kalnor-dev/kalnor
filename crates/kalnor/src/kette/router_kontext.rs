@@ -468,10 +468,12 @@ pub fn probelauf_pruefen(
         ("review", "--review-effort"),
     ]) {
         if let (Some(stufe), Some(rolle)) = (effort, pin) {
-            effort::pruefen(rolle.backend, stufe).map_err(|f| VorgabeFehler {
-                flag: Some(flag),
-                feld: format!("roles.{name}.effort"),
-                text: f.to_string().trim_start_matches("run: ").to_owned(),
+            effort::pruefen_modell(rolle.backend, rolle.modell.as_deref(), stufe).map_err(|f| {
+                VorgabeFehler {
+                    flag: Some(flag),
+                    feld: format!("roles.{name}.effort"),
+                    text: f.to_string().trim_start_matches("run: ").to_owned(),
+                }
             })?;
             rolle.effort = Some(stufe.clone());
         }

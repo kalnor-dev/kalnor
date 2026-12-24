@@ -457,7 +457,7 @@ fn pruefe_c5_effort(
     for (ort, leiter) in alle_leitern(leitern) {
         for (nr, e) in leiter.eintraege.iter().enumerate() {
             if let Some(stufe) = &e.effort
-                && effort::pruefen(e.backend, stufe).is_err()
+                && effort::pruefen_modell(e.backend, Some(&e.model), stufe).is_err()
             {
                 return fehler(
                     "C5",
