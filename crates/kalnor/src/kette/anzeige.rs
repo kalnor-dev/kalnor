@@ -295,7 +295,7 @@ pub fn status_json_mit(
     let ledger = cache.ledger();
     let ereignisse = cache.lauf(run)?;
     if !ist_kette(&ereignisse) {
-        return Err(format!("{run} ist keine Kette"));
+        return Err(format!("{run} is not a chain"));
     }
     let zustand = ledger
         .zustand(run)
@@ -838,9 +838,9 @@ fn kostenart_wechsel_ergaenzen(schritte: &mut [Value]) {
 /// Kostenart in der Textausgabe.
 fn kostenart_text(art: &str) -> &str {
     match art {
-        "subscription" => "Abo",
-        "api" => "API, echtes Geld",
-        "local" => "lokal",
+        "subscription" => "subscription",
+        "api" => "API, real money",
+        "local" => "local",
         andere => andere,
     }
 }
@@ -866,7 +866,7 @@ fn plan_lesbar(doc: &Value) -> String {
                 .map(|l| l.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
             zeilen.push(format!(
-                "- {id}: {titel} (Pfade: {})",
+                "- {id}: {titel} (paths: {})",
                 if pfade.is_empty() {
                     "-".to_owned()
                 } else {
@@ -1110,10 +1110,10 @@ fn status_schritte_text(s: &Value, z: &mut Vec<String>) {
         };
         let eskalation = match e["escalation"]["state"].as_str() {
             Some("escalated") => format!(
-                " (eskaliert von {}; Grund: Qualitätsgate nicht bestanden, Auslöser: {})",
+                " (escalated from {}; reason: quality gate failed, trigger: {})",
                 text(&e["escalation"]["from"]),
                 match e["escalation"]["trigger"].as_str() {
-                    Some("check_failed") => "Prüfung rot",
+                    Some("check_failed") => "check failed",
                     _ => "Befunde des Reviews",
                 }
             ),
@@ -1132,29 +1132,29 @@ fn status_schritte_text(s: &Value, z: &mut Vec<String>) {
             e["after_failure"]["class"].as_str(),
         ) {
             (Some("sidestep"), Some(k)) => {
-                ausfall.push_str(&format!(" (ausgewichen nach {k}"));
+                ausfall.push_str(&format!(" (fallback after {k}"));
                 let w = &e["after_failure"]["cost_change"];
                 if let (Some(von), Some(nach)) = (w["from"].as_str(), w["to"].as_str()) {
                     ausfall.push_str(&format!(
-                        "; Wechsel der Kostenart: {} auf {}",
+                        "; cost kind changed: {} to {}",
                         kostenart_text(von),
                         kostenart_text(nach)
                     ));
                 }
                 ausfall.push(')');
             }
-            (Some(_), Some(k)) => ausfall.push_str(&format!(" (wiederholt nach Warten, {k})")),
+            (Some(_), Some(k)) => ausfall.push_str(&format!(" (retried after wait, {k})")),
             _ => {}
         }
         if let Some(n) = e["reset_files"].as_u64() {
-            ausfall.push_str(&format!(" (Arbeitskopie verworfen: {n} Datei(en))"));
+            ausfall.push_str(&format!(" (workcopy discarded: {n} file(s))"));
         }
         z.push(format!(
             "  {}. {} #{} [{}]{rolle}{eskalation}{ausfall}{lauf}{kosten}",
             i + 1,
             text(&e["step"]),
             e["attempt"],
-            e["outcome"].as_str().unwrap_or("läuft/offen"),
+            e["outcome"].as_str().unwrap_or("running/open"),
         ));
     }
 }
@@ -1183,7 +1183,7 @@ fn status_plan_text(s: &Value, z: &mut Vec<String>) {
                 .map(|l| l.iter().filter_map(Value::as_str).collect())
                 .unwrap_or_default();
             z.push(format!(
-                "  {} {} (Priorität {}, abhängig von: {}, Pfade: {})",
+                "  {} {} (priority {}, depends on: {}, paths: {})",
                 text(&t["id"]),
                 text(t.get("title").unwrap_or(&t["titel"])),
                 t.get("priority").unwrap_or(&t["prioritaet"]),
@@ -1210,7 +1210,7 @@ fn status_plan_text(s: &Value, z: &mut Vec<String>) {
             }
         }
     } else if let Some(grund) = s["plan_rejected"].as_str() {
-        z.push(format!("Plan abgelehnt: {}", kurz(grund, 300)));
+        z.push(format!("Plan rejected: {}", kurz(grund, 300)));
     }
 }
 
@@ -1267,12 +1267,12 @@ fn status_wellen_text(s: &Value, z: &mut Vec<String>) {
 fn status_pruefungen_text(s: &Value, z: &mut Vec<String>) {
     let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     if s["checks"].as_array().is_some_and(|c| !c.is_empty()) {
-        z.push("Prüfungen:".to_owned());
+        z.push("Checks:".to_owned());
         for c in s["checks"].as_array().into_iter().flatten() {
             let ergebnis = if c["green"].as_bool().unwrap_or(false) {
-                "grün".to_owned()
+                "pass".to_owned()
             } else if c["timed_out"].as_bool().unwrap_or(false) {
-                "rot (Zeitlimit)".to_owned()
+                "fail (timeout)".to_owned()
             } else if let Some(sig) = c["signal"].as_str() {
                 format!("rot (Signal {sig})")
             } else {
@@ -1292,7 +1292,7 @@ fn status_reviews_text(s: &Value, z: &mut Vec<String>) {
     let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     for r in s["reviews"].as_array().into_iter().flatten() {
         z.push(format!(
-            "Review Runde {}: {} (Plan deckt Auftrag ab: {}), Umsetzer {}, Reviewer {}",
+            "Review round {}: {} (plan covers task: {}), builder {}, reviewer {}",
             r["round"],
             text(&r["verdict"]),
             if r["plan_covers_request"].as_bool().unwrap_or(false) {
@@ -1353,30 +1353,30 @@ fn status_kopf_text(s: &Value, z: &mut Vec<String>) {
         .as_str()
         .map_or(String::new(), |t| format!(" ({t})"));
     z.push(format!(
-        "Kette {}: {}{status}",
+        "Chain {}: {}{status}",
         text(&s["run_id"]),
         text(&s["state"])
     ));
-    z.push(format!("Auftrag: {}", kurz(&text(&s["task"]), 160)));
+    z.push(format!("Task: {}", kurz(&text(&s["task"]), 160)));
     z.push(format!(
-        "Ordner: {}  Klasse: {}  Arbeitskopie: {}",
+        "Dir: {}  Class: {}  Workcopy: {}",
         text(&s["cwd"]),
         text(&s["class"]),
         text(&s["workcopy_id"])
     ));
     let urteil = match s["verdict"].as_str() {
-        Some("pass") if s["disposition"] == "applied" => "übernommen (pass)",
-        Some("pass") if s["disposition"] == "discarded" => "verworfen (pass)",
+        Some("pass") if s["disposition"] == "applied" => "applied (pass)",
+        Some("pass") if s["disposition"] == "discarded" => "discarded (pass)",
         Some("pass_unchecked") if s["disposition"] == "applied" => {
-            "übernommen (pass_unchecked: ohne Prüfbefehle)"
+            "applied (pass_unchecked: no check commands)"
         }
         Some("pass_unchecked") if s["disposition"] == "discarded" => {
-            "verworfen (pass_unchecked: ohne Prüfbefehle)"
+            "discarded (pass_unchecked: no check commands)"
         }
-        Some("pass") => "bereit zur Übernahme (pass)",
-        Some("pass_unchecked") => "bereit zur Übernahme (pass_unchecked: ohne Prüfbefehle)",
-        Some("changes_remaining") => "Mängel bleiben (changes_remaining)",
-        Some("unreviewed") => "nicht reviewt (unreviewed)",
+        Some("pass") => "ready to apply (pass)",
+        Some("pass_unchecked") => "ready to apply (pass_unchecked: no check commands)",
+        Some("changes_remaining") => "changes remaining (changes_remaining)",
+        Some("unreviewed") => "unreviewed (unreviewed)",
         _ => "-",
     };
     z.push(format!("Urteil: {urteil}"));
@@ -1417,14 +1417,14 @@ fn status_kopf_text(s: &Value, z: &mut Vec<String>) {
     z.push(format!("Kosten: {}", kosten_text(&s["cost"])));
     if s["supervisor_gone"] == true {
         z.push(
-            "Hinweis: Der Supervisor läuft nicht mehr; `kalnor recover` räumt die Kette auf"
+            "Note: supervisor is no longer running; `kalnor recover` cleans up the chain"
                 .to_owned(),
         );
     }
     if s["waiting"].is_object() {
         let w = &s["waiting"];
         z.push(format!(
-            "Wartet bis {} ({} {}: {}, danach derselbe Eintrag noch einmal)",
+            "Waiting until {} ({} {}: {}, then retrying the same entry)",
             text(&w["until"]),
             text(&w["step"]),
             text(&w["backend"]),
@@ -1433,7 +1433,7 @@ fn status_kopf_text(s: &Value, z: &mut Vec<String>) {
     }
     if s["state"] == "waiting_plan_approval" && s["supervisor_gone"] != true {
         z.push(format!(
-            "Plan wartet auf Freigabe: kalnor chain proceed {id} [--note \"...\"] (oder kalnor chain cancel {id})",
+            "Plan waiting for approval: kalnor chain proceed {id} [--note \"...\"] (or kalnor chain cancel {id})",
             id = text(&s["run_id"])
         ));
     }
@@ -1442,25 +1442,25 @@ fn status_kopf_text(s: &Value, z: &mut Vec<String>) {
 fn status_abschluss_text(s: &Value, z: &mut Vec<String>) {
     let text = |p: &Value| p.as_str().unwrap_or("-").to_owned();
     if let Some(pfade) = s["ready"]["changed_paths"].as_array() {
-        z.push(format!("Geänderte Pfade: {}", pfade.len()));
+        z.push(format!("Modified paths: {}", pfade.len()));
         for p in pfade.iter().take(20) {
             z.push(format!("  {}", p.as_str().unwrap_or("")));
         }
         if pfade.len() > 20 {
-            z.push(format!("  ... und {} weitere", pfade.len() - 20));
+            z.push(format!("  ... and {} more", pfade.len() - 20));
         }
         if s["disposition"] == "applied" || s["disposition"] == "discarded" {
             z.push(format!(
-                "Änderungen bereits {}.",
+                "Changes already {}.",
                 if s["disposition"] == "applied" {
-                    "übernommen"
+                    "applied"
                 } else {
                     "verworfen"
                 }
             ));
         } else {
             z.push(format!(
-                "Weiter: kalnor changes {id}, kalnor apply {id} oder kalnor discard {id}",
+                "Next: kalnor changes {id}, kalnor apply {id}, or kalnor discard {id}",
                 id = text(&s["run_id"])
             ));
         }
@@ -1538,7 +1538,7 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("\\nKette run_fake: completed"), "{text}");
-        assert_eq!(text.lines().filter(|z| z.starts_with("Kette ")).count(), 1);
+        assert_eq!(text.lines().filter(|z| z.starts_with("Chain ")).count(), 1);
     }
 
     fn schritt(name: &str, attempt: u64, modell: &str) -> Value {

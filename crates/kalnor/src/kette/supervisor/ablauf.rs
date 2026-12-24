@@ -98,7 +98,7 @@ impl Kette<'_> {
             Err(f) => {
                 return Err(fehler_ende(
                     self,
-                    KettenEnde::Fehler(format!("Arbeitskopie gesperrt: {f}")),
+                    KettenEnde::Fehler(format!("Workcopy locked: {f}")),
                     ignoriert,
                 ));
             }
@@ -174,7 +174,7 @@ impl Kette<'_> {
                     std::thread::sleep(Duration::from_millis(50));
                 }
                 Err(f) => {
-                    return Err(KettenEnde::Fehler(format!("Arbeitskopie gesperrt: {f}")));
+                    return Err(KettenEnde::Fehler(format!("Workcopy locked: {f}")));
                 }
             }
         };
@@ -209,7 +209,7 @@ impl Kette<'_> {
                     KettenAusgang::Timeout,
                     KettenEnde::Timeout(
                         "chain_time",
-                        "Die Kettenzeit ist beim Prüfen abgelaufen".to_owned(),
+                        "Chain time limit expired during check".to_owned(),
                     ),
                 ));
             }
@@ -260,7 +260,7 @@ impl Kette<'_> {
                     return Err((
                         KettenAusgang::Error,
                         KettenEnde::Fehler(format!(
-                            "Prüf-Infrastrukturfehler bei {}: {text}",
+                            "Check infrastructure error for {}: {text}",
                             pruefung.label
                         )),
                     ));
@@ -356,7 +356,7 @@ impl Kette<'_> {
                     )?;
                     if versuch == 2 {
                         return Err(KettenEnde::Fehler(format!(
-                            "Review ungültig (Urteil unreviewed): {}",
+                            "Invalid review (verdict unreviewed): {}",
                             prompts::kuerzen(&grund, 800)
                         )));
                     }
@@ -364,7 +364,7 @@ impl Kette<'_> {
                 }
             }
         }
-        Err(KettenEnde::Fehler("Review nicht erstellt".to_owned()))
+        Err(KettenEnde::Fehler("Review not produced".to_owned()))
     }
 
     /// Der ganze Ablauf bis `chain_ready`.
@@ -443,7 +443,7 @@ impl Kette<'_> {
             Err(grund) => {
                 self.eskalation_hinweis = Some(grund);
                 self.fortschritt(&format!(
-                    "escalation_blocked({grund}): Reparatur auf gleicher Stufe mit {}",
+                    "escalation_blocked({grund}): repairing on same tier with {}",
                     vorher.id()
                 ));
                 Ok(Ok(RollenWahl::Router(anfrage(
@@ -478,7 +478,7 @@ impl Kette<'_> {
         let ziel = {
             let trim = self.auftrag.trim();
             if trim.is_empty() {
-                "Auftrag umsetzen und Prüfbefehle grün halten.".to_owned()
+                "Implement the task and keep check commands green.".to_owned()
             } else {
                 prompts::kuerzen(trim, 1500)
             }
@@ -488,13 +488,13 @@ impl Kette<'_> {
             "title": titel,
             "goal": ziel,
             "assumptions": [
-                "Fast-Profil: direkter Ablauf Umsetzung -> Prüfung ohne Plan- und Review-LLM."
+                "Fast profile: direct implement -> check flow without planner or reviewer LLM."
             ],
             "tickets": [{
                 "id": "T1",
                 "title": titel,
                 "goal": ziel,
-                "criteria": ["Alle konfigurierten Prüfbefehle laufen grün durch."],
+                "criteria": ["All configured check commands pass."],
                 "priority": 1,
                 "depends_on": [],
                 "source_ref": null,
@@ -510,12 +510,12 @@ impl Kette<'_> {
             }]
         });
         let plan = plan_aus_json(wert)
-            .map_err(|f| KettenEnde::Fehler(format!("Fast-Plan ungültig: {f}")))?;
+            .map_err(|f| KettenEnde::Fehler(format!("Invalid fast plan: {f}")))?;
         self.ereignis(Payload::ChainPlanAccepted(KettePlanAngenommen {
             plan_sha256: plan.plan_sha256.clone(),
             plan: plan.json.clone(),
         }))?;
-        self.fortschritt("Fast-Profil: Host-Plan T1 erzeugt");
+        self.fortschritt("Fast profile: generated host plan T1");
         Ok(plan)
     }
 
@@ -528,14 +528,14 @@ impl Kette<'_> {
             pruefstand.host.is_empty() && pruefstand.ergebnisse.iter().all(|(_, e)| e.gruen());
         let begruendung = if gruen {
             format!(
-                "Fast-Prüfung: alle {} Prüfbefehl(e) grün ohne Hostbefunde.",
+                "Fast check: all {} check command(s) passed with no host findings.",
                 pruefstand.ergebnisse.len()
             )
         } else {
             let mut probleme = Vec::new();
             for (label, e) in &pruefstand.ergebnisse {
                 if !e.gruen() {
-                    probleme.push(format!("Prüfung {label} rot"));
+                    probleme.push(format!("Check {label} failed"));
                 }
             }
             for befund in &pruefstand.host {
@@ -545,7 +545,7 @@ impl Kette<'_> {
             }
             let text = prompts::kuerzen(&probleme.join("; "), 1000);
             if text.is_empty() {
-                "Fast-Prüfung nicht bestanden.".to_owned()
+                "Fast check failed.".to_owned()
             } else {
                 text
             }
@@ -561,7 +561,7 @@ impl Kette<'_> {
             "findings": []
         });
         let modell = modell_review_pruefen(wert, plan)
-            .map_err(|f| KettenEnde::Fehler(format!("Fast-Review ungültig: {f}")))?;
+            .map_err(|f| KettenEnde::Fehler(format!("Invalid fast review: {f}")))?;
         let reviewer = Akteur {
             backend: "host".to_owned(),
             model: None,
@@ -583,14 +583,14 @@ impl Kette<'_> {
             router: self.router_ereignis(),
         }))?;
         self.fortschritt(&format!(
-            "{}{}: plan {}, implement {}, review {}; {} Prüfbefehl(e)",
+            "{}{}: plan {}, implement {}, review {}; {} check command(s)",
             if self.router.is_some() {
                 "Router (auto), Startbesetzung"
             } else {
                 "Rollen"
             },
             if self.profil == KettenProfil::Fast {
-                " (Profil fast)"
+                " (fast profile)"
             } else {
                 ""
             },
@@ -608,7 +608,7 @@ impl Kette<'_> {
         if let Err(fehler) =
             plan_datei_schreiben(&self.daten.wurzel, self.run_id.as_str(), &plan.json)
         {
-            self.fortschritt(&format!("Plan-Datei nicht geschrieben: {fehler}"));
+            self.fortschritt(&format!("Cannot write plan file: {fehler}"));
         }
         let plan_hinweis = if self.pause_after_plan {
             self.warte_auf_plan_freigabe()?
@@ -625,7 +625,7 @@ impl Kette<'_> {
         let ui_profil = prompts::lade_ui_profil_text(&self.cwd);
         let standards = prompts::lade_standards_text(&self.cwd);
         let wellen_plan = wellen::plan_wellen(&plan)
-            .map_err(|f| KettenEnde::Fehler(format!("Wellenplan ungültig: {f}")))?;
+            .map_err(|f| KettenEnde::Fehler(format!("Invalid wave plan: {f}")))?;
         let ist_git_repo = erkenne_git_repo(&self.cwd).is_some();
         let wellen_modus = if plan.tickets.len() == 1 {
             "single"
@@ -818,7 +818,7 @@ impl Kette<'_> {
                         continue;
                     }
                     Err(grund) => {
-                        self.fortschritt(&format!("escalation_blocked({grund}): keine Reparatur"));
+                        self.fortschritt(&format!("escalation_blocked({grund}): no repair"));
                         eskalation_blockiert = Some(grund);
                     }
                 }
@@ -845,7 +845,7 @@ impl Kette<'_> {
         builder_wahl: &mut Option<Wahl>,
     ) -> Result<(), KettenEnde> {
         self.fortschritt(&format!(
-            "Pre-Review-Gate: Prüfbefehle rot -> CheckFix {versuch}/{} beim Implementer (kein Reviewer-LLM)",
+            "Pre-review gate: checks failed -> CheckFix {versuch}/{} with builder (no reviewer LLM)",
             self.max_check_fixes
         ));
         let prompt = prompts::check_fix(
@@ -879,12 +879,12 @@ impl Kette<'_> {
             .collect();
         let note = if self.max_check_fixes == 0 {
             format!(
-                "Pre-Review-Gate: Prüfbefehle rot ({}) und CheckFix abgeschaltet (max_check_fixes=0); kein Reviewer-LLM aufgerufen",
+                "Pre-review gate: checks failed ({}) and CheckFix disabled (max_check_fixes=0); skipping reviewer LLM",
                 rote_labels.join(", ")
             )
         } else {
             format!(
-                "Pre-Review-Gate: Prüfbefehle bleiben nach {check_fixes} CheckFix-Versuch(en) rot ({}); kein Reviewer-LLM aufgerufen",
+                "Pre-review gate: checks still failing after {check_fixes} CheckFix attempt(s) ({}); skipping reviewer LLM",
                 rote_labels.join(", ")
             )
         };
@@ -918,7 +918,7 @@ impl Kette<'_> {
             prev_review_sha256: match vorheriges {
                 Some(dok) => Some(
                     hash_wert(dok)
-                        .map_err(|f| KettenEnde::Fehler(format!("Review nicht hashbar: {f}")))?,
+                        .map_err(|f| KettenEnde::Fehler(format!("Cannot hash review: {f}")))?,
                 ),
                 None => None,
             },
@@ -962,11 +962,11 @@ impl Kette<'_> {
             Urteil::ChangesRemaining => (
                 KettenUrteil::ChangesRemaining,
                 Some(if !modell.plan_covers_request {
-                    "Plan deckt den Auftrag nicht ab".to_owned()
+                    "Plan does not cover the task".to_owned()
                 } else if self.max_repairs == 0 {
-                    "Mängel bleiben; die Reparatur ist abgeschaltet (--max-repairs 0)".to_owned()
+                    "Defects remain; repair is disabled (--max-repairs 0)".to_owned()
                 } else {
-                    "Mängel bleiben nach der Reparatur".to_owned()
+                    "Defects remain after repair".to_owned()
                 }),
             ),
         };
@@ -1045,7 +1045,7 @@ impl Kette<'_> {
                 exit_code,
                 signal: None,
                 detail: Wert::Bekannt(if detail.is_empty() {
-                    "ohne Detail".to_owned()
+                    "no detail".to_owned()
                 } else {
                     detail.clone()
                 }),
@@ -1055,7 +1055,7 @@ impl Kette<'_> {
         );
         if let Err(fehler) = abschluss {
             eprintln!(
-                "chain: run_finished nicht geschrieben: {}",
+                "chain: failed to write run_finished: {}",
                 crate::terminal::terminal_sicher_zeile(&fehler.to_string())
             );
         }
@@ -1070,13 +1070,13 @@ impl Kette<'_> {
             ) {
                 Ok(()) => frei = true,
                 Err(fehler) => eprintln!(
-                    "chain: Reservierung nicht freigegeben: {}",
+                    "chain: failed to release reservation: {}",
                     crate::terminal::terminal_sicher_zeile(&fehler.to_string())
                 ),
             }
         } else {
             eprintln!(
-                "chain: Aufräumen nicht bestätigt; der Arbeitsordner bleibt reserviert (`kalnor recover`)"
+                "chain: cleanup not confirmed; working directory remains reserved (`kalnor recover`)"
             );
         }
         Ausgang {
@@ -1117,7 +1117,7 @@ impl Kette<'_> {
             (Ok(()), false) => (
                 LaufEndStatus::Error,
                 None,
-                "chain_ready erreicht, aber das Aufräumen ist nicht bestätigt (die Reservierung bleibt; `kalnor recover`)".to_owned(),
+                "chain_ready reached, but cleanup not confirmed (reservation remains; `kalnor recover`)".to_owned(),
             ),
             (Err(KettenEnde::Fehler(text)), _) => (LaufEndStatus::Error, None, text.clone()),
             (Err(KettenEnde::Timeout(grund, text)), _) => (
@@ -1128,7 +1128,7 @@ impl Kette<'_> {
             (Err(KettenEnde::Abgebrochen), _) => (
                 LaufEndStatus::Killed,
                 Some(1),
-                "Abbruch durch den Bediener".to_owned(),
+                "Cancelled by operator".to_owned(),
             ),
         };
         let detail = match (ende, self.eskalation_hinweis) {

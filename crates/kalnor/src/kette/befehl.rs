@@ -43,7 +43,7 @@ fn rolle(text: &Option<String>, name: &str) -> Result<Option<Rolle>, Fehler> {
 }
 
 fn parse_run(text: &str) -> Result<RunId, Fehler> {
-    RunId::parse(text).map_err(|_| Fehler::Bedienung(format!("ungültige Lauf-ID: {text}")))
+    RunId::parse(text).map_err(|_| Fehler::Bedienung(format!("Invalid run ID: {text}")))
 }
 
 /// `--max-tier` und `--allow-escalation` nach der Pruefung gegen die Politik.
@@ -103,8 +103,8 @@ fn ketten_klasse_fuer_cwd(
             && !gewaehlt.darf_klasse(*mindest)
         {
             return Err(Fehler::Vertraulichkeit(format!(
-                "{befehl_name}: Arbeitsordner {} verlangt mindestens Klasse {} ({}); \
-                 --class {wert} darf sie nicht herabstufen",
+                "{befehl_name}: working directory {} requires at least class {} ({}); \
+                 --class {wert} cannot downgrade it",
                 cwd.display(),
                 konfig::klasse_name(*mindest),
                 quelle
@@ -180,7 +180,7 @@ fn run_optionen(args: ChainRunArgs) -> Result<Optionen, Fehler> {
     let max_check_fixes = match std::env::var("KALNOR_CHAIN_MAX_CHECK_FIXES") {
         Ok(wert) if !wert.trim().is_empty() => wert.trim().parse::<u64>().map_err(|_| {
             Fehler::Bedienung(format!(
-                "chain run: KALNOR_CHAIN_MAX_CHECK_FIXES muss eine ganze Zahl >= 0 sein (erhalten: {wert:?})"
+                "chain run: KALNOR_CHAIN_MAX_CHECK_FIXES must be an integer >= 0 (got: {wert:?})"
             ))
         })?,
         _ => MAX_CHECK_FIXES_STANDARD,
@@ -240,7 +240,9 @@ fn run_ausgang_ausgeben(ausgang: &supervisor::Ausgang) -> i32 {
         );
     }
     if !ausgang.frei {
-        eprintln!("chain run: der Arbeitsordner bleibt reserviert; `kalnor recover` räumt auf");
+        eprintln!(
+            "chain run: working directory remains reserved; run `kalnor recover` to clean up"
+        );
     }
     let gut = ausgang.status == LaufEndStatus::Completed
         && matches!(ausgang.urteil.as_deref(), Some("pass" | "pass_unchecked"));
@@ -261,10 +263,10 @@ pub fn status(args: ChainStatusArgs) -> Result<i32, Fehler> {
             let ereignisse = daten
                 .ledger
                 .ereignisse_gefiltert(&run)
-                .map_err(|_| Fehler::Bedienung(format!("chain status: Lauf {text} unbekannt")))?;
+                .map_err(|_| Fehler::Bedienung(format!("chain status: unknown run {text}")))?;
             if !ist_kette(&ereignisse) {
                 return Err(Fehler::Bedienung(format!(
-                    "chain status: {text} ist keine Kette (Backend chain)"
+                    "chain status: {text} is not a chain (backend chain)"
                 )));
             }
             let mut status =
@@ -285,7 +287,7 @@ pub fn status(args: ChainStatusArgs) -> Result<i32, Fehler> {
             if args.json {
                 println!("{}", serde_json::to_string(&json!({"chains": zeilen}))?);
             } else if zeilen.is_empty() {
-                println!("Keine Ketten.");
+                println!("No chains.");
             } else {
                 for z in &zeilen {
                     println!(
@@ -318,10 +320,10 @@ pub fn report(args: ChainReportArgs) -> Result<i32, Fehler> {
             let ereignisse = daten
                 .ledger
                 .ereignisse_gefiltert(&run)
-                .map_err(|_| Fehler::Bedienung(format!("chain report: Lauf {text} unbekannt")))?;
+                .map_err(|_| Fehler::Bedienung(format!("chain report: unknown run {text}")))?;
             if !ist_kette(&ereignisse) {
                 return Err(Fehler::Bedienung(format!(
-                    "chain report: {text} ist keine Kette (Backend chain)"
+                    "chain report: {text} is not a chain (backend chain)"
                 )));
             }
             vec![kette_json(daten.ledger.as_ref(), &run, &preise).map_err(Fehler::Bedienung)?]
@@ -330,7 +332,7 @@ pub fn report(args: ChainReportArgs) -> Result<i32, Fehler> {
             let since = match &args.since {
                 Some(t) => Some(auswertung::since_parsen(t).ok_or_else(|| {
                     Fehler::Bedienung(format!(
-                        "chain report: --since erwartet ein gültiges Datum (JJJJ-MM-TT) oder eine RFC-3339-Zeit: {t}"
+                        "chain report: --since expects a valid date (YYYY-MM-DD) or RFC-3339 timestamp: {t}"
                     ))
                 })?),
                 None => None,
@@ -363,7 +365,7 @@ pub fn report(args: ChainReportArgs) -> Result<i32, Fehler> {
 pub fn route(args: ChainRouteArgs) -> Result<i32, Fehler> {
     if !args.explain {
         return Err(Fehler::Bedienung(
-            "chain route: --explain fehlt (bisher der einzige Modus): \
+            "chain route: missing --explain (currently the only mode): \
              kalnor chain route --explain [--cwd DIR] [--class CLASS] [--json]"
                 .to_owned(),
         ));
@@ -371,10 +373,10 @@ pub fn route(args: ChainRouteArgs) -> Result<i32, Fehler> {
     let cwd = match &args.cwd {
         Some(pfad) => {
             let kanonisch = std::fs::canonicalize(pfad)
-                .map_err(|f| Fehler::Bedienung(format!("chain route: --cwd nicht lesbar: {f}")))?;
+                .map_err(|f| Fehler::Bedienung(format!("chain route: cannot read --cwd: {f}")))?;
             if !kanonisch.is_dir() {
                 return Err(Fehler::Bedienung(
-                    "chain route: --cwd ist kein Verzeichnis".to_owned(),
+                    "chain route: --cwd is not a directory".to_owned(),
                 ));
             }
             Some(kanonisch)
@@ -429,14 +431,14 @@ pub fn route(args: ChainRouteArgs) -> Result<i32, Fehler> {
         }
         Err(ErklaerFehler::Messwerte(text)) => {
             eprintln!(
-                "chain route: Messwerte nicht lesbar: {}",
+                "chain route: cannot read metrics: {}",
                 crate::terminal::terminal_sicher(&text)
             );
             return Ok(1);
         }
         Err(ErklaerFehler::Kontingente(text)) => {
             eprintln!(
-                "chain route: Kontingent-Beobachtungen nicht lesbar: {}",
+                "chain route: cannot read quota observations: {}",
                 crate::terminal::terminal_sicher(&text)
             );
             return Ok(1);
@@ -461,10 +463,10 @@ pub fn cancel(args: ChainCancelArgs) -> Result<i32, Fehler> {
     let ereignisse = daten
         .ledger
         .ereignisse(&run)
-        .map_err(|_| Fehler::Bedienung(format!("chain cancel: Lauf {} unbekannt", args.run)))?;
+        .map_err(|_| Fehler::Bedienung(format!("chain cancel: unknown run {}", args.run)))?;
     if !ist_kette(&ereignisse) {
         return Err(Fehler::Bedienung(format!(
-            "chain cancel: {} ist keine Kette",
+            "chain cancel: {} is not a chain",
             args.run
         )));
     }
@@ -485,13 +487,10 @@ pub fn cancel(args: ChainCancelArgs) -> Result<i32, Fehler> {
             .is_some_and(|r| r.chain_run_id == run.as_str())
     };
     if ist_terminal_zustand(&zustand.zustand) || zustand.zustand == "unknown" {
-        println!(
-            "chain cancel: {run} ist schon beendet ({})",
-            zustand.zustand
-        );
+        println!("chain cancel: {run} already finished ({})", zustand.zustand);
         if reserviert(&cwd) {
             eprintln!(
-                "chain cancel: der Arbeitsordner bleibt reserviert; `kalnor recover` räumt auf"
+                "chain cancel: working directory remains reserved; run `kalnor recover` to clean up"
             );
             return Ok(1);
         }
@@ -528,14 +527,14 @@ pub fn cancel(args: ChainCancelArgs) -> Result<i32, Fehler> {
             println!("chain cancel: {run} -> {}", aktuell.zustand);
             if reserviert(&cwd) {
                 eprintln!(
-                    "chain cancel: der Arbeitsordner bleibt reserviert; `kalnor recover` räumt auf"
+                    "chain cancel: working directory remains reserved; run `kalnor recover` to clean up"
                 );
                 return Ok(1);
             }
             return Ok(0);
         }
         if Instant::now() >= ende {
-            eprintln!("chain cancel: {run} nicht innerhalb der Frist beendet");
+            eprintln!("chain cancel: {run} did not finish before timeout");
             return Ok(1);
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -573,19 +572,17 @@ pub(crate) enum ProceedFehler {
 impl std::fmt::Display for ProceedFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Unbekannt => f.write_str("Kette unbekannt"),
+            Self::Unbekannt => f.write_str("Unknown chain"),
             Self::Ungueltig(t) => write!(f, "{t}"),
             Self::FalscherZustand(z) => write!(
                 f,
-                "Kette wartet nicht auf Plan-Freigabe (aktueller Zustand: {z})"
+                "Chain is not waiting for plan approval (current state: {z})"
             ),
-            Self::Abgebrochen => {
-                f.write_str("Für diese Kette wurde bereits ein Abbruch angefordert")
-            }
-            Self::SupervisorTot => {
-                f.write_str("Der Supervisor der Kette läuft nicht mehr; `kalnor recover` räumt auf")
-            }
-            Self::BereitsFreigegeben => f.write_str("Der Plan wurde bereits freigegeben"),
+            Self::Abgebrochen => f.write_str("Cancellation was already requested for this chain"),
+            Self::SupervisorTot => f.write_str(
+                "Chain supervisor is no longer running; run `kalnor recover` to clean up",
+            ),
+            Self::BereitsFreigegeben => f.write_str("Plan has already been approved"),
             Self::Intern(t) => write!(f, "{t}"),
         }
     }
@@ -676,7 +673,7 @@ pub fn proceed(args: ChainProceedArgs) -> Result<i32, Fehler> {
             Ok(0)
         }
         Err(ProceedFehler::Unbekannt) => Err(Fehler::Bedienung(format!(
-            "chain proceed: Lauf {} unbekannt oder keine Kette",
+            "chain proceed: run {} unknown or not a chain",
             args.run
         ))),
         Err(ProceedFehler::Ungueltig(text)) => {

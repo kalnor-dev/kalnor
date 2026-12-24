@@ -85,10 +85,10 @@ fn c8_unbekanntes_backend_scheitert_im_lader() {
     })
     .unwrap_err();
     assert!(
-        f.contains("C8") && f.contains("unbekanntes Backend gemini"),
+        f.contains("C8") && f.contains("unknown backend gemini"),
         "{f}"
     );
-    assert!(!f.contains("verletzt das Schema"), "{f}");
+    assert!(!f.contains("schema violation"), "{f}");
     let f = mit(|w| {
         w["never_auto"][0] = json!("gemini:x");
     })
@@ -239,7 +239,7 @@ fn strukturelle_mutationen_scheitern_am_schema() {
         });
         let fehler = ergebnis.expect_err(name);
         assert!(
-            fehler.starts_with("router.v1.json: verletzt das Schema"),
+            fehler.starts_with("router.v1.json: schema violation"),
             "{name}: {fehler}"
         );
     }
@@ -256,7 +256,7 @@ fn strukturelle_mutationen_scheitern_am_schema() {
     ] {
         let fehler = mit(|w| entferne(w, zeiger)).expect_err(zeiger);
         assert!(
-            fehler.starts_with("router.v1.json: verletzt das Schema"),
+            fehler.starts_with("router.v1.json: schema violation"),
             "{zeiger}: {fehler}"
         );
     }
@@ -266,13 +266,16 @@ fn strukturelle_mutationen_scheitern_am_schema() {
         w["ladders"]["plan"]["small"]["entries"] = json!(vec![e; 33]);
     })
     .unwrap_err();
-    assert!(fehler.starts_with("router.v1.json: verletzt das Schema"));
+    assert!(fehler.starts_with("router.v1.json: schema violation"));
 }
 
 #[test]
 fn kein_json_ist_ein_fehler_mit_praefix() {
     let fehler = Politik::laden("{nicht json").unwrap_err();
-    assert!(fehler.starts_with("router.v1.json: kein JSON"), "{fehler}");
+    assert!(
+        fehler.starts_with("router.v1.json: invalid JSON"),
+        "{fehler}"
+    );
     let fehler = Politik::laden("").unwrap_err();
     assert!(fehler.starts_with("router.v1.json: "), "{fehler}");
 }
@@ -548,7 +551,7 @@ fn ganzzahlige_gleitkommaschreibweise_gilt_wie_im_schema() {
     // Echte Bruchwerte scheitern weiter am Schema.
     for bruch in ["5.5", "4.9999", "1e-1"] {
         let fehler = Politik::laden(&text_mit_min_samples(bruch)).unwrap_err();
-        assert!(fehler.contains("verletzt das Schema"), "{bruch}: {fehler}");
+        assert!(fehler.contains("schema violation"), "{bruch}: {fehler}");
     }
 }
 
@@ -569,7 +572,10 @@ fn gerundete_gleitkommawerte_werden_nicht_als_ganzzahl_durchgewunken() {
         "18446744073709551616",
     ] {
         let fehler = Politik::laden(&text_mit_min_samples(zahl)).unwrap_err();
-        assert!(fehler.contains("nicht verlustfrei"), "{zahl}: {fehler}");
+        assert!(
+            fehler.contains("cannot be represented losslessly"),
+            "{zahl}: {fehler}"
+        );
         assert!(!fehler.contains(zahl), "{zahl}: Wert in der Meldung");
     }
     // Gleicher Fall an einem Feld mit grossem Wertebereich (repo_bytes).
@@ -582,7 +588,7 @@ fn gerundete_gleitkommawerte_werden_nicht_als_ganzzahl_durchgewunken() {
     assert!(
         Politik::laden(&text)
             .unwrap_err()
-            .contains("nicht verlustfrei")
+            .contains("cannot be represented losslessly")
     );
     // Exakt ganzzahlige Schreibweisen bleiben gueltig, auch mit Exponent
     // und Nullen an den Raendern.
@@ -607,7 +613,10 @@ fn gerundete_gleitkommawerte_werden_nicht_als_ganzzahl_durchgewunken() {
     }
     for zahl in ["1e9223372036854775808", "1e-9223372036854775809"] {
         let fehler = zahlen_exakt_pruefen(&text_mit_min_samples(zahl)).unwrap_err();
-        assert!(fehler.contains("nicht verlustfrei"), "{zahl}: {fehler}");
+        assert!(
+            fehler.contains("cannot be represented losslessly"),
+            "{zahl}: {fehler}"
+        );
     }
     // Zeichenketten mit Ziffern und Anfuehrungszeichen stoeren den Scan nicht.
     let mut wert = standard_wert();

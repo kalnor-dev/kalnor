@@ -75,7 +75,7 @@ fn warte_auf_ende(pid: u32, start: u64, frist: Duration) -> bool {
 fn prozess_beenden(pid: u32, start: u64) -> Result<(), String> {
     match supervisor_lebt(pid, start) {
         Leben::Tot => return Ok(()),
-        Leben::Unbekannt => return Err(format!("Prozess {pid} nicht feststellbar")),
+        Leben::Unbekannt => return Err(format!("Cannot determine status of process {pid}")),
         Leben::Lebt => {}
     }
     for (signal, frist) in [(Signal::TERM, TERM_FRIST), (Signal::KILL, KILL_FRIST)] {
@@ -89,7 +89,7 @@ fn prozess_beenden(pid: u32, start: u64) -> Result<(), String> {
             Err(fehler) => return Err(format!("Prozess {pid}: {fehler}")),
         }
     }
-    Err(format!("Prozess {pid} lässt sich nicht beenden"))
+    Err(format!("Cannot terminate process {pid}"))
 }
 
 /// Beendet einen Schrittlauf samt Rest: Kind (aus `.child`), Supervisor (PID-Datei),
@@ -122,13 +122,13 @@ fn schrittlauf_beenden(daten: &Daten, kette: &str, schritt: &RunId) -> Result<()
                     let _ = std::fs::remove_file(&pid_pfad);
                 }
                 Ok(andere) => {
-                    return Err(fehler(format!("Lauf-cgroup nicht aufgeräumt ({andere})")));
+                    return Err(fehler(format!("Run cgroup not cleaned up ({andere})")));
                 }
                 Err(f) => return Err(fehler(f.to_string())),
             }
         }
         Err(kalnor_runner::PidDateiFehler::Io(f)) if f.kind() == std::io::ErrorKind::NotFound => {}
-        Err(f) => return Err(fehler(format!("PID-Datei: {f}"))),
+        Err(f) => return Err(fehler(format!("PID file: {f}"))),
     }
     // Der erwartete cgroup-Pfad jedes bekannten Schritts (Ordner aus `cgroup-base`).
     if let Some(basis) = cgroup_basis_lesen(&daten.wurzel, kette) {
@@ -138,8 +138,7 @@ fn schrittlauf_beenden(daten: &Daten, kette: &str, schritt: &RunId) -> Result<()
     // Eine fehlende `.child` und eine fehlende PID-Datei sind nie ein Nachweis.
     if !nachweisbar {
         return Err(fehler(
-            "kein Nachweis: weder .child noch PID-Datei noch cgroup-Basis der Kette lesbar"
-                .to_owned(),
+            "No evidence: neither .child, PID file, nor chain cgroup base readable".to_owned(),
         ));
     }
     for cgroup in &cgroups {
@@ -168,11 +167,11 @@ fn pruefungen_beenden(daten: &Daten, kette: &str) -> Result<(), String> {
             }
             Ok(andere) => {
                 return Err(format!(
-                    "Prüfung {}: nicht aufgeräumt ({andere})",
+                    "Check {}: not cleaned up ({andere})",
                     pfad.display()
                 ));
             }
-            Err(fehler) => return Err(format!("Prüfung {}: {fehler}", pfad.display())),
+            Err(fehler) => return Err(format!("Check {}: {fehler}", pfad.display())),
         }
     }
     Ok(())
@@ -215,13 +214,13 @@ pub(crate) fn kette_aufraeumen(daten: &Daten, kette: &RunId) -> Meldung {
     let run = kette.as_str();
     let owner = match Owner::lesen(&daten.wurzel, run) {
         Ok(o) => o,
-        Err(f) => return meldung(kette, false, format!("Owner-Datei: {f}")),
+        Err(f) => return meldung(kette, false, format!("Owner file: {f}")),
     };
     if let Some(owner) = &owner {
         match owner.lebt() {
             OwnerLeben::Lebt => return meldung(kette, true, "supervisor_lebt"),
             OwnerLeben::Unbekannt => {
-                return meldung(kette, false, "Supervisor nicht feststellbar");
+                return meldung(kette, false, "Supervisor status cannot be determined");
             }
             OwnerLeben::Tot => {}
         }
@@ -291,7 +290,7 @@ pub(crate) fn kette_aufraeumen(daten: &Daten, kette: &RunId) -> Meldung {
         return meldung(
             kette,
             true,
-            format!("ohne Ledger-Lauf, Reste entfernt{frei}"),
+            format!("no ledger run, leftovers removed{frei}"),
         );
     }
     let ok = aufgeraeumt && nachweis.is_some();
@@ -322,7 +321,7 @@ fn kette_im_ledger_schliessen(
     };
     let Ok(me) = konfig::lease_owner() else {
         *aufgeraeumt = false;
-        hinweise.push("Lease-Owner nicht ermittelbar".to_owned());
+        hinweise.push("Cannot determine lease owner".to_owned());
         return String::from("unbekannt");
     };
     match Ablaeufe::neu(daten.ledger.as_ref()).recover(
@@ -338,7 +337,7 @@ fn kette_im_ledger_schliessen(
         Ok(RecoveryErgebnis::Unveraendert) => "unveraendert".to_owned(),
         Err(f) => {
             *aufgeraeumt = false;
-            hinweise.push(format!("Kette nicht auf orphaned gesetzt: {f}"));
+            hinweise.push(format!("Failed to mark chain as orphaned: {f}"));
             String::from("unbekannt")
         }
     }
@@ -361,13 +360,13 @@ fn reservierungen_freigeben(
                     Err(ReservierungFehler::Nicht(_)) => {}
                     Err(f) => {
                         *aufgeraeumt = false;
-                        hinweise.push(format!("Reservierung nicht freigegeben: {f}"));
+                        hinweise.push(format!("Failed to release reservation: {f}"));
                     }
                 }
             }
         }
         None if !reservierungen.is_empty() => {
-            hinweise.push("Die Reservierung bleibt: Aufräumen nicht bestätigt".to_owned());
+            hinweise.push("Reservation remains: cleanup not confirmed".to_owned());
         }
         None => {}
     }

@@ -248,7 +248,7 @@ fn pruefe_folgelauf_ohne_grant(w: &Welt, port: u16, reserviert: bool) {
                 ]);
             let o = ausfuehren(b, None);
             let grund = if reserviert && zugriff == "write" {
-                "reserviert"
+                "reserved"
             } else {
                 "Schrittfreigabe"
             };
@@ -365,7 +365,7 @@ fn schrittlauf_mit_freigabe_nutzt_vorgegebene_ids_und_workcopy() {
         ausfuehren(b, None)
     };
     assert_eq!(fremd.status.code(), Some(2), "{}", text(&fremd));
-    assert!(text(&fremd).contains("reserviert"), "{}", text(&fremd));
+    assert!(text(&fremd).contains("reserved"), "{}", text(&fremd));
     pruefe_folgelauf_ohne_grant(&w, server.port, true);
     // Nach bestaetigtem Aufraeumen: Reservierung frei, apply gelingt.
     let nachweis = AufraeumNachweis::bestaetigt(true, true, true).unwrap();
@@ -392,7 +392,7 @@ fn abgelehnte_freigaben_enden_mit_exit_2_und_deutscher_meldung() {
         Some((a.kind_stdin, a.schreiber, "x")),
     );
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("model weicht ab"), "{}", text(&o));
+    assert!(text(&o).contains("model differs"), "{}", text(&o));
 
     // Wiederverwendete Freigabe: dieselbe Nonce-Zeile ein zweites Mal.
     let a = freigabe_ausstellen(
@@ -425,12 +425,12 @@ fn abgelehnte_freigaben_enden_mit_exit_2_und_deutscher_meldung() {
         Some((leser.into(), schreiber, "x")),
     );
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("bereits eingelöst"), "{}", text(&o));
+    assert!(text(&o).contains("already been consumed"), "{}", text(&o));
 
     // Ohne Freigabe auf stdin, mit falscher Nonce, mit anderem fd.
     let o = ausfuehren(schritt_befehl(&w, port, "write", &[]), None);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("Schrittfreigabe"), "{}", text(&o));
+    assert!(text(&o).contains("Invalid step approval"), "{}", text(&o));
     let (leser, mut schreiber) = std::io::pipe().unwrap();
     writeln!(schreiber, "grant {KETTE} {SCHRITT} {}", "a".repeat(64)).unwrap();
     let o = ausfuehren(
@@ -473,7 +473,7 @@ fn abgelehnte_freigaben_enden_mit_exit_2_und_deutscher_meldung() {
         Some((a.kind_stdin, a.schreiber, "x")),
     );
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("veraltet"), "{}", text(&o));
+    assert!(text(&o).contains("stale"), "{}", text(&o));
     kalnor::kette::dateien::abbruch_anfordern(&w.daten, KETTE).unwrap();
     let a = freigabe_ausstellen(&w.daten, neue("run_ffffffffffffffffffffffffffffffff", 1)).unwrap();
     let o = ausfuehren(
@@ -481,7 +481,7 @@ fn abgelehnte_freigaben_enden_mit_exit_2_und_deutscher_meldung() {
         Some((a.kind_stdin, a.schreiber, "x")),
     );
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("abgebrochen"), "{}", text(&o));
+    assert!(text(&o).contains("cancelled"), "{}", text(&o));
 }
 
 #[test]

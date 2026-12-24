@@ -50,7 +50,7 @@ pub(super) fn klasse_bestimmen(
             .find(|n| *n == wunsch)
             .ok_or_else(|| {
                 format!(
-                    "Router: Klasse {wunsch:?} gibt es für die Rolle {} nicht",
+                    "Router: class {wunsch:?} does not exist for role {}",
                     rolle.name()
                 )
             })?;
@@ -819,7 +819,7 @@ pub(super) fn anfrage_pruefen(a: &Anfrage) -> Result<(), String> {
     };
     if !zulaessig {
         return fehler(&format!(
-            "der Anlass {} ist für den Schritt {} nicht zulässig",
+            "trigger {} is not allowed for step {}",
             a.anlass.name(),
             schritt.name()
         ));
@@ -832,30 +832,30 @@ pub(super) fn anfrage_pruefen(a: &Anfrage) -> Result<(), String> {
         }
     } else if a.versuch == 0 || a.versuch > schritt.max_versuch() {
         return fehler(&format!(
-            "Versuch {} gibt es für den Schritt {} nicht",
+            "attempt {} does not exist for step {}",
             a.versuch,
             schritt.name()
         ));
     }
     match a.anlass {
         Anlass::Initial if a.versuch != 1 => {
-            return fehler("der Anlass initial gilt nur für Versuch 1");
+            return fehler("trigger initial is only valid for attempt 1");
         }
         Anlass::PlanRetry { .. } if a.versuch != 2 => {
-            return fehler("der Anlass plan_retry gilt nur für Versuch 2");
+            return fehler("trigger plan_retry is only valid for attempt 2");
         }
         _ => {}
     }
     match (schritt, a.runde) {
         (RouterSchritt::Review, Some(1 | 2)) => {}
-        (RouterSchritt::Review, _) => return fehler("review braucht die Runde 1 oder 2"),
+        (RouterSchritt::Review, _) => return fehler("review requires round 1 or 2"),
         (_, None) => {}
-        (_, Some(_)) => return fehler("nur review hat eine Runde"),
+        (_, Some(_)) => return fehler("only review has a round"),
     }
     match (schritt, &a.umsetzer) {
         (RouterSchritt::Review, None) => return fehler("review braucht den Umsetzer"),
         (RouterSchritt::Review, Some(_)) | (_, None) => {}
-        (_, Some(_)) => return fehler("nur review hat einen Umsetzer"),
+        (_, Some(_)) => return fehler("only review has a builder"),
     }
     Ok(())
 }
@@ -877,11 +877,11 @@ pub(super) fn wahl_pruefen(p: &Politik, w: &Wahl, name: &str) -> Result<(), Stri
 
 pub(super) fn kontext_pruefen(k: &Kontext<'_>) -> Result<(), String> {
     if !matches!(k.zugriff.as_str(), "write" | "exec") {
-        return Err("Router: Kontext: Zugriff muss write oder exec sein".to_owned());
+        return Err("Router: context: access must be write or exec".to_owned());
     }
     let passt = konfig::klasse_parsen(&k.klasse).is_ok_and(|d| d == k.datenklasse);
     if !passt {
-        return Err("Router: Kontext: Klasse und Datenklasse passen nicht zusammen".to_owned());
+        return Err("Router: context: class and data class mismatch".to_owned());
     }
     Ok(())
 }
@@ -918,7 +918,7 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
         )
         && vorher.is_none_or(|v| v.tier.is_none())
     {
-        return Err("Router: Aufruffehler: vorher hat keine Stufe".to_owned());
+        return Err("Router: call error: previous entry has no tier".to_owned());
     }
     let fertig =
         |ergebnis: Ergebnis, ausgang: Option<Ausgang>, kandidaten: Vec<Kandidat>| -> Entscheidung {
@@ -968,14 +968,14 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
     }
 
     // Review-Leiter der Arbeitsklasse (Filter 8, 9, 12, 15); der Planer hat keine.
-    let review_leiter =
-        if rolle == LeiterRolle::Plan {
-            None
-        } else {
-            Some(p.leiter(LeiterRolle::Review, klasse.name).ok_or_else(|| {
-                format!("Router: keine Review-Leiter für die Klasse {}", klasse.name)
-            })?)
-        };
+    let review_leiter = if rolle == LeiterRolle::Plan {
+        None
+    } else {
+        Some(
+            p.leiter(LeiterRolle::Review, klasse.name)
+                .ok_or_else(|| format!("Router: no review ladder for class {}", klasse.name))?,
+        )
+    };
     let review_pin = if a.schritt.baut() {
         k.pins[LeiterRolle::Review.index()].as_ref()
     } else {
@@ -998,7 +998,7 @@ pub fn waehle(p: &Politik, k: &Kontext<'_>, a: &Anfrage) -> Result<Entscheidung,
     // 4 und 5: Kandidaten in der Reihenfolge (tier, rank, id), gefiltert.
     let leiter = p.leiter(rolle, klasse.name).ok_or_else(|| {
         format!(
-            "Router: keine Leiter für {} in der Klasse {}",
+            "Router: no ladder for {} in class {}",
             rolle.name(),
             klasse.name
         )

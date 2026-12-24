@@ -19,15 +19,15 @@ pub const VERBOTEN_PRAEFIX: &str = ".kalnor";
 ///
 /// Gibt einen Fehlertext zurueck, wenn `pfad` gegen eine dieser Regeln verstoesst.
 pub fn plan_pfad_pruefen(pfad: &str) -> Result<String, String> {
-    let fehler = |grund: &str| Err(format!("Pfad \"{}\": {grund}", anzeige(pfad)));
+    let fehler = |grund: &str| Err(format!("Path \"{}\": {grund}", anzeige(pfad)));
     if pfad.is_empty() {
         return fehler("leer");
     }
     if !pfad.is_ascii() {
-        return fehler("nur ASCII erlaubt");
+        return fehler("ASCII only");
     }
     if pfad.bytes().any(|b| b < 0x20 || b == 0x7f) {
-        return fehler("Steuerzeichen oder NUL");
+        return fehler("control character or NUL");
     }
     if pfad.contains('\\') {
         return fehler("Backslash");
@@ -43,16 +43,16 @@ pub fn plan_pfad_pruefen(pfad: &str) -> Result<String, String> {
     for segment in &segmente {
         match *segment {
             "" => return fehler("leeres Segment"),
-            "." => return fehler("enthält ."),
-            ".." => return fehler("enthält .."),
+            "." => return fehler("contains ."),
+            ".." => return fehler("contains .."),
             _ => {}
         }
         if segment.eq_ignore_ascii_case(".git") {
-            return fehler(".git ist verboten");
+            return fehler(".git is forbidden");
         }
     }
     if segmente[0].eq_ignore_ascii_case(VERBOTEN_PRAEFIX) {
-        return fehler(".kalnor/ ist verboten");
+        return fehler(".kalnor/ is forbidden");
     }
     Ok(ohne.to_owned())
 }
@@ -109,7 +109,7 @@ impl std::fmt::Display for Pfadverstoss {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "Pfadverstoß: {} Pfad(e) außerhalb der erlaubten Schreibpfade: {}",
+            "Path violation: {} path(s) outside allowed write paths: {}",
             self.gesamt,
             self.pfade.join(", ")
         )?;

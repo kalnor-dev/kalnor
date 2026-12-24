@@ -71,11 +71,11 @@ pub(super) fn validierer() -> Result<&'static jsonschema::Validator, String> {
     VALIDIERER
         .get_or_init(|| {
             let schema: Value = serde_json::from_str(SCHEMA)
-                .map_err(|f| format!("router.v1.json: Schema nicht lesbar: {f}"))?;
+                .map_err(|f| format!("router.v1.json: cannot read schema: {f}"))?;
             jsonschema::options()
                 .offline()
                 .build(&schema)
-                .map_err(|f| format!("router.v1.json: Schema nicht baubar: {f}"))
+                .map_err(|f| format!("router.v1.json: cannot compile schema: {f}"))
         })
         .as_ref()
         .map_err(Clone::clone)
@@ -111,8 +111,9 @@ pub(super) fn ganzzahlen_normalisieren(wert: &mut Value) {
 /// macht (`1000.00000000000001`, `1e-400`).
 pub(super) fn zahlen_exakt_pruefen(text: &str) -> Result<(), String> {
     const MAX_SICHER: u128 = 9_007_199_254_740_992; // 2^53
-    let fehler =
-        |pos: usize| format!("router.v1.json: Zahl bei Byte {pos} nicht verlustfrei darstellbar");
+    let fehler = |pos: usize| {
+        format!("router.v1.json: number at byte {pos} cannot be represented losslessly")
+    };
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -184,7 +185,7 @@ pub(super) fn zahlen_exakt_pruefen(text: &str) -> Result<(), String> {
 
 pub(super) fn parsen(text: &str, quelle: PolitikQuelle) -> Result<Politik, String> {
     let mut wert: Value =
-        serde_json::from_str(text).map_err(|f| format!("router.v1.json: kein JSON: {f}"))?;
+        serde_json::from_str(text).map_err(|f| format!("router.v1.json: invalid JSON: {f}"))?;
     // serde rundet Gleitkommazahlen in f64: exakt am Text pruefen, bevor die
     // Normalisierung gerundete Werte als ganzzahlig durchwinkt.
     zahlen_exakt_pruefen(text)?;
@@ -195,13 +196,13 @@ pub(super) fn parsen(text: &str, quelle: PolitikQuelle) -> Result<Politik, Strin
     validierer()?.validate(&wert).map_err(|fehler| {
         let ort = fehler.instance_path().to_string();
         format!(
-            "router.v1.json: verletzt das Schema bei {} (Regel {})",
+            "router.v1.json: schema violation at {} (rule {})",
             if ort.is_empty() { "/" } else { &ort },
             fehler.schema_path()
         )
     })?;
     let roh: Roh = serde_json::from_value(wert.clone())
-        .map_err(|_| "router.v1.json: Aufbau nicht lesbar".to_owned())?;
+        .map_err(|_| "router.v1.json: cannot parse structure".to_owned())?;
     let sha256 = hash_wert(&wert).map_err(|f| format!("router.v1.json: Hash: {f}"))?;
 
     let mut ladders = roh.ladders;
@@ -209,21 +210,21 @@ pub(super) fn parsen(text: &str, quelle: PolitikQuelle) -> Result<Politik, Strin
     for rolle in LeiterRolle::ALLE {
         let mut klassen = ladders
             .remove(rolle.name())
-            .ok_or_else(|| format!("router.v1.json: ladders.{} fehlt", rolle.name()))?;
+            .ok_or_else(|| format!("router.v1.json: missing ladders.{}", rolle.name()))?;
         let mut paar: Vec<Leiter> = Vec::new();
         for klasse in rolle.klassen() {
             let roh_leiter = klassen.remove(klasse).ok_or_else(|| {
-                format!("router.v1.json: ladders.{}.{klasse} fehlt", rolle.name())
+                format!("router.v1.json: missing ladders.{}.{klasse}", rolle.name())
             })?;
             paar.push(leiter_bauen(rolle, klasse, roh_leiter)?);
         }
         let Ok(paar) = <[Leiter; 2]>::try_from(paar) else {
-            return Err("router.v1.json: Leiterpaar unvollständig".to_owned());
+            return Err("router.v1.json: incomplete ladder pair".to_owned());
         };
         leitern.push(paar);
     }
     let Ok(mut leitern) = <[[Leiter; 2]; 3]>::try_from(leitern) else {
-        return Err("router.v1.json: Leitern unvollständig".to_owned());
+        return Err("router.v1.json: incomplete ladders".to_owned());
     };
 
     // C8: jedes Backend einer Leiter (in `leiter_bauen`) und jeder `never_auto`-Eintrag ist
@@ -232,14 +233,14 @@ pub(super) fn parsen(text: &str, quelle: PolitikQuelle) -> Result<Politik, Strin
         let backend = eintrag.split_once(':').map_or(eintrag.as_str(), |(b, _)| b);
         if Backend::parsen(Some(backend)).is_err() {
             return Err(format!(
-                "router.v1.json: C8: never_auto: unbekanntes Backend {backend}"
+                "router.v1.json: C8: never_auto: unknown backend {backend}"
             ));
         }
     }
     let default_backend = match &roh.default_backend {
         Some(name) => {
             let b = Backend::parsen(Some(name)).map_err(|_| {
-                format!("router.v1.json: C8: default_backend: unbekanntes Backend {name}")
+                format!("router.v1.json: C8: default_backend: unknown backend {name}")
             })?;
             Some(b)
         }
@@ -278,7 +279,7 @@ pub(super) fn leiter_bauen(
     for (nr, e) in roh.entries.into_iter().enumerate() {
         let backend = Backend::parsen(Some(&e.backend)).map_err(|_| {
             format!(
-                "router.v1.json: C8: ladders.{}.{klasse}: Eintrag {}: unbekanntes Backend {}",
+                "router.v1.json: C8: ladders.{}.{klasse}: entry {}: unknown backend {}",
                 rolle.name(),
                 nr + 1,
                 e.backend
@@ -338,7 +339,7 @@ fn pruefe_c1_tiers(
 ) -> Result<BTreeSet<u8>, String> {
     let werte: BTreeSet<u8> = tiers.iter().map(|s| s.tier).collect();
     if werte.len() != tiers.len() {
-        fehler("C1", "tiers", "eine Stufe kommt doppelt vor".to_owned())?;
+        fehler("C1", "tiers", "duplicate tier".to_owned())?;
     }
     if let Some(luecke) =
         (1..=tiers.len()).find(|n| u8::try_from(*n).is_ok_and(|n| !werte.contains(&n)))
@@ -346,12 +347,12 @@ fn pruefe_c1_tiers(
         fehler(
             "C1",
             "tiers",
-            format!("die Stufen müssen lückenlos bei 1 beginnen, Stufe {luecke} fehlt"),
+            format!("tiers must be contiguous starting at 1; tier {luecke} missing"),
         )?;
     }
     let namen: BTreeSet<&str> = tiers.iter().map(|s| s.name.as_str()).collect();
     if namen.len() != tiers.len() {
-        fehler("C1", "tiers", "ein Stufenname kommt doppelt vor".to_owned())?;
+        fehler("C1", "tiers", "duplicate tier name".to_owned())?;
     }
     Ok(werte)
 }
@@ -367,7 +368,7 @@ fn pruefe_c2_stufen_bekannt(
                 return fehler(
                     "C2",
                     &ort,
-                    format!("Eintrag {}: Stufe {} steht nicht in tiers", nr + 1, e.tier),
+                    format!("entry {}: tier {} not found in tiers", nr + 1, e.tier),
                 );
             }
         }
@@ -387,21 +388,14 @@ fn pruefe_c3_leitern(
                 return fehler(
                     "C3",
                     &ort,
-                    format!(
-                        "Eintrag {}: Backend und Modell kommen in der Leiter doppelt vor",
-                        nr + 1
-                    ),
+                    format!("entry {}: duplicate backend and model in ladder", nr + 1),
                 );
             }
             if !raenge.insert(e.rank) {
                 return fehler(
                     "C3",
                     &ort,
-                    format!(
-                        "Eintrag {}: Rang {} kommt in der Leiter doppelt vor",
-                        nr + 1,
-                        e.rank
-                    ),
+                    format!("entry {}: duplicate rank {} in ladder", nr + 1, e.rank),
                 );
             }
         }
@@ -412,17 +406,14 @@ fn pruefe_c3_leitern(
             return fehler(
                 "C3",
                 &ort,
-                format!("die Stufen der Leiter sind nicht lückenlos, Stufe {luecke} fehlt"),
+                format!("ladder tiers are not contiguous; tier {luecke} missing"),
             );
         }
         if !stufen.contains(&leiter.start_tier) {
             return fehler(
                 "C3",
                 &ort,
-                format!(
-                    "start_tier {} kommt in der Leiter nicht vor",
-                    leiter.start_tier
-                ),
+                format!("start_tier {} not found in ladder", leiter.start_tier),
             );
         }
     }
@@ -443,7 +434,7 @@ fn pruefe_c4_einheitliche_stufe(
                         "C4",
                         &ort,
                         format!(
-                            "Eintrag {}: Stufe {} weicht von Stufe {tier} desselben Modells in {erster} ab",
+                            "entry {}: tier {} differs from tier {tier} of the same model in {erster}",
                             nr + 1,
                             e.tier
                         ),
@@ -472,7 +463,7 @@ fn pruefe_c5_effort(
                     "C5",
                     &ort,
                     format!(
-                        "Eintrag {}: Effort {stufe} passt nicht zum Backend {}",
+                        "entry {}: effort {stufe} is not supported by backend {}",
                         nr + 1,
                         e.backend.name()
                     ),
@@ -498,10 +489,7 @@ fn pruefe_c6_rollen_roundtrip(
                 return fehler(
                     "C6",
                     &ort,
-                    format!(
-                        "Eintrag {}: keine gültige Rollenangabe BACKEND:MODELL[@EFFORT]",
-                        nr + 1
-                    ),
+                    format!("entry {}: invalid role spec BACKEND:MODEL[@EFFORT]", nr + 1),
                 );
             }
         }
@@ -523,7 +511,7 @@ fn pruefe_c7_auto(
                 return fehler(
                     "C7",
                     &ort,
-                    format!("Eintrag {}: ein lokales Modell darf nie auto sein", nr + 1),
+                    format!("entry {}: local model must never have auto=true", nr + 1),
                 );
             }
             if never_auto
@@ -534,7 +522,7 @@ fn pruefe_c7_auto(
                     "C7",
                     &ort,
                     format!(
-                        "Eintrag {}: never_auto trifft den Eintrag, auto muss false sein",
+                        "entry {}: matched by never_auto, auto must be false",
                         nr + 1
                     ),
                 );

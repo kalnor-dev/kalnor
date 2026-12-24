@@ -136,33 +136,33 @@ impl Belegung {
     /// Gibt einen Fehler zurueck, wenn die JSON-Struktur, Version, Klasse, Rolle oder ein Eintrag ungueltig ist.
     pub fn laden(text: &str) -> Result<Belegung, String> {
         let wert: Value =
-            serde_json::from_str(text).map_err(|f| format!("chains.v1.json: kein JSON: {f}"))?;
+            serde_json::from_str(text).map_err(|f| format!("chains.v1.json: invalid JSON: {f}"))?;
         let fehler = |t: &str| Err(format!("chains.v1.json: {t}"));
         if wert.get("version").and_then(Value::as_u64) != Some(1) {
-            return fehler("version muss 1 sein");
+            return fehler("version must be 1");
         }
         let Some(klassen) = wert.get("classes").and_then(Value::as_object) else {
-            return fehler("classes fehlt");
+            return fehler("classes missing");
         };
         for name in klassen.keys() {
             if !KLASSEN.contains(&name.as_str()) {
-                return Err(format!("chains.v1.json: unbekannte Klasse {name}"));
+                return Err(format!("chains.v1.json: unknown class {name}"));
             }
         }
         let mut eintraege = Vec::new();
         for klasse in KLASSEN {
             let Some(rollen) = klassen.get(klasse).and_then(Value::as_object) else {
-                return Err(format!("chains.v1.json: Klasse {klasse} fehlt"));
+                return Err(format!("chains.v1.json: missing class {klasse}"));
             };
             for name in rollen.keys() {
                 if !ROLLEN.contains(&name.as_str()) {
-                    return Err(format!("chains.v1.json: {klasse}: unbekannte Rolle {name}"));
+                    return Err(format!("chains.v1.json: {klasse}: unknown role {name}"));
                 }
             }
             let mut belegt: [Option<Rolle>; 3] = [None, None, None];
             for (slot, rolle) in belegt.iter_mut().zip(ROLLEN) {
                 let Some(roh) = rollen.get(rolle) else {
-                    return Err(format!("chains.v1.json: {klasse}.{rolle} fehlt"));
+                    return Err(format!("chains.v1.json: missing {klasse}.{rolle}"));
                 };
                 if roh.is_null() {
                     continue; // Pflichtangabe beim Aufruf
@@ -173,17 +173,17 @@ impl Belegung {
                         o.keys()
                             .all(|k| matches!(k.as_str(), "backend" | "model" | "effort"))
                     })
-                    .ok_or_else(|| format!("chains.v1.json: {klasse}.{rolle} ist ungültig"))?;
+                    .ok_or_else(|| format!("chains.v1.json: invalid {klasse}.{rolle}"))?;
                 let backend = objekt
                     .get("backend")
                     .and_then(Value::as_str)
-                    .ok_or_else(|| format!("chains.v1.json: {klasse}.{rolle}.backend fehlt"))?;
+                    .ok_or_else(|| format!("chains.v1.json: missing {klasse}.{rolle}.backend"))?;
                 let modell = match objekt.get("model") {
                     None | Some(Value::Null) => None,
                     Some(Value::String(m)) => Some(m.as_str()),
                     Some(_) => {
                         return Err(format!(
-                            "chains.v1.json: {klasse}.{rolle}.model ist kein Text"
+                            "chains.v1.json: {klasse}.{rolle}.model is not a string"
                         ));
                     }
                 };
@@ -192,7 +192,7 @@ impl Belegung {
                     Some(Value::String(e)) => Some(e.as_str()),
                     Some(_) => {
                         return Err(format!(
-                            "chains.v1.json: {klasse}.{rolle}.effort ist kein Text"
+                            "chains.v1.json: {klasse}.{rolle}.effort is not a string"
                         ));
                     }
                 };
@@ -256,7 +256,7 @@ impl Belegung {
     /// Gibt einen Fehler zurueck, wenn der Override nicht lesbar oder die Belegungsdatei ungueltig ist.
     pub fn mit_override() -> Result<Belegung, String> {
         match konfig::ketten_override()
-            .map_err(|f| format!("chains.v1.json (Konfigurationsordner) nicht lesbar: {f}"))?
+            .map_err(|f| format!("Cannot read chains.v1.json (config directory): {f}"))?
         {
             Some(text) => Belegung::laden(&text),
             None => Belegung::standard(),
@@ -281,7 +281,7 @@ impl Belegung {
     ) -> Result<Rollen, String> {
         let Some((_, belegt)) = self.eintraege.iter().find(|(k, _)| k == klasse) else {
             return Err(format!(
-                "unbekannte Klasse {klasse} (erlaubt: subscription, external, local)"
+                "Unknown class {klasse} (allowed: subscription, external, local)"
             ));
         };
         let wahl = |index: usize, ueber: &Option<Rolle>| -> Result<Rolle, String> {
@@ -291,8 +291,8 @@ impl Belegung {
                 .or_else(|| belegt[index].clone())
                 .ok_or_else(|| {
                     format!(
-                        "Rolle {name} braucht in der Klasse {klasse} eine Angabe \
-                     (--{name} BACKEND:MODELL)"
+                        "Role {name} requires an explicit value in class {klasse} \
+                     (--{name} BACKEND:MODEL)"
                     )
                 })?;
             klasse_pruefen(klasse, &rolle).map_err(|f| format!("Rolle {name}: {f}"))?;
@@ -305,8 +305,8 @@ impl Belegung {
             for (name, rolle) in [("implement", &implement), ("review", &review)] {
                 if rolle.modell.is_none() {
                     return Err(format!(
-                        "Rolle {name}: in der Klasse local ist das Modell Pflichtangabe \
-                         (--{name} local:MODELL)"
+                        "Role {name}: model is required in class local \
+                         (--{name} local:MODEL)"
                     ));
                 }
             }
@@ -318,8 +318,8 @@ impl Belegung {
             review.modell.as_deref(),
         ) {
             return Err(format!(
-                "Reviewer {} ist vom Umsetzer {} nicht unabhängig: anderes Backend oder \
-                 zwei verschiedene, ausdrücklich genannte Modelle nötig",
+                "Reviewer {} is not independent from builder {}: different backend or \
+                 two distinct explicit models required",
                 review.profil(),
                 implement.profil()
             ));
@@ -349,7 +349,7 @@ pub fn pins_pruefen(
 ) -> Result<(), String> {
     if !KLASSEN.contains(&klasse) {
         return Err(format!(
-            "unbekannte Klasse {klasse} (erlaubt: subscription, external, local)"
+            "Unknown class {klasse} (allowed: subscription, external, local)"
         ));
     }
     for (name, rolle) in ROLLEN.iter().zip([
@@ -373,7 +373,7 @@ fn klasse_pruefen(klasse: &str, rolle: &Rolle) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "das Backend {} ist für die Klasse {klasse} nicht zulässig",
+            "Backend {} is not allowed for class {klasse}",
             rolle.backend.name()
         ))
     }
@@ -417,7 +417,10 @@ mod tests {
         let f = b
             .aufloesen("local", &Ueberschreibung::default(), "write")
             .unwrap_err();
-        assert!(f.contains("braucht in der Klasse local eine Angabe"), "{f}");
+        assert!(
+            f.contains("requires an explicit value in class local"),
+            "{f}"
+        );
         let voll = Ueberschreibung {
             plan: Some(Rolle::parsen("local:qwen3:8b").unwrap()),
             implement: Some(Rolle::parsen("local:qwen3:8b").unwrap()),
@@ -431,14 +434,14 @@ mod tests {
             ..voll.clone()
         };
         let f = b.aufloesen("local", &ohne_modell, "write").unwrap_err();
-        assert!(f.contains("Modell Pflichtangabe"), "{f}");
+        assert!(f.contains("model is required"), "{f}");
         // Gleiches Modell fuer Umsetzer und Reviewer: nicht unabhaengig.
         let gleich = Ueberschreibung {
             review: Some(Rolle::parsen("local:qwen3:8b").unwrap()),
             ..voll
         };
         let f = b.aufloesen("local", &gleich, "write").unwrap_err();
-        assert!(f.contains("nicht unabhängig"), "{f}");
+        assert!(f.contains("not independent"), "{f}");
     }
 
     #[test]
@@ -451,7 +454,7 @@ mod tests {
         };
         let f = b.aufloesen("subscription", &ueber, "write").unwrap_err();
         assert!(
-            f.contains("deepseek") && f.contains("nicht zulässig"),
+            f.contains("deepseek") && f.contains("is not allowed"),
             "{f}"
         );
         // claude in Klasse local: Startfehler.
@@ -483,7 +486,7 @@ mod tests {
         assert!(
             b.aufloesen("subscription", &ueber, "write")
                 .unwrap_err()
-                .contains("unabhängig")
+                .contains("independent")
         );
         let codex_impl = Ueberschreibung {
             implement: Some(Rolle::parsen("codex").unwrap()),

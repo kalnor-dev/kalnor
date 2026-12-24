@@ -439,10 +439,7 @@ fn erzwungene_klasse_gilt_und_eine_fremde_ist_ein_aufruffehler() {
     assert_eq!(e.klasse, "large");
     assert_eq!(e.klasse_quelle, "forced");
     let fehler = waehle(&p, &k, &plan_init("hard")).unwrap_err();
-    assert!(
-        fehler.contains("gibt es für die Rolle plan nicht"),
-        "{fehler}"
-    );
+    assert!(fehler.contains("does not exist for role plan"), "{fehler}");
 }
 
 // --- Test 5: erste Wahl, implement.routine ---------------------------------
@@ -1233,9 +1230,9 @@ fn vorher_ohne_stufe_ist_bei_eskalation_und_planer_retry_ein_aufruffehler() {
     let ohne = wahl(&p, "claude:unbekannt");
     assert_eq!(ohne.tier, None);
     let f = waehle(&p, &k, &eskalation(ohne.clone(), "routine")).unwrap_err();
-    assert!(f.contains("vorher hat keine Stufe"), "{f}");
+    assert!(f.contains("previous entry has no tier"), "{f}");
     let f = waehle(&p, &k, &plan_retry(ohne, "small")).unwrap_err();
-    assert!(f.contains("vorher hat keine Stufe"), "{f}");
+    assert!(f.contains("previous entry has no tier"), "{f}");
 }
 
 // --- Test 11: Planer-Retry -------------------------------------------------
@@ -3006,15 +3003,15 @@ fn failover_regeln_im_lader() {
     assert!(f.contains("C9"), "{f}");
     // Schema: unbekannte Klasse, unbekannte Regel, Grenzen, fehlende Pflichtfelder.
     let f = faellt(&|w| w["failover"]["rules"]["timeout"] = json!({ "then": "fail" }));
-    assert!(f.contains("Schema"), "{f}");
+    assert!(f.contains("schema"), "{f}");
     let f = faellt(&|w| w["failover"]["rules"]["billing"]["then"] = json!("retry"));
-    assert!(f.contains("Schema"), "{f}");
+    assert!(f.contains("schema"), "{f}");
     let f = faellt(&|w| w["failover"]["max_sidesteps"] = json!(9));
-    assert!(f.contains("Schema"), "{f}");
+    assert!(f.contains("schema"), "{f}");
     let f = faellt(&|w| {
         w["failover"].as_object_mut().unwrap().remove("max_wait_ms");
     });
-    assert!(f.contains("Schema"), "{f}");
+    assert!(f.contains("schema"), "{f}");
     // Eine fehlende Klasse heisst fail.
     let p = politik_mit(|w| {
         w["failover"] = failover_json();
@@ -3583,7 +3580,7 @@ fn erklaerung_zeigt_failover_und_sperren_nur_wenn_vorhanden() {
     assert!(nur_sperre.get("blocklist").is_some());
     let text = crate::kette::router_kontext::erklaerung_text(&mit);
     assert!(
-        text.contains("Ausfallregeln") && text.contains("Gesperrt: claude"),
+        text.contains("Failover rules") && text.contains("Gesperrt: claude"),
         "{text}"
     );
 }
