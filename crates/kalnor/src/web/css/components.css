@@ -1433,6 +1433,10 @@ select.eingabe {
   display: block;
 }
 
+html[data-seasonal-active="new_year"] .saison-canvas {
+  height: 140px;
+}
+
 .saison-canvas[hidden] {
   display: none;
 }
