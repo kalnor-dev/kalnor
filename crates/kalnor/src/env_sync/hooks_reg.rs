@@ -294,7 +294,7 @@ fn claude_baseline_anwenden(settings: &mut Map<String, Value>) -> Result<bool, S
     if let Some(d) = perms.get("deny")
         && !d.is_array()
     {
-        return Err("settings.json: 'permissions.deny' ist keine Liste - Abbruch".to_owned());
+        return Err("settings.json: 'permissions.deny' is not a list - aborting".to_owned());
     }
     let mut deny_rules = perms
         .remove("deny")
@@ -318,7 +318,7 @@ fn claude_baseline_anwenden(settings: &mut Map<String, Value>) -> Result<bool, S
 pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
     let claude_dir = home.join(".claude");
     if !claude_dir.is_dir() {
-        return Ok("Claude-Hooks: ~/.claude fehlt (uebersprungen)".to_owned());
+        return Ok("Claude hooks: ~/.claude missing (skipped)".to_owned());
     }
     let path = claude_dir.join("settings.json");
     let (mut settings, existed) = lese_json_objekt(&path, false)?;
@@ -327,13 +327,13 @@ pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, S
         if let Some(val) = settings.get(key)
             && !val.is_object()
         {
-            return Err(format!("settings.json: '{key}' ist kein Objekt - Abbruch"));
+            return Err(format!("settings.json: '{key}' is not an object"));
         }
     }
     if let Some(val) = settings.get("deniedMcpServers")
         && !val.is_array()
     {
-        return Err("settings.json: 'deniedMcpServers' ist keine Liste - Abbruch".to_owned());
+        return Err("settings.json: 'deniedMcpServers' is not a list - aborting".to_owned());
     }
 
     let mut hooks = settings
@@ -422,7 +422,7 @@ pub fn claude_settings_aktualisieren(home: &Path, bin: &str) -> Result<String, S
     text.push('\n');
     atomar_schreiben_modus(&path, text.as_bytes(), modus)
         .map_err(|e| format!("settings.json schreiben: {e}"))?;
-    Ok("Claude-Settings: Hooks und Baseline aktualisiert".to_owned())
+    Ok("Claude settings: hooks and baseline updated".to_owned())
 }
 
 struct CodexHookSpec<'a> {
@@ -516,14 +516,14 @@ fn merge_codex_event(hooks: &mut Map<String, Value>, bin: &str, spek: &CodexHook
 pub fn codex_hooks_aktualisieren(home: &Path, bin: &str) -> Result<String, String> {
     let codex_dir = home.join(".codex");
     if !codex_dir.is_dir() {
-        return Ok("Codex-Hooks: ~/.codex fehlt (uebersprungen)".to_owned());
+        return Ok("Codex hooks: ~/.codex missing (skipped)".to_owned());
     }
     let path = codex_dir.join("hooks.json");
     let (mut data, _) = lese_json_objekt(&path, false)?;
     if let Some(v) = data.get("hooks")
         && !v.is_object()
     {
-        return Err("hooks.json: 'hooks' ist kein Objekt - Abbruch".to_owned());
+        return Err("hooks.json: 'hooks' is not an object - aborting".to_owned());
     }
     let mut hooks = data
         .remove("hooks")
@@ -637,9 +637,9 @@ pub fn codex_config_aktualisieren(
 ) -> Result<String, String> {
     let config = home.join(".codex/config.toml");
     if !config.is_file() {
-        return Ok("Codex-Config: ~/.codex/config.toml fehlt (uebersprungen)".to_owned());
+        return Ok("Codex config: ~/.codex/config.toml missing (skipped)".to_owned());
     }
-    let text = fs::read_to_string(&config).map_err(|e| format!("config.toml nicht lesbar: {e}"))?;
+    let text = fs::read_to_string(&config).map_err(|e| format!("config.toml not readable: {e}"))?;
     let mut zeilen: Vec<String> = text.lines().map(str::to_owned).collect();
     let mut meldungen = Vec::new();
 

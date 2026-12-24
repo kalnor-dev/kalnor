@@ -228,9 +228,9 @@ pub(super) fn startpruefung(kk: &KettenKontext, preise: &PreisTabelle) -> Result
         .is_some()
     {
         return Err(format!(
-            "Der Router findet wegen erschöpfter Kontingente keine zulässige Besetzung \
-             ({gruende}). Auswege: --route fixed, feste Rollen (--plan, --implement, \
-             --review) oder --class external"
+            "The router cannot find a valid assignment due to exhausted quotas \
+             ({gruende}). Options: --route fixed, pinned roles (--plan, --implement, \
+             --review), or --class external"
         ));
     }
     let gepinnt: Vec<&str> = rollen

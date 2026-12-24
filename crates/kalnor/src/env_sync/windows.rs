@@ -320,7 +320,7 @@ pub(crate) fn cli_bestand(
     // konfigurierte MCP-Server startet noch OAuth-Endpunkte kontaktiert.
     if agent == "codex" {
         let Some(text) = lies_optionale_datei(&codex_konfig(home))
-            .map_err(|e| format!("Codex-Konfiguration: {e}"))?
+            .map_err(|e| format!("Codex configuration: {e}"))?
         else {
             return Ok(BTreeSet::new());
         };
@@ -344,7 +344,7 @@ pub(crate) fn cli_bestand(
     } else {
         json_pfad
     };
-    let text = lies_optionale_datei(pfad).map_err(|e| format!("Client-Konfiguration: {e}"))?;
+    let text = lies_optionale_datei(pfad).map_err(|e| format!("Client configuration: {e}"))?;
     let daten = parse_json_objekt(text.as_deref(), true)?;
     match daten.get("mcpServers") {
         None => Ok(BTreeSet::new()),
@@ -414,7 +414,7 @@ pub(crate) fn atomar_schreiben_modus(
     daten: &[u8],
 ) -> io::Result<()> {
     if daten.len() as u64 > MAX_KONFIG_BYTES {
-        return Err(io::Error::other("Zu grosse Konfiguration"));
+        return Err(io::Error::other("Configuration too large"));
     }
     let parent = pfad
         .parent()
@@ -473,7 +473,7 @@ pub(crate) fn atomar_schreiben_modus(
         // angeheftet. Fuer eine zuvor fehlende Datei erlaubt kein Flag Ersatz.
         winsafe::MoveFileEx(tmp_text, Some(ziel), flags).map_err(|e| {
             io::Error::other(format!(
-                "Konfiguration veroeffentlichen: {}",
+                "Publish configuration: {}",
                 io::Error::from_raw_os_error(e.raw() as i32)
             ))
         })

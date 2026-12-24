@@ -515,7 +515,7 @@ fn gruene_kette_vom_plan_bis_zur_uebernahme() {
     let t = String::from_utf8_lossy(&t.stdout).into_owned();
     let kosten = t
         .lines()
-        .find(|z| z.starts_with("Kosten: "))
+        .find(|z| z.starts_with("Cost: "))
         .unwrap_or_else(|| panic!("keine Kostenzeile\n{t}"));
     assert!(kosten.ends_with(" $"), "{kosten}");
     assert!(!t.contains("USD") && !t.contains("0.000000"), "{t}");
@@ -2092,7 +2092,7 @@ fn startfehler_haben_exit_2_und_hinterlassen_weder_reservierung_noch_lauf() {
                 "--",
                 "A",
             ],
-            "unbekanntes Backend",
+            "unknown backend",
         ),
         // Klasse local: alle Rollen sind Pflichtangabe.
         (&["--class", "local", "--", "A"], "requires"),
@@ -2128,7 +2128,7 @@ fn startfehler_haben_exit_2_und_hinterlassen_weder_reservierung_noch_lauf() {
                 "--",
                 "A",
             ],
-            "Effort",
+            "effort",
         ),
         (
             &[
@@ -2193,7 +2193,7 @@ fn startfehler_haben_exit_2_und_hinterlassen_weder_reservierung_noch_lauf() {
                 "--review",
                 "deepseek:b",
             ],
-            "Auftrag",
+            "prompt",
         ),
     ];
     for (args, hinweis) in faelle {
@@ -3464,7 +3464,7 @@ fn router_startfehler_nennen_grund_und_auswege_und_hinterlassen_nichts() {
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let t = text(&o);
     for teil in [
-        "erschöpfter Kontingente",
+        "exhausted quotas",
         "--route fixed",
         "--plan, --implement",
         "--class external",
@@ -3931,7 +3931,7 @@ fn allow_escalation_schaltet_ein_nicht_automatisches_modell_fuer_die_reparatur_f
     assert!(status["escalation_blocked"].is_null());
     let t = text(&cli(&w, &["chain", "status", &kette]));
     assert!(
-        t.contains("escalated from deepseek:deepseek-flash") && t.contains("Befunde des Reviews"),
+        t.contains("escalated from deepseek:deepseek-flash") && t.contains("review findings"),
         "{t}"
     );
     // Gegenprobe: dieselbe Kette ohne Eskalation traegt keine Kennzeichnung (plan, implement).
@@ -3993,7 +3993,7 @@ fn blockierte_eskalation_steht_im_status_als_blockiert() {
         json!({"state": "blocked", "reason": "no_reviewer"})
     );
     let t = text(&cli(&w, &["chain", "status", &kette]));
-    assert!(t.contains("Eskalation blockiert: no_reviewer"), "{t}");
+    assert!(t.contains("escalation blocked: no_reviewer"), "{t}");
 }
 
 #[test]
@@ -4096,7 +4096,7 @@ fn router_flags_sind_nur_mit_auto_zulaessig_und_werden_geprueft() {
         (&["--budget-equiv-usd", "abc"], "--budget-equiv-usd"),
         (
             &["--budget-equiv-usd", "1.1234567"],
-            "höchstens 6 Nachkommastellen",
+            "at most 6 decimal places",
         ),
     ];
     for (zusatz, hinweis) in faelle {

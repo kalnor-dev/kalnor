@@ -278,7 +278,7 @@ fn uebernehmen_ueber_den_schreiber_dann_passt_es_und_zuruecknehmen_stellt_bytes_
     assert_eq!(o.status.code(), Some(2));
     let o = u.lauf(&["settings", "optimize", "--server", "q30", "--yes"], &[]);
     assert_eq!(o.status.code(), Some(0));
-    assert!(text(&o).contains("Schon passend"), "{}", text(&o));
+    assert!(text(&o).contains("Already fits"), "{}", text(&o));
     // Zurueck auf die Ausgangsbytes.
     let o = u.lauf(&["settings", "undo", "--yes"], &[]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
@@ -317,7 +317,7 @@ fn nicht_verwaltet_unbekannt_und_nicht_bewertbar() {
         &[],
     );
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("nicht verwaltet"), "{}", text(&o));
+    assert!(text(&o).contains("not managed"), "{}", text(&o));
     let o = u.lauf(
         &["settings", "optimize", "--server", "gibtsnicht", "--json"],
         &[],

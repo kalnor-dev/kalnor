@@ -463,7 +463,8 @@ impl LaufStarter<'_> {
                 ergebnis.run_id = RunId::parse(id.trim()).ok();
             }
         } else if zeile.starts_with("status: ")
-            || zeile.starts_with("Hinweis: ") && zeile.contains("offene")
+            || (zeile.starts_with("Hinweis: ") && zeile.contains("offene"))
+            || (zeile.starts_with("Note: ") && zeile.contains("open"))
         {
             // Zustand und Hinweis auf offene Aenderungen zeigt der Chat selbst.
         } else if !zeile.trim().is_empty() {

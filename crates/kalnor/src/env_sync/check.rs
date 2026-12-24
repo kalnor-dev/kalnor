@@ -121,7 +121,7 @@ fn pruefe_anweisung(env_dir: &Path, home: &Path) -> CheckPunkt {
         return CheckPunkt::fehlt(
             "Globale Anweisung",
             format!(
-                "{} weicht von env/AGENTS.md ab — 'kalnor env rules'",
+                "{} differs from env/AGENTS.md — run 'kalnor env rules'",
                 abweichend.join(", ")
             ),
         );
@@ -322,7 +322,7 @@ fn pruefe_skills(env_dir: &Path, home: &Path) -> CheckPunkt {
 
 fn pruefe_git_zugriff(repo: &Path, home: &Path) -> CheckPunkt {
     let Some(git) = which_programm("git") else {
-        return CheckPunkt::hinw("Git-Zugriff", "git missing");
+        return CheckPunkt::hinw("Git access", "git missing");
     };
     let mail = run_mit_timeout(
         &git,
@@ -335,10 +335,10 @@ fn pruefe_git_zugriff(repo: &Path, home: &Path) -> CheckPunkt {
     .filter(|s| !s.is_empty())
     .unwrap_or_else(|| "(not set)".to_owned());
     let erg = git_identitaet::zugriff_pruefen(repo, home);
-    if erg.starts_with("KEIN") {
-        CheckPunkt::fehlt("Git-Zugriff", format!("{erg} ({mail})"))
+    if erg.starts_with("NO ") {
+        CheckPunkt::fehlt("Git access", format!("{erg} ({mail})"))
     } else {
-        CheckPunkt::ok("Git-Zugriff", format!("als {mail}"))
+        CheckPunkt::ok("Git access", format!("as {mail}"))
     }
 }
 

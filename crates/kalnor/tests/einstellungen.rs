@@ -216,7 +216,7 @@ fn cli_version_wird_gelesen_und_feindlicher_text_bereinigt() {
         claude["text"]
             .as_str()
             .unwrap()
-            .contains("claude 2.4.1 gefunden")
+            .contains("claude 2.4.1 found")
     );
     // Weder der Pfad noch das Home stehen im JSON.
     let roh = j.to_string();
@@ -591,14 +591,14 @@ fn hilfe_nennt_schritte_mit_platzhalter_und_lehnt_unbekanntes_ab() {
     assert!(aus.status.success());
     let text = String::from_utf8(aus.stdout).unwrap();
     assert!(
-        text.contains("set -gx DEEPSEEK_API_KEY <dein-schlüssel>"),
+        text.contains("set -gx DEEPSEEK_API_KEY <your-key>"),
         "{text}"
     );
     assert!(
-        text.contains("export DEEPSEEK_API_KEY=<dein-schlüssel>"),
+        text.contains("export DEEPSEEK_API_KEY=<your-key>"),
         "{text}"
     );
-    assert!(text.contains("Starte die Arbeitsfläche neu"), "{text}");
+    assert!(text.contains("Restart the web UI"), "{text}");
     for b in ["claude", "codex", "local", "kimi"] {
         assert!(u.settings(&["help", b], &[]).status.success(), "{b}");
     }

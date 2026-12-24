@@ -599,7 +599,7 @@ fn lazy_mcp_ueber_schwelle_aktiviert_schemas_schrittweise() {
     assert!(satz.gehoert("mcp__srv__alpha"));
 
     let zusatz = satz.system_zusatz();
-    assert!(zusatz.contains("3 MCP-Werkzeuge"), "{zusatz}");
+    assert!(zusatz.contains("3 MCP tools"), "{zusatz}");
     assert!(zusatz.contains("mcp_call"), "{zusatz}");
     assert!(
         zusatz.contains("- mcp__srv__alpha: Erstes Werkzeug"),

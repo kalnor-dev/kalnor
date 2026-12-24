@@ -178,7 +178,7 @@ pub fn verlinken_in(env_dir: &Path, home: &Path) -> SkillsErgebnis {
         }
         if let Err(e) = fs::create_dir_all(&target) {
             erg.notes
-                .push(format!("Hinweis: {}: {e}", mit_tilde(&target, home)));
+                .push(format!("Note: {}: {e}", mit_tilde(&target, home)));
             continue;
         }
         let ist_claude = target == claude_target;
@@ -189,7 +189,7 @@ pub fn verlinken_in(env_dir: &Path, home: &Path) -> SkillsErgebnis {
                 "aktuell" => {}
                 msg => erg
                     .notes
-                    .push(format!("Hinweis: {msg}: {}", target.join(name).display())),
+                    .push(format!("Note: {msg}: {}", target.join(name).display())),
             }
         }
         if ist_claude {
@@ -203,7 +203,7 @@ pub fn verlinken_in(env_dir: &Path, home: &Path) -> SkillsErgebnis {
                     "aktuell" => {}
                     msg => erg
                         .notes
-                        .push(format!("Hinweis: {msg}: {}", target.join(name).display())),
+                        .push(format!("Note: {msg}: {}", target.join(name).display())),
                 }
             }
         }

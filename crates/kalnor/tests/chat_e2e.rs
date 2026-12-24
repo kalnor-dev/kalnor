@@ -439,7 +439,7 @@ fn pfadangriff_lehnt_die_eingabe_ab_und_startet_keinen_lauf() {
     assert_eq!(ausgang.status.code(), Some(1), "stderr: {stderr}");
     assert!(stderr.contains("Rejected"), "stderr: {stderr}");
     assert!(
-        stderr.contains("Unbekannter Befehl: /bogus"),
+        stderr.contains("Unknown command: /bogus"),
         "stderr: {stderr}"
     );
     assert!(stdout.is_empty(), "stdout: {stdout}");

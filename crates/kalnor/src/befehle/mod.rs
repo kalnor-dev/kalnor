@@ -193,7 +193,7 @@ pub(super) fn daten_nur_lesen_unter(wurzel: &Path) -> Result<Daten, Fehler> {
 pub(super) fn verzeichnis_rechte(pfad: &Path) {
     if let Err(fehler) = std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(0o700)) {
         schreibe_stderr(&format!(
-            "Warnung: Rechte 0700 nicht gesetzt für {}: {fehler}",
+            "Warning: could not set mode 0700 on {}: {fehler}",
             crate::terminal::terminal_sicher_zeile(&pfad.display().to_string())
         ));
     }
@@ -203,7 +203,7 @@ pub(super) fn verzeichnis_rechte(pfad: &Path) {
 pub(super) fn datei_rechte(pfad: &Path) {
     if let Err(fehler) = std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(0o600)) {
         schreibe_stderr(&format!(
-            "Warnung: Rechte 0600 nicht gesetzt für {}: {fehler}",
+            "Warning: could not set mode 0600 on {}: {fehler}",
             crate::terminal::terminal_sicher_zeile(&pfad.display().to_string())
         ));
     }
@@ -221,10 +221,10 @@ pub(crate) fn prompt_von_stdin() -> Result<String, Fehler> {
         .lock()
         .take(PROMPT_STDIN_MAX + 1)
         .read_to_string(&mut text)
-        .map_err(|fehler| Fehler::Bedienung(format!("run: stdin nicht lesbar: {fehler}")))?;
+        .map_err(|fehler| Fehler::Bedienung(format!("run: stdin not readable: {fehler}")))?;
     if text.len() as u64 > PROMPT_STDIN_MAX {
         return Err(Fehler::Bedienung(
-            "run: Prompt von stdin ist größer als 4 MiB".to_owned(),
+            "run: prompt from stdin exceeds 4 MiB".to_owned(),
         ));
     }
     Ok(text.trim_end_matches(['\n', '\r']).to_owned())
@@ -239,5 +239,5 @@ pub(crate) fn jetzt_unix() -> u64 {
 
 /// Parst eine Lauf-ID oder meldet einen Bedienfehler.
 pub(super) fn parse_run_id(run: &str) -> Result<RunId, Fehler> {
-    RunId::parse(run).map_err(|_| Fehler::Bedienung(format!("ungültige Lauf-ID: {run}")))
+    RunId::parse(run).map_err(|_| Fehler::Bedienung(format!("invalid run ID: {run}")))
 }

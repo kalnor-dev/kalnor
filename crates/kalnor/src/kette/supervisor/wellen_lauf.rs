@@ -561,9 +561,7 @@ impl Kette<'_> {
                 .into_iter()
                 .map(|h| {
                     h.join().map_err(|_| {
-                        KettenEnde::Fehler(
-                            "Paralleler Ticket-Thread abgebrochen (Panik)".to_owned(),
-                        )
+                        KettenEnde::Fehler("Parallel ticket thread aborted (panic)".to_owned())
                     })
                 })
                 .collect::<Result<Vec<_>, KettenEnde>>()

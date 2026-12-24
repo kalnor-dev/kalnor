@@ -179,7 +179,7 @@ fn lokale_git_regeln_pruefen_reihenfolge_ohne_includes_zu_oeffnen() {
     fs::write(&gitconfig, &korrekt).unwrap();
     let bericht = f.bericht();
     assert_eq!(status(&bericht, PUNKT), "ok", "{bericht}");
-    assert_eq!(status(&bericht, "Git-Zugriff"), "offen");
+    assert_eq!(status(&bericht, "Git access"), "offen");
     assert_eq!(fs::read_to_string(&gitconfig).unwrap(), korrekt);
 
     let mut umsortiert = regeln.clone();
@@ -223,8 +223,8 @@ fn lokaler_erfolg_ueberdeckt_keinen_offenen_pruefpunkt() {
     for name in [
         "Hooks (Claude/Codex/agy)",
         "MCP-Sperren",
-        "MCP-Live-Zugriff",
-        "Git-Zugriff",
+        "MCP live access",
+        "Git access",
         "Default-Branch",
         "Resolver",
     ] {
@@ -233,7 +233,7 @@ fn lokaler_erfolg_ueberdeckt_keinen_offenen_pruefpunkt() {
     let ausgabe = f.aufruf(&[]);
     let text = String::from_utf8(ausgabe.stdout).unwrap();
     assert_eq!(ausgabe.status.code(), Some(1));
-    assert!(text.contains("[OFFEN] Git-Zugriff"));
+    assert!(text.contains("[OFFEN] Git access"));
     assert!(text.contains("[ok  ] Maschinenprofil"));
     assert_eq!(fs::read(f.home.join(".claude/settings.json")).unwrap(), vor);
 }

@@ -138,7 +138,7 @@ pub fn analysieren(zeile: &str) -> Analyse {
         for auftrag in rest.lines().map(str::trim).filter(|text| !text.is_empty()) {
             if auftraege.len() == MAX_AUFTRAEGE {
                 return Analyse::Fehler(format!(
-                    "/queue akzeptiert höchstens {MAX_AUFTRAEGE} Aufträge, einen pro Zeile."
+                    "/queue accepts at most {MAX_AUFTRAEGE} prompts, one per line."
                 ));
             }
             auftraege.push(auftrag.to_owned());
@@ -150,7 +150,7 @@ pub fn analysieren(zeile: &str) -> Analyse {
         if args.is_empty() {
             Analyse::Befehl(befehl)
         } else {
-            Analyse::Fehler(format!("/{name} erwartet kein Argument"))
+            Analyse::Fehler(format!("/{name} does not accept arguments"))
         }
     };
     let eines = |stufen: &[&str], bauen: fn(Option<String>) -> Slash| -> Analyse {
@@ -160,17 +160,17 @@ pub fn analysieren(zeile: &str) -> Analyse {
                 Analyse::Befehl(bauen(Some((*wert).to_owned())))
             }
             [wert] => Analyse::Fehler(format!(
-                "/{name}: ungültiger Wert `{wert}` (erlaubt: {})",
+                "/{name}: invalid value `{wert}` (allowed: {})",
                 stufen.join(", ")
             )),
-            _ => Analyse::Fehler(format!("/{name} erwartet höchstens ein Argument")),
+            _ => Analyse::Fehler(format!("/{name} accepts at most one argument")),
         }
     };
     let bestaetigung = |bauen: fn(bool) -> Slash| -> Analyse {
         match args.as_slice() {
             [] => Analyse::Befehl(bauen(false)),
             ["yes"] => Analyse::Befehl(bauen(true)),
-            _ => Analyse::Fehler(format!("/{name}: erlaubt ist nur `yes`")),
+            _ => Analyse::Fehler(format!("/{name}: only `yes` is allowed")),
         }
     };
     match name {
@@ -192,14 +192,14 @@ pub fn analysieren(zeile: &str) -> Analyse {
         "reasoning" | "effort" => eines(REASONING, Slash::Reasoning),
         "apply" => bestaetigung(|ja| Slash::Apply { ja }),
         "discard" => bestaetigung(|ja| Slash::Discard { ja }),
-        _ => Analyse::Fehler(format!("Unbekannter Befehl: /{name} (siehe /help)")),
+        _ => Analyse::Fehler(format!("Unknown command: /{name} (see /help)")),
     }
 }
 
 /// Text von `/help`.
 #[must_use]
 pub fn hilfe_text() -> String {
-    let mut text = String::from("Slash-Befehle\n\n");
+    let mut text = String::from("Slash commands\n\n");
     for (name, argument, beschreibung) in BEFEHLE {
         text.push_str(&format!("  {name:<11} {beschreibung}\n"));
         if !argument.is_empty() {
@@ -207,7 +207,8 @@ pub fn hilfe_text() -> String {
         }
     }
     text.push_str(
-        "\nTasten\n\n  Tab         Eingabe vervollständigen\n  Alt+Enter   Neue Zeile\n  Strg+V      Bild am Cursor einfügen\n  Strg+C      Lauf abbrechen\n  Strg+D      Sitzung beenden\n\n         Anhänge und Text\n\n  @pfad       Datei oder Ordner anhängen\n  //text      Auftrag mit führendem / senden\n",    );
+        "\nKeys\n\n  Tab         Complete input\n  Alt+Enter   New line\n  Ctrl+V      Paste image at cursor\n  Ctrl+C      Cancel run\n  Ctrl+D      Exit session\n\n         Attachments and text\n\n  @path       Attach file or folder\n  //text      Send prompt with leading /\n",
+    );
     text
 }
 
