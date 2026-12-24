@@ -528,21 +528,24 @@ function relativ(ts) {
   }
   const sek = Math.max(0, Math.round((Date.now() - wert) / 1000));
   if (sek < 45) {
-    return "gerade eben";
+    return tr("time.just_now", "just now");
   }
   const min = Math.round(sek / 60);
   if (min < 60) {
-    return "vor " + min + " Min.";
+    return tr("time.minutes_ago", "{n}m ago", { n: min });
   }
   const std = Math.round(min / 60);
   if (std < 24) {
-    return "vor " + std + " Std.";
+    return tr("time.hours_ago", "{n}h ago", { n: std });
   }
   const tage = Math.round(std / 24);
   if (tage < 8) {
-    return tage === 1 ? "gestern" : "vor " + tage + " Tagen";
+    return tage === 1
+      ? tr("time.yesterday", "yesterday")
+      : tr("time.days_ago", "{n} days ago", { n: tage });
   }
-  return new Date(wert).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+  const loc = document.documentElement.lang === "de" ? "de-DE" : "en-US";
+  return new Date(wert).toLocaleDateString(loc, { day: "2-digit", month: "2-digit" });
 }
 
 function uhrzeit(ts) {
@@ -876,7 +879,9 @@ function aktualisiereKopfStatus() {
   const n = laufendeAnzahl();
   const heute = lauefeText(lauefeSeit(startDesTages()));
   document.querySelectorAll('[data-stat="laufend"]').forEach((k) => {
-    k.textContent = n === 1 ? "1 laufend" : n + " laufend";
+    k.textContent = n === 1
+      ? tr("header.one_running", "1 running")
+      : tr("header.n_running", "{n} running", { n });
   });
   document.querySelectorAll('[data-stat="heute"]').forEach((k) => {
     k.textContent = heute;
@@ -6350,18 +6355,18 @@ function desktopSchloss(text) {
 }
 
 function desktopGruppenKopf(tbody, text, anzahl) {
-  const tr = el("tr", "ein-desktop-kopfzeile");
+  const zeile = el("tr", "ein-desktop-kopfzeile");
   const th = el("th");
   th.colSpan = 3;
   th.scope = "colgroup";
   th.appendChild(el("span", "", text));
   th.appendChild(el("span", "ein-desktop-zahl", String(anzahl)));
-  tr.appendChild(th);
-  tbody.appendChild(tr);
+  zeile.appendChild(th);
+  tbody.appendChild(zeile);
 }
 
 function desktopKnopfZeile(tbody, schluessel, titel, zusatz, zustandsKnoten) {
-  const tr = el("tr", "ein-desktop-gruppe");
+  const zeile = el("tr", "ein-desktop-gruppe");
   const td = el("td");
   const k = el("button", "ein-desktop-klapp");
   k.type = "button";
@@ -6376,12 +6381,12 @@ function desktopKnopfZeile(tbody, schluessel, titel, zusatz, zustandsKnoten) {
     renderDesktopEinstellung();
   });
   td.appendChild(k);
-  tr.appendChild(td);
+  zeile.appendChild(td);
   const z = el("td");
   z.appendChild(zustandsKnoten);
-  tr.appendChild(z);
-  tr.appendChild(el("td"));
-  tbody.appendChild(tr);
+  zeile.appendChild(z);
+  zeile.appendChild(el("td"));
+  tbody.appendChild(zeile);
 }
 
 function renderDesktopEinstellung() {
@@ -6405,35 +6410,35 @@ function renderDesktopEinstellung() {
   const eigene = desktopEigene(apps, preset, DES.namen);
   desktopGruppenKopf(tb, tr("app.s_fc94290c5d", "Your entries"), eigene.length);
   if (!eigene.length) {
-    const tr = el("tr", "ein-desktop-leer");
+    const zeile = el("tr", "ein-desktop-leer");
     const td = el("td", "feld-info", tr("app.s_fab347279f", "No custom entries yet."));
     td.colSpan = 3;
-    tr.appendChild(td);
-    tb.appendChild(tr);
+    zeile.appendChild(td);
+    tb.appendChild(zeile);
   }
   eigene.forEach((a) => {
     const name = desktopAnzeige(a.app_id, a.name, DES.namen);
-    const tr = el("tr");
+    const zeile = el("tr");
     const t1 = el("td");
     t1.appendChild(el("div", "ein-desktop-name", name));
     if (name !== a.app_id) {
       t1.appendChild(el("div", "ein-desktop-id", a.app_id));
     }
-    tr.appendChild(t1);
+    zeile.appendChild(t1);
     const t2 = el("td");
     const sel = desktopZustandsWahl(a.state);
     sel.ariaLabel = "Zustand: " + name;
     sel.addEventListener("change", () => desktopSpeichern({ apps: desktopTabelleBody(desktopMitZustand(apps, a.app_id, sel.value)) }, name));
     t2.appendChild(sel);
-    tr.appendChild(t2);
+    zeile.appendChild(t2);
     const t3 = el("td", "ein-desktop-aktion");
     const weg = el("button", "knopf ghost klein-knopf", tr("archive.remove", "Remove"));
     weg.type = "button";
     weg.ariaLabel = tr("app.p1_6af6f7f0e8", "Remove: ") + name;
     weg.addEventListener("click", () => desktopSpeichern({ apps: desktopTabelleBody(desktopOhne(apps, a.app_id)) }, name));
     t3.appendChild(weg);
-    tr.appendChild(t3);
-    tb.appendChild(tr);
+    zeile.appendChild(t3);
+    tb.appendChild(zeile);
   });
   /* Vorgabe-Sperre, nach Gruppen eingeklappt */
   desktopGruppenKopf(tb, "Vorgabe-Sperre (jederzeit freigebbar)", preset.length);
@@ -6453,14 +6458,14 @@ function renderDesktopEinstellung() {
     desktopKnopfZeile(tb, "v-" + g.name, g.title, desktopAnzahl(g.count), sel);
     if (DES.offen["v-" + g.name]) {
       g.entries.forEach((e) => {
-        const tr = el("tr", "ein-desktop-unter");
+        const zeile = el("tr", "ein-desktop-unter");
         const t1 = el("td");
         const bekannt = DES.namen[e.key] || "";
         t1.appendChild(el("div", "ein-desktop-name", bekannt || e.key + (e.prefix ? " …" : "")));
         if (bekannt) {
           t1.appendChild(el("div", "ein-desktop-id", e.key));
         }
-        tr.appendChild(t1);
+        zeile.appendChild(t1);
         const t2 = el("td");
         const s2 = desktopZustandsWahl("gesperrt");
         s2.replaceChildren();
@@ -6473,9 +6478,9 @@ function renderDesktopEinstellung() {
         s2.ariaLabel = "Zustand: " + (bekannt || e.key);
         s2.addEventListener("change", () => desktopSpeichern({ apps: desktopTabelleBody(desktopSchluesselSetzen(apps, e.key, s2.value)) }, bekannt || e.key));
         t2.appendChild(s2);
-        tr.appendChild(t2);
-        tr.appendChild(el("td"));
-        tb.appendChild(tr);
+        zeile.appendChild(t2);
+        zeile.appendChild(el("td"));
+        tb.appendChild(zeile);
       });
     }
   });
@@ -6485,11 +6490,11 @@ function renderDesktopEinstellung() {
   fest.forEach((g) => {
     desktopKnopfZeile(tb, "f-" + g.name, g.title, desktopAnzahl(g.count), desktopSchloss("fest gesperrt"));
     if (DES.offen["f-" + g.name]) {
-      const tr = el("tr", "ein-desktop-unter");
+      const zeile = el("tr", "ein-desktop-unter");
       const td = el("td", "ein-desktop-id", g.entries.map((e) => e.key + (e.prefix ? " …" : "")).join(", "));
       td.colSpan = 3;
-      tr.appendChild(td);
-      tb.appendChild(tr);
+      zeile.appendChild(td);
+      tb.appendChild(zeile);
     }
   });
 
@@ -7183,29 +7188,29 @@ function maschinenTabelle(liste) {
 
   const tbody = document.createElement("tbody");
   liste.forEach((m) => {
-    const tr = document.createElement("tr");
+    const zeile = document.createElement("tr");
     const tdName = document.createElement("td");
     tdName.textContent = m.machine || "unbekannt";
-    tr.appendChild(tdName);
+    zeile.appendChild(tdName);
 
     const tdReq = document.createElement("td");
     tdReq.className = "zahl";
     tdReq.textContent = ZAHL.format(zahlOder(m.request_count, 0));
-    tr.appendChild(tdReq);
+    zeile.appendChild(tdReq);
 
     const tdTok = document.createElement("td");
     tdTok.className = "zahl";
     const ta = tokenAnzeige(berichtTokens(m.tokens));
     tdTok.textContent = ta.text;
     tdTok.title = ta.title;
-    tr.appendChild(tdTok);
+    zeile.appendChild(tdTok);
 
     const tdKosten = document.createElement("td");
     tdKosten.className = "zahl";
     setzeKosten(tdKosten, m.cost && m.cost.computed, "");
-    tr.appendChild(tdKosten);
+    zeile.appendChild(tdKosten);
 
-    tbody.appendChild(tr);
+    tbody.appendChild(zeile);
   });
   tabelle.appendChild(tbody);
   wrap.appendChild(tabelle);
@@ -13433,13 +13438,13 @@ function mdBlockBauen(eltern, b) {
     tabelle.appendChild(kopf);
     const rumpf = el("tbody");
     b.reihen.forEach((reihe) => {
-      const tr = el("tr");
+      const zeile = el("tr");
       reihe.forEach((c, x) => {
         const td = el("td", b.ausr[x] ? "md-" + b.ausr[x] : "");
         mdInlineBauen(td, c);
-        tr.appendChild(td);
+        zeile.appendChild(td);
       });
-      rumpf.appendChild(tr);
+      rumpf.appendChild(zeile);
     });
     tabelle.appendChild(rumpf);
     rahmen.appendChild(tabelle);
@@ -20548,7 +20553,7 @@ function composerAktualisieren() {
     $("c-projekt").title = tr("app.s_42952389e8", "Choose workspace folder");
   }
   aktualisiereKopfArbeitsraum();
-  let backendText = "Lade Backends …";
+  let backendText = tr("composer.loading_backends", "Loading backends …");
   if (N.backends) {
     backendText = N.backend ? backendName(N.backend.backend) + " · " + modellLabel() : tr("app.p2_78db54c748", "No backend startable");
   }
@@ -20559,7 +20564,7 @@ function composerAktualisieren() {
     const wert = $("neu-reasoning").value;
     const mEffort = modelleVon(N.backend).find((x) => x.id === N.model);
     const standard = mEffort && typeof mEffort.effort_default === "string" ? EFFORT_TEXT[mEffort.effort_default] || mEffort.effort_default : "";
-    $("c-effort-text").textContent = "Denktiefe " + (wert ? EFFORT_TEXT[wert] || wert : standard ? tr("app.p2_6295512ed4", "Default (") + standard + ")" : tr("view_menu.standard", "Standard"));
+    $("c-effort-text").textContent = tr("composer.reasoning_prefix", "Reasoning ") + (wert ? EFFORT_TEXT[wert] || wert : standard ? tr("app.p2_6295512ed4", "Default (") + standard + ")" : tr("view_menu.standard", "Standard"));
   }
   const istAgy = Boolean(N.backend && N.backend.backend === "agy");
   if ($("c-agent")) {
@@ -20801,7 +20806,7 @@ function composerFuelle(name) {
       });
     });
     if (!(N.backends || []).length) {
-      g.appendChild(el("p", "cpop-leer", N.backends ? "Kein Backend gefunden." : "Lade Backends …"));
+      g.appendChild(el("p", "cpop-leer", N.backends ? tr("composer.no_backend_found", "No backend found.") : tr("composer.loading_backends", "Loading backends …")));
     }
     const modelle = modelleVon(N.backend);
     if (N.backend) {
@@ -27139,13 +27144,18 @@ function themeAnwenden(wert) {
 }
 
 function themeCycleKnopfSynchronisieren(modus) {
-  const label = modus === "light" ? "Hell" : modus === "system" ? "System" : "Dunkel";
+  const label = modus === "light"
+    ? tr("theme.mode_light", "Light")
+    : modus === "system"
+      ? tr("theme.mode_system", "System")
+      : tr("theme.mode_dark", "Dark");
+  const title = tr("theme.cycle_label", "Theme mode: {mode}", { mode: label });
   ["ein-theme-cycle", "am-theme-cycle"].forEach((id) => {
     const button = $(id);
     if (!button) return;
     button.dataset.mode = modus;
-    button.ariaLabel = "Darstellungsmodus: " + label;
-    button.title = "Darstellungsmodus: " + label;
+    button.ariaLabel = title;
+    button.title = title;
   });
 }
 

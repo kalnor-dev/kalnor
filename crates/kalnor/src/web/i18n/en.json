@@ -2168,5 +2168,19 @@
   "speech.listening_preview": "Web Speech: {text}",
   "speech.ptt_label": "Voice input (click or hold for Push-to-Talk, Alt+Space)",
   "speech.recording_browser": "Listening (Web Speech) ... release or click to finish",
-  "speech.recording_ptt": "Push-to-Talk active ... release to transcribe"
+  "speech.recording_ptt": "Push-to-Talk active ... release to transcribe",
+  "composer.loading_backends": "Loading backends …",
+  "composer.no_backend_found": "No backend found.",
+  "composer.reasoning_prefix": "Reasoning ",
+  "header.one_running": "1 running",
+  "header.n_running": "{n} running",
+  "theme.mode_light": "Light",
+  "theme.mode_system": "System",
+  "theme.mode_dark": "Dark",
+  "theme.cycle_label": "Theme mode: {mode}",
+  "time.just_now": "just now",
+  "time.minutes_ago": "{n}m ago",
+  "time.hours_ago": "{n}h ago",
+  "time.yesterday": "yesterday",
+  "time.days_ago": "{n} days ago"
 }

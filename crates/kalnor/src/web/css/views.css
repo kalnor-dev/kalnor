@@ -663,7 +663,8 @@
   }
 
   .composer-stopp,
-  .composer-stopp[hidden] + .composer-senden {
+  .composer-stopp[hidden] + .composer-senden,
+  .composer-hinweis + .composer-senden {
     margin-left: auto;
   }
 }
@@ -737,11 +738,22 @@
   }
 
   .composer-fuss .eingabe {
-    max-width: 104px;
+    max-width: 90px;
   }
 
   .composer-fuss .cchip:not(.cchip-ikone) {
-    max-width: 104px;
+    max-width: 90px;
+    padding: 0 4px;
+  }
+}
+
+@container (max-width: 900px) {
+  .composer-fuss .eingabe {
+    max-width: 78px;
+  }
+
+  .composer-fuss .cchip:not(.cchip-ikone) {
+    max-width: 78px;
     padding: 0 4px;
   }
 }
