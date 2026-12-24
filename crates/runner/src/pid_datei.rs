@@ -40,7 +40,7 @@ impl PidDatei {
         };
         let dateiname = pfad
             .file_name()
-            .ok_or_else(|| PidDateiFehler::Ungueltig("Pfad ohne Dateiname".to_owned()))?;
+            .ok_or_else(|| PidDateiFehler::Ungueltig("Path has no file name".to_owned()))?;
         let zaehler = ZAEHLER.fetch_add(1, Ordering::Relaxed);
         let tmp_name = format!(
             ".{}.tmp.{}.{}",
@@ -89,28 +89,28 @@ impl PidDatei {
         let mut zeilen = text.lines();
         if zeilen.next() != Some("v2") {
             return Err(PidDateiFehler::Ungueltig(
-                "Versionszeile fehlt oder ist falsch".to_owned(),
+                "Version line is missing or invalid".to_owned(),
             ));
         }
         let cgroup_pfad = zeilen
             .next()
-            .ok_or_else(|| PidDateiFehler::Ungueltig("cgroup-Pfad fehlt".to_owned()))?;
+            .ok_or_else(|| PidDateiFehler::Ungueltig("cgroup path is missing".to_owned()))?;
         if cgroup_pfad.is_empty() {
-            return Err(PidDateiFehler::Ungueltig("cgroup-Pfad ist leer".to_owned()));
+            return Err(PidDateiFehler::Ungueltig("cgroup path is empty".to_owned()));
         }
         let (supervisor_pid, supervisor_startzeit) = parse_paar(zeilen.next())?;
         let (kind_pid, kind_startzeit) = parse_paar(zeilen.next())?;
         if zeilen.next().is_some() {
-            return Err(PidDateiFehler::Ungueltig("zuviele Zeilen".to_owned()));
+            return Err(PidDateiFehler::Ungueltig("Too many lines".to_owned()));
         }
         if supervisor_pid == 0 || supervisor_startzeit == 0 {
             return Err(PidDateiFehler::Ungueltig(
-                "Supervisor-Wert 0 ist unzulaessig".to_owned(),
+                "Supervisor value 0 is not allowed".to_owned(),
             ));
         }
         if (kind_pid == 0) != (kind_startzeit == 0) {
             return Err(PidDateiFehler::Ungueltig(
-                "Kind-PID und Kind-Startzeit muessen gemeinsam 0 sein".to_owned(),
+                "Child PID and child start time must both be 0".to_owned(),
             ));
         }
         Ok(PidDatei {
@@ -124,20 +124,20 @@ impl PidDatei {
 }
 
 fn parse_paar(text: Option<&str>) -> Result<(u32, u64), PidDateiFehler> {
-    let text = text.ok_or_else(|| PidDateiFehler::Ungueltig("Zeile fehlt".to_owned()))?;
+    let text = text.ok_or_else(|| PidDateiFehler::Ungueltig("Line is missing".to_owned()))?;
     let mut felder = text.split_whitespace();
     let pid = felder
         .next()
-        .ok_or_else(|| PidDateiFehler::Ungueltig("PID fehlt".to_owned()))?
+        .ok_or_else(|| PidDateiFehler::Ungueltig("PID is missing".to_owned()))?
         .parse::<u32>()
-        .map_err(|_| PidDateiFehler::Ungueltig("PID ist keine Zahl".to_owned()))?;
+        .map_err(|_| PidDateiFehler::Ungueltig("PID is not a number".to_owned()))?;
     let startzeit = felder
         .next()
-        .ok_or_else(|| PidDateiFehler::Ungueltig("Startzeit fehlt".to_owned()))?
+        .ok_or_else(|| PidDateiFehler::Ungueltig("Start time is missing".to_owned()))?
         .parse::<u64>()
-        .map_err(|_| PidDateiFehler::Ungueltig("Startzeit ist keine Zahl".to_owned()))?;
+        .map_err(|_| PidDateiFehler::Ungueltig("Start time is not a number".to_owned()))?;
     if felder.next().is_some() {
-        return Err(PidDateiFehler::Ungueltig("zuviele Werte".to_owned()));
+        return Err(PidDateiFehler::Ungueltig("Too many values".to_owned()));
     }
     Ok((pid, startzeit))
 }

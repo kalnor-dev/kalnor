@@ -604,7 +604,7 @@ fn ignorierter_vorfahr_ueber_zwei_ebenen_wird_nie_gelesen_mit_git() {
 /// auch nicht, wenn die Datei im Kandidatenstand nicht (mehr) ignoriert ist.
 fn diff_ohne_basisinhalt(ak: &Arbeitskopie, pfad: &str) {
     let fehler = ak.datei_diff(Path::new(pfad)).unwrap_err().to_string();
-    assert!(fehler.contains("ignoriert"), "{pfad}: {fehler}");
+    assert!(fehler.contains("ignored"), "{pfad}: {fehler}");
     assert!(!fehler.contains("geheim"), "{pfad}: {fehler}");
 }
 

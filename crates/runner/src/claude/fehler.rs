@@ -37,32 +37,32 @@ pub enum ClaudeFehler {
 impl fmt::Display for ClaudeFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ClaudeFehler::LeererPrompt => write!(f, "Claude-Adapter: Prompt ist leer"),
+            ClaudeFehler::LeererPrompt => write!(f, "Claude adapter: prompt is empty"),
             ClaudeFehler::PromptBeginntMitBindestrich => {
-                write!(f, "Claude-Adapter: Prompt darf nicht mit '-' beginnen")
+                write!(f, "Claude adapter: prompt must not start with '-'")
             }
             ClaudeFehler::WertBeginntMitBindestrich(name) => {
-                write!(f, "Claude-Adapter: Wert {name} darf nicht mit '-' beginnen")
+                write!(f, "Claude adapter: value {name} must not start with '-'")
             }
             ClaudeFehler::WertUngueltig(text) => {
-                write!(f, "Claude-Adapter: Wert ungueltig ({text})")
+                write!(f, "Claude adapter: invalid value ({text})")
             }
             ClaudeFehler::AboPolicy(text) => {
-                write!(f, "Claude-Adapter: Abo-Policy verletzt ({text})")
+                write!(f, "Claude adapter: subscription policy violated ({text})")
             }
             ClaudeFehler::HuelleUnpassend => write!(
                 f,
-                "Claude-Adapter: Huelle traegt die claude-Argumente nicht unveraendert"
+                "Claude adapter: wrapper does not pass claude arguments unchanged"
             ),
-            ClaudeFehler::Event(fehler) => write!(f, "Claude-Adapter: Ereignis-Speicher: {fehler}"),
+            ClaudeFehler::Event(fehler) => write!(f, "Claude adapter: event store: {fehler}"),
             ClaudeFehler::Zustand(fehler) => {
-                write!(f, "Claude-Adapter: Zustands-Speicher: {fehler}")
+                write!(f, "Claude adapter: state store: {fehler}")
             }
             ClaudeFehler::Lebenszyklus(fehler) => {
-                write!(f, "Claude-Adapter: Lebenszyklus: {fehler}")
+                write!(f, "Claude adapter: lifecycle: {fehler}")
             }
-            ClaudeFehler::Supervisor(fehler) => write!(f, "Claude-Adapter: Supervisor: {fehler}"),
-            ClaudeFehler::Zeitstempel(text) => write!(f, "Claude-Adapter: Zeitstempel: {text}"),
+            ClaudeFehler::Supervisor(fehler) => write!(f, "Claude adapter: supervisor: {fehler}"),
+            ClaudeFehler::Zeitstempel(text) => write!(f, "Claude adapter: timestamp: {text}"),
         }
     }
 }

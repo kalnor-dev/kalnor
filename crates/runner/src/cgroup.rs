@@ -154,7 +154,7 @@ impl LaufCgroup {
             }
         }
         Err(CgroupFehler::UngueltigerInhalt(
-            "cgroup.events ohne populated".to_owned(),
+            "cgroup.events missing populated".to_owned(),
         ))
     }
 

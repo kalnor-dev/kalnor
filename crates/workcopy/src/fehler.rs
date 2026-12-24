@@ -51,46 +51,45 @@ pub enum ArbeitskopieFehler {
 impl fmt::Display for ArbeitskopieFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Bedienung(text) => write!(f, "Arbeitskopie: {text}"),
+            Self::Bedienung(text) => write!(f, "Workcopy: {text}"),
             Self::ExistiertBereits(pfad) => {
-                write!(f, "Arbeitskopie existiert bereits: {}", pfad.display())
+                write!(f, "Workcopy already exists: {}", pfad.display())
             }
-            Self::Fehlt(pfad) => write!(f, "Arbeitskopie fehlt: {}", pfad.display()),
+            Self::Fehlt(pfad) => write!(f, "Workcopy missing: {}", pfad.display()),
             Self::BasisWeichtAb { erwartet, gefunden } => write!(
                 f,
-                "Arbeitskopie gehört zu einem anderen Arbeitsordner: erwartet {}, gefunden {}",
+                "Workcopy belongs to a different working directory: expected {}, found {}",
                 erwartet.display(),
                 gefunden.display()
             ),
-            Self::StandAbweichend => write!(f, "Änderungen haben sich geändert"),
-            Self::Gesperrt => write!(f, "Arbeitskopie ist durch einen laufenden Lauf gesperrt"),
+            Self::StandAbweichend => write!(f, "Pending changes have changed"),
+            Self::Gesperrt => write!(f, "Workcopy is locked by an active run"),
             Self::Konflikte(pfade) => write!(
                 f,
-                "Arbeitskopie hat {} unbestätigte Konflikte: {}",
+                "Workcopy has {} unacknowledged conflicts: {}",
                 pfade.len(),
                 pfade.join(", ")
             ),
             Self::SymlinkImZielpfad(pfad) => {
-                write!(f, "Arbeitskopie: Symlink im Zielpfad {}", pfad.display())
+                write!(f, "Workcopy: symlink in target path {}", pfad.display())
             }
             Self::Abgeschnitten { eintraege } => write!(
                 f,
-                "Arbeitskopie: Die Änderungsliste ist abgeschnitten ({eintraege} Einträge); \
-                 es wird nichts Ungesehenes übernommen"
+                "Workcopy: change list is truncated ({eintraege} entries); nothing unseen will be applied"
             ),
-            Self::Grenze(text) => write!(f, "Arbeitskopie: Grenze überschritten: {text}"),
+            Self::Grenze(text) => write!(f, "Workcopy: limit exceeded: {text}"),
             Self::GitPruefung(text) => {
-                write!(f, "Arbeitskopie: Git-Ignorierprüfung gescheitert: {text}")
+                write!(f, "Workcopy: git ignore check failed: {text}")
             }
-            Self::KeinRueckgaengig(text) => write!(f, "Rückgängig nicht möglich: {text}"),
+            Self::KeinRueckgaengig(text) => write!(f, "Cannot undo: {text}"),
             Self::RueckgaengigKonflikte(pfade) => write!(
                 f,
-                "Rückgängig nicht möglich: {} Dateien wurden seit der Übernahme verändert: {}",
+                "Cannot undo: {} files have been modified since apply: {}",
                 pfade.len(),
                 pfade.join(", ")
             ),
-            Self::Json(text) => write!(f, "Arbeitskopie-JSON: {text}"),
-            Self::Io(text) => write!(f, "Arbeitskopie-Dateisystem: {text}"),
+            Self::Json(text) => write!(f, "Workcopy JSON: {text}"),
+            Self::Io(text) => write!(f, "Workcopy filesystem: {text}"),
         }
     }
 }

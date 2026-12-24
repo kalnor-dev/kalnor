@@ -140,15 +140,15 @@ impl Arbeitskopie {
     ) -> Result<Arbeitskopie, ArbeitskopieFehler> {
         if !arbeitskopie_id_gueltig(session_id) {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "ungültige Arbeitskopie-ID: {session_id}"
+                "Invalid workcopy ID: {session_id}"
             )));
         }
         let basis_kanonisch = fs::canonicalize(basis).map_err(|fehler| {
-            ArbeitskopieFehler::Bedienung(format!("Basis ist nicht kanonisierbar: {fehler}"))
+            ArbeitskopieFehler::Bedienung(format!("Base path cannot be canonicalized: {fehler}"))
         })?;
         if !basis_kanonisch.is_dir() {
             return Err(ArbeitskopieFehler::Bedienung(
-                "Basis ist kein Verzeichnis".to_owned(),
+                "Base path is not a directory".to_owned(),
             ));
         }
         let wurzel = arbeitskopien_verzeichnis(daten_wurzel).join(session_id);
@@ -218,7 +218,7 @@ impl Arbeitskopie {
     ) -> Result<Arbeitskopie, ArbeitskopieFehler> {
         if !arbeitskopie_id_gueltig(session_id) {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "ungültige Arbeitskopie-ID: {session_id}"
+                "Invalid workcopy ID: {session_id}"
             )));
         }
         let wurzel = arbeitskopien_verzeichnis(daten_wurzel).join(session_id);
@@ -229,11 +229,11 @@ impl Arbeitskopie {
         let meta = meta_laden(&meta_pfad)?;
         if meta.session_id != session_id {
             return Err(ArbeitskopieFehler::Bedienung(
-                "meta.json nennt eine andere Session-ID".to_owned(),
+                "meta.json specifies a different session ID".to_owned(),
             ));
         }
         let basis_kanonisch = fs::canonicalize(basis).map_err(|fehler| {
-            ArbeitskopieFehler::Bedienung(format!("Basis ist nicht kanonisierbar: {fehler}"))
+            ArbeitskopieFehler::Bedienung(format!("Base path cannot be canonicalized: {fehler}"))
         })?;
         let gespeichert = PathBuf::from(&meta.basis);
         if basis_kanonisch != gespeichert {
@@ -268,12 +268,12 @@ impl Arbeitskopie {
         // `wc_`) ist immer ein Fehler.
         if workcopy_id_gueltig(&self.session_id) || workcopy_id_gueltig(neue_session) {
             return Err(ArbeitskopieFehler::Bedienung(
-                "Ketten-Arbeitskopien werden nie umbenannt".to_owned(),
+                "Chain workcopies are never renamed".to_owned(),
             ));
         }
         if !session_id_gueltig(neue_session) {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "ungültige Session-ID: {neue_session}"
+                "Invalid session ID: {neue_session}"
             )));
         }
         if neue_session == self.session_id {
@@ -535,7 +535,7 @@ impl Arbeitskopie {
         let komp = relative_komponenten(relativ)?;
         if komp.iter().any(|teil| teil == ".git") {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Diff für {relativ_text} nicht verfügbar (.git)"
+                "Diff not available for {relativ_text} (.git)"
             )));
         }
         let oben = oeffne_wurzel(&self.oben, true)?;
@@ -545,9 +545,7 @@ impl Arbeitskopie {
             .eintraege
             .iter()
             .find(|eintrag| eintrag.pfad == relativ_text)
-            .ok_or_else(|| {
-                ArbeitskopieFehler::Bedienung(format!("kein Eintrag für {relativ_text}"))
-            })?;
+            .ok_or_else(|| ArbeitskopieFehler::Bedienung(format!("No entry for {relativ_text}")))?;
         self.diff_zum_eintrag(eintrag, &komp, oben.as_fd(), basis.as_fd())
     }
 
@@ -563,7 +561,7 @@ impl Arbeitskopie {
         let relativ_text = &eintrag.pfad;
         if eintrag.typ != Typ::Datei {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Diff für {relativ_text} nicht anwendbar"
+                "Diff not applicable for {relativ_text}"
             )));
         }
         let ergebnis = |binaer: bool, zu_gross: bool, hunks| DateiDiff {
@@ -584,7 +582,7 @@ impl Arbeitskopie {
         } else {
             if pfad_ignoriert(self.basis(), im_arbeitsbaum(self.basis())?, basis, komp)? {
                 return Err(ArbeitskopieFehler::Bedienung(format!(
-                    "{relativ_text} ist im Ausgangsstand ignoriert, Inhalt nicht verfügbar"
+                    "{relativ_text} is ignored in the baseline; content not available"
                 )));
             }
             let Some(alt) = lies_seite(basis, komp)? else {
@@ -620,7 +618,7 @@ impl Arbeitskopie {
         let komp = relative_komponenten(relativ)?;
         if komp.iter().any(|teil| teil == ".git") {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "Diff für {relativ_text} nicht verfügbar (.git)"
+                "Diff not available for {relativ_text} (.git)"
             )));
         }
         let basis = oeffne_wurzel(self.basis(), false)?;
@@ -632,12 +630,12 @@ impl Arbeitskopie {
             &komp,
         )? {
             return Err(ArbeitskopieFehler::Bedienung(format!(
-                "{relativ_text} ist im Ausgangsstand ignoriert, Inhalt nicht verfügbar"
+                "{relativ_text} is ignored in the baseline; content not available"
             )));
         }
         let nicht_da = || {
             ArbeitskopieFehler::Bedienung(format!(
-                "{relativ_text} ist im Ausgangsstand keine regulaere Datei"
+                "{relativ_text} is not a regular file in the baseline"
             ))
         };
         let fd = match oeffne_kette(basis.as_fd(), &komp, OFlags::RDONLY | OFlags::NONBLOCK) {

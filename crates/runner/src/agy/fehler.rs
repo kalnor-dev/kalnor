@@ -39,35 +39,35 @@ pub enum AgyFehler {
 impl fmt::Display for AgyFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            AgyFehler::LeererPrompt => write!(f, "Agy-Adapter: Prompt ist leer"),
+            AgyFehler::LeererPrompt => write!(f, "Agy adapter: prompt is empty"),
             AgyFehler::PromptBeginntMitBindestrich => {
-                write!(f, "Agy-Adapter: Prompt darf nicht mit '-' beginnen")
+                write!(f, "Agy adapter: prompt must not start with '-'")
             }
             AgyFehler::WertBeginntMitBindestrich(name) => {
-                write!(f, "Agy-Adapter: Wert {name} darf nicht mit '-' beginnen")
+                write!(f, "Agy adapter: value {name} must not start with '-'")
             }
             AgyFehler::WertUngueltig(text) => {
-                write!(f, "Agy-Adapter: Wert ungueltig ({text})")
+                write!(f, "Agy adapter: invalid value ({text})")
             }
             AgyFehler::PfadUngueltig(pfad) => {
-                write!(f, "Agy-Adapter: Pfad ungueltig ({pfad})")
+                write!(f, "Agy adapter: invalid path ({pfad})")
             }
             AgyFehler::AboPolicy(text) => {
-                write!(f, "Agy-Adapter: Abo-Policy verletzt ({text})")
+                write!(f, "Agy adapter: subscription policy violated ({text})")
             }
             AgyFehler::HuelleUnpassend => write!(
                 f,
-                "Agy-Adapter: Huelle traegt die agy-Argumente nicht unveraendert"
+                "Agy adapter: wrapper does not pass agy arguments unchanged"
             ),
-            AgyFehler::Event(fehler) => write!(f, "Agy-Adapter: Ereignis-Speicher: {fehler}"),
+            AgyFehler::Event(fehler) => write!(f, "Agy adapter: event store: {fehler}"),
             AgyFehler::Zustand(fehler) => {
-                write!(f, "Agy-Adapter: Zustands-Speicher: {fehler}")
+                write!(f, "Agy adapter: state store: {fehler}")
             }
             AgyFehler::Lebenszyklus(fehler) => {
-                write!(f, "Agy-Adapter: Lebenszyklus: {fehler}")
+                write!(f, "Agy adapter: lifecycle: {fehler}")
             }
-            AgyFehler::Supervisor(fehler) => write!(f, "Agy-Adapter: Supervisor: {fehler}"),
-            AgyFehler::Zeitstempel(text) => write!(f, "Agy-Adapter: Zeitstempel: {text}"),
+            AgyFehler::Supervisor(fehler) => write!(f, "Agy adapter: supervisor: {fehler}"),
+            AgyFehler::Zeitstempel(text) => write!(f, "Agy adapter: timestamp: {text}"),
         }
     }
 }

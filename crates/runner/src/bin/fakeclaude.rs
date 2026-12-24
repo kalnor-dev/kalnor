@@ -11,6 +11,6 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 fn main() -> std::process::ExitCode {
-    eprintln!("Dieses Test-Hilfsbinary benoetigt den Linux-Supervisor.");
+    eprintln!("This test helper binary requires the Linux supervisor.");
     std::process::ExitCode::FAILURE
 }

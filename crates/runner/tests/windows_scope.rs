@@ -19,7 +19,7 @@ fn linux_teststarter_scheitern_ohne_dateien_oder_standardausgabe() {
             .unwrap();
         assert!(!ausgabe.status.success());
         assert!(ausgabe.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&ausgabe.stderr).contains("Linux-Supervisor"));
+        assert!(String::from_utf8_lossy(&ausgabe.stderr).contains("Linux supervisor"));
         assert!(
             std::fs::read_dir(verzeichnis.path())
                 .unwrap()

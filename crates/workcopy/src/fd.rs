@@ -62,7 +62,7 @@ impl Grenzen {
         self.besucht += 1;
         if self.besucht > self.max {
             return Err(ArbeitskopieFehler::Grenze(format!(
-                "mehr als {} besuchte Einträge",
+                "More than {} visited entries",
                 self.max
             )));
         }
@@ -111,13 +111,11 @@ pub(crate) fn oeffne_wurzel_sicher(pfad: &Path) -> Result<OwnedFd, ArbeitskopieF
             )
         })
     {
-        return Err(ungueltig(
-            "Wurzel muss ein absoluter Pfad ohne . und .. sein",
-        ));
+        return Err(ungueltig("Root must be an absolute path without . or .."));
     }
     let relativ = pfad
         .strip_prefix("/")
-        .map_err(|_| ungueltig("Wurzel muss absolut sein"))?;
+        .map_err(|_| ungueltig("Root must be absolute"))?;
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
     let start = open("/", flags, Mode::empty()).map_err(io_fehler)?;
     if relativ.as_os_str().is_empty() {
@@ -337,7 +335,7 @@ pub(crate) fn hash_datei(datei: &mut File) -> io::Result<(u64, String)> {
         }
         summe += n as u64;
         if summe > MAX_DATEIGROESSE {
-            return Err(io::Error::other("Datei überschreitet die Größengrenze"));
+            return Err(io::Error::other("File exceeds size limit"));
         }
         hasher.update(&puffer[..n]);
     }
@@ -360,7 +358,7 @@ pub(crate) fn kopiere_mit_hash(
         }
         summe += n as u64;
         if summe > MAX_DATEIGROESSE {
-            return Err(io::Error::other("Datei überschreitet die Größengrenze"));
+            return Err(io::Error::other("File exceeds size limit"));
         }
         hasher.update(&puffer[..n]);
         ziel.write_all(&puffer[..n])?;
@@ -460,7 +458,7 @@ pub(crate) fn leere_ordner(wurzel: BorrowedFd<'_>) -> Result<u64, ArbeitskopieFe
                     || kind_st.st_ino as u64 != rahmen.ino
                 {
                     return Err(ArbeitskopieFehler::Io(
-                        "Ordner wurde während des Löschens ausgetauscht".to_owned(),
+                        "Directory was replaced during deletion".to_owned(),
                     ));
                 }
                 unlinkat(&eltern, &rahmen.name, AtFlags::REMOVEDIR).map_err(io_fehler)?;

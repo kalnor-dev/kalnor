@@ -159,7 +159,7 @@ fn uebernehmen_lehnt_symlink_mit_punktpunkt_ueber_neuen_symlink_ab() {
     );
     assert_eq!(
         eintrag(&ak, "a").gesperrt_grund.as_deref(),
-        Some("Symlinks werden nicht übernommen")
+        Some("Symlinks are not applied")
     );
 
     let bericht = ak.uebernehmen(false).unwrap();
@@ -450,7 +450,7 @@ fn ordnerersatz_und_whiteout_schuetzen_ignorierte_nachfahren() {
             schreibe(&ak.oben().join("projekt2"), "frei");
             let e = eintrag(&ak, "projekt");
             assert!(e.gesperrt && !e.ignoriert, "{e:?}");
-            assert!(e.gesperrt_grund.unwrap().contains("ignoriert"));
+            assert!(e.gesperrt_grund.unwrap().contains("ignored"));
             let bericht = ak.uebernehmen(true).unwrap();
             assert_eq!(bericht.gesperrt_uebersprungen, 1);
             assert_eq!(bericht.neu, 1);
@@ -924,7 +924,7 @@ fn nicht_utf8_dateiname() {
     let ungueltig: Vec<_> = a
         .eintraege
         .iter()
-        .filter(|e| e.gesperrt_grund.as_deref() == Some("Name ist kein gültiges UTF-8"))
+        .filter(|e| e.gesperrt_grund.as_deref() == Some("Name is not valid UTF-8"))
         .collect();
     assert_eq!(
         ungueltig.len(),

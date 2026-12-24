@@ -144,7 +144,9 @@ fn basis_lauf(
     let mut tiefe = 0;
     while !ebene.is_empty() {
         if tiefe > MAX_TIEFE {
-            return Err(grenze(format!("Verzeichnistiefe über {MAX_TIEFE} Ebenen")));
+            return Err(grenze(format!(
+                "Directory depth exceeds {MAX_TIEFE} levels"
+            )));
         }
         let mut funde: Vec<Fund> = Vec::new();
         for komp in &ebene {
@@ -185,7 +187,7 @@ fn basis_lauf(
                         });
                     } else if fund.st.st_size as u64 > MAX_DATEIGROESSE {
                         // Gleiche Grenze wie beim Hash, ohne die Datei zu lesen.
-                        return Err(grenze("Datei ist größer als 1 GiB".to_owned()));
+                        return Err(grenze("File is larger than 1 GiB".to_owned()));
                     }
                 }
                 Knoten::Symlink => {
@@ -246,12 +248,12 @@ fn baum_hash(mut eintraege: Vec<BaumEintrag>) -> String {
 fn pruefe_grenzen(dateien: usize, bytes: u64) -> Result<(), ArbeitskopieFehler> {
     if dateien > MAX_BASIS_DATEIEN {
         return Err(grenze(format!(
-            "Arbeitsordner hat mehr als {MAX_BASIS_DATEIEN} Dateien (ohne Ignoriertes)"
+            "Working directory has more than {MAX_BASIS_DATEIEN} files (excluding ignored)"
         )));
     }
     if bytes > MAX_BASIS_BYTES {
         return Err(grenze(
-            "Arbeitsordner ist größer als 2 GiB (ohne Ignoriertes)".to_owned(),
+            "Working directory is larger than 2 GiB (excluding ignored)".to_owned(),
         ));
     }
     Ok(())
@@ -379,7 +381,7 @@ fn datei_hash(wurzel: BorrowedFd<'_>, komp: &[OsString]) -> Result<String, Arbei
     let mut datei = std::fs::File::from(fd);
     let (groesse, hash) = hash_datei(&mut datei).map_err(io)?;
     if groesse > MAX_DATEIGROESSE {
-        return Err(grenze("Datei ist größer als 1 GiB".to_owned()));
+        return Err(grenze("File is larger than 1 GiB".to_owned()));
     }
     Ok(hash)
 }
@@ -389,7 +391,7 @@ fn link_hash(wurzel: BorrowedFd<'_>, komp: &[OsString]) -> Result<String, Arbeit
     let eltern = oeffne_eltern(wurzel, komp).map_err(io_fehler)?;
     let name = komp
         .last()
-        .ok_or_else(|| ArbeitskopieFehler::Bedienung("leerer Pfad".to_owned()))?;
+        .ok_or_else(|| ArbeitskopieFehler::Bedienung("Empty path".to_owned()))?;
     let ziel = readlinkat(eltern.as_fd(), name, Vec::new()).map_err(io_fehler)?;
     Ok(hex(Sha256::digest(ziel.to_bytes()).as_ref()))
 }
@@ -630,7 +632,7 @@ impl Arbeitskopie {
         let komp = relative_komponenten(relativ)?;
         if komp.iter().any(|teil| teil == ".git") {
             return Err(ArbeitskopieFehler::Bedienung(
-                "Dateiliste für einen Pfad mit .git nicht verfügbar".to_owned(),
+                "File list not available for a path containing .git".to_owned(),
             ));
         }
         let basis = oeffne_wurzel(self.basis(), false)?;
@@ -763,7 +765,9 @@ fn sammle_basis(
         let mut funde: Vec<Fund> = Vec::new();
         for komp in &ebene {
             if komp.len() > MAX_TIEFE {
-                return Err(grenze(format!("Verzeichnistiefe über {MAX_TIEFE} Ebenen")));
+                return Err(grenze(format!(
+                    "Directory depth exceeds {MAX_TIEFE} levels"
+                )));
             }
             let ordner = match oeffne_kette(basis, komp, OFlags::RDONLY | OFlags::DIRECTORY) {
                 Ok(fd) => fd,
@@ -819,7 +823,9 @@ fn zaehle_dateien(
     let mut stapel: Vec<Vec<OsString>> = vec![start.to_vec()];
     while let Some(komp) = stapel.pop() {
         if komp.len() > MAX_TIEFE {
-            return Err(grenze(format!("Verzeichnistiefe über {MAX_TIEFE} Ebenen")));
+            return Err(grenze(format!(
+                "Directory depth exceeds {MAX_TIEFE} levels"
+            )));
         }
         let ordner = match oeffne_kette(basis, &komp, OFlags::RDONLY | OFlags::DIRECTORY) {
             Ok(fd) => fd,

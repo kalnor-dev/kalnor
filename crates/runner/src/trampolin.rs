@@ -27,19 +27,19 @@ pub fn trampolin_ausfuehren(args: Vec<OsString>) -> ! {
         .as_deref()
         .is_none_or(|wert| wert != TRAMPOLIN_MARKER)
     {
-        eprintln!("trampolin: Markerargument fehlt");
+        eprintln!("trampolin: marker argument missing");
         std::process::exit(64);
     }
     let Some(cgroup_wert) = argumente.next() else {
-        eprintln!("trampolin: cgroup-Pfad fehlt");
+        eprintln!("trampolin: cgroup path missing");
         std::process::exit(64);
     };
     if argumente.next().as_deref() != Some(std::ffi::OsStr::new("--")) {
-        eprintln!("trampolin: Trennzeichen -- fehlt");
+        eprintln!("trampolin: separator -- missing");
         std::process::exit(64);
     }
     let Some(ziel) = argumente.next() else {
-        eprintln!("trampolin: Zielprogramm fehlt");
+        eprintln!("trampolin: target program missing");
         std::process::exit(64);
     };
 
@@ -47,7 +47,7 @@ pub fn trampolin_ausfuehren(args: Vec<OsString>) -> ! {
     let pid = std::process::id();
     let inhalt = format!("{pid}\n");
     if let Err(fehler) = fs::write(cgroup_pfad.join("cgroup.procs"), inhalt.as_bytes()) {
-        eprintln!("trampolin: cgroup.procs schreiben: {fehler}");
+        eprintln!("trampolin: write cgroup.procs: {fehler}");
         std::process::exit(64);
     }
 
@@ -57,7 +57,7 @@ pub fn trampolin_ausfuehren(args: Vec<OsString>) -> ! {
         .write_all(TRAMPOLIN_HANDSCHLAG)
         .and_then(|()| stdout.flush())
     {
-        eprintln!("trampolin: Handschlag schreiben: {fehler}");
+        eprintln!("trampolin: write handshake: {fehler}");
         std::process::exit(64);
     }
     drop(stdout);
@@ -65,6 +65,6 @@ pub fn trampolin_ausfuehren(args: Vec<OsString>) -> ! {
     let mut befehl = Command::new(ziel);
     befehl.args(argumente);
     let fehler = befehl.exec();
-    eprintln!("trampolin: exec fehlgeschlagen: {fehler}");
+    eprintln!("trampolin: exec failed: {fehler}");
     std::process::exit(126);
 }
