@@ -35,17 +35,17 @@ assert.match(grund({ backend: "kimi" }), /nur mit claude und codex/);
 assert.match(grund({ backend: "local" }), /nur mit claude und codex/);
 assert.strictEqual(grund({ backend: "codex" }), "");
 assert.match(grund({ access: "none" }), /No access/);
-assert.match(grund({ access: "read" }), /Schreiben/);
+assert.match(grund({ access: "read" }), /Write/);
 assert.strictEqual(grund({ access: "exec" }), "");
-assert.match(grund({ hatWerkzeuge: false }), /keine MCP-Server/);
+assert.match(grund({ hatWerkzeuge: false }), /does not support MCP servers/);
 assert.match(grund({ katalog: null, katalogFehler: "Keine Verbindung" }), /^Catalog unavailable: Keine/);
-assert.match(grund({ katalog: null }), /geladen/);
-assert.match(grund({ katalog: { servers: [{ name: "harmlos" }] } }), /fehlt im Katalog/);
+assert.match(grund({ katalog: null }), /loading/);
+assert.match(grund({ katalog: { servers: [{ name: "harmlos" }] } }), /missing from the catalog/);
 assert.match(grund({ desktop: { an: false, erlaubt: ["org.kde.kcalc"] } }), /ausgeschaltet/);
-assert.match(grund({ desktop: { an: true, erlaubt: [], modus: "allowlist", apps: [] } }), /als erlaubt eingetragen/);
+assert.match(grund({ desktop: { an: true, erlaubt: [], modus: "allowlist", apps: [] } }), /allowlisted/);
 assert.match(grund({ desktop: undefined }), /ausgeschaltet/, "ohne Konfiguration aus");
 // Alle Optionen ausser "aus" tragen den Grund
-assert.ok(desktopOptionen(frei({ access: "read" })).optionen.slice(1).every((x) => /Schreiben/.test(x.grund)));
+assert.ok(desktopOptionen(frei({ access: "read" })).optionen.slice(1).every((x) => /Write/.test(x.grund)));
 
 // ---------- Weitere Server: der Desktop laeuft allein ----------
 const mit = (server, gewaehlt) => frei({ katalog: katalogMit(undefined, [server]), gewaehlt: gewaehlt });
@@ -62,7 +62,7 @@ assert.strictEqual(grund({ katalog: katalogMit({ provides_private: true, provide
 
 // ---------- Browser und Desktop nie zusammen ----------
 const bk = { servers: [{ name: "playwrightIsolated", classification: { provides_private: false, provides_untrusted: true, can_send: true } }, { name: "desktop" }] };
-assert.match(browserOptionen({ hatWerkzeuge: true, access: "write", katalog: bk, katalogFehler: "", extern: false, gewaehlt: ["desktop"] }).optionen[1].grund, /Browser und Desktop/);
+assert.match(browserOptionen({ hatWerkzeuge: true, access: "write", katalog: bk, katalogFehler: "", extern: false, gewaehlt: ["desktop"] }).optionen[1].grund, /Browser and desktop/);
 assert.strictEqual(browserOptionen({ hatWerkzeuge: true, access: "write", katalog: bk, katalogFehler: "", extern: false, gewaehlt: [] }).optionen[1].grund, "");
 
 // ---------- Bestaetigung, Risiko, Frage, Auftrag ----------
@@ -76,7 +76,7 @@ assert.strictEqual(desktopRisikoUeberChip(katalogMit(undefined, [{ name: "roh" }
 assert.strictEqual(desktopRisikoUeberChip(katalogMit(), []), false);
 assert.strictEqual(
   desktopFrage("org.kde.kcalc", 10),
-  "Der Lauf darf org.kde.kcalc 10 Minuten, without further per-step approval. If the app lacks accessibility support, KDE will prompt separately. Allow for this task only?"
+  "The run may use org.kde.kcalc 10 Minuten, without further per-step approval. If the app lacks accessibility support, KDE will prompt separately. Allow for this task only?"
 );
 assert.match(desktopFrage("org.kde.kcalc", 1), /1 Minute,/);
 assert.match(desktopFrage("org.kde.kcalc", 999), /10 Minuten/, "ungueltige Dauer: Standard");
@@ -98,7 +98,7 @@ assert.strictEqual(desktopSchritt("desktop_Gross", {}), null);
 assert.strictEqual(desktopSchritt("desktop_fenster_info", {}).text, "Desktop: fenster info");
 assert.strictEqual(desktopSchritt("mcp__desktop__desktop_baum", {}).text, "Reads the UI");
 assert.strictEqual(desktopSchritt("desktop_key", { kombination: "ctrl+s" }).text, "Presses ctrl+s");
-assert.match(desktopSchritt("mcp__kalnor__desktop_start", { app_id: "org.kde.kcalc" }).text, /Startet die Sitzung for org.kde.kcalc \(im Hintergrund\)/);
+assert.match(desktopSchritt("mcp__kalnor__desktop_start", { app_id: "org.kde.kcalc" }).text, /Starts the session for org.kde.kcalc \(im Hintergrund\)/);
 assert.match(desktopSchritt("desktop_start", { app_id: "x", modus: "pixel" }).text, /mit Bild/);
 const ev = (type, payload, ts) => ({ type: type, ts: ts || "2026-11-23T10:00:00Z", payload: payload });
 const liste = desktopSchritte(
@@ -144,11 +144,11 @@ assert.deepStrictEqual(os.optionen.map((x) => x.wert), ["aus", "org.kde.kcalc", 
 assert.strictEqual(os.optionen[1].titel, "Rechner", "Name statt ID");
 assert.strictEqual(os.optionen[1].grund, "");
 assert.match(os.optionen[1].text, /Fenster: Rechner/);
-assert.match(os.optionen[2].grund, /^Gesperrt: Vorgabe-Sperre/);
+assert.match(os.optionen[2].grund, /^Blocked: Vorgabe-Sperre/);
 assert.strictEqual(os.optionen[2].gesperrtApp, true);
-assert.match(os.optionen[3].grund, /^Gesperrt: fest gesperrt/);
+assert.match(os.optionen[3].grund, /^Blocked: fest gesperrt/);
 assert.match(desktopOptionen(sp({ apps: [laufend[1], laufend[2]] })).grund, /No running app/);
-assert.match(desktopOptionen(sp({ apps: [], appsFehler: "KWin nicht erreichbar" })).grund, /nicht lesbar/);
+assert.match(desktopOptionen(sp({ apps: [], appsFehler: "KWin nicht erreichbar" })).grund, /Could not read running apps/);
 assert.match(desktopOptionen(sp({ an: false })).grund, /ausgeschaltet/);
 // Erlaubte Apps der Tabelle erscheinen auch ohne Fenster; eine laufende wird nicht doppelt gefuehrt
 const al = desktopOptionen(frei({ desktop: { an: true, erlaubt: ["org.kde.kate", "org.kde.kcalc"], namen: { "org.kde.kate": "Kate" }, modus: "allowlist", apps: [laufend[0]] } }));
@@ -189,8 +189,8 @@ assert.deepStrictEqual(desktopGruppeSetzen([{ app_id: "firefox", state: "erlaubt
 assert.strictEqual(desktopSchluesselZustand([{ app_id: "code", state: "gesperrt" }], "code"), "gesperrt");
 assert.deepStrictEqual(desktopSchluesselSetzen([], "code", "erlaubt").map((a) => [a.app_id, a.state]), [["code", "erlaubt"]]);
 assert.deepStrictEqual(desktopSchluesselSetzen([{ app_id: "code", state: "erlaubt" }], "code", "gesperrt"), []);
-assert.strictEqual(desktopZustandText("gesperrt"), "gesperrt (Vorgabe)");
-assert.strictEqual(desktopFreigabeFrage("Browser"), "Browser kann Daten senden oder in deinem Namen handeln. Freigeben?");
+assert.strictEqual(desktopZustandText("gesperrt"), "blocked (default)");
+assert.strictEqual(desktopFreigabeFrage("Browser"), "Browser can send data or act on your behalf. Allow?");
 assert.strictEqual(desktopAnzeige("a", "", { a: "Alpha" }), "Alpha");
 assert.strictEqual(desktopAnzeige("a", "", {}), "a");
 // Standardzustand beim Hinzufuegen
@@ -198,10 +198,10 @@ assert.strictEqual(desktopStandardZustand("sperrliste", { stage: "" }), "gesperr
 assert.strictEqual(desktopStandardZustand("allowlist", { stage: "" }), "erlaubt");
 assert.strictEqual(desktopStandardZustand("sperrliste", { stage: "vorgabe" }), "erlaubt", "Vorgabe-Sperre kann nur freigegeben werden");
 assert.match(desktopModusText("allowlist"), /ohne Eintrag sind gesperrt/);
-assert.match(desktopModusText("sperrliste"), /ohne Eintrag sind erlaubt/);
+assert.match(desktopModusText("sperrliste"), /Unlisted apps are allowed/);
 // Hinweis zur alten Datei
 assert.strictEqual(desktopHinweis({ conflicts: [], discarded: [] }), "");
-assert.match(desktopHinweis({ conflicts: ["a", "b"] }), /widersprach sich bei a, b\. These apps are treated as blocked/);
+assert.match(desktopHinweis({ conflicts: ["a", "b"] }), /conflict at a, b\. These apps are treated as blocked/);
 assert.match(desktopHinweis({ discarded: ["firefox"] }), /no effect.*firefox/);
 // Auswahl: laufend + installiert, einmal je App, nie fest, nie schon in der Tabelle, Suche ueber Name und ID
 const inst = [

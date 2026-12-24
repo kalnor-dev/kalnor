@@ -190,8 +190,8 @@ function status(repair) {
   };
   stufen = ketteStufen(wartend);
   assert.equal(stufen[0].kind, "wait");
-  assert.equal(stufen[0].text, "wartet bis 09:05");
-  assert.equal(ketteWartetText(wartend.waiting).startsWith("Wartet bis 09:05 (deepseek, rate_limited)"), true);
+  assert.equal(stufen[0].text, "waiting until 09:05");
+  assert.equal(ketteWartetText(wartend.waiting).startsWith("Waiting until 09:05 (deepseek, rate_limited)"), true);
   assert.equal(ketteWartetText(null), "");
   // Unlesbare Zeit: der Rohtext steht als Text da.
   assert.equal(ketteUhrzeit("<i>x</i>"), "<i>x</i>");

@@ -422,6 +422,66 @@ mod tests {
     }
 
     #[test]
+    fn tr_fallbacks_enthalten_keine_deutschen_umlaute() {
+        let mut js_sources: Vec<(&str, &str)> = vec![
+            ("app.js", include_str!("app.js")),
+            ("terminal.js", include_str!("terminal.js")),
+        ];
+        js_sources.extend_from_slice(APP_JS_DATEIEN);
+        for (name, src) in js_sources {
+            let mut rest = src;
+            while let Some(pos) = rest.find("tr(\"") {
+                if pos > 0 {
+                    let prev = rest.as_bytes()[pos - 1];
+                    if prev.is_ascii_alphanumeric() || prev == b'_' {
+                        rest = &rest[pos + 4..];
+                        continue;
+                    }
+                }
+                rest = &rest[pos + 4..];
+                let Some(key_end) = rest.find('"') else {
+                    break;
+                };
+                let key = &rest[..key_end];
+                rest = &rest[key_end + 1..];
+                let trimmed = rest.trim_start();
+                let Some(after_comma) = trimmed.strip_prefix(',') else {
+                    continue;
+                };
+                let after_ws = after_comma.trim_start();
+                let Some(quote) = after_ws.chars().next().filter(|c| *c == '"' || *c == '\'')
+                else {
+                    continue;
+                };
+                let inner = &after_ws[quote.len_utf8()..];
+                let mut escaped = false;
+                let mut end = None;
+                for (idx, ch) in inner.char_indices() {
+                    if escaped {
+                        escaped = false;
+                    } else if ch == '\\' {
+                        escaped = true;
+                    } else if ch == quote {
+                        end = Some(idx);
+                        break;
+                    }
+                }
+                let Some(end) = end else {
+                    break;
+                };
+                let fallback = &inner[..end];
+                assert!(
+                    !fallback
+                        .chars()
+                        .any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'Ä' | 'Ö' | 'Ü' | 'ß')),
+                    "{name} has German umlaut in tr({key:?}) fallback: {fallback}"
+                );
+                rest = &inner[end + quote.len_utf8()..];
+            }
+        }
+    }
+
+    #[test]
     fn unbekannte_und_traversal_pfade_werden_abgelehnt() {
         for ungueltig in [
             "",
