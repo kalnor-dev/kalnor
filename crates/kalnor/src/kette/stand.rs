@@ -37,14 +37,14 @@ impl std::fmt::Display for StandFehler {
         match self {
             Self::BasisGeaendert { .. } => write!(
                 f,
-                "Der Arbeitsordner hat sich seit dem Start der Kette geändert (base_changed)"
+                "Working directory changed since chain start (base_changed)"
             ),
             Self::KandidatAbweichend { .. } => write!(
                 f,
-                "Der Kandidat weicht vom geprüften Stand ab (Prüfung, Review und Ready \
-                 brauchen denselben Kandidaten-Hash)"
+                "Candidate differs from checked state (check, review, and ready \
+                 require the same candidate hash)"
             ),
-            Self::Ermittlung(text) => write!(f, "Stand nicht ermittelbar: {text}"),
+            Self::Ermittlung(text) => write!(f, "Cannot determine state: {text}"),
         }
     }
 }
@@ -163,10 +163,7 @@ impl std::fmt::Display for SchrittPfadFehler {
         match self {
             Self::Verstoss(verstoss) => write!(f, "{verstoss}"),
             Self::Ermittlung(text) => {
-                write!(
-                    f,
-                    "Unterschied zum Stand vor dem Schritt nicht ermittelbar: {text}"
-                )
+                write!(f, "Cannot determine diff against pre-step state: {text}")
             }
         }
     }
@@ -195,7 +192,7 @@ pub fn schritt_pfade_pruefen(
         .entries
         .iter()
         .filter(|e| e.blocked)
-        .map(|e| format!("{} (nicht übernehmbar)", e.path))
+        .map(|e| format!("{} (not applicable)", e.path))
         .collect();
     if !blockiert.is_empty() {
         let gesamt = blockiert.len();
@@ -327,7 +324,7 @@ mod tests {
         std::os::unix::fs::symlink("/etc/passwd", u.ak.oben().join("src/link")).unwrap();
         match schritt_pfade_pruefen(&u.ak, &vorher, &["src".to_owned()]) {
             Err(SchrittPfadFehler::Verstoss(v)) => {
-                assert_eq!(v.pfade, ["src/link (nicht übernehmbar)"]);
+                assert_eq!(v.pfade, ["src/link (not applicable)"]);
             }
             anderes => panic!("{anderes:?}"),
         }

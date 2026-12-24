@@ -127,7 +127,7 @@ fn startfehler_sind_infrastruktur_und_keine_rote_pruefung() {
         match pruefung_ausfuehren_in(&u, &w.cache, &pruefung(argv), None) {
             Err(PruefFehler::Infrastruktur(t)) => {
                 assert!(
-                    t.contains("nicht startbar") && t.contains("nicht gefunden"),
+                    t.contains("Cannot start check") && t.contains("nicht gefunden"),
                     "{t}"
                 );
             }
@@ -153,7 +153,7 @@ fn startfehler_sind_infrastruktur_und_keine_rote_pruefung() {
     assert!(!rot.gruen());
     // Builtins, Funktionen und Skripte mit fehlendem Shebang-Interpreter starten nie.
     match pruefung_ausfuehren_in(&u, &w.cache, &pruefung(&["eval", "true"]), None) {
-        Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains("nicht startbar"), "{t}"),
+        Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains("Cannot start check"), "{t}"),
         anderes => panic!("eval: {anderes:?}"),
     }
     use std::os::unix::fs::PermissionsExt;
@@ -176,7 +176,7 @@ fn startfehler_sind_infrastruktur_und_keine_rote_pruefung() {
     // Die Sandbox selbst scheitert (obere Schicht verschwunden): bwrap startet den Wrapper nie.
     fs::remove_dir_all(w.ak.oben()).unwrap();
     match pruefung_ausfuehren_in(&u, &w.cache, &pruefung(&["true"]), None) {
-        Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains("nicht gestartet"), "{t}"),
+        Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains("did not start"), "{t}"),
         anderes => panic!("{anderes:?}"),
     }
 }
@@ -378,7 +378,7 @@ fn infrastrukturfehler_sind_keine_rote_pruefung() {
     let kaputt = PathBuf::from("/gibt/es/nicht/kalnor");
     let u = w.umgebung(&kaputt, PruefGrenzen::default());
     match pruefung_ausfuehren_in(&u, &w.cache, &pruefung(&["true"]), None) {
-        Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains("nicht startbar"), "{t}"),
+        Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains("Cannot start check"), "{t}"),
         anderes => panic!("{anderes:?}"),
     }
     // Wurzel der Build-Verzeichnisse im Datenordner, unter $HOME ausserhalb des Cache,
@@ -389,10 +389,10 @@ fn infrastrukturfehler_sind_keine_rote_pruefung() {
         (w.daten.join("b"), "overlaps"),
         (
             home.join(".codex").join("b"),
-            "Build-Verzeichnisse liegen nur unter",
+            "Build directories are only allowed under",
         ),
-        (home.clone(), "Build-Verzeichnisse liegen nur unter"),
-        (PathBuf::from("relativ/b"), "nicht absolut"),
+        (home.clone(), "Build directories are only allowed under"),
+        (PathBuf::from("relativ/b"), "not absolute"),
     ] {
         match pruefung_ausfuehren_in(&u, &wurzel, &pruefung(&["true"]), None) {
             Err(PruefFehler::Infrastruktur(t)) => assert!(t.contains(teil), "{wurzel:?}: {t}"),

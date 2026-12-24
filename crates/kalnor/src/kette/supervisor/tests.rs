@@ -68,7 +68,7 @@ fn blockierte_entscheidung_im_lauf_endet_nach_dem_grund() {
     }
     assert!(matches!(
         blockiert_ende("implement", "no_candidate"),
-        KettenEnde::Fehler(ref t) if t.contains("kein geeigneter Eintrag")
+        KettenEnde::Fehler(ref t) if t.contains("no suitable entry")
     ));
 }
 

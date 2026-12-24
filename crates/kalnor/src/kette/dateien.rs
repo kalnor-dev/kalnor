@@ -21,7 +21,7 @@ pub const KETTEN_ORDNER: &str = "chains";
 ///
 /// Gibt einen Fehler zurueck, wenn `chain_run_id` keine gueltige Lauf-ID ist.
 pub fn ketten_verzeichnis(daten: &Path, chain_run_id: &str) -> Result<PathBuf, String> {
-    RunId::parse(chain_run_id).map_err(|_| format!("ungültige Ketten-ID: {chain_run_id}"))?;
+    RunId::parse(chain_run_id).map_err(|_| format!("Invalid chain ID: {chain_run_id}"))?;
     Ok(daten.join(KETTEN_ORDNER).join(chain_run_id))
 }
 
@@ -132,7 +132,7 @@ impl Owner {
             Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(fehler) => return Err(fehler.to_string()),
         };
-        let kaputt = || "Owner-Datei ist ungültig".to_owned();
+        let kaputt = || "Owner file is invalid".to_owned();
         let mut zeilen = text.lines();
         if zeilen.next() != Some("v1") {
             return Err(kaputt());
@@ -289,8 +289,8 @@ impl std::fmt::Display for PlanFreigabeFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Ungueltig(t) => write!(f, "{t}"),
-            Self::BereitsFreigegeben => f.write_str("Plan wurde bereits freigegeben"),
-            Self::Io(t) => write!(f, "Plan-Freigabe: {t}"),
+            Self::BereitsFreigegeben => f.write_str("Plan has already been approved"),
+            Self::Io(t) => write!(f, "Plan approval: {t}"),
         }
     }
 }
@@ -311,12 +311,12 @@ pub fn plan_hinweis_pruefen(note: Option<&str>) -> Result<Option<String>, PlanFr
     };
     if roh.contains('\0') {
         return Err(PlanFreigabeFehler::Ungueltig(
-            "Hinweis darf kein NUL-Zeichen enthalten".to_owned(),
+            "Note must not contain NUL bytes".to_owned(),
         ));
     }
     if roh.chars().count() > PLAN_NOTE_MAX {
         return Err(PlanFreigabeFehler::Ungueltig(format!(
-            "Hinweis zu lang (höchstens {PLAN_NOTE_MAX} Zeichen)"
+            "Note too long (max {PLAN_NOTE_MAX} chars)"
         )));
     }
     let getrimmt = roh.trim();
@@ -402,10 +402,10 @@ pub fn plan_freigabe_lesen(
         Err(f) => return Err(f.to_string()),
     };
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-        return Err("plan_proceed.json ist keine reguläre Datei".to_owned());
+        return Err("plan_proceed.json is not a regular file".to_owned());
     }
     if meta.len() > PLAN_FREIGABE_MAX_BYTES {
-        return Err("plan_proceed.json überschreitet das Größenlimit".to_owned());
+        return Err("plan_proceed.json exceeds size limit".to_owned());
     }
     let mut bytes = Vec::new();
     OpenOptions::new()

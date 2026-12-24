@@ -73,18 +73,18 @@ pub enum FreigabeFehler {
 impl std::fmt::Display for FreigabeFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Ungueltig(text) => write!(f, "Schrittfreigabe ungültig: {text}"),
-            Self::Fehlt => write!(f, "Schrittfreigabe fehlt"),
-            Self::SchonEingeloest => write!(f, "Schrittfreigabe wurde bereits eingelöst"),
+            Self::Ungueltig(text) => write!(f, "Invalid step approval: {text}"),
+            Self::Fehlt => write!(f, "Step approval missing"),
+            Self::SchonEingeloest => write!(f, "Step approval has already been consumed"),
             Self::Abweichung(feld) => write!(
                 f,
-                "Schrittfreigabe passt nicht zu den Startparametern: {feld} weicht ab"
+                "Step approval does not match start parameters: {feld} differs"
             ),
-            Self::Abgebrochen => write!(f, "Die Kette wurde abgebrochen"),
-            Self::OwnerTot => write!(f, "Der Supervisor der Kette lebt nicht mehr"),
-            Self::OwnerUnbekannt => write!(f, "Der Supervisor der Kette ist nicht feststellbar"),
-            Self::VeralteteEpoche => write!(f, "Die Lease-Epoche der Schrittfreigabe ist veraltet"),
-            Self::NonceFalsch => write!(f, "Die Nonce der Schrittfreigabe passt nicht"),
+            Self::Abgebrochen => write!(f, "The chain was cancelled"),
+            Self::OwnerTot => write!(f, "Chain supervisor is no longer alive"),
+            Self::OwnerUnbekannt => write!(f, "Chain supervisor status cannot be determined"),
+            Self::VeralteteEpoche => write!(f, "Step approval lease epoch is stale"),
+            Self::NonceFalsch => write!(f, "Step approval nonce mismatch"),
             Self::Io(text) => write!(f, "Schrittfreigabe: {text}"),
         }
     }
@@ -153,7 +153,7 @@ fn rolle_zugriff_pruefen(rolle: &str, zugriff: &str) -> Result<(), FreigabeFehle
         Ok(())
     } else {
         Err(FreigabeFehler::Ungueltig(format!(
-            "Rolle {rolle} verträgt den Zugriff {zugriff} nicht"
+            "Role {rolle} does not allow access level {zugriff}"
         )))
     }
 }
@@ -176,7 +176,7 @@ impl FreigabeInhalt {
             return ungueltig(format!("workcopy_id {}", self.workcopy_id));
         }
         if !Path::new(&self.basis).is_absolute() || self.basis.contains('\0') {
-            return ungueltig("basis ist kein absoluter Pfad".to_owned());
+            return ungueltig("base path is not absolute".to_owned());
         }
         for (name, wert, erlaubt) in [
             ("role", self.role.as_str(), &ROLLEN[..]),
@@ -263,7 +263,7 @@ pub fn freigabe_ausstellen(
     let claimed = ordner.join(format!("{}.claimed", inhalt.step_run_id));
     if grant.exists() || claimed.exists() {
         return Err(FreigabeFehler::Ungueltig(
-            "für diesen Schritt gibt es schon eine Freigabe".to_owned(),
+            "Approval already exists for this step".to_owned(),
         ));
     }
     let nonce = zufall_hex(NONCE_BYTES)?;
@@ -363,11 +363,11 @@ fn zeile_lesen(quelle: &mut dyn BufRead) -> Result<(String, String, String), Fre
     begrenzt.read_until(b'\n', &mut puffer)?;
     if puffer.last() != Some(&b'\n') {
         return Err(FreigabeFehler::Ungueltig(
-            "Nonce-Zeile fehlt oder ist zu lang".to_owned(),
+            "Nonce line missing or too long".to_owned(),
         ));
     }
     let text = String::from_utf8(puffer)
-        .map_err(|_| FreigabeFehler::Ungueltig("Nonce-Zeile ist kein Text".to_owned()))?;
+        .map_err(|_| FreigabeFehler::Ungueltig("Nonce line is not valid text".to_owned()))?;
     let teile: Vec<&str> = text.split_whitespace().collect();
     match teile.as_slice() {
         ["grant", kette, schritt, nonce]

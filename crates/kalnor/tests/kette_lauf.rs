@@ -718,7 +718,7 @@ fn zweimal_ungueltiger_plan_endet_mit_plan_abgelehnt_und_error() {
     );
     let (status, detail) = ende_status(&e);
     assert_eq!(status, LaufEndStatus::Error);
-    assert!(detail.contains("Plan abgelehnt"), "{detail}");
+    assert!(detail.contains("Plan rejected"), "{detail}");
     assert!(reservierung_frei(&w) && keine_pid_reste(&w));
     assert!(!w.cwd.join("src/neu.rs").exists());
 }
@@ -939,7 +939,7 @@ fn plan_deckt_auftrag_nicht_ab_gibt_keine_reparatur() {
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     let (verdict, note, reparaturen) = bereit(&e).unwrap();
     assert_eq!((verdict, reparaturen), (KettenUrteil::ChangesRemaining, 0));
-    assert!(note.unwrap().contains("Plan deckt den Auftrag nicht ab"));
+    assert!(note.unwrap().contains("Plan does not cover the task"));
     assert!(!schritte(&e).iter().any(|s| s.0 == KettenSchritt::Repair));
     assert_eq!(ende_status(&e).0, LaufEndStatus::Completed);
 }
@@ -1231,7 +1231,7 @@ fn pruefung_ohne_startbaren_befehl_ist_ein_infrastrukturfehler() {
     );
     let (status, detail) = ende_status(&e);
     assert_eq!(status, LaufEndStatus::Error);
-    assert!(detail.contains("Prüf-Infrastrukturfehler"), "{detail}");
+    assert!(detail.contains("Check infrastructure error"), "{detail}");
     assert!(!typen(&e).iter().any(|t| t == "review_recorded"));
     assert!(reservierung_frei(&w) && keine_pid_reste(&w));
 }
@@ -1524,7 +1524,7 @@ fn abbruch_waehrend_eines_schritts_hinterlaesst_keine_reste() {
     // Cancel auf eine beendete Kette ist harmlos.
     let nochmal = cli(&w, &["chain", "cancel", &kette]);
     assert_eq!(nochmal.status.code(), Some(0), "{}", text(&nochmal));
-    assert!(String::from_utf8_lossy(&nochmal.stdout).contains("schon beendet"));
+    assert!(String::from_utf8_lossy(&nochmal.stdout).contains("already finished"));
 }
 
 /// Rennen beim Kettenabbruch: `chain cancel` kommt, waehrend das Schritt-Kind seine
@@ -1647,7 +1647,7 @@ fn waehrend_der_kette_lehnen_apply_discard_schreiblauf_und_zweite_kette_ab() {
     // Zweite Kette auf denselben Ordner.
     let zweite = ausfuehren(chain_befehl(&w, &server, &[], "noch eine"));
     assert_eq!(zweite.status.code(), Some(5), "{}", text(&zweite));
-    assert!(text(&zweite).contains("reserviert"), "{}", text(&zweite));
+    assert!(text(&zweite).contains("reserved"), "{}", text(&zweite));
     // Ein gewoehnlicher Schreiblauf auf den Ordner.
     let mut b = gemeinsam::kalnor_befehl();
     b.env("KALNOR_DATA", &w.daten)
@@ -1670,7 +1670,7 @@ fn waehrend_der_kette_lehnen_apply_discard_schreiblauf_und_zweite_kette_ab() {
         .args(["--", "schreibe etwas"]);
     let lauf = ausfuehren(b);
     assert_ne!(lauf.status.code(), Some(0), "{}", text(&lauf));
-    assert!(text(&lauf).contains("reserviert"), "{}", text(&lauf));
+    assert!(text(&lauf).contains("reserved"), "{}", text(&lauf));
     // Der Supervisor laeuft weiter (Pausenhaken); die Kette endet auf Abbruch.
     weiter(&w, "plan.after_start");
     let c = cli(&w, &["chain", "cancel", &kette]);
@@ -1741,7 +1741,7 @@ fn fremder_schrittlauf_mit_falscher_nonce_kommt_nicht_an_die_arbeitskopie() {
     }
     let fremd = warte_ausgabe(fremd);
     assert_ne!(fremd.status.code(), Some(0), "{}", text(&fremd));
-    assert!(text(&fremd).contains("Nonce"), "{}", text(&fremd));
+    assert!(text(&fremd).contains("nonce"), "{}", text(&fremd));
     // Ohne jede Freigabe: keine Zeile, kein Lauf.
     let mut b = gemeinsam::kalnor_befehl();
     b.env("KALNOR_DATA", &w.daten)
@@ -2095,7 +2095,7 @@ fn startfehler_haben_exit_2_und_hinterlassen_weder_reservierung_noch_lauf() {
             "unbekanntes Backend",
         ),
         // Klasse local: alle Rollen sind Pflichtangabe.
-        (&["--class", "local", "--", "A"], "braucht"),
+        (&["--class", "local", "--", "A"], "requires"),
         // Reviewer nicht unabhaengig vom Umsetzer.
         (
             &[
@@ -2110,7 +2110,7 @@ fn startfehler_haben_exit_2_und_hinterlassen_weder_reservierung_noch_lauf() {
                 "--",
                 "A",
             ],
-            "unabhängig",
+            "not independent",
         ),
         // Effort, den das Backend nicht kennt.
         (
@@ -2289,7 +2289,7 @@ fn budget_wird_waehrend_des_schritts_beobachtet_und_bricht_den_schritt_ab() {
     let (status, detail) = ende_status(&e);
     assert_eq!(status, LaufEndStatus::Timeout);
     assert!(detail.starts_with("budget:"), "{detail}");
-    assert!(detail.contains("Überhang"), "{detail}");
+    assert!(detail.contains("overshoot"), "{detail}");
     assert_eq!(
         schritte(&e).last(),
         Some(&(KettenSchritt::Implement, 1, KettenAusgang::Timeout))
@@ -2619,7 +2619,7 @@ fn recover_ohne_child_und_pid_datei_verlangt_den_nachweis_ueber_die_cgroup_basis
         "ohne Nachweis darf recover nichts freigeben: {}",
         text(&r)
     );
-    assert!(text(&r).contains("kein Nachweis"), "{}", text(&r));
+    assert!(text(&r).contains("No evidence"), "{}", text(&r));
     assert!(!reservierung_frei(&w), "Reservierung muss bleiben");
     // Mit der cgroup-Basis ist der Nachweis moeglich: die cgroup wird entfernt.
     fs::write(&basis_datei, basis).unwrap();
@@ -3477,9 +3477,9 @@ fn router_startfehler_nennen_grund_und_auswege_und_hinterlassen_nichts() {
     let o = start(None, OHNE_KONTINGENT, &["--class", "local"]);
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let t = text(&o);
-    assert!(t.contains("kann die Rolle plan nicht besetzen"), "{t}");
+    assert!(t.contains("cannot assign role plan"), "{t}");
     assert!(
-        t.contains("--plan BACKEND:MODELL") && t.contains("--route fixed"),
+        t.contains("--plan BACKEND:MODEL") && t.contains("--route fixed"),
         "{t}"
     );
     assert!(!t.contains("Kontingent"), "{t}");
@@ -3497,7 +3497,7 @@ fn router_startfehler_nennen_grund_und_auswege_und_hinterlassen_nichts() {
     );
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let t = text(&o);
-    assert!(t.contains("feste Rolle --implement"), "{t}");
+    assert!(t.contains("Fixed role --implement"), "{t}");
     assert!(
         t.contains("routine: implement no_reviewer") && t.contains("hard: implement no_reviewer"),
         "{t}"
@@ -3931,7 +3931,7 @@ fn allow_escalation_schaltet_ein_nicht_automatisches_modell_fuer_die_reparatur_f
     assert!(status["escalation_blocked"].is_null());
     let t = text(&cli(&w, &["chain", "status", &kette]));
     assert!(
-        t.contains("eskaliert von deepseek:deepseek-flash") && t.contains("Befunde des Reviews"),
+        t.contains("escalated from deepseek:deepseek-flash") && t.contains("Befunde des Reviews"),
         "{t}"
     );
     // Gegenprobe: dieselbe Kette ohne Eskalation traegt keine Kennzeichnung (plan, implement).
@@ -4018,7 +4018,7 @@ fn max_tier_light_laesst_keinen_reviewer_ab_stufe_2_zu_und_ist_ein_startfehler()
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let t = text(&o);
     assert!(
-        t.contains("Obergrenze --max-tier (Stufe 1) gilt auch für den Reviewer"),
+        t.contains("--max-tier cap (tier 1) also applies to the reviewer"),
         "{t}"
     );
     assert!(reservierung_frei(&w));
@@ -4047,7 +4047,7 @@ fn max_tier_ohne_ursache_haengt_den_obergrenzen_zusatz_nicht_an() {
     ));
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
     let t = text(&o);
-    assert!(t.contains("nicht besetzen"), "{t}");
+    assert!(t.contains("cannot assign"), "{t}");
     assert!(!t.contains("Obergrenze"), "{t}");
     assert!(reservierung_frei(&w));
     assert!(ledger(&w).lauf_ids().unwrap().is_empty());
@@ -4070,26 +4070,29 @@ fn router_flags_sind_nur_mit_auto_zulaessig_und_werden_geprueft() {
         // Mit fixed: Bedienfehler mit Hinweis.
         (
             &["--route", "fixed", "--max-tier", "light"],
-            "--max-tier gilt nur mit --route auto",
+            "--max-tier is only valid with --route auto",
         ),
         (
             &["--route", "fixed", "--allow-escalation", "kimi-k3.1-pro"],
-            "--allow-escalation gilt nur mit --route auto",
+            "--allow-escalation is only valid with --route auto",
         ),
         (
             &["--route", "fixed", "--budget-equiv-usd", "1"],
-            "--budget-equiv-usd gilt nur mit --route auto",
+            "--budget-equiv-usd is only valid with --route auto",
         ),
         // Ungueltige Werte (Standard auto).
-        (&["--max-tier", "gibts-nicht"], "unbekannte Stufe"),
-        (&["--max-tier", "9"], "unbekannte Stufe"),
-        (&["--allow-escalation", "gibts-nicht"], "keiner Leiter"),
+        (&["--max-tier", "gibts-nicht"], "Unknown tier"),
+        (&["--max-tier", "9"], "Unknown tier"),
+        (
+            &["--allow-escalation", "gibts-nicht"],
+            "not in any policy ladder",
+        ),
         (
             &["--allow-escalation", "kimi:deepseek-flash"],
-            "keiner Leiter",
+            "not in any policy ladder",
         ),
-        (&["--allow-escalation", "kimi-k3.1-pro@high"], "kein „@“"),
-        (&["--allow-escalation", "kimi-k3.1-pro,,x"], "leerer Wert"),
+        (&["--allow-escalation", "kimi-k3.1-pro@high"], "no '@'"),
+        (&["--allow-escalation", "kimi-k3.1-pro,,x"], "empty value"),
         (&["--budget-equiv-usd", "abc"], "--budget-equiv-usd"),
         (
             &["--budget-equiv-usd", "1.1234567"],
@@ -4127,7 +4130,7 @@ fn mehrdeutiges_modell_in_allow_escalation_ist_ein_bedienfehler() {
         &["--class", "external", "--allow-escalation", KIMI, "--", "A"],
     ));
     assert_eq!(o.status.code(), Some(2), "{}", text(&o));
-    assert!(text(&o).contains("mehrdeutig"), "{}", text(&o));
+    assert!(text(&o).contains("ambiguous"), "{}", text(&o));
     assert!(ledger(&w).lauf_ids().unwrap().is_empty());
 }
 
@@ -4185,8 +4188,8 @@ fn chain_run_parst_die_router_flags_und_nennt_sie_im_hilfetext() {
         "--max-tier <TIER>",
         "--allow-escalation <MODEL>",
         "--budget-equiv-usd <USD>",
-        "auto (Standard, Router je Schritt",
-        "nur mit --route auto",
+        "auto (default, router per step",
+        "with --route auto",
     ] {
         assert!(run.contains(teil), "{teil}: {run}");
     }
@@ -4412,8 +4415,8 @@ fn overloaded_weicht_auf_den_ersatz_derselben_stufe_aus_und_die_kette_gelingt() 
     assert_eq!(s["waiting"], Value::Null);
     let txt = text(&cli(&w, &["chain", "status", &kette]));
     assert!(txt.contains("(Ausfall: overloaded)"), "{txt}");
-    assert!(txt.contains("(ausgewichen nach overloaded)"), "{txt}");
-    assert!(txt.contains("Arbeitskopie verworfen: 1 Datei"), "{txt}");
+    assert!(txt.contains("(fallback after overloaded)"), "{txt}");
+    assert!(txt.contains("workcopy discarded: 1 file(s)"), "{txt}");
     // Der Bericht zaehlt jeden Versuch: flash (Plan und gescheiterter Umsetzer), kimi, v4-pro.
     let b = json_aus(&cli(
         &w,
@@ -4747,7 +4750,7 @@ fn reparatur_mit_aenderungen_beendet_die_kette_statt_neu_zu_starten() {
     assert_eq!(o.status.code(), Some(1), "{}", text(&o));
     let (status, detail) = ende_status(&e);
     assert_eq!(status, LaufEndStatus::Error);
-    assert!(detail.contains("kein Neustart"), "{detail}");
+    assert!(detail.contains("no restart"), "{detail}");
     assert_eq!(
         schritte(&e).last(),
         Some(&(KettenSchritt::Repair, 1, KettenAusgang::Error))
@@ -4979,7 +4982,7 @@ fn absturz_waehrend_des_wartens_dann_recover_raeumt_sauber_auf() {
     assert_eq!(s["waiting"]["class"], "rate_limited");
     assert_eq!(s["waiting"]["backend"], "deepseek");
     assert!(
-        text(&cli(&w, &["chain", "status", &kette])).contains("Wartet bis"),
+        text(&cli(&w, &["chain", "status", &kette])).contains("Waiting until"),
         "Statustext"
     );
     // Harter Kill, dann Recovery: die Kette wird nicht fortgesetzt.
@@ -4995,7 +4998,7 @@ fn absturz_waehrend_des_wartens_dann_recover_raeumt_sauber_auf() {
     assert_eq!(s["waiting"], Value::Null, "{s}");
     assert_eq!(s["supervisor_gone"], true, "{s}");
     let txt = text(&cli(&w, &["chain", "status", &kette]));
-    assert!(!txt.contains("Wartet bis"), "{txt}");
+    assert!(!txt.contains("Waiting until"), "{txt}");
     assert!(txt.contains("kalnor recover"), "{txt}");
     let r = cli(&w, &["recover"]);
     assert_eq!(r.status.code(), Some(0), "{}", text(&r));
@@ -5234,7 +5237,7 @@ fn ausweichen_vom_abo_auf_echtes_geld_braucht_ein_budget_und_ist_sichtbar() {
     let o = ausfuehren(b);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     assert!(
-        text(&o).contains("ausgewichen auf deepseek:deepseek-flash (API, echtes Geld)"),
+        text(&o).contains("fell back to deepseek:deepseek-flash"),
         "{}",
         text(&o)
     );
@@ -5252,7 +5255,7 @@ fn ausweichen_vom_abo_auf_echtes_geld_braucht_ein_budget_und_ist_sichtbar() {
     );
     let txt = text(&cli(&w, &["chain", "status", &kette]));
     assert!(
-        txt.contains("Wechsel der Kostenart: Abo auf API, echtes Geld"),
+        txt.contains("cost kind changed: subscription to API, real money"),
         "{txt}"
     );
 }

@@ -656,10 +656,10 @@ fn ohne_ledger_und_ohne_datenordner_gibt_es_eine_erklaerung_und_keine_neue_datei
     assert_eq!(aus.status.code(), Some(0));
     let text = String::from_utf8(aus.stdout).unwrap();
     assert!(
-        text.starts_with("Router-Erklärung: Politik eingebettet ("),
+        text.starts_with("Router explanation: policy eingebettet ("),
         "{text}"
     );
-    assert!(text.contains("Messwerte: kein Ledger"), "{text}");
+    assert!(text.contains("Messwerte: no ledger"), "{text}");
     assert!(!u.daten.exists());
     assert!(u.marken().is_empty());
 }
@@ -841,10 +841,7 @@ fn strenger_ladepfad_bricht_ab_waehrend_report_tolerant_bleibt() {
         assert_eq!(aus.status.code(), Some(1), "{name}");
         assert!(aus.stdout.is_empty(), "{name}: Ausgabe trotz Fehler");
         let fehler = String::from_utf8_lossy(&aus.stderr);
-        assert!(
-            fehler.contains("Messwerte nicht lesbar"),
-            "{name}: {fehler}"
-        );
+        assert!(fehler.contains("cannot read metrics"), "{name}: {fehler}");
         // Web: Bericht 200, Route 500 ohne Einzelheiten.
         let web = web_starten(&u);
         assert_eq!(web.get("/api/chains/report").status().as_u16(), 200);
@@ -1485,31 +1482,31 @@ fn route_explain_lehnt_ungueltige_flags_in_cli_und_web_gleich_ab() {
             &["--max-tier", "gibts-nicht"],
             "max_tier=gibts-nicht",
             "max_tier",
-            "unbekannte Stufe",
+            "Unknown tier",
         ),
         (
             &["--max-tier", "9"],
             "max_tier=9",
             "max_tier",
-            "unbekannte Stufe",
+            "Unknown tier",
         ),
         (
             &["--allow-escalation", "gibts-nicht"],
             "allow_escalation=gibts-nicht",
             "allow_escalation",
-            "keiner Leiter",
+            "not in any policy ladder",
         ),
         (
             &["--allow-escalation", "claude:gpt-6.1-sol"],
             "allow_escalation=claude%3Agpt-6.1-sol",
             "allow_escalation",
-            "keiner Leiter",
+            "not in any policy ladder",
         ),
         (
             &["--allow-escalation", "claude-opus-5-5@high"],
             "allow_escalation=claude-opus-5-5%40high",
             "allow_escalation",
-            "kein „@“",
+            "no '@'",
         ),
         (
             &["--budget-usd", "abc"],
@@ -1527,7 +1524,7 @@ fn route_explain_lehnt_ungueltige_flags_in_cli_und_web_gleich_ab() {
             &["--plan", "deepseek:deepseek-flash"],
             "plan=deepseek%3Adeepseek-flash",
             "roles",
-            "nicht zulässig",
+            "not allowed",
         ),
         (
             &[
@@ -1538,7 +1535,7 @@ fn route_explain_lehnt_ungueltige_flags_in_cli_und_web_gleich_ab() {
             ],
             "implement=deepseek%3Adeepseek-v4-pro&class=subscription",
             "roles",
-            "nicht zulässig",
+            "not allowed",
         ),
         (
             &["--review", "codex:gpt-6.1-sol", "--review-effort", "max"],

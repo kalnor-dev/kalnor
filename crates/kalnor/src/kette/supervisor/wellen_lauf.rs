@@ -81,13 +81,13 @@ impl Kette<'_> {
                         self.ereignis(Payload::ChainPlanRejected(KettePlanAbgelehnt {
                             reason: kurz.clone(),
                         }))?;
-                        return Err(KettenEnde::Fehler(format!("Plan abgelehnt: {kurz}")));
+                        return Err(KettenEnde::Fehler(format!("Plan rejected: {kurz}")));
                     }
                     fehler = Some(grund.to_string());
                 }
             }
         }
-        Err(KettenEnde::Fehler("Plan nicht erstellt".to_owned()))
+        Err(KettenEnde::Fehler("Plan not produced".to_owned()))
     }
 
     /// Pausiert nach erfolgreichem Plan im Zustand `waiting_plan_approval` bis
@@ -108,10 +108,10 @@ impl Kette<'_> {
                 &self.actor,
             )
             .map_err(|f| {
-                KettenEnde::Fehler(format!("Zustandsübergang waiting_plan_approval: {f}"))
+                KettenEnde::Fehler(format!("State transition waiting_plan_approval: {f}"))
             })?;
         self.fortschritt(&format!(
-            "waiting_plan_approval: Plan wartet auf Freigabe (weiter mit `kalnor chain proceed {}`)",
+            "waiting_plan_approval: plan waiting for approval (continue with `kalnor chain proceed {}`)",
             self.run_id
         ));
         pause("plan.waiting");
@@ -132,7 +132,7 @@ impl Kette<'_> {
                             &self.actor,
                         )
                         .map_err(|f| {
-                            KettenEnde::Fehler(format!("Zustandsübergang running: {f}"))
+                            KettenEnde::Fehler(format!("State transition running: {f}"))
                         })?;
                     self.fortschritt("Plan freigegeben, starte Umsetzung ...");
                     return Ok(freigabe.note);
@@ -140,7 +140,7 @@ impl Kette<'_> {
                 Ok(None) => {}
                 Err(fehler) => {
                     return Err(KettenEnde::Fehler(format!(
-                        "Plan-Freigabe ungültig: {fehler}"
+                        "Invalid plan approval: {fehler}"
                     )));
                 }
             }
@@ -180,7 +180,7 @@ impl Kette<'_> {
                 // `evidence_only`-Ticket ohne Schreibzugriffe: keine Arbeitskopie angelegt.
                 let kandidat = stand::momentaufnahme(
                     &Arbeitskopie::anlegen(&self.daten.wurzel, &self.workcopy_id, &self.cwd)
-                        .map_err(|f| KettenEnde::Fehler(format!("Arbeitskopie: {f}")))?,
+                        .map_err(|f| KettenEnde::Fehler(format!("Workcopy: {f}")))?,
                     &self.basis_hash,
                 )
                 .map_err(|f| KettenEnde::Fehler(f.to_string()))?;
@@ -248,7 +248,7 @@ impl Kette<'_> {
         if let Err(fehler) =
             wellen::wellen_zustand_schreiben(&self.daten.wurzel, self.run_id.as_str(), zustand)
         {
-            self.fortschritt(&format!("Wellen-Zustand nicht geschrieben: {fehler}"));
+            self.fortschritt(&format!("Failed to write wave state: {fehler}"));
         }
     }
 
@@ -312,7 +312,7 @@ impl Kette<'_> {
         }
 
         letzter_builder.ok_or_else(|| {
-            KettenEnde::Fehler("Wellenplan enthält keine ausführbaren Tickets".to_owned())
+            KettenEnde::Fehler("Wave plan contains no executable tickets".to_owned())
         })
     }
 
@@ -331,7 +331,7 @@ impl Kette<'_> {
     ) -> Result<(schritt::Schritt, Rolle, Option<Wahl>), KettenEnde> {
         let Some(ticket) = plan.tickets.iter().find(|t| t.id == ticket_id) else {
             return Err(KettenEnde::Fehler(format!(
-                "Wellenplan: unbekanntes Ticket {ticket_id}"
+                "Wave plan: unknown ticket {ticket_id}"
             )));
         };
         *impl_attempt += 1;
@@ -491,9 +491,9 @@ impl Kette<'_> {
             Ok(ak) => ak,
             Err(ArbeitskopieFehler::Fehlt(_)) => {
                 Arbeitskopie::anlegen(&self.daten.wurzel, &self.workcopy_id, &self.cwd)
-                    .map_err(|f| KettenEnde::Fehler(format!("Arbeitskopie: {f}")))?
+                    .map_err(|f| KettenEnde::Fehler(format!("Workcopy: {f}")))?
             }
-            Err(f) => return Err(KettenEnde::Fehler(format!("Arbeitskopie: {f}"))),
+            Err(f) => return Err(KettenEnde::Fehler(format!("Workcopy: {f}"))),
         };
         let mut wache = WellenWorktreeWache::neu();
         let wt_wurzel = wellen::wellen_worktree_wurzel_anlegen(
@@ -589,7 +589,7 @@ impl Kette<'_> {
         self.vor_schritt()?;
         let Some(ticket) = plan.tickets.iter().find(|t| t.id == ticket_id).cloned() else {
             return Err(KettenEnde::Fehler(format!(
-                "Wellenplan: unbekanntes Ticket {ticket_id}"
+                "Wave plan: unknown ticket {ticket_id}"
             )));
         };
         *impl_attempt += 1;
@@ -623,8 +623,8 @@ impl Kette<'_> {
         let wt_baum = wt.baum().to_path_buf();
         let wt_idx = wache.registriere_worktree(wt);
 
-        let ticket_wc_id = workcopy_id_neu()
-            .map_err(|f| KettenEnde::Fehler(format!("Ticket-Arbeitskopie: {f}")))?;
+        let ticket_wc_id =
+            workcopy_id_neu().map_err(|f| KettenEnde::Fehler(format!("Ticket workcopy: {f}")))?;
         wache.registriere_workcopy_dir(self.daten.wurzel.join("worktrees").join(&ticket_wc_id));
 
         let rest_budget = self.budget.map(|b| b.saturating_sub(self.kosten.bekannt));
@@ -720,10 +720,7 @@ impl Kette<'_> {
             }
             TicketLaufErgebnis::CgroupFehler(hinweis) => {
                 self.aufgeraeumt = false;
-                let msg = format!(
-                    "Aufräumen nach Ticket {} fehlgeschlagen: {hinweis}",
-                    erg.ticket_id
-                );
+                let msg = format!("Cleanup after ticket {} failed: {hinweis}", erg.ticket_id);
                 self.ticket_fehler_verbuchen(
                     welle_index,
                     &erg,
@@ -807,7 +804,7 @@ impl Kette<'_> {
             TicketWellenStatus::Done,
             Some(erg.grant.step_run_id.as_str().to_owned()),
             Some(erg.wt_branch.clone()),
-            Some(format!("{} Pfad(e) vorgeprüft", gepruefte_pfade.len())),
+            Some(format!("{} path(s) pre-checked", gepruefte_pfade.len())),
         );
         ticket_branches.push((erg.ticket_id, erg.wt_branch));
         *letzter_builder = Some((erg.grant, erg.rolle, erg.router_wahl));
@@ -918,7 +915,7 @@ impl Kette<'_> {
             .collect();
         let Some(merge_wt) = wache.worktree(merge_wt_idx) else {
             return Err(KettenEnde::Fehler(
-                "interner Fehler: Merge-Worktree fehlt".to_owned(),
+                "internal error: merge worktree missing".to_owned(),
             ));
         };
 
@@ -943,14 +940,14 @@ impl Kette<'_> {
                 wellen_zustand.setze_welle(welle.index, TicketWellenStatus::Done);
                 self.wellen_zustand_speichern(wellen_zustand);
                 self.fortschritt(&format!(
-                    "Welle {}/{wellen_gesamt} abgeschlossen ({} Tickets parallel gemergt, {} Pfad(e))",
+                    "Wave {}/{wellen_gesamt} complete ({} tickets merged in parallel, {} path(s))",
                     welle.index,
                     ticket_branches.len(),
                     gemergte_pfade.len()
                 ));
                 wache.aufraeumen();
                 letzter_builder.ok_or_else(|| {
-                    KettenEnde::Fehler("Parallele Welle ohne Builder-Ergebnis".to_owned())
+                    KettenEnde::Fehler("Parallel wave without builder result".to_owned())
                 })
             }
             Err(WellenFehler::Konflikt { ticket, detail }) => {
@@ -966,7 +963,7 @@ impl Kette<'_> {
                 self.wellen_zustand_speichern(wellen_zustand);
                 wache.aufraeumen();
                 Err(KettenEnde::Fehler(format!(
-                    "Welle {}: Merge-Konflikt bei Ticket {ticket}: {detail}",
+                    "Wave {}: merge conflict in ticket {ticket}: {detail}",
                     welle.index
                 )))
             }
@@ -1230,15 +1227,14 @@ fn paralleles_ende_auswerten(
         Ende::Abbruch => TicketLaufErgebnis::Abbruch,
         Ende::KettenZeit => TicketLaufErgebnis::Timeout(
             "chain_time",
-            format!("Die Kettenzeit ist im Ticket {ticket_id} abgelaufen"),
+            format!("Chain time limit expired in ticket {ticket_id}"),
         ),
-        Ende::Budget => TicketLaufErgebnis::Timeout(
-            "budget",
-            format!("Das Budget wurde im Ticket {ticket_id} überschritten"),
-        ),
+        Ende::Budget => {
+            TicketLaufErgebnis::Timeout("budget", format!("Budget exceeded in ticket {ticket_id}"))
+        }
         Ende::UnbekannteKosten => TicketLaufErgebnis::Timeout(
             "unknown_cost",
-            format!("Die Kosten im Ticket {ticket_id} sind unbekannt, ein Budget ist gesetzt"),
+            format!("Cost in ticket {ticket_id} is unknown while a budget is set"),
         ),
         Ende::Beendet if ergebnis.zustand == "succeeded" => ticket_worktree_uebernehmen(
             daten_wurzel,
@@ -1251,9 +1247,9 @@ fn paralleles_ende_auswerten(
             base_commit_ref,
         ),
         Ende::Beendet => match ergebnis.status {
-            Some(LaufEndStatus::Timeout) => TicketLaufErgebnis::Fehler(format!(
-                "Der Ticket-Lauf {ticket_id} hat das Zeitlimit erreicht"
-            )),
+            Some(LaufEndStatus::Timeout) => {
+                TicketLaufErgebnis::Fehler(format!("Ticket run {ticket_id} timed out"))
+            }
             Some(LaufEndStatus::Killed) => TicketLaufErgebnis::Abbruch,
             _ => {
                 let zusatz = if fehlerausgabe.is_empty() || ergebnis.failure.is_some() {
@@ -1265,7 +1261,7 @@ fn paralleles_ende_auswerten(
                     format!(". Ursache: {}", crate::fehlermeldung::meldung_absolut(f))
                 });
                 TicketLaufErgebnis::Fehler(format!(
-                    "Ticket {ticket_id} endete mit Zustand {}{zusatz}{ursache}",
+                    "Ticket {ticket_id} exited with state {}{zusatz}{ursache}",
                     ergebnis.zustand
                 ))
             }
@@ -1294,7 +1290,7 @@ fn ticket_worktree_uebernehmen(
                 Ok(()) => {
                     if let Err(f) = ticket_ak.uebernehmen(false) {
                         TicketLaufErgebnis::Fehler(format!(
-                            "Ticket {ticket_id}: Übernahme in Worktree fehlgeschlagen: {f}"
+                            "Ticket {ticket_id}: failed to apply into worktree: {f}"
                         ))
                     } else if let Some(wt) = wache_ref.worktree(wt_idx) {
                         match wellen::ticket_worktree_committen(wt, ticket_id).and_then(|_| {
@@ -1310,7 +1306,7 @@ fn ticket_worktree_uebernehmen(
                         }
                     } else {
                         TicketLaufErgebnis::Fehler(
-                            "interner Fehler: Worktree-Index fehlt".to_owned(),
+                            "internal error: worktree index missing".to_owned(),
                         )
                     }
                 }
@@ -1323,6 +1319,6 @@ fn ticket_worktree_uebernehmen(
         Err(ArbeitskopieFehler::Fehlt(_)) => TicketLaufErgebnis::Ok {
             gepruefte_pfade: Vec::new(),
         },
-        Err(f) => TicketLaufErgebnis::Fehler(format!("Ticket-Arbeitskopie {ticket_id}: {f}")),
+        Err(f) => TicketLaufErgebnis::Fehler(format!("Ticket workcopy {ticket_id}: {f}")),
     }
 }

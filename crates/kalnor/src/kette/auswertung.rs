@@ -618,7 +618,7 @@ fn ketten_auswaehlen(
         };
         let k = match kette_json_mit(&cache, &id, preise) {
             Ok(k) => k,
-            Err(fehler) if streng => return Err(format!("Kette {id}: {fehler}")),
+            Err(fehler) if streng => return Err(format!("Chain {id}: {fehler}")),
             Err(_) => continue,
         };
         if let Some(grenze) = since
@@ -748,7 +748,7 @@ pub(super) fn tabelle(zeilen: &[Vec<String>]) -> Vec<String> {
 fn urteil_text(k: &Value) -> String {
     let v = k["verdict"].as_str().unwrap_or("-");
     match k["disposition"].as_str() {
-        Some("applied") => format!("{v}, übernommen"),
+        Some("applied") => format!("{v}, applied"),
         Some("discarded") => format!("{v}, verworfen"),
         Some("open") => format!("{v}, offen"),
         _ => v.to_owned(),
@@ -774,15 +774,15 @@ fn rolle_text(s: &Value) -> String {
 fn kette_text(k: &Value) -> Vec<String> {
     let mut z = Vec::new();
     z.push(format!(
-        "Kette {}: {} ({}), Klasse {}",
+        "Chain {}: {} ({}), class {}",
         k["run_id"].as_str().unwrap_or("-"),
         k["state"].as_str().unwrap_or("-"),
         urteil_text(k),
         k["class"].as_str().unwrap_or("-")
     ));
-    z.push(format!("Auftrag: {}", k["task"].as_str().unwrap_or("-")));
+    z.push(format!("Task: {}", k["task"].as_str().unwrap_or("-")));
     z.push(format!(
-        "Dauer: {}  Host: {}  Reparaturen: {}  Tickets: {}  Kriterien: {}  Geänderte Pfade: {}",
+        "Duration: {}  Host: {}  Repairs: {}  Tickets: {}  Criteria: {}  Modified paths: {}",
         sek(k["wall_ms"].as_u64()),
         sek(k["host_ms"].as_u64()),
         zahl(&k["repairs"]),
@@ -793,8 +793,8 @@ fn kette_text(k: &Value) -> Vec<String> {
     let basis = match k["cost"]["basis"].as_str() {
         Some("computed") => "berechnet",
         Some("reported") => "gemeldet",
-        Some("mixed") => "berechnet und gemeldet gemischt",
-        Some("unknown") => "teilweise unbekannt",
+        Some("mixed") => "mixed calculated and reported",
+        Some("unknown") => "partially unknown",
         _ => "keine",
     };
     let mut kosten = format!("Kosten: {} (Basis: {basis}", kosten_zeile_kette(k));
@@ -804,7 +804,7 @@ fn kette_text(k: &Value) -> Vec<String> {
         k["cost"]["cross_check"]["reported_micro_usd"].as_u64(),
     ) {
         kosten.push_str(&format!(
-            "; Gegenprobe über {n} Schritt(e): gemeldet {} gegen berechnet {}",
+            "; cross-check over {n} step(s): reported {} vs calculated {}",
             usd(r, false),
             usd(c, false)
         ));
@@ -848,7 +848,7 @@ fn kette_text(k: &Value) -> Vec<String> {
             zahl(&s["tokens"]["output"]),
             pct(&s["cache_hit_pct"]),
             kosten_zeile_schritt(s),
-            s["outcome"].as_str().unwrap_or("läuft/offen").to_owned(),
+            s["outcome"].as_str().unwrap_or("running/open").to_owned(),
         ]);
     }
     z.extend(tabelle(&zeilen));
@@ -859,7 +859,7 @@ fn kette_text(k: &Value) -> Vec<String> {
         .any(|s| s["requests_kind"] == "turn")
     {
         z.push(
-            "Hinweis: Ein Turn ist ein Codex-Aggregat mit mehreren Modellaufrufen, kein einzelner Request."
+            "Note: a turn is a Codex aggregate of multiple model calls, not a single request."
                 .to_owned(),
         );
     }
@@ -924,7 +924,7 @@ fn summe_text(t: &Value, name: &str, fmt: impl Fn(u64) -> String) -> String {
     }
     match t[format!("{name}_known")].as_u64() {
         Some(k) => format!(
-            "≥ {} ({} Ketten unbekannt)",
+            "≥ {} ({} chains unknown)",
             fmt(k),
             t[format!("{name}_unknown_chains")]
         ),
@@ -941,7 +941,7 @@ pub fn bericht_text(b: &Value) -> String {
     if ketten.len() == 1 && b["by"].is_null() {
         z.extend(kette_text(&ketten[0]));
     } else if ketten.is_empty() {
-        z.push("Keine Ketten.".to_owned());
+        z.push("No chains.".to_owned());
     } else {
         let mut zeilen = vec![vec![
             "Kette".to_owned(),
@@ -964,7 +964,7 @@ pub fn bericht_text(b: &Value) -> String {
         z.extend(tabelle(&zeilen));
         let t = &b["totals"];
         z.push(format!(
-            "Summe: {} Ketten, Dauer {}, Kosten {}, Reparaturen {}, Kriterien {}",
+            "Total: {} chains, duration {}, cost {}, repairs {}, criteria {}",
             zahl(&t["n_chains"]),
             summe_text(t, "wall_ms", |m| sek(Some(m))),
             summe_text(t, "cost_micro_usd", |m| usd(m, false)),
@@ -974,7 +974,7 @@ pub fn bericht_text(b: &Value) -> String {
     }
     if let (Some(by), Some(g)) = (b["by"].as_str(), b["groups"].as_array()) {
         z.push(String::new());
-        z.push(format!("Auswertung nach {by}:"));
+        z.push(format!("Report by {by}:"));
         z.extend(gruppen_text(by, g));
     }
     // Zeilen mit fremdem Text (Auftrag, Modellnamen) einzeln bereinigen; die Tabellen

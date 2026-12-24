@@ -80,33 +80,30 @@ pub enum WellenFehler {
 impl fmt::Display for WellenFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Leer => f.write_str("Wellenplan ungültig: Plan enthält keine Tickets"),
-            Self::DoppelteId(id) => write!(f, "Wellenplan ungültig: Ticket-ID {id} ist doppelt"),
+            Self::Leer => f.write_str("Invalid wave plan: plan contains no tickets"),
+            Self::DoppelteId(id) => write!(f, "Invalid wave plan: duplicate ticket ID {id}"),
             Self::SelbstAbhaengigkeit(id) => {
-                write!(
-                    f,
-                    "Wellenplan ungültig: Ticket {id} hängt von sich selbst ab"
-                )
+                write!(f, "Invalid wave plan: ticket {id} depends on itself")
             }
             Self::UnbekannteAbhaengigkeit {
                 ticket,
                 abhaengig_von,
             } => write!(
                 f,
-                "Wellenplan ungültig: Ticket {ticket} hängt von unbekanntem Ticket {abhaengig_von} ab"
+                "Invalid wave plan: ticket {ticket} depends on unknown ticket {abhaengig_von}"
             ),
             Self::Zyklus { beteiligt } => write!(
                 f,
-                "Wellenplan ungültig: Zyklus in Ticket-Abhängigkeiten ({})",
+                "Invalid wave plan: cycle in ticket dependencies ({})",
                 beteiligt.join(", ")
             ),
             Self::UngueltigerPfad { ticket, grund } => {
-                write!(f, "Wellenplan ungültig: Ticket {ticket}: {grund}")
+                write!(f, "Invalid wave plan: ticket {ticket}: {grund}")
             }
             Self::Worktree(text) => write!(f, "Wellen-Worktree: {text}"),
-            Self::Pfadverstoss(text) => write!(f, "Wellen-Pfadverstoß: {text}"),
+            Self::Pfadverstoss(text) => write!(f, "Wave path violation: {text}"),
             Self::Konflikt { ticket, detail } => {
-                write!(f, "Merge-Konflikt bei Ticket {ticket}: {detail}")
+                write!(f, "Merge conflict in ticket {ticket}: {detail}")
             }
             Self::Io(text) => write!(f, "Wellen-Synchronisation: {text}"),
         }
@@ -511,10 +508,10 @@ pub fn wellen_zustand_lesen(
         Err(f) => return Err(f.to_string()),
     };
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-        return Err("waves.json ist keine reguläre Datei".to_owned());
+        return Err("waves.json is not a regular file".to_owned());
     }
     if meta.len() > WELLEN_DATEI_MAX_BYTES {
-        return Err("waves.json überschreitet das Größenlimit".to_owned());
+        return Err("waves.json exceeds size limit".to_owned());
     }
     let mut bytes = Vec::new();
     OpenOptions::new()
@@ -526,7 +523,7 @@ pub fn wellen_zustand_lesen(
     let zustand: WellenZustand = serde_json::from_slice(&bytes).map_err(|f| f.to_string())?;
     if zustand.version != WELLEN_ZUSTAND_VERSION {
         return Err(format!(
-            "waves.json hat Version {}, erwartet {}",
+            "waves.json has version {}, expected {}",
             zustand.version, WELLEN_ZUSTAND_VERSION
         ));
     }
@@ -646,7 +643,7 @@ fn git_ausfuehren(dir: &Path, args: &[&str]) -> Result<std::process::Output, Wel
         .arg(dir)
         .args(args)
         .output()
-        .map_err(|f| WellenFehler::Worktree(format!("git nicht ausführbar: {f}")))
+        .map_err(|f| WellenFehler::Worktree(format!("Cannot execute git: {f}")))
 }
 
 fn git_stdout_trim(dir: &Path, args: &[&str]) -> Result<String, WellenFehler> {
@@ -654,7 +651,7 @@ fn git_stdout_trim(dir: &Path, args: &[&str]) -> Result<String, WellenFehler> {
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
         let meldung = if stderr.is_empty() {
-            format!("git {} fehlgeschlagen", args.join(" "))
+            format!("git {} failed", args.join(" "))
         } else {
             stderr
         };
@@ -711,16 +708,16 @@ pub fn wellen_basis_vorbereiten(
     if let Some(ak) = vorherige_ak {
         let stand = ak
             .kandidat_stand()
-            .map_err(|f| WellenFehler::Io(format!("Kandidatenstand nicht lesbar: {f}")))?;
+            .map_err(|f| WellenFehler::Io(format!("Cannot read candidate state: {f}")))?;
         for eintrag in &stand.entries {
             if eintrag.blocked {
                 return Err(WellenFehler::Pfadverstoss(format!(
-                    "Blockierter Eintrag aus vorheriger Welle: {}",
+                    "Blocked entry from previous wave: {}",
                     eintrag.path
                 )));
             }
             let rel = plan_pfad_pruefen(&eintrag.path).map_err(|grund| {
-                WellenFehler::Pfadverstoss(format!("Ungültiger Pfad {}: {grund}", eintrag.path))
+                WellenFehler::Pfadverstoss(format!("Invalid path {}: {grund}", eintrag.path))
             })?;
             let ziel = wt_baum.join(&rel);
             match eintrag.kind.as_str() {
@@ -737,10 +734,10 @@ pub fn wellen_basis_vorbereiten(
                 "new" | "changed" => {
                     let quelle = ak.oben().join(&rel);
                     let meta = fs::symlink_metadata(&quelle)
-                        .map_err(|f| WellenFehler::Io(format!("Quelle {}: {f}", rel)))?;
+                        .map_err(|f| WellenFehler::Io(format!("Source {}: {f}", rel)))?;
                     if meta.file_type().is_symlink() {
                         return Err(WellenFehler::Pfadverstoss(format!(
-                            "Symlink nicht zulässig: {rel}"
+                            "Symlink not allowed: {rel}"
                         )));
                     }
                     if meta.is_dir() {
@@ -749,7 +746,7 @@ pub fn wellen_basis_vorbereiten(
                     }
                     if !meta.is_file() {
                         return Err(WellenFehler::Pfadverstoss(format!(
-                            "Sonderdatei nicht zulässig: {rel}"
+                            "Special file not allowed: {rel}"
                         )));
                     }
                     if let Some(eltern) = ziel.parent() {
@@ -809,22 +806,20 @@ fn git_diff_name_status(
     )?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
-        return Err(WellenFehler::Worktree(format!(
-            "git diff fehlgeschlagen: {stderr}"
-        )));
+        return Err(WellenFehler::Worktree(format!("git diff failed: {stderr}")));
     }
     let mut ergebnis = Vec::new();
     let mut teile = out.stdout.split(|&b| b == 0).filter(|s| !s.is_empty());
     while let Some(status_bytes) = teile.next() {
         let Some(pfad_bytes) = teile.next() else {
             return Err(WellenFehler::Worktree(
-                "Unerwartete git diff -z Ausgabe (Pfad fehlt)".to_owned(),
+                "Unexpected git diff -z output (missing path)".to_owned(),
             ));
         };
         let status = String::from_utf8(status_bytes.to_vec())
-            .map_err(|_| WellenFehler::Worktree("Nicht-UTF-8 Status in git diff".to_owned()))?;
+            .map_err(|_| WellenFehler::Worktree("Non-UTF-8 status in git diff".to_owned()))?;
         let pfad = String::from_utf8(pfad_bytes.to_vec())
-            .map_err(|_| WellenFehler::Worktree("Nicht-UTF-8 Pfad in git diff".to_owned()))?;
+            .map_err(|_| WellenFehler::Worktree("Non-UTF-8 path in git diff".to_owned()))?;
         ergebnis.push((status, pfad));
     }
     Ok(ergebnis)
@@ -902,7 +897,7 @@ pub fn wellen_branches_in_arbeitskopie_mergen(
             } else if !stdout.is_empty() {
                 stdout
             } else {
-                format!("git merge für Branch {branch} fehlgeschlagen")
+                format!("git merge failed for branch {branch}")
             };
             return Err(WellenFehler::Konflikt {
                 ticket: ticket_id.clone(),
@@ -918,13 +913,13 @@ pub fn wellen_branches_in_arbeitskopie_mergen(
 
     let _sperre = ziel_ak
         .sperren()
-        .map_err(|f| WellenFehler::Io(format!("Ketten-Arbeitskopie gesperrt: {f}")))?;
+        .map_err(|f| WellenFehler::Io(format!("Chain workcopy locked: {f}")))?;
     let basis_dir = ziel_ak.basis();
     let oben = ziel_ak.oben();
 
     for (status, roh_pfad) in &eintraege {
         let rel = plan_pfad_pruefen(roh_pfad).map_err(|grund| {
-            WellenFehler::Pfadverstoss(format!("Ungültiger Pfad {roh_pfad}: {grund}"))
+            WellenFehler::Pfadverstoss(format!("Invalid path {roh_pfad}: {grund}"))
         })?;
         let ziel = oben.join(&rel);
         if status == "D" {
@@ -946,15 +941,15 @@ pub fn wellen_branches_in_arbeitskopie_mergen(
                     Mode::from_raw_mode(0o600),
                     0,
                 )
-                .map_err(|f| WellenFehler::Io(format!("Whiteout für {rel} fehlgeschlagen: {f}")))?;
+                .map_err(|f| WellenFehler::Io(format!("Whiteout failed for {rel}: {f}")))?;
             }
         } else {
             let quelle = merge_wt.baum().join(&rel);
             let meta = fs::symlink_metadata(&quelle)
-                .map_err(|f| WellenFehler::Io(format!("Merge-Quelle {rel}: {f}")))?;
+                .map_err(|f| WellenFehler::Io(format!("Merge source {rel}: {f}")))?;
             if meta.file_type().is_symlink() || !meta.is_file() {
                 return Err(WellenFehler::Pfadverstoss(format!(
-                    "Nur reguläre Dateien sind im Wellen-Merge zulässig: {rel}"
+                    "Only regular files are allowed in wave merge: {rel}"
                 )));
             }
             if let Some(eltern) = ziel.parent() {
@@ -964,7 +959,7 @@ pub fn wellen_branches_in_arbeitskopie_mergen(
                 let _ = fs::remove_file(&ziel);
             }
             let _ = fs::copy(&quelle, &ziel)
-                .map_err(|f| WellenFehler::Io(format!("Übertragen {rel}: {f}")))?;
+                .map_err(|f| WellenFehler::Io(format!("Apply {rel}: {f}")))?;
             let mode = meta.permissions().mode() & 0o777;
             let _ = fs::set_permissions(&ziel, fs::Permissions::from_mode(mode));
         }

@@ -228,7 +228,7 @@ fn ausgabe_datei(pfad: &Path) -> Result<std::fs::File, String> {
         .truncate(true)
         .mode(0o600)
         .open(pfad)
-        .map_err(|f| format!("Ausgabedatei {}: {f}", pfad.display()))
+        .map_err(|f| format!("Output file {}: {f}", pfad.display()))
 }
 
 /// Fehler beim Start eines Schrittlaufs.
@@ -251,7 +251,7 @@ fn sauber(text: impl Into<String>) -> StartFehler {
 /// Schreibt `<schritt>.child` atomar mit fsync (Schreibfehler sind Startfehler).
 fn kind_schreiben(ordner: &Path, name: &str, inhalt: &str) -> Result<(), String> {
     atomar_schreiben(&ordner.join(format!("{name}.child")), inhalt.as_bytes())
-        .map_err(|f| format!("Kind-Datei {name}.child nicht schreibbar: {f}"))
+        .map_err(|f| format!("Cannot write child file {name}.child: {f}"))
 }
 
 /// Startet das Kind. Der Prompt geht ueber stdin (nach der Nonce-Zeile); ein
@@ -285,7 +285,7 @@ pub fn starten(
     let fehler = ausgabe_datei(&fehler_datei).map_err(sauber)?;
     let cgroup =
         LaufCgroup::erwarteter_pfad(&schritt.step_run_id, Path::new(CGROUP_WURZEL_STANDARD))
-            .map_err(|f| sauber(format!("Pfad der Lauf-cgroup nicht ermittelbar: {f}")))?;
+            .map_err(|f| sauber(format!("Cannot determine run cgroup path: {f}")))?;
     kind_schreiben(
         &ordner,
         name,
@@ -332,12 +332,12 @@ pub fn starten(
         Ok(k) => k,
         Err(f) => {
             kind_datei_entfernen(umgebung.daten, umgebung.kette, name);
-            return Err(sauber(format!("Schrittlauf nicht startbar: {f}")));
+            return Err(sauber(format!("Cannot start step run: {f}")));
         }
     };
     // PID und Startzeit ergaenzen; scheitert das, wird das Kind sofort beendet.
     let ergaenzt = ProzessStat::lesen(kind.id())
-        .map_err(|f| format!("Prozessstatus des Kindes: {f}"))
+        .map_err(|f| format!("Child process status: {f}"))
         .and_then(|stat| {
             kind_schreiben(
                 &ordner,
@@ -483,7 +483,7 @@ pub fn cgroup_bestaetigen(cgroup: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "Lauf-cgroup {} nicht entfernt ({} Überlebende{})",
+            "Run cgroup {} not removed ({} survivor(s){})",
             cgroup.pfad().display(),
             a.ueberlebende.len(),
             a.fehler.map(|f| format!(", {f}")).unwrap_or_default()
@@ -510,7 +510,7 @@ pub fn aufraeumen(umgebung: &Umgebung<'_>, laeuft: &mut Laeuft) -> Aufgeraeumt {
             pfade.push(pid.cgroup_pfad);
         }
         Err(kalnor_runner::PidDateiFehler::Io(f)) if f.kind() == std::io::ErrorKind::NotFound => {}
-        Err(f) => hinweise.push(format!("PID-Datei des Schritts nicht lesbar: {f}")),
+        Err(f) => hinweise.push(format!("Cannot read step PID file: {f}")),
     }
     match &laeuft.cgroup {
         Some(erwartet) => {
@@ -518,7 +518,7 @@ pub fn aufraeumen(umgebung: &Umgebung<'_>, laeuft: &mut Laeuft) -> Aufgeraeumt {
                 pfade.push(erwartet.clone());
             }
         }
-        None => hinweise.push("Pfad der Lauf-cgroup nicht ermittelbar: kein Nachweis".to_owned()),
+        None => hinweise.push("Cannot determine run cgroup path: no evidence".to_owned()),
     }
     for pfad in &pfade {
         if let Err(f) = cgroup_bestaetigen(pfad) {
@@ -621,11 +621,11 @@ pub fn kosten_gate(
 ) -> kalnor_provider::KostenGate {
     std::sync::Arc::new(move || {
         let Some(preise) = &preise else {
-            return Err("unknown_cost: Preistabelle nicht ladbar".to_owned());
+            return Err("unknown_cost: cannot load price table".to_owned());
         };
         let ereignisse = ledger
             .ereignisse(&run)
-            .map_err(|f| format!("unknown_cost: Ledger nicht lesbar: {f}"))?;
+            .map_err(|f| format!("unknown_cost: cannot read ledger: {f}"))?;
         gate_entscheiden(laufkosten(&ereignisse, preise), rest_micro_usd)
     })
 }
@@ -637,13 +637,11 @@ pub fn kosten_gate(
 /// Gibt einen Fehlertext mit Praefix `unknown_cost:` bei unbekannten Kosten oder `budget:` bei erreichtem Restbudget zurueck.
 pub fn gate_entscheiden(kosten: Kosten, rest_micro_usd: u64) -> Result<(), String> {
     if kosten.unbekannt {
-        return Err(
-            "unknown_cost: die Kosten des Laufs sind unbekannt, ein Budget ist gesetzt".to_owned(),
-        );
+        return Err("unknown_cost: run cost is unknown while a budget is set".to_owned());
     }
     if kosten.bekannt > 0 && kosten.bekannt >= rest_micro_usd {
         return Err(format!(
-            "budget: das Restbudget ({rest_micro_usd} Mikro-USD) ist erreicht ({} Mikro-USD)",
+            "budget: remaining budget ({rest_micro_usd} micro-USD) reached ({} micro-USD)",
             kosten.bekannt
         ));
     }
@@ -673,7 +671,7 @@ pub fn ergebnis_lesen(ledger: &SqliteLedger, run: &RunId, preise: &PreisTabelle)
     // Ein Lesefehler ist kein leerer Lauf: er wird als Detail gemeldet.
     let (ereignisse, lesefehler) = match ledger.ereignisse(run) {
         Ok(e) => (e, None),
-        Err(f) => (Vec::new(), Some(format!("Ledger nicht lesbar: {f}"))),
+        Err(f) => (Vec::new(), Some(format!("Cannot read ledger: {f}"))),
     };
     let status = ereignisse.iter().rev().find_map(|e| match &e.payload {
         Payload::RunFinished(b) => Some(b.status),
@@ -695,8 +693,8 @@ pub fn ergebnis_lesen(ledger: &SqliteLedger, run: &RunId, preise: &PreisTabelle)
     if text.as_deref().is_some_and(|t| t.contains("[geschwärzt:")) {
         text = None;
         detail = Some(
-            "Schritttext enthält eine Schwärzungsmarke (Roh-Kopie fehlt oder passt nicht); \
-             er wird nicht verwendet"
+            "Step output contains a redaction marker (raw copy missing or mismatch); \
+             refusing to use it"
                 .to_owned(),
         );
     }
@@ -786,7 +784,7 @@ mod tests {
         let preise = PreisTabelle::eingebettet().unwrap();
         let ergebnis = ergebnis_lesen(&ledger, &run, preise);
         assert_eq!(ergebnis.text, None);
-        assert!(ergebnis.detail.unwrap().contains("Schwärzungsmarke"));
+        assert!(ergebnis.detail.unwrap().contains("redaction marker"));
     }
 
     #[test]

@@ -103,18 +103,18 @@ pub struct Pruefdefinition {
 /// Gibt einen Fehler zurueck, wenn Anzahl, Laenge, Inhalt oder `argv[0]` gegen die Grenzen verstossen.
 pub fn argv_pruefen(argv: &[String]) -> Result<(), String> {
     if argv.is_empty() || argv.len() > MAX_ARGV {
-        return Err(format!("argv braucht 1 bis {MAX_ARGV} Einträge"));
+        return Err(format!("argv requires 1 to {MAX_ARGV} entries"));
     }
     for eintrag in argv {
         if eintrag.len() > MAX_ARGV_EINTRAG {
-            return Err("ein argv-Eintrag ist länger als 4 KiB".to_owned());
+            return Err("an argv entry is longer than 4 KiB".to_owned());
         }
         if eintrag.contains('\0') {
-            return Err("ein argv-Eintrag enthält NUL".to_owned());
+            return Err("an argv entry contains NUL".to_owned());
         }
     }
     if argv[0].is_empty() || argv[0].starts_with('-') {
-        return Err("das Programm (argv[0]) ist leer oder beginnt mit '-'".to_owned());
+        return Err("program (argv[0]) is empty or starts with '-'".to_owned());
     }
     Ok(())
 }
@@ -123,7 +123,7 @@ fn label_pruefen(label: &str) -> Result<(), String> {
     let n = label.chars().count();
     if !(1..=80).contains(&n) || label.chars().any(char::is_control) {
         return Err(format!(
-            "label muss 1 bis 80 Zeichen ohne Steuerzeichen haben: {label:?}"
+            "label must be 1 to 80 chars without control characters: {label:?}"
         ));
     }
     Ok(())
@@ -131,15 +131,15 @@ fn label_pruefen(label: &str) -> Result<(), String> {
 
 fn definition_bauen(pruefungen: Vec<Pruefung>) -> Result<Pruefdefinition, String> {
     if pruefungen.len() > MAX_PRUEFUNGEN {
-        return Err(format!("höchstens {MAX_PRUEFUNGEN} Prüfbefehle erlaubt"));
+        return Err(format!("at most {MAX_PRUEFUNGEN} check commands allowed"));
     }
     let mut labels = BTreeSet::new();
     for pruefung in &pruefungen {
         label_pruefen(&pruefung.label)?;
         argv_pruefen(&pruefung.argv)
-            .map_err(|f| format!("Prüfbefehl {:?}: {f}", pruefung.label))?;
+            .map_err(|f| format!("Check command {:?}: {f}", pruefung.label))?;
         if !labels.insert(pruefung.label.clone()) {
-            return Err(format!("label {:?} kommt doppelt vor", pruefung.label));
+            return Err(format!("duplicate label {:?}", pruefung.label));
         }
     }
     let wert = json!({
@@ -164,7 +164,7 @@ pub fn aus_cli(argumente: &[String]) -> Result<Pruefdefinition, String> {
     for (nr, text) in argumente.iter().enumerate() {
         let argv: Vec<String> = serde_json::from_str(text).map_err(|_| {
             format!(
-                "--check-json {}: erwartet ein JSON-Array von Texten, etwa [\"cargo\",\"test\"]",
+                "--check-json {}: expected a JSON array of strings, e.g. [\"cargo\",\"test\"]",
                 nr + 1
             )
         })?;
@@ -213,7 +213,7 @@ pub fn aus_datei(ordner: &Path) -> Result<Option<Pruefdefinition>, String> {
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(|f| format!("Arbeitsordner nicht lesbar: {f}"))?;
+    .map_err(|f| format!("Cannot read working directory: {f}"))?;
     let fd = match openat2(
         wurzel.as_fd(),
         ".kalnor/checks.json",
@@ -224,26 +224,26 @@ pub fn aus_datei(ordner: &Path) -> Result<Option<Pruefdefinition>, String> {
         Ok(fd) => fd,
         Err(Errno::NOENT | Errno::NOTDIR) => return Ok(None),
         Err(Errno::LOOP | Errno::XDEV) => {
-            return Err(".kalnor/checks.json darf kein Symlink sein".to_owned());
+            return Err(".kalnor/checks.json must not be a symlink".to_owned());
         }
-        Err(f) => return Err(format!(".kalnor/checks.json nicht lesbar: {f}")),
+        Err(f) => return Err(format!("Cannot read .kalnor/checks.json: {f}")),
     };
     let st = fstat(&fd).map_err(|f| f.to_string())?;
     if rustix::fs::FileType::from_raw_mode(st.st_mode) != rustix::fs::FileType::RegularFile {
-        return Err(".kalnor/checks.json ist keine reguläre Datei".to_owned());
+        return Err(".kalnor/checks.json is not a regular file".to_owned());
     }
     let mut text = String::new();
     std::fs::File::from(fd)
         .take(MAX_DATEI + 1)
         .read_to_string(&mut text)
-        .map_err(|f| format!(".kalnor/checks.json nicht lesbar: {f}"))?;
+        .map_err(|f| format!("Cannot read .kalnor/checks.json: {f}"))?;
     if text.len() as u64 > MAX_DATEI {
-        return Err(".kalnor/checks.json ist größer als 64 KiB".to_owned());
+        return Err(".kalnor/checks.json is larger than 64 KiB".to_owned());
     }
-    let form: DateiForm = serde_json::from_str(&text)
-        .map_err(|f| format!(".kalnor/checks.json ist ungültig: {f}"))?;
+    let form: DateiForm =
+        serde_json::from_str(&text).map_err(|f| format!(".kalnor/checks.json is invalid: {f}"))?;
     if form.version != 1 {
-        return Err(".kalnor/checks.json: version muss 1 sein".to_owned());
+        return Err(".kalnor/checks.json: version must be 1".to_owned());
     }
     definition_bauen(
         form.checks
@@ -381,8 +381,8 @@ pub enum PruefFehler {
 impl std::fmt::Display for PruefFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Infrastruktur(text) => write!(f, "Prüf-Infrastrukturfehler: {text}"),
-            Self::Abgebrochen => write!(f, "Prüfung abgebrochen"),
+            Self::Infrastruktur(text) => write!(f, "Check infrastructure error: {text}"),
+            Self::Abgebrochen => write!(f, "Check cancelled"),
         }
     }
 }
@@ -488,13 +488,13 @@ impl PidWache {
         };
         let eigene = std::process::id();
         let stat = kalnor_runner::ProzessStat::lesen(eigene)
-            .map_err(|f| infra(format!("Prozessstatus: {f}")))?;
+            .map_err(|f| infra(format!("Process status: {f}")))?;
         let pfad = verzeichnis.join(lauf_id.as_str());
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(verzeichnis)
-            .map_err(|f| infra(format!("PID-Verzeichnis der Prüfung: {f}")))?;
+            .map_err(|f| infra(format!("Check PID directory: {f}")))?;
         let datei = kalnor_runner::PidDatei {
             cgroup_pfad: cgroup.pfad().to_path_buf(),
             supervisor_pid: eigene,
@@ -504,7 +504,7 @@ impl PidWache {
         };
         if let Err(fehler) = kalnor_runner::PidDatei::schreiben(&pfad, datei) {
             let _ = cgroup.aufraeumen(AUFRAEUM_FRIST, true);
-            return Err(infra(format!("PID-Datei der Prüfung: {fehler}")));
+            return Err(infra(format!("Check PID file: {fehler}")));
         }
         Ok(PidWache { pfad: Some(pfad) })
     }
@@ -597,7 +597,7 @@ fn marke_lesen(ctl: BorrowedFd<'_>, name: &str) -> Result<Marke, PruefFehler> {
     ) {
         Ok(fd) => fd,
         Err(Errno::NOENT) => return Ok(Marke::Fehlt),
-        Err(f) => return Err(infra(format!("Marke {name} nicht lesbar: {f}"))),
+        Err(f) => return Err(infra(format!("Cannot read marker {name}: {f}"))),
     };
     let st = fstat(&fd).map_err(|f| infra(format!("Marke {name}: {f}")))?;
     if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile
@@ -605,16 +605,16 @@ fn marke_lesen(ctl: BorrowedFd<'_>, name: &str) -> Result<Marke, PruefFehler> {
         || st.st_size as u64 > MARKE_MAX as u64
     {
         return Err(infra(format!(
-            "Marke {name} ist keine kleine reguläre Datei (gefälscht?)"
+            "Marker {name} is not a small regular file (tampered?)"
         )));
     }
     let mut bytes = Vec::new();
     std::fs::File::from(fd)
         .take(MARKE_MAX as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|f| infra(format!("Marke {name} nicht lesbar: {f}")))?;
+        .map_err(|f| infra(format!("Cannot read marker {name}: {f}")))?;
     if bytes.len() > MARKE_MAX {
-        return Err(infra(format!("Marke {name} ist zu gross")));
+        return Err(infra(format!("Marker {name} is too large")));
     }
     Ok(Marke::Da(bytes))
 }
@@ -646,8 +646,8 @@ fn prozesslimit_pruefen(wirksam: &WirksameGrenzen) -> Result<(), PruefFehler> {
         Ok(())
     } else {
         Err(infra(
-            "Kein Prozesslimit wirksam (weder pids.max der Lauf-cgroup noch prlimit): \
-             Prüfcode startet nicht",
+            "No process limit active (neither run cgroup pids.max nor prlimit): \
+             refusing to run check code",
         ))
     }
 }
@@ -663,7 +663,7 @@ fn standard_wurzel() -> Result<PathBuf, PruefFehler> {
         None => PathBuf::from(
             std::env::var_os("HOME")
                 .filter(|w| !w.is_empty())
-                .ok_or_else(|| infra("HOME nicht gesetzt"))?,
+                .ok_or_else(|| infra("HOME not set"))?,
         )
         .join(".cache"),
     };
@@ -678,7 +678,7 @@ fn standard_wurzel() -> Result<PathBuf, PruefFehler> {
 ///
 /// Gibt einen Fehler zurueck bei ungueltiger Ketten-ID, fehlendem Standard-Cache-Pfad oder Dateisystemfehler.
 pub fn build_reste_entfernen(kette_id: &str) -> Result<(), String> {
-    RunId::parse(kette_id).map_err(|_| "ungültige Ketten-ID".to_owned())?;
+    RunId::parse(kette_id).map_err(|_| "Invalid chain ID".to_owned())?;
     let wurzel = standard_wurzel().map_err(|f| f.to_string())?;
     match std::fs::remove_dir_all(wurzel.join(kette_id)) {
         Ok(()) => Ok(()),
@@ -696,14 +696,14 @@ fn build_anlegen(
     home: &Path,
     standard: &Path,
 ) -> Result<PathBuf, PruefFehler> {
-    RunId::parse(kette_id).map_err(|_| infra("ungültige Ketten-ID"))?;
+    RunId::parse(kette_id).map_err(|_| infra("Invalid chain ID"))?;
     if !wurzel.is_absolute() {
-        return Err(infra("Wurzel der Build-Verzeichnisse ist nicht absolut"));
+        return Err(infra("Build directory root is not absolute"));
     }
     // Unter dem Home-Ordner ist nur der Standardort erlaubt (nie etwa `~/.codex`).
     if wurzel.starts_with(home) && !wurzel.starts_with(standard) {
         return Err(infra(format!(
-            "Build-Verzeichnisse liegen nur unter {}, nicht unter {}",
+            "Build directories are only allowed under {}, not {}",
             standard.display(),
             wurzel.display()
         )));
@@ -714,21 +714,21 @@ fn build_anlegen(
         .recursive(true)
         .mode(0o700)
         .create(&eltern)
-        .map_err(|f| infra(format!("Build-Verzeichnis: {f}")))?;
+        .map_err(|f| infra(format!("Build directory: {f}")))?;
     let ordner = eltern.join(zufall);
     // Ohne `recursive`: scheitert, wenn der Ordner schon existiert.
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(&ordner)
-        .map_err(|f| infra(format!("Build-Verzeichnis: {f}")))?;
+        .map_err(|f| infra(format!("Build directory: {f}")))?;
     let build =
-        std::fs::canonicalize(&ordner).map_err(|f| infra(format!("Build-Verzeichnis: {f}")))?;
+        std::fs::canonicalize(&ordner).map_err(|f| infra(format!("Build directory: {f}")))?;
     let geschuetzt =
         konfig::geschuetzte_pfade_mit(daten.to_path_buf()).map_err(|f| infra(f.to_string()))?;
     if let Err(fehler) = konfig::ueberschneidung_pruefen(
-        &[("Build-Verzeichnis der Prüfung".to_owned(), build.clone())],
+        &[("Check build directory".to_owned(), build.clone())],
         &geschuetzt,
-        "die Prüfung darf Datenordner und Geheimnisse nie sehen",
+        "checks must never see data directories or secrets",
     ) {
         let _ = std::fs::remove_dir_all(&ordner);
         return Err(infra(fehler.to_string()));
@@ -765,13 +765,13 @@ pub fn pruefung_ausfuehren_in(
     argv_pruefen(&pruefung.argv).map_err(infra)?;
     if !Path::new(BWRAP).is_file() {
         return Err(infra(format!(
-            "{BWRAP} fehlt: ohne Sandbox laufen keine Prüfungen"
+            "{BWRAP} missing: checks cannot run without sandbox"
         )));
     }
     let home = std::env::var_os("HOME")
         .filter(|w| !w.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| infra("HOME nicht gesetzt"))?;
+        .ok_or_else(|| infra("HOME not set"))?;
     let build = build_anlegen(
         wurzel,
         umgebung.kette_id,
@@ -785,9 +785,7 @@ pub fn pruefung_ausfuehren_in(
     let aufraeumen = verzeichnis_entfernen(&build)
         .and_then(|()| verzeichnis_entfernen(&build.with_extension("ctl")));
     match (ergebnis, aufraeumen) {
-        (Ok(_), Err(fehler)) => Err(infra(format!(
-            "Aufräumen nach der Prüfung fehlgeschlagen: {fehler}"
-        ))),
+        (Ok(_), Err(fehler)) => Err(infra(format!("Cleanup after check failed: {fehler}"))),
         (ergebnis, _) => ergebnis,
     }
 }
@@ -810,13 +808,13 @@ fn ausfuehren_in(
     std::fs::DirBuilder::new()
         .mode(0o700)
         .create(&ctl_dir)
-        .map_err(|f| infra(format!("ctl-Verzeichnis: {f}")))?;
+        .map_err(|f| infra(format!("ctl directory: {f}")))?;
     for ordner in [&ziel_dir, &tmp_dir] {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(ordner)
-            .map_err(|f| infra(format!("Build-Verzeichnis: {f}")))?;
+            .map_err(|f| infra(format!("Build directory: {f}")))?;
     }
     let home = home.to_path_buf();
 
@@ -904,7 +902,7 @@ exec "$@""#;
     let seccomp = SeccompDatei::anlegen(&laufverzeichnis(), lauf_id.as_str())
         .map_err(|f| infra(f.to_string()))?;
     let cgroup = LaufCgroup::vorbereiten(&lauf_id, umgebung.cgroup_wurzel)
-        .map_err(|f| infra(format!("Lauf-cgroup: {f}")))?;
+        .map_err(|f| infra(format!("Run cgroup: {f}")))?;
     let mut pid_wache = PidWache::anlegen(umgebung.pid_verzeichnis, &lauf_id, &cgroup)?;
     wirksam.speicher = grenze_schreiben(cgroup.pfad(), "memory.max", umgebung.grenzen.speicher);
     wirksam.prozesse_cgroup =
@@ -914,10 +912,10 @@ exec "$@""#;
         return Err(fehler);
     }
 
-    let (leser, schreiber) = std::io::pipe().map_err(|f| infra(format!("Ausgabe-Pipe: {f}")))?;
+    let (leser, schreiber) = std::io::pipe().map_err(|f| infra(format!("Output pipe: {f}")))?;
     let schreiber_err = schreiber
         .try_clone()
-        .map_err(|f| infra(format!("Ausgabe-Pipe: {f}")))?;
+        .map_err(|f| infra(format!("Output pipe: {f}")))?;
     let (starter, starter_argumente) = seccomp.aufruf(Path::new(BWRAP), &bwrap_argumente);
     let mut path_teile: Vec<String> = toolchain
         .iter()
@@ -961,7 +959,7 @@ exec "$@""#;
         Ok(kind) => kind,
         Err(f) => {
             let _ = cgroup.aufraeumen(AUFRAEUM_FRIST, true);
-            return Err(infra(format!("Prüfung nicht startbar: {f}")));
+            return Err(infra(format!("Cannot start check: {f}")));
         }
     };
 
@@ -971,7 +969,7 @@ exec "$@""#;
         let mut handschlag = vec![0_u8; TRAMPOLIN_HANDSCHLAG.len()];
         leser
             .read_exact(&mut handschlag)
-            .map_err(|_| "Trampolin-Beitritt fehlt".to_owned())?;
+            .map_err(|_| "Trampoline cgroup join missing".to_owned())?;
         if handschlag != TRAMPOLIN_HANDSCHLAG {
             return Err("unerwarteter Trampolin-Beitritt".to_owned());
         }
@@ -995,7 +993,7 @@ exec "$@""#;
             Err(f) => {
                 let _ = kind.kill();
                 let _ = cgroup.aufraeumen(AUFRAEUM_FRIST, true);
-                return Err(infra(format!("Prüfung nicht lesbar: {f}")));
+                return Err(infra(format!("Cannot read check output: {f}")));
             }
         }
         if umgebung.abbruch.is_some_and(Abbruch::ist_gesetzt) {
@@ -1017,21 +1015,21 @@ exec "$@""#;
         Some(status) => status,
         None => kind
             .wait()
-            .map_err(|f| infra(format!("Prüfung nicht beendbar: {f}")))?,
+            .map_err(|f| infra(format!("Cannot stop check: {f}")))?,
     };
     // Aufraeumen: Enkel beenden, cgroup leer und entfernt bestaetigen.
     let aufraeumung = cgroup.aufraeumen(AUFRAEUM_FRIST, true);
     let sammler = lese_faden
         .join()
-        .map_err(|_| infra("Lesefaden der Prüfung abgestürzt"))?
+        .map_err(|_| infra("Check reader thread panicked"))?
         .map_err(infra);
     drop(seccomp);
     if !aufraeumung.entfernt {
         // Die PID-Datei bleibt: `recover` findet die Pruef-cgroup darueber.
         pid_wache.behalten();
         return Err(infra(format!(
-            "Aufräumen fehlgeschlagen: Lauf-cgroup nicht leer oder nicht entfernt \
-             ({} Überlebende{})",
+            "Cleanup failed: run cgroup not empty or not removed \
+             ({} survivor(s){})",
             aufraeumung.ueberlebende.len(),
             aufraeumung
                 .fehler
@@ -1051,10 +1049,10 @@ exec "$@""#;
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
-    .map_err(|f| infra(format!("ctl-Verzeichnis: {f}")))?;
+    .map_err(|f| infra(format!("ctl directory: {f}")))?;
     if let Marke::Da(text) = marke_lesen(ctl_fd.as_fd(), "fail")? {
         return Err(infra(format!(
-            "Prüfung nicht startbar: {}",
+            "Cannot start check: {}",
             String::from_utf8_lossy(&text).trim()
         )));
     }
@@ -1070,7 +1068,7 @@ exec "$@""#;
             })
             .unwrap_or_default();
         return Err(infra(format!(
-            "Prüfung nicht gestartet (Sandbox oder Wrapper scheiterte vor dem Befehl): {}",
+            "Check did not start (sandbox or wrapper failed before command): {}",
             hinweis.trim()
         )));
     }
@@ -1088,13 +1086,12 @@ exec "$@""#;
     // Pruefbefehl, der selbst 126 oder 127 liefert, gilt damit als nicht startbar.
     if matches!(exit_code, Some(126 | 127)) {
         return Err(infra(format!(
-            "Prüfbefehl nicht ausführbar oder nicht gefunden (Exit {}, auch auf tieferer Ebene, \
-             etwa fehlender Shebang-Interpreter)",
+            "Check command not executable or not found (exit {}, including missing shebang interpreter)",
             exit_code.unwrap_or_default()
         )));
     }
     if exit_code.is_none() && signal.is_none() && !timed_out {
-        return Err(infra("Prüfung endete ohne Exit-Code und ohne Signal"));
+        return Err(infra("Check exited without exit code or signal"));
     }
     if let Some(datei) = ausgabe_datei {
         // Persistenz-Filter; Hash und Rueckgabe-Ausschnitt bleiben unveraendert.
@@ -1204,7 +1201,7 @@ mod tests {
         let keins = WirksameGrenzen::default();
         assert!(matches!(
             prozesslimit_pruefen(&keins),
-            Err(PruefFehler::Infrastruktur(t)) if t.contains("Prozesslimit")
+            Err(PruefFehler::Infrastruktur(t)) if t.contains("process limit")
         ));
         for w in [
             WirksameGrenzen {
@@ -1310,7 +1307,7 @@ mod tests {
             o.path().join(".kalnor/checks.json"),
         )
         .unwrap();
-        assert!(aus_datei(o.path()).unwrap_err().contains("Symlink"));
+        assert!(aus_datei(o.path()).unwrap_err().contains("symlink"));
         let g = ordner_mit(Some(&format!(
             r#"{{"version":1,"checks":[],"x":"{}"}}"#,
             "a".repeat(70_000)

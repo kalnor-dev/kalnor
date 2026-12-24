@@ -493,7 +493,7 @@ fn disposition_open_applied_discarded_ueber_workcopy_id() {
     let s = status(&f, &kette);
     assert_eq!(s["disposition"], json!("applied"));
     let text = kalnor::kette::anzeige::status_text(&s);
-    assert!(text.contains("übernommen (pass)"), "{text}");
+    assert!(text.contains("applied (pass)"), "{text}");
     assert!(!text.contains("bereit zur Übernahme"), "{text}");
     assert!(!text.contains("Weiter: kalnor changes"), "{text}");
 
@@ -501,7 +501,7 @@ fn disposition_open_applied_discarded_ueber_workcopy_id() {
     f.verworfen(&review, 61_000, WC);
     let s = status(&f, &kette);
     assert_eq!(s["disposition"], json!("discarded"));
-    assert!(kalnor::kette::anzeige::status_text(&s).contains("verworfen (pass)"));
+    assert!(kalnor::kette::anzeige::status_text(&s).contains("discarded (pass)"));
 
     // Fremde Arbeitskopie zaehlt nicht.
     let g = Fix::neu();
@@ -735,8 +735,8 @@ fn text_der_probekette_zeigt_abo_gegenwert_turn_und_zeiten() {
     let text = bericht_text(&b);
     assert!(text.contains("Abo (API-Gegenwert 0,13 $)"), "{text}");
     assert!(text.contains("1 Turn"), "{text}");
-    assert!(text.contains("Dauer: 50,7 s"), "{text}");
-    assert!(text.contains("Geänderte Pfade: 2"), "{text}");
+    assert!(text.contains("Duration: 50,7 s"), "{text}");
+    assert!(text.contains("Modified paths: 2"), "{text}");
     assert!(text.contains("Basis: berechnet"), "{text}");
     assert!(text.contains("pass, offen"), "{text}");
     assert!(text.contains("claude:claude-opus-5-5@high"), "{text}");
@@ -787,8 +787,8 @@ fn reparaturkette_zaehlt_repairs_und_schritte() {
     let einzeln = bericht_text(&bericht(vec![b], None));
     assert!(!einzeln.contains('\u{1b}'), "{einzeln:?}");
     assert!(einzeln.contains("Repariere"), "{einzeln}");
-    assert!(einzeln.contains("Reparaturen: 1"), "{einzeln}");
-    assert!(bericht_text(&ber).contains("Auswertung nach role:"));
+    assert!(einzeln.contains("Repairs: 1"), "{einzeln}");
+    assert!(bericht_text(&ber).contains("Report by role:"));
 }
 
 #[test]
@@ -865,7 +865,7 @@ fn abgebrochene_kette_hat_null_statt_nullwerten() {
     assert_eq!(k["cost"]["basis"], json!("unknown"));
     let text = bericht_text(&bericht(vec![k], None));
     assert!(text.contains("orphaned"), "{text}");
-    assert!(text.contains("teilweise unbekannt"), "{text}");
+    assert!(text.contains("partially unknown"), "{text}");
 }
 
 #[test]
@@ -966,7 +966,7 @@ fn cli_chain_report_exitcodes_json_und_filter() {
         .output()
         .unwrap();
     assert_eq!(aus.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&aus.stdout).contains("Keine Ketten."));
+    assert!(String::from_utf8_lossy(&aus.stdout).contains("No chains."));
 
     // Fehler: unbekannte Kette, ungueltiges --since, ungueltiges --by: Exit 2
     for args in [
@@ -1188,10 +1188,7 @@ fn summen_mit_unbekannten_ketten_sind_null_mit_teilsumme() {
     assert!(s["repairs"].is_null());
     assert_eq!(s["repairs_known"], json!(0));
     let text = bericht_text(&bericht(ketten, None));
-    assert!(
-        text.contains("Dauer ≥ 50,7 s (1 Ketten unbekannt)"),
-        "{text}"
-    );
+    assert!(text.contains("≥ 50,7 s (1 chains unknown)"), "{text}");
 }
 
 #[test]

@@ -35,7 +35,7 @@ pub(super) fn router_vorlauf(
 ) -> Result<KettenKontext, Fehler> {
     let politik = router_kontext::politik_laden().map_err(bedienung)?;
     let messung = router_kontext::messwerte(Some(daten.ledger.as_ref()), preise, &politik)
-        .map_err(|f| bedienung(format!("Messwerte für den Router nicht lesbar: {f}")))?;
+        .map_err(|f| bedienung(format!("Cannot read router metrics: {f}")))?;
     let kontingente = kontingente_vor_start(&daten.wurzel).map_err(bedienung)?;
     Ok(KettenKontext {
         politik,
@@ -68,13 +68,11 @@ pub(super) fn kontingente_vor_start(
         && let Ok(text) = std::env::var("KALNOR_CHAIN_TEST_QUOTA")
     {
         let vorgabe: BTreeMap<String, String> = serde_json::from_str(&text)
-            .map_err(|f| format!("KALNOR_CHAIN_TEST_QUOTA: kein JSON-Objekt: {f}"))?;
+            .map_err(|f| format!("KALNOR_CHAIN_TEST_QUOTA: not a JSON object: {f}"))?;
         let (mut status, _) = router_kontext::kontingent_status(None);
         for (backend, wert) in vorgabe {
             if !KONTINGENT_STATUS.contains(&wert.as_str()) {
-                return Err(format!(
-                    "KALNOR_CHAIN_TEST_QUOTA: unbekannter Status {wert}"
-                ));
+                return Err(format!("KALNOR_CHAIN_TEST_QUOTA: unknown status {wert}"));
             }
             if let Some(eintrag) = status.get_mut(&backend) {
                 *eintrag = wert;
@@ -84,7 +82,7 @@ pub(super) fn kontingente_vor_start(
     }
     let snapshot = crate::kontingente::Kontingente::neu(daten.to_path_buf())
         .laden(false)
-        .map_err(|f| format!("Kontingente für den Router nicht abfragbar: {f}"))?;
+        .map_err(|f| format!("Cannot query router quotas: {f}"))?;
     Ok(router_kontext::kontingent_status(Some(&snapshot)))
 }
 
@@ -258,8 +256,8 @@ pub(super) fn startpruefung(kk: &KettenKontext, preise: &PreisTabelle) -> Result
                 .is_some()
             {
                 format!(
-                    ". Die Obergrenze --max-tier (Stufe {stufe}) gilt auch für den Reviewer: \
-                     erhöhe sie oder lass sie weg"
+                    ". The --max-tier cap (tier {stufe}) also applies to the reviewer: \
+                     raise or omit it"
                 )
             } else {
                 String::new()
@@ -269,24 +267,24 @@ pub(super) fn startpruefung(kk: &KettenKontext, preise: &PreisTabelle) -> Result
     };
     if gepinnt.is_empty() {
         Err(format!(
-            "Der Router kann die Rolle {} nicht besetzen ({gruende}). Gib sie fest an \
-             ({}) oder nutze --route fixed{obergrenze}",
-            rollen.join(" und "),
+            "Router cannot assign role {} ({gruende}). Specify it explicitly \
+             ({}) or use --route fixed{obergrenze}",
+            rollen.join(" and "),
             rollen
                 .iter()
-                .map(|r| format!("--{r} BACKEND:MODELL"))
+                .map(|r| format!("--{r} BACKEND:MODEL"))
                 .collect::<Vec<_>>()
                 .join(", ")
         ))
     } else {
         Err(format!(
-            "Die feste Rolle {} ist im Router-Modus nicht zulässig ({gruende}). Ausweg: eine \
-             andere feste Rolle oder --route fixed{obergrenze}",
+            "Fixed role {} is not allowed in router mode ({gruende}). Choose a \
+             different fixed role or use --route fixed{obergrenze}",
             gepinnt
                 .iter()
                 .map(|r| format!("--{r}"))
                 .collect::<Vec<_>>()
-                .join(" und ")
+                .join(" and ")
         ))
     }
 }
@@ -296,7 +294,7 @@ pub(super) fn startpruefung(kk: &KettenKontext, preise: &PreisTabelle) -> Result
 /// bisherige Kosten wie `unknown_cost`, alles andere mit `error`.
 pub(super) fn blockiert_ende(name: &str, grund: &'static str) -> KettenEnde {
     let text = format!(
-        "Der Router kann den Schritt {name} nicht besetzen: {grund} ({})",
+        "Router cannot assign step {name}: {grund} ({})",
         grund_text(grund)
     );
     match grund {

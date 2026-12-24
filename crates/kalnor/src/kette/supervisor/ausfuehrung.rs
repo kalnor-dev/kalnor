@@ -75,7 +75,7 @@ impl Kette<'_> {
             return Err(KettenEnde::Timeout(
                 "max_steps",
                 format!(
-                    "--max-steps {} erreicht, bevor ein nötiger Schritt gestartet werden konnte",
+                    "--max-steps {} reached before a required step could start",
                     self.max_steps
                 ),
             ));
@@ -84,7 +84,7 @@ impl Kette<'_> {
             if self.kosten.unbekannt {
                 return Err(KettenEnde::Timeout(
                     "unknown_cost",
-                    "Die Kosten eines Schritts sind unbekannt, ein Budget ist gesetzt".to_owned(),
+                    "Step cost is unknown while a budget is set".to_owned(),
                 ));
             }
             // Im Modus auto beantwortet das Router-Gate (`ausgaben + schaetzung <= budget`)
@@ -94,7 +94,7 @@ impl Kette<'_> {
                 return Err(KettenEnde::Timeout(
                     "budget",
                     format!(
-                        "Das Budget ist erschöpft ({} von {} Mikro-USD)",
+                        "Budget exhausted ({} of {} micro-USD)",
                         self.kosten.bekannt, budget
                     ),
                 ));
@@ -103,8 +103,7 @@ impl Kette<'_> {
         if self.budget_equiv.is_some() && self.kosten.equiv_unbekannt {
             return Err(KettenEnde::Timeout(
                 "unknown_cost",
-                "Der Gegenwert eines Schritts ist unbekannt, ein Gegenwert-Budget ist gesetzt"
-                    .to_owned(),
+                "Step equivalent cost is unknown while an equivalent budget is set".to_owned(),
             ));
         }
         Ok(())
@@ -122,7 +121,7 @@ impl Kette<'_> {
         if self.rest().is_zero() {
             return Err(KettenEnde::Timeout(
                 "chain_time",
-                "Die Kettenzeit ist erschöpft".to_owned(),
+                "Chain time limit exhausted".to_owned(),
             ));
         }
         Ok(())
@@ -141,13 +140,13 @@ impl Kette<'_> {
         if let Some(budget) = self.budget {
             if self.kosten.unbekannt || detail.is_some_and(|d| d.starts_with("unknown_cost")) {
                 return Err(unbekannt(format!(
-                    "Die Kosten im Schritt {name} sind unbekannt, ein Budget ist gesetzt"
+                    "Cost in step {name} is unknown while a budget is set"
                 )));
             }
             if self.kosten.bekannt > budget || detail.is_some_and(|d| d.starts_with("budget")) {
                 return Err(zu_teuer(format!(
-                    "Das Budget wurde im Schritt {name} erreicht oder überschritten ({} von {budget} Mikro-USD; \
-                     der Überhang ist höchstens die Anfrage, die schon unterwegs war)",
+                    "Budget reached or exceeded in step {name} ({} of {budget} micro-USD; \
+                     overshoot is at most the in-flight request)",
                     self.kosten.bekannt
                 )));
             }
@@ -155,12 +154,12 @@ impl Kette<'_> {
         if let Some(budget) = self.budget_equiv {
             if self.kosten.equiv_unbekannt {
                 return Err(unbekannt(format!(
-                    "Der Gegenwert im Schritt {name} ist unbekannt, ein Gegenwert-Budget ist gesetzt"
+                    "Equivalent cost in step {name} is unknown while an equivalent budget is set"
                 )));
             }
             if self.kosten.equiv > budget {
                 return Err(zu_teuer(format!(
-                    "Das Gegenwert-Budget wurde im Schritt {name} überschritten ({} von {budget} Mikro-USD)",
+                    "Equivalent budget exceeded in step {name} ({} of {budget} micro-USD)",
                     self.kosten.equiv
                 )));
             }
@@ -183,7 +182,7 @@ impl Kette<'_> {
         let kk = self
             .router
             .as_ref()
-            .ok_or_else(|| KettenEnde::Fehler("interner Fehler: kein Router".to_owned()))?;
+            .ok_or_else(|| KettenEnde::Fehler("internal error: no router".to_owned()))?;
         let mut k = kk
             .kontext(&self.preise, self.ausgaben())
             .map_err(|f| KettenEnde::Fehler(format!("Router: {f}")))?;
@@ -215,7 +214,7 @@ impl Kette<'_> {
         let entscheidung = self.waehlen(a)?;
         let gewaehlt = wahl_oder_grund(&entscheidung).map_err(|g| blockiert_ende(name, g))?;
         let ereignis = entscheidung.ereignis().ok_or_else(|| {
-            KettenEnde::Fehler("interner Fehler: Entscheidung ohne Ereignis".to_owned())
+            KettenEnde::Fehler("internal error: decision without event".to_owned())
         })?;
         self.ereignis(Payload::RoutingDecision(ereignis))?;
         pause(&format!("{name}.routed"));
@@ -289,7 +288,7 @@ impl Kette<'_> {
             (vorbereitet, grant)
         };
         self.fortschritt(&format!(
-            "{name} (Versuch {attempt}) mit {} ...",
+            "{name} (attempt {attempt}) with {} ...",
             rolle.profil()
         ));
         self.ereignis(Payload::ChainStepStarted(KetteSchrittGestartet {
@@ -329,8 +328,8 @@ impl Kette<'_> {
                 None,
             )?;
             return Err(KettenEnde::Fehler(format!(
-                "Aufräumen nach dem Schritt {name} fehlgeschlagen: {} (die Reservierung bleibt; \
-                 `kalnor recover` räumt auf)",
+                "Cleanup after step {name} failed: {} (reservation remains; \
+                 run `kalnor recover` to clean up)",
                 aufgeraeumt.hinweis.unwrap_or_default()
             )));
         }
@@ -476,7 +475,7 @@ impl Kette<'_> {
                 )?;
                 Ok(Some(KettenEnde::Timeout(
                     "chain_time",
-                    format!("Die Kettenzeit ist im Schritt {name} abgelaufen"),
+                    format!("Chain time limit expired in step {name}"),
                 )))
             }
             Ende::Budget => {
@@ -491,8 +490,8 @@ impl Kette<'_> {
                 Ok(Some(KettenEnde::Timeout(
                     "budget",
                     format!(
-                        "Das Budget wurde im Schritt {name} überschritten (der Überhang ist höchstens \
-                         die Anfrage, die bei der Beobachtung lief)"
+                        "Budget exceeded in step {name} (overshoot is at most \
+                         the request that was in flight)"
                     ),
                 )))
             }
@@ -507,7 +506,7 @@ impl Kette<'_> {
                 )?;
                 Ok(Some(KettenEnde::Timeout(
                     "unknown_cost",
-                    format!("Die Kosten im Schritt {name} sind unbekannt, ein Budget ist gesetzt"),
+                    format!("Cost in step {name} is unknown while a budget is set"),
                 )))
             }
             Ende::Beendet => Ok(None),
@@ -538,12 +537,10 @@ impl Kette<'_> {
                 if self.rest() <= Duration::from_secs(3) {
                     return Ok(KettenEnde::Timeout(
                         "chain_time",
-                        format!("Die Kettenzeit ist im Schritt {name} abgelaufen"),
+                        format!("Chain time limit expired in step {name}"),
                     ));
                 }
-                Ok(KettenEnde::Fehler(format!(
-                    "Der Schrittlauf {name} hat das Zeitlimit erreicht"
-                )))
+                Ok(KettenEnde::Fehler(format!("Step run {name} timed out")))
             }
             Some(LaufEndStatus::Killed) => {
                 self.schritt_beendet(
@@ -580,7 +577,7 @@ impl Kette<'_> {
                     format!(". Ursache: {}", crate::fehlermeldung::meldung_absolut(f))
                 });
                 let ende = KettenEnde::Fehler(format!(
-                    "Der Schrittlauf {name} endete mit dem Zustand {}{zusatz}{ursache}",
+                    "Step run {name} exited with state {}{zusatz}{ursache}",
                     ergebnis.zustand
                 ));
                 if self.router.is_some()
@@ -716,10 +713,9 @@ impl Kette<'_> {
         match blockiert_ende(schritt_name(a.step), grund) {
             e @ KettenEnde::Timeout(..) => e,
             _ => match &a.ende {
-                KettenEnde::Fehler(t) => KettenEnde::Fehler(format!(
-                    "{t}; kein Ausweichen: {grund} ({})",
-                    grund_text(grund)
-                )),
+                KettenEnde::Fehler(t) => {
+                    KettenEnde::Fehler(format!("{t}; no fallback: {grund} ({})", grund_text(grund)))
+                }
                 anderes => anderes.clone(),
             },
         }
@@ -782,7 +778,7 @@ impl Kette<'_> {
                             "subscription" => "Abo",
                             _ => "lokal",
                         };
-                        self.fortschritt(&format!("ausgewichen auf {} ({text})", ersatz.id()));
+                        self.fortschritt(&format!("fell back to {} ({text})", ersatz.id()));
                     }
                     neu = Some((RollenWahl::Router(anfrage), None));
                 }
@@ -848,18 +844,18 @@ impl Kette<'_> {
         }
         if a.step == KettenSchritt::Repair {
             return Err(match &a.ende {
-                KettenEnde::Fehler(t) => KettenEnde::Fehler(format!(
-                    "{t}; kein Neustart: die Reparatur hat Änderungen hinterlassen"
-                )),
+                KettenEnde::Fehler(t) => {
+                    KettenEnde::Fehler(format!("{t}; no restart: repair left changes behind"))
+                }
                 anderes => anderes.clone(),
             });
         }
         let dateien = self
             .arbeitskopie()?
             .verwerfen()
-            .map_err(|f| KettenEnde::Fehler(format!("Arbeitskopie nicht verworfen: {f}")))?;
+            .map_err(|f| KettenEnde::Fehler(format!("Failed to discard workcopy: {f}")))?;
         self.fortschritt(&format!(
-            "{} (Versuch {}): {dateien} Datei(en) der gescheiterten Umsetzung verworfen",
+            "{} (attempt {}): discarded {dateien} file(s) from failed attempt",
             schritt_name(a.step),
             a.attempt
         ));
@@ -892,7 +888,7 @@ impl Kette<'_> {
             until: bis_text,
         }))?;
         self.fortschritt(&format!(
-            "{name} (Versuch {}): {} bei {}, wartet {} s, dann derselbe Eintrag noch einmal",
+            "{name} (attempt {}): {} on {}, waiting {} s before retrying",
             a.attempt,
             a.failure.class.name(),
             gescheitert.backend.name(),
@@ -912,7 +908,7 @@ impl Kette<'_> {
 
     pub(super) fn arbeitskopie(&self) -> Result<Arbeitskopie, KettenEnde> {
         Arbeitskopie::oeffnen(&self.daten.wurzel, &self.workcopy_id, &self.cwd)
-            .map_err(|f| KettenEnde::Fehler(format!("Arbeitskopie: {f}")))
+            .map_err(|f| KettenEnde::Fehler(format!("Workcopy: {f}")))
     }
 
     /// Stand der Arbeitskopie; ohne Arbeitskopie (noch kein Umsetzer lief) der leere Stand.
@@ -920,12 +916,12 @@ impl Kette<'_> {
         match Arbeitskopie::oeffnen(&self.daten.wurzel, &self.workcopy_id, &self.cwd) {
             Ok(ak) => ak
                 .kandidat_stand()
-                .map_err(|f| KettenEnde::Fehler(format!("Arbeitskopie: {f}"))),
+                .map_err(|f| KettenEnde::Fehler(format!("Workcopy: {f}"))),
             Err(ArbeitskopieFehler::Fehlt(_)) => Ok(KandidatStand {
                 entries: Vec::new(),
                 ignored: Vec::new(),
             }),
-            Err(f) => Err(KettenEnde::Fehler(format!("Arbeitskopie: {f}"))),
+            Err(f) => Err(KettenEnde::Fehler(format!("Workcopy: {f}"))),
         }
     }
 

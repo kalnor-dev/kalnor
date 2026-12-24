@@ -66,7 +66,7 @@ impl ModellReview {
 /// Gibt einen Fehler zurueck, wenn kein JSON-Objekt gefunden wird oder [`modell_review_pruefen`] fehlschlaegt.
 pub fn modell_review_lesen(modelltext: &str, plan: &Plan) -> Result<ModellReview, String> {
     let json = letztes_json_objekt(modelltext)
-        .ok_or_else(|| "Die Antwort enthält kein JSON-Objekt.".to_owned())?;
+        .ok_or_else(|| "Response does not contain a JSON object.".to_owned())?;
     modell_review_pruefen(json, plan)
 }
 
@@ -77,7 +77,7 @@ pub fn modell_review_lesen(modelltext: &str, plan: &Plan) -> Result<ModellReview
 /// Gibt einen Fehler zurueck, wenn der Vertrag `chain_review` verletzt ist oder die Kriterien den Plan nicht exakt abdecken.
 pub fn modell_review_pruefen(json: Value, plan: &Plan) -> Result<ModellReview, String> {
     pruefe_chain_review_modell(&json)
-        .map_err(|fehler| format!("Das Review verletzt den Vertrag chain_review: {fehler}"))?;
+        .map_err(|fehler| format!("Review violates chain_review contract: {fehler}"))?;
     let erwartet: BTreeSet<(String, usize)> = plan.kriterien().into_iter().collect();
     let mut gesehen: BTreeMap<(String, usize), (KriteriumUrteil, Value)> = BTreeMap::new();
     let (mut doppelt, mut fremd) = (Vec::new(), Vec::new());
@@ -108,9 +108,9 @@ pub fn modell_review_pruefen(json: Value, plan: &Plan) -> Result<ModellReview, S
         .collect();
     let mut probleme = Vec::new();
     for (name, liste) in [
-        ("fehlende Kriterien", &fehlend),
-        ("doppelte Kriterien", &doppelt),
-        ("fremde Kriterien", &fremd),
+        ("missing criteria", &fehlend),
+        ("duplicate criteria", &doppelt),
+        ("unknown criteria", &fremd),
     ] {
         if !liste.is_empty() {
             let mut gekuerzt = liste.clone();
@@ -120,7 +120,7 @@ pub fn modell_review_pruefen(json: Value, plan: &Plan) -> Result<ModellReview, S
     }
     if !probleme.is_empty() {
         return Err(format!(
-            "Das Review deckt die Plan-Kriterien nicht genau ab ({})",
+            "Review does not exactly cover plan criteria ({})",
             probleme.join("; ")
         ));
     }
@@ -182,10 +182,10 @@ impl HostBefund {
 
     fn detail(&self) -> String {
         match self {
-            Self::PruefungRot { label } => format!("Prüfung {label} ist rot"),
+            Self::PruefungRot { label } => format!("Check {label} failed"),
             Self::Pfadverstoss { detail } => detail.chars().take(1000).collect(),
-            Self::BasisGeaendert => "Der Arbeitsordner hat sich geändert".to_owned(),
-            Self::StandAbweichung => "Der Kandidat weicht vom geprüften Stand ab".to_owned(),
+            Self::BasisGeaendert => "Working directory has changed".to_owned(),
+            Self::StandAbweichung => "Candidate differs from checked state".to_owned(),
         }
     }
 
@@ -341,8 +341,8 @@ pub fn review_dokument(
         host.reviewer.model.as_deref(),
     ) {
         return Err(
-            "Reviewer ist vom Umsetzer nicht unabhängig (anderes Backend oder zwei \
-             verschiedene, ausdrücklich genannte Modelle nötig)"
+            "Reviewer is not independent from builder (different backend or two \
+             distinct explicit models required)"
                 .to_owned(),
         );
     }
@@ -435,18 +435,18 @@ mod tests {
         // fehlend
         let f =
             modell_review_pruefen(modell(true, alle_ok()[..2].to_vec(), vec![]), &p).unwrap_err();
-        assert!(f.contains("fehlende Kriterien: T2[0]"), "{f}");
+        assert!(f.contains("missing criteria: T2[0]"), "{f}");
         // doppelt
         let mut doppelt = alle_ok();
         doppelt.push(kriterium("T1", 0, "unsatisfied"));
         let f = modell_review_pruefen(modell(true, doppelt, vec![]), &p).unwrap_err();
-        assert!(f.contains("doppelte Kriterien: T1[0]"), "{f}");
+        assert!(f.contains("duplicate criteria: T1[0]"), "{f}");
         // fremd: unbekanntes Ticket und Index ausserhalb
         let mut fremd = alle_ok();
         fremd.push(kriterium("T9", 0, "satisfied"));
         fremd.push(kriterium("T2", 1, "satisfied"));
         let f = modell_review_pruefen(modell(true, fremd, vec![]), &p).unwrap_err();
-        assert!(f.contains("fremde Kriterien: T9[0], T2[1]"), "{f}");
+        assert!(f.contains("unknown criteria: T9[0], T2[1]"), "{f}");
     }
 
     #[test]
@@ -470,7 +470,7 @@ mod tests {
         assert!(
             modell_review_lesen("nur Text", &p)
                 .unwrap_err()
-                .contains("kein JSON-Objekt")
+                .contains("does not contain a JSON object")
         );
     }
 
@@ -636,7 +636,7 @@ mod tests {
         assert!(
             review_dokument(&h, &m, &[], Urteil::Pass)
                 .unwrap_err()
-                .contains("unabhängig")
+                .contains("independent")
         );
         // Lokal: gleiches Backend, aber zwei ausdrueckliche Modelle.
         h.builder.backend = "local".into();

@@ -9544,7 +9544,7 @@ fn ketten_start_validiert_wie_die_cli_und_legt_nichts_an() {
                     serde_json::json!({"backend": "deepseek", "model": "deepseek-flash"});
                 b
             },
-            "unabhängig",
+            "independent",
         ),
         (
             "Backend nicht in der Klasse",
@@ -9965,7 +9965,7 @@ fn ketten_start_nimmt_die_router_felder_an_und_prueft_sie_wie_die_cli() {
             .to_owned();
         assert!(
             text.starts_with(&format!("Invalid input: {feld}: "))
-                && text.contains("gilt nur mit --route auto"),
+                && text.contains("only valid with --route auto"),
             "{text}"
         );
     }

@@ -102,13 +102,13 @@ impl std::fmt::Display for ReservierungFehler {
                 owner,
             } => {
                 let zustand = match owner {
-                    OwnerLeben::Lebt => "läuft noch",
-                    OwnerLeben::Tot => "ist beendet; `kalnor recover` räumt auf",
-                    OwnerLeben::Unbekannt => "ist nicht feststellbar",
+                    OwnerLeben::Lebt => "still running",
+                    OwnerLeben::Tot => "has exited; run `kalnor recover` to clean up",
+                    OwnerLeben::Unbekannt => "status cannot be determined",
                 };
                 write!(
                     f,
-                    "Der Arbeitsordner ist von der Kette {} reserviert (Supervisor {zustand})",
+                    "Working directory is reserved by chain {} (supervisor {zustand})",
                     r.chain_run_id
                 )
             }
@@ -116,17 +116,16 @@ impl std::fmt::Display for ReservierungFehler {
                 reservierung: None, ..
             } => write!(
                 f,
-                "Der Arbeitsordner ist reserviert (Reservierungsdatei nicht lesbar); \
-                 `kalnor recover` räumt auf"
+                "Working directory is reserved (reservation file unreadable); \
+                 run `kalnor recover` to clean up"
             ),
-            Self::InBenutzung => write!(
-                f,
-                "Arbeitsordner wird gerade von einem Lauf oder einer Übernahme genutzt"
-            ),
-            Self::Ordner(text) => write!(f, "Arbeitsordner nicht kanonisierbar: {text}"),
-            Self::Nicht(kette) => write!(f, "Keine Reservierung der Kette {kette}"),
+            Self::InBenutzung => {
+                write!(f, "Working directory is currently in use by a run or apply")
+            }
+            Self::Ordner(text) => write!(f, "Working directory cannot be canonicalized: {text}"),
+            Self::Nicht(kette) => write!(f, "No reservation for chain {kette}"),
             Self::NichtBestaetigt => {
-                write!(f, "Reservierung bleibt: das Aufräumen ist nicht bestätigt")
+                write!(f, "Reservation remains: cleanup not confirmed")
             }
             Self::Io(text) => write!(f, "Reservierung: {text}"),
         }
@@ -291,7 +290,7 @@ pub fn reservieren(
     reservierung: &Reservierung,
 ) -> Result<(), ReservierungFehler> {
     RunId::parse(&reservierung.chain_run_id)
-        .map_err(|_| ReservierungFehler::Io("ungültige Ketten-ID".to_owned()))?;
+        .map_err(|_| ReservierungFehler::Io("Invalid chain ID".to_owned()))?;
     let (datei, lock) = pfade(daten, ordner)?;
     // Exklusiv und nicht blockierend: solange ein Lauf oder eine Uebernahme die
     // geteilte Sperre haelt, gibt es keine Reservierung.
@@ -368,7 +367,7 @@ pub fn freigeben_datei(
 ) -> Result<(), ReservierungFehler> {
     if datei.parent() != Some(locks_ordner(daten).as_path()) {
         return Err(ReservierungFehler::Io(
-            "Reservierungsdatei liegt nicht unter chains/locks".to_owned(),
+            "Reservation file is not under chains/locks".to_owned(),
         ));
     }
     let _sperre = sperren(&datei.with_extension("lock"))?;
@@ -477,7 +476,7 @@ mod tests {
         assert_eq!(f, ReservierungFehler::InBenutzung);
         assert_eq!(
             f.to_string(),
-            "Arbeitsordner wird gerade von einem Lauf oder einer Übernahme genutzt"
+            "Working directory is currently in use by a run or apply"
         );
         assert_eq!(lesen_fuer(daten.path(), ordner.path()).unwrap(), None);
         drop(a);

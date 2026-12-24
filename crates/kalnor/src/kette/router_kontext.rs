@@ -39,9 +39,9 @@ pub fn politik_laden() -> Result<Politik, String> {
 fn politik_aus_override(
     override_text: Result<Option<String>, std::io::Error>,
 ) -> Result<Politik, String> {
-    match override_text.map_err(|f| {
-        format!("router.v1.json: Override im Konfigurationsordner nicht lesbar: {f}")
-    })? {
+    match override_text
+        .map_err(|f| format!("router.v1.json: cannot read override in config directory: {f}"))?
+    {
         Some(text) => Politik::laden(&text),
         None => Politik::standard(),
     }
@@ -62,7 +62,7 @@ pub fn ledger_lesen(daten: &Path) -> Result<Option<SqliteLedger>, LedgerFehler> 
         Ok(meta) if meta.is_file() => {}
         Ok(_) => {
             return Err(LedgerFehler::Oeffnen(
-                "Ledger ist keine regulaere Datei".to_owned(),
+                "Ledger is not a regular file".to_owned(),
             ));
         }
         Err(fehler) if fehler.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -317,8 +317,8 @@ pub fn nur_mit_auto(
         flag: None,
         feld: feld.to_owned(),
         text: format!(
-            "{flag} gilt nur mit --route auto (im Modus fixed gibt es keinen Router); \
-             lass die Angabe weg oder wähle --route auto"
+            "{flag} is only valid with --route auto (there is no router in fixed mode); \
+             omit it or choose --route auto"
         ),
     })
 }
@@ -341,7 +341,7 @@ pub fn max_tier_parsen(politik: &Politik, text: &str) -> Result<u8, VorgabeFehle
         .collect();
     let unbekannt = || {
         fehler(format!(
-            "unbekannte Stufe {text:?} (erlaubt: {})",
+            "Unknown tier {text:?} (allowed: {})",
             stufen.join(", ")
         ))
     };
@@ -379,18 +379,18 @@ pub fn freigaben_parsen(
         text,
     };
     if werte.len() > MAX_FREIGABEN {
-        return Err(fehler(format!("höchstens {MAX_FREIGABEN} Werte")));
+        return Err(fehler(format!("at most {MAX_FREIGABEN} values")));
     }
     let mut paare: Vec<(Backend, String)> = Vec::new();
     for wert in werte {
         if wert.is_empty() {
             return Err(fehler(
-                "leerer Wert (erwartet MODELL oder BACKEND:MODELL)".to_owned(),
+                "empty value (expected MODEL or BACKEND:MODEL)".to_owned(),
             ));
         }
         if wert.contains('@') {
             return Err(fehler(format!(
-                "{wert:?}: ohne Effort angeben (kein „@“); die Freigabe gilt für das Modell"
+                "{wert:?}: omit effort (no '@'); approval applies to the model"
             )));
         }
         let mit_backend = wert
@@ -400,7 +400,7 @@ pub fn freigaben_parsen(
             Some((backend, modell)) => {
                 if modell.is_empty() || politik.stufe_von(backend, modell).is_none() {
                     return Err(fehler(format!(
-                        "{wert:?}: das Modell steht bei {} in keiner Leiter der Politik",
+                        "{wert:?}: model is not in any policy ladder for {}",
                         backend.name()
                     )));
                 }
@@ -409,14 +409,14 @@ pub fn freigaben_parsen(
             None => match politik.backends_von_modell(wert).as_slice() {
                 [] => {
                     return Err(fehler(format!(
-                        "{wert:?}: das Modell steht in keiner Leiter der Politik"
+                        "{wert:?}: model is not in any policy ladder"
                     )));
                 }
                 [backend] => (*backend, wert.clone()),
                 mehrere => {
                     let namen: Vec<&str> = mehrere.iter().map(|b| b.name()).collect();
                     return Err(fehler(format!(
-                        "{wert:?} ist mehrdeutig (Backends: {}); gib BACKEND:MODELL an",
+                        "{wert:?} is ambiguous (backends: {}); specify BACKEND:MODEL",
                         namen.join(", ")
                     )));
                 }
@@ -449,7 +449,7 @@ pub fn probelauf_pruefen(
         return Err(VorgabeFehler {
             flag: Some("--access"),
             feld: "access".to_owned(),
-            text: "erlaubt sind write und exec".to_owned(),
+            text: "allowed values are write and exec".to_owned(),
         });
     }
     pins_pruefen(klasse, &vorgaben.rollen, &zugriff).map_err(|text| VorgabeFehler {
@@ -650,41 +650,41 @@ pub fn erklaerung(
 /// Deutscher Text zu einem Filtercode (Filtertabelle der Spec) oder Blockgrund.
 pub fn grund_text(code: &str) -> &str {
     match code {
-        "not_target_tier" => "nicht auf der Zielstufe",
-        "not_previous" => "nicht der bisherige Eintrag",
-        "needs_allow_escalation" => "nur mit --allow-escalation",
-        "not_auto" => "nicht automatisch wählbar",
-        "above_max_tier" => "über --max-tier",
-        "class_not_allowed" => "Klasse erlaubt das Backend nicht",
-        "codex_exec" => "codex nie mit exec",
-        "effort_unsupported" => "Backend kennt den Effort nicht",
+        "not_target_tier" => "not on target tier",
+        "not_previous" => "not the previous entry",
+        "needs_allow_escalation" => "requires --allow-escalation",
+        "not_auto" => "not auto-selectable",
+        "above_max_tier" => "above --max-tier",
+        "class_not_allowed" => "class does not allow backend",
+        "codex_exec" => "codex never allowed with exec",
+        "effort_unsupported" => "backend does not support effort",
         "same_backend_as_builder" => "gleiches Backend wie der Umsetzer",
-        "below_builder_tier" => "unter der Stufe des Umsetzers",
-        "pinned_reviewer_conflict" => "passt nicht zum festen Reviewer",
-        "no_price" => "kein Preis",
-        "quota_exhausted" => "Kontingent erschöpft",
-        "quota_empty" => "Kontingent leer",
+        "below_builder_tier" => "below builder tier",
+        "pinned_reviewer_conflict" => "does not match fixed reviewer",
+        "no_price" => "no pricing",
+        "quota_exhausted" => "quota exhausted",
+        "quota_empty" => "quota empty",
         "quota_low" => "Kontingent knapp",
-        "no_reviewer" => "kein zulässiger Reviewer",
-        "over_budget_usd" => "über dem Budget (USD)",
-        "over_budget_equiv" => "über dem Gegenwert-Budget",
-        "no_reviewer_in_budget" => "kein Reviewer im Budget",
-        "no_candidate" => "kein geeigneter Eintrag",
-        "top_tier" => "höchste Stufe erreicht",
-        "unknown_cost_usd" => "bisherige Kosten (USD) unbekannt",
-        "unknown_cost_equiv" => "bisheriger Gegenwert unbekannt",
-        "previous_not_in_ladder" => "bisheriger Eintrag nicht in der Leiter",
-        "not_same_tier" => "nicht auf derselben Stufe",
-        "same_family_as_builder" => "gleiche Modellfamilie wie der Umsetzer",
-        "backend_blocked" => "gesperrt (Ausfall in dieser Kette)",
-        "not_configured" => "nicht konfiguriert (Schlüsselvariable nicht gesetzt)",
-        "sidestep_requires_budget" => "Ausweichen vom Abo auf echtes Geld braucht --budget-usd",
-        "context_too_small" => "Kontext nicht größer als beim gescheiterten Modell",
-        "no_sidestep_candidate" => "kein Ersatz auf derselben Stufe",
-        "pinned_no_sidestep" => "feste Rollen weichen nicht aus",
-        "failover_off" => "Ausweichen ist in der Politik nicht eingerichtet",
-        "no_sidestep_for_class" => "für diese Fehlerklasse kein Ausweichen",
-        "max_sidesteps" => "Höchstzahl der Ausweichversuche erreicht",
+        "no_reviewer" => "no eligible reviewer",
+        "over_budget_usd" => "over budget (USD)",
+        "over_budget_equiv" => "over equivalent budget",
+        "no_reviewer_in_budget" => "no reviewer within budget",
+        "no_candidate" => "no suitable entry",
+        "top_tier" => "highest tier reached",
+        "unknown_cost_usd" => "previous cost (USD) unknown",
+        "unknown_cost_equiv" => "previous equivalent cost unknown",
+        "previous_not_in_ladder" => "previous entry not in ladder",
+        "not_same_tier" => "not on the same tier",
+        "same_family_as_builder" => "same model family as builder",
+        "backend_blocked" => "blocked (failed in this chain)",
+        "not_configured" => "not configured (key variable not set)",
+        "sidestep_requires_budget" => "fallback from subscription to paid requires --budget-usd",
+        "context_too_small" => "context window not larger than failed model",
+        "no_sidestep_candidate" => "no replacement on the same tier",
+        "pinned_no_sidestep" => "fixed roles do not fall back",
+        "failover_off" => "fallback not configured in policy",
+        "no_sidestep_for_class" => "no fallback for this error class",
+        "max_sidesteps" => "max fallback attempts reached",
         sonst => sonst,
     }
 }
@@ -702,8 +702,8 @@ fn anlass_text(code: &str) -> &str {
 
 fn rueckfall_text(code: &str) -> &str {
     match code {
-        "above_start_tier" => "über der Startstufe",
-        "below_start_tier" => "unter der Startstufe",
+        "above_start_tier" => "above start tier",
+        "below_start_tier" => "below start tier",
         "same_tier" => "gleiche Stufe",
         sonst => sonst,
     }
@@ -734,14 +734,14 @@ pub fn erklaerung_text(w: &Value) -> String {
     };
     let sha = w["policy"]["sha256"].as_str().unwrap_or("");
     z.push(format!(
-        "Router-Erklärung: Politik {quelle} ({}), Klasse {}, Zugriff {}",
+        "Router explanation: policy {quelle} ({}), class {}, access {}",
         sha.chars().take(12).collect::<String>(),
         w["class"].as_str().unwrap_or("-"),
         w["access"].as_str().unwrap_or("-"),
     ));
     let f = &w["features"];
     z.push(format!(
-        "Merkmale: Dateien {}, Bytes {}, Tickets {}, Kriterien {}, Schreibpfade {}",
+        "Features: files {}, bytes {}, tickets {}, criteria {}, write paths {}",
         zahl_oder_strich(&f["repo_files"]),
         zahl_oder_strich(&f["repo_bytes"]),
         zahl_oder_strich(&f["tickets"]),
@@ -751,13 +751,13 @@ pub fn erklaerung_text(w: &Value) -> String {
     let kontingent = match w["quota"]["source"].as_str() {
         Some("snapshot") => "Snapshot",
         Some("ledger") => "Ledger (letzte Beobachtungen)",
-        _ => "nicht abgefragt",
+        _ => "not queried",
     };
     let m = &w["measurements"];
     let messung = match m["source"].as_str() {
-        Some("no_ledger") => "kein Ledger".to_owned(),
+        Some("no_ledger") => "no ledger".to_owned(),
         _ => format!(
-            "{} Ketten (Fenster {}, gemessen ab {} Werten)",
+            "{} chains (window {}, measured from {} samples)",
             zahl_oder_strich(&m["chains"]),
             zahl_oder_strich(&m["last_chains"]),
             zahl_oder_strich(&m["min_samples"]),
@@ -795,7 +795,7 @@ fn failover_zeile(w: &Value) -> Option<String> {
             .map(|(k, r)| format!("{k}: {}", r["then"].as_str().unwrap_or("-")))
             .collect();
         teile.push(format!(
-            "Ausfallregeln (höchstens {} Ausweichversuche, Wartegrenze {} ms; übrige Klassen enden): {}",
+            "Failover rules (max {} fallback attempts, wait limit {} ms; other classes fail): {}",
             zahl_oder_strich(&f["max_sidesteps"]),
             zahl_oder_strich(&f["max_wait_ms"]),
             regeln.join(", ")
@@ -849,7 +849,7 @@ fn vorgaben_zeile(w: &Value) -> Option<String> {
         .filter_map(Value::as_str)
         .collect();
     if !freigaben.is_empty() {
-        teile.push(format!("Freigaben {}", freigaben.join(", ")));
+        teile.push(format!("approvals {}", freigaben.join(", ")));
     }
     if let Some(mikro) = grenzen["budget_micro_usd"].as_u64() {
         teile.push(format!("Budget {}", usd(mikro, false)));
@@ -874,17 +874,17 @@ fn entscheidung_zeile(nr: usize, d: &Value) -> String {
             let c = &d["chosen"];
             let stufe = c["tier"]
                 .as_u64()
-                .map_or_else(|| "Stufe unbekannt".to_owned(), |t| format!("Stufe {t}"));
+                .map_or_else(|| "unknown tier".to_owned(), |t| format!("Stufe {t}"));
             let mut text = format!(
                 "{} {} ({stufe})",
-                if art == "pinned" { "fest" } else { "gewählt" },
+                if art == "pinned" { "fest" } else { "selected" },
                 c["id"].as_str().unwrap_or("-")
             );
             if let Some(g) = d["basis"].as_str() {
                 text.push_str(&format!(", Grundlage {}", grundlage_text(g)));
             }
             if let Some(r) = d["fallback"].as_str() {
-                text.push_str(&format!(", Rückfall {}", rueckfall_text(r)));
+                text.push_str(&format!(", fallback {}", rueckfall_text(r)));
                 if let Some(u) = d["fallback_cause"].as_str() {
                     text.push_str(&format!(" ({})", grund_text(u)));
                 }
@@ -975,7 +975,7 @@ mod tests {
             politik_aus_override(Err(Error::new(ErrorKind::PermissionDenied, "verweigert")))
                 .unwrap_err();
         assert!(fehler.starts_with("router.v1.json: "), "{fehler}");
-        assert!(fehler.contains("nicht lesbar"), "{fehler}");
+        assert!(fehler.contains("cannot read"), "{fehler}");
     }
 
     #[test]
@@ -1247,21 +1247,18 @@ mod tests {
         .unwrap();
         let text = erklaerung_text(&w);
         assert!(
-            text.starts_with("Router-Erklärung: Politik eingebettet ("),
+            text.starts_with("Router explanation: policy eingebettet ("),
             "{text}"
         );
         assert!(text.contains(&politik.sha256()[..12]));
-        assert!(text.contains("Dateien 1, Bytes 1"), "{text}");
-        assert!(text.contains("Messwerte: kein Ledger"), "{text}");
+        assert!(text.contains("files 1, bytes 1"), "{text}");
+        assert!(text.contains("Messwerte: no ledger"), "{text}");
         assert!(
-            text.contains("1. plan Versuch 1, erste Wahl, Klasse small: gewählt claude:claude-sonnet-5-5 (Stufe 2)"),
+            text.contains("1. plan Versuch 1, erste Wahl, Klasse small: selected claude:claude-sonnet-5-5 (Stufe 2)"),
             "{text}"
         );
-        assert!(text.contains("Klasse erlaubt das Backend nicht"), "{text}");
-        assert!(
-            text.contains("blockiert: kein zulässiger Reviewer"),
-            "{text}"
-        );
+        assert!(text.contains("class does not allow backend"), "{text}");
+        assert!(text.contains("blockiert: no eligible reviewer"), "{text}");
     }
 
     #[test]
@@ -1286,7 +1283,7 @@ mod tests {
         assert!(!text.contains('\u{1b}'), "{text:?}");
         assert!(!text.contains('\u{7}'), "{text:?}");
         assert_eq!(text.lines().filter(|z| z.starts_with("falsche")).count(), 0);
-        assert!(text.contains("Politik Override ("), "{text}");
+        assert!(text.contains("policy Override ("), "{text}");
     }
 
     // --- P5: Kontingente aus dem Ledger, Flags -----------------------------
@@ -1504,7 +1501,7 @@ mod tests {
             let f = max_tier_parsen(&politik, schlecht).unwrap_err();
             assert_eq!(f.feld, "max_tier");
             assert!(
-                f.cli_text().starts_with("--max-tier: unbekannte Stufe"),
+                f.cli_text().starts_with("--max-tier: Unknown tier"),
                 "{f:?}"
             );
             assert!(
@@ -1533,12 +1530,12 @@ mod tests {
         );
         assert!(freigaben_parsen(&politik, &[]).unwrap().is_empty());
         for (schlecht, teil) in [
-            ("gibt-es-nicht", "keiner Leiter"),
-            ("claude:gpt-6.1-sol", "keiner Leiter"),
-            ("claude:", "keiner Leiter"),
-            ("claude-fable-5-1@high", "kein „@“"),
-            ("claude:claude-fable-5-1@high", "kein „@“"),
-            ("", "leerer Wert"),
+            ("gibt-es-nicht", "not in any policy ladder"),
+            ("claude:gpt-6.1-sol", "not in any policy ladder"),
+            ("claude:", "not in any policy ladder"),
+            ("claude-fable-5-1@high", "no '@'"),
+            ("claude:claude-fable-5-1@high", "no '@'"),
+            ("", "empty value"),
         ] {
             let f = freigaben_parsen(&politik, &werte(&[schlecht])).unwrap_err();
             assert_eq!(f.feld, "allow_escalation");
@@ -1564,7 +1561,7 @@ mod tests {
         let politik = Politik::laden(&wert.to_string()).unwrap();
         let f = freigaben_parsen(&politik, std::slice::from_ref(&model)).unwrap_err();
         assert!(
-            f.text.contains("mehrdeutig") && f.text.contains("kimi"),
+            f.text.contains("ambiguous") && f.text.contains("kimi"),
             "{f:?}"
         );
         let ok = freigaben_parsen(&politik, &[format!("kimi:{model}")]).unwrap();
@@ -1697,7 +1694,7 @@ mod tests {
         assert_eq!(w["limits"]["budget_equiv_micro_usd"], 500_000);
         assert_eq!(w["pins"]["plan"], "claude:claude-sonnet-5-5");
         let text = erklaerung_text(&w);
-        assert!(text.contains("Vorgaben: Planer fest claude:claude-sonnet-5-5; Obergrenze Stufe 1; Freigaben codex:gpt-6.1-sol; Gegenwert-Budget"), "{text}");
+        assert!(text.contains("Vorgaben: Planer fest claude:claude-sonnet-5-5; Obergrenze Stufe 1; approvals codex:gpt-6.1-sol; Gegenwert-Budget"), "{text}");
         // Ohne Vorgaben keine Zeile.
         let leer = erklaerung(
             &politik,
