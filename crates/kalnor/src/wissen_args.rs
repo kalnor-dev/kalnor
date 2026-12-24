@@ -7,7 +7,7 @@ use crate::cli::{HILFE_BLATT, HILFE_OBEN};
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct WissenArgs {
-    /// Auszuführender Wissens-Unterbefehl.
+    /// Knowledge subcommand to execute.
     #[command(subcommand)]
     pub befehl: WissenBefehl,
 }
