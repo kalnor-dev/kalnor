@@ -29,7 +29,7 @@ pub const FEST_WINDOWS: &[Gruppe] = &[
     },
     Gruppe {
         name: "geheimnisse",
-        titel: "Passwörter, Anmeldedialoge (UAC, Windows Hello)",
+        titel: "Passwords, login dialogs (UAC, Windows Hello)",
         exakt: &[
             "consent.exe",
             "credentialuibroker.exe",
@@ -85,7 +85,7 @@ pub const FEST_WINDOWS: &[Gruppe] = &[
     },
     Gruppe {
         name: "shell",
-        titel: "Desktop-Shell (Taskleiste, Startmenü, Suche, Ausführen-Dialog)",
+        titel: "Desktop shell (taskbar, Start menu, search, Run dialog)",
         exakt: &[
             "explorer.exe",
             "startmenuexperiencehost.exe",
@@ -109,7 +109,7 @@ pub const FEST_WINDOWS: &[Gruppe] = &[
     },
     Gruppe {
         name: "terminal",
-        titel: "Terminals und Konsolen",
+        titel: "Terminals and consoles",
         exakt: &[
             "cmd.exe",
             "powershell.exe",
@@ -204,7 +204,7 @@ pub const VORGABE_WINDOWS: &[Gruppe] = &[
     },
     Gruppe {
         name: "finanz",
-        titel: "Banking und Finanz",
+        titel: "Banking and finance",
         exakt: &[
             "quicken.exe",
             "moneyplex.exe",
@@ -242,7 +242,7 @@ pub const VORGABE_WINDOWS: &[Gruppe] = &[
     },
     Gruppe {
         name: "ide",
-        titel: "IDEs mit Terminal",
+        titel: "IDEs with integrated terminal",
         exakt: &[
             "idea64.exe",
             "pycharm64.exe",
@@ -270,7 +270,7 @@ pub const FEST_MACOS: &[Gruppe] = &[
     },
     Gruppe {
         name: "geheimnisse",
-        titel: "Passwörter, Schlüsselbund, Berechtigungs- und Anmeldedialoge",
+        titel: "Passwords, keychain, permission and login dialogs",
         exakt: &[
             "com.apple.keychainaccess",
             "com.apple.securityagent",
@@ -310,7 +310,7 @@ pub const FEST_MACOS: &[Gruppe] = &[
     },
     Gruppe {
         name: "shell",
-        titel: "Dock, Menüleiste, Kontrollzentrum, Spotlight",
+        titel: "Dock, menu bar, Control Center, Spotlight",
         exakt: &[
             "com.apple.dock",
             "com.apple.systemuiserver",
@@ -324,7 +324,7 @@ pub const FEST_MACOS: &[Gruppe] = &[
     },
     Gruppe {
         name: "terminal",
-        titel: "Terminals und Skript-Werkzeuge",
+        titel: "Terminals and scripting tools",
         exakt: &[
             "com.apple.terminal",
             "com.googlecode.iterm2",
@@ -402,7 +402,7 @@ pub const VORGABE_MACOS: &[Gruppe] = &[
     },
     Gruppe {
         name: "finanz",
-        titel: "Banking und Finanz",
+        titel: "Banking and finance",
         exakt: &[
             "org.gnucash.gnucash",
             "com.moneymoney-app.retail",
@@ -430,13 +430,13 @@ pub const VORGABE_MACOS: &[Gruppe] = &[
     },
     Gruppe {
         name: "dateimanager",
-        titel: "Finder (Dateimanager und Desktop)",
+        titel: "Finder (file manager and desktop)",
         exakt: &["com.apple.finder"],
         praefix: &[],
     },
     Gruppe {
         name: "ide",
-        titel: "IDEs mit Terminal",
+        titel: "IDEs with integrated terminal",
         exakt: &["com.apple.dt.xcode"],
         praefix: &["com.jetbrains."],
     },

@@ -121,7 +121,7 @@ pub fn ausfuehren(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAnt
     let mut antwort = WerkzeugAntwort::erfolg(inhalt);
     if gekuerzt {
         antwort.gekuerzt = true;
-        antwort.hinweis = Some(format!("repo_map wurde auf {max_zeichen} Zeichen begrenzt"));
+        antwort.hinweis = Some(format!("repo_map was capped to {max_zeichen} characters"));
     }
     Ok(antwort)
 }
@@ -145,7 +145,7 @@ pub fn repo_map_erzeugen(
         return Err(GESPERRT_TEXT.to_owned());
     }
     if ist_gesperrtes_ziel(basis, relativ, &start) {
-        return Err("Pfad liegt in einem geschützten Verzeichnis".to_owned());
+        return Err("Path is inside a protected directory".to_owned());
     }
 
     let (dateien, uebersprungene_geheimnisse, scan_gekappt) =
@@ -155,17 +155,17 @@ pub fn repo_map_erzeugen(
     let budget = optionen.max_zeichen.clamp(MIN_MAX_ZEICHEN, MAX_MAX_ZEICHEN);
     let gesamt = dateien.len();
 
-    let mut kopf = format!("# repo_map: {anzeige_ziel} ({gesamt} Dateien");
+    let mut kopf = format!("# repo_map: {anzeige_ziel} ({gesamt} files");
     if scan_gekappt {
-        kopf.push_str(", Scan-Limit erreicht");
+        kopf.push_str(", scan limit reached");
     }
     kopf.push(')');
 
     if dateien.is_empty() {
-        let mut text = format!("{kopf}\n(keine Dateien)");
+        let mut text = format!("{kopf}\n(no files)");
         if uebersprungene_geheimnisse > 0 {
             text.push_str(&format!(
-                "\n({uebersprungene_geheimnisse} Geheimnisdatei(en) übersprungen)"
+                "\n({uebersprungene_geheimnisse} secret file(s) skipped)"
             ));
         }
         return Ok((kuerze_auf_zeichen(&text, budget), false));
@@ -219,14 +219,14 @@ pub fn repo_map_erzeugen(
 
     if gekuerzt {
         let footer = format!(
-            "\n[... repo_map bei {budget} Zeichen gekürzt; {angezeigt} von {gesamt} Dateien angezeigt; grenze path oder max_chars ein]"
+            "\n[... repo_map truncated at {budget} chars; showing {angezeigt} of {gesamt} files; narrow path or max_chars]"
         );
         if ausgabe.chars().count() + footer.chars().count() <= budget {
             ausgabe.push_str(&footer);
         }
     }
     if uebersprungene_geheimnisse > 0 {
-        let hinweis = format!("\n({uebersprungene_geheimnisse} Geheimnisdatei(en) übersprungen)");
+        let hinweis = format!("\n({uebersprungene_geheimnisse} secret file(s) skipped)");
         if ausgabe.chars().count() + hinweis.chars().count() <= budget {
             ausgabe.push_str(&hinweis);
         }
@@ -237,23 +237,23 @@ pub fn repo_map_erzeugen(
 
 fn sicherer_startpfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> {
     if relativ.is_empty() {
-        return Err("Pfad fehlt".to_owned());
+        return Err("Path is missing".to_owned());
     }
     if relativ.contains('\0') {
-        return Err("Pfad enthält unzulässige NUL-Bytes".to_owned());
+        return Err("Path contains invalid NUL bytes".to_owned());
     }
     let pfad = Path::new(relativ);
     if pfad.is_absolute() || pfad.has_root() {
-        return Err("Pfad muss relativ zum Arbeitsverzeichnis sein".to_owned());
+        return Err("Path must be relative to the working directory".to_owned());
     }
     if pfad.components().any(|k| k == Component::ParentDir) {
-        return Err("Pfad darf keine ..-Komponente enthalten".to_owned());
+        return Err("Path must not contain .. components".to_owned());
     }
     let ungeprueft = basis.join(pfad);
     let kanonisch =
-        fs::canonicalize(&ungeprueft).map_err(|fehler| format!("Pfad nicht lesbar: {fehler}"))?;
+        fs::canonicalize(&ungeprueft).map_err(|fehler| format!("Cannot read path: {fehler}"))?;
     if !kanonisch.starts_with(basis) {
-        return Err("Pfad verlässt das Arbeitsverzeichnis".to_owned());
+        return Err("Path escapes the working directory".to_owned());
     }
     Ok(kanonisch)
 }
@@ -335,9 +335,9 @@ fn sammle_rekursiv(
 
     let mut eintraege: Vec<(String, PathBuf)> = Vec::new();
     let leser = fs::read_dir(ordner)
-        .map_err(|fehler| format!("Verzeichnis nicht lesbar ({}): {fehler}", ordner.display()))?;
+        .map_err(|fehler| format!("Cannot read directory ({}): {fehler}", ordner.display()))?;
     for eintrag in leser {
-        let eintrag = eintrag.map_err(|fehler| format!("Eintrag nicht lesbar: {fehler}"))?;
+        let eintrag = eintrag.map_err(|fehler| format!("Cannot read entry: {fehler}"))?;
         let name = eintrag.file_name().to_string_lossy().into_owned();
         eintraege.push((name, eintrag.path()));
     }
@@ -1083,7 +1083,7 @@ mod tests {
         assert!(!karte.contains("versteckt.rs"), "{karte}");
         assert!(!karte.contains("pub fn nein"), "{karte}");
         assert!(!karte.contains(".env"), "{karte}");
-        assert!(karte.contains("Geheimnisdatei(en) übersprungen"), "{karte}");
+        assert!(karte.contains("secret file(s) skipped"), "{karte}");
 
         // Direkter Zugriff auf geschuetzten Ordner wird abgelehnt.
         assert!(repo_map_erzeugen(&basis, ".git", RepoMapOptionen::default()).is_err());
@@ -1156,7 +1156,7 @@ mod tests {
             karte1.chars().count()
         );
         assert!(
-            karte1.contains("repo_map bei 1024 Zeichen gekürzt"),
+            karte1.contains("repo_map truncated at 1024 chars"),
             "{karte1}"
         );
         assert!(karte1.contains("mod_00.rs"), "{karte1}");

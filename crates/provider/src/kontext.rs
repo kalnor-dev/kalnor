@@ -43,7 +43,7 @@ const KOMPAKT_BEHALTE_LETZTE_RUNDEN: usize = 2;
 const PRUNE_BYTE_SCHWELLE: usize = 1500;
 const PRUNE_VORSCHAU_ZEICHEN: usize = 200;
 const KOMPAKT_MIN_RUNDEN: usize = 6;
-const HANDOFF_KOPF: &str = "[KONTEXT-HANDOFF";
+const HANDOFF_KOPF: &str = "[CONTEXT-HANDOFF";
 
 const SPILL_KOPF_ZEILEN: usize = 15;
 const SPILL_FEHLER_ZEILEN: usize = 15;
@@ -87,21 +87,19 @@ impl Arbeitsplan {
     /// Schrittgrenze ueberschreitet oder Eintraege ungueltig sind.
     pub fn aktualisieren(&mut self, argumente: &Value) -> Result<String, String> {
         let Some(rohe_schritte) = argumente.get("steps").and_then(Value::as_array) else {
-            return Err("steps muss eine JSON-Liste sein".to_owned());
+            return Err("steps must be a JSON array".to_owned());
         };
         if rohe_schritte.is_empty() {
-            return Err("steps darf nicht leer sein".to_owned());
+            return Err("steps must not be empty".to_owned());
         }
         if rohe_schritte.len() > MAX_PLAN_SCHRITTE {
-            return Err(format!(
-                "hoechstens {MAX_PLAN_SCHRITTE} Schritte in steps erlaubt"
-            ));
+            return Err(format!("at most {MAX_PLAN_SCHRITTE} steps allowed"));
         }
 
         let mut schritte = Vec::with_capacity(rohe_schritte.len());
         for (idx, eintrag) in rohe_schritte.iter().enumerate() {
             let Some(obj) = eintrag.as_object() else {
-                return Err(format!("steps[{idx}] muss ein JSON-Objekt sein"));
+                return Err(format!("steps[{idx}] must be a JSON object"));
             };
             let titel = obj
                 .get("title")
@@ -109,11 +107,11 @@ impl Arbeitsplan {
                 .map(str::trim)
                 .unwrap_or("");
             if titel.is_empty() {
-                return Err(format!("steps[{idx}].title darf nicht leer sein"));
+                return Err(format!("steps[{idx}].title must not be empty"));
             }
             if titel.chars().count() > MAX_PLAN_TITEL_ZEICHEN {
                 return Err(format!(
-                    "steps[{idx}].title ueberschreitet {MAX_PLAN_TITEL_ZEICHEN} Zeichen"
+                    "steps[{idx}].title exceeds {MAX_PLAN_TITEL_ZEICHEN} characters"
                 ));
             }
             let status = obj
@@ -123,7 +121,7 @@ impl Arbeitsplan {
                 .unwrap_or("");
             if !ERLAUBTE_PLAN_STATI.contains(&status) {
                 return Err(format!(
-                    "steps[{idx}].status '{status}' ungueltig (erlaubt: pending, in_progress, done, blocked)"
+                    "steps[{idx}].status '{status}' is invalid (allowed: pending, in_progress, done, blocked)"
                 ));
             }
             schritte.push(PlanSchritt {
@@ -144,7 +142,7 @@ impl Arbeitsplan {
 
         let erledigt = self.schritte.iter().filter(|s| s.status == "done").count();
         let gesamt = self.schritte.len();
-        let mut ausgabe = format!("Plan aktualisiert ({erledigt}/{gesamt} erledigt):");
+        let mut ausgabe = format!("Plan updated ({erledigt}/{gesamt} done):");
         for (idx, s) in self.schritte.iter().enumerate() {
             ausgabe.push_str(&format!("\n{}. [{}] {}", idx + 1, s.status, s.titel));
         }
@@ -161,7 +159,7 @@ impl Arbeitsplan {
         }
         let erledigt = self.schritte.iter().filter(|s| s.status == "done").count();
         let gesamt = self.schritte.len();
-        let mut zeilen = vec![format!("Arbeitsplan ({erledigt}/{gesamt} erledigt):")];
+        let mut zeilen = vec![format!("Plan ({erledigt}/{gesamt} done):")];
         for (idx, s) in self.schritte.iter().enumerate() {
             zeilen.push(format!("{}. [{}] {}", idx + 1, s.status, s.titel));
         }
@@ -265,13 +263,13 @@ pub fn kuerze_alte_werkzeugausgaben(nachrichten: &mut [Value], kontext_fenster: 
             continue;
         };
         if inhalt.len() <= PRUNE_BYTE_SCHWELLE
-            || inhalt.contains("[... gekürzt durch Kontext-Hygiene:")
+            || inhalt.contains("[... truncated by context hygiene:")
         {
             continue;
         }
         let vorschau = kuerze_zeichen(inhalt, PRUNE_VORSCHAU_ZEICHEN);
         let neu = format!(
-            "{vorschau}\n[... gekürzt durch Kontext-Hygiene: ursprünglich {} Bytes; bei Bedarf erneut laden]",
+            "{vorschau}\n[... truncated by context hygiene: originally {} bytes; reload if needed]",
             inhalt.len()
         );
         if let Some(obj) = m.as_object_mut() {
@@ -374,7 +372,7 @@ fn kuerze_alle_werkzeugausgaben_hart(nachrichten: &mut [Value]) -> bool {
         }
         let vorschau = kuerze_zeichen(inhalt, PRUNE_VORSCHAU_ZEICHEN);
         let neu = format!(
-            "{vorschau}\n[... hart gekürzt bei ContextLength: ursprünglich {} Bytes]",
+            "{vorschau}\n[... hard-truncated on ContextLength: originally {} bytes]",
             inhalt.len()
         );
         if let Some(obj) = m.as_object_mut() {
@@ -416,8 +414,8 @@ fn baue_handoff_text(
     );
 
     let auftrag_kurz = kuerze_zeichen(urspruenglicher_auftrag.trim(), 1200);
-    let mut teile = vec![format!("{HANDOFF_KOPF} nach Runde {runde}]")];
-    teile.push(format!("Ursprünglicher Auftrag:\n{auftrag_kurz}"));
+    let mut teile = vec![format!("{HANDOFF_KOPF} after turn {runde}]")];
+    teile.push(format!("Original task:\n{auftrag_kurz}"));
 
     if let Some(plan_text) = plan.formatiert() {
         teile.push(plan_text);
@@ -427,7 +425,7 @@ fn baue_handoff_text(
             .into_iter()
             .collect::<Vec<_>>()
             .join(", ");
-        teile.push(format!("Geänderte Dateien: {liste}"));
+        teile.push(format!("Modified files: {liste}"));
     }
     if !gelesene_dateien.is_empty() {
         let liste = gelesene_dateien
@@ -435,16 +433,16 @@ fn baue_handoff_text(
             .take(12)
             .collect::<Vec<_>>()
             .join(", ");
-        teile.push(format!("Bereits gelesene Dateien: {liste}"));
+        teile.push(format!("Previously read files: {liste}"));
     }
     if !letzte_aktionen.is_empty() {
         let ab = letzte_aktionen.len().saturating_sub(5);
         teile.push(format!(
-            "Wichtige letzte Befehle/Fehler:\n{}",
+            "Key recent commands/errors:\n{}",
             letzte_aktionen[ab..].join("\n")
         ));
     }
-    teile.push("Setze die Arbeit anhand des aktuellen Zustands zielgerichtet fort.".to_owned());
+    teile.push("Continue working purposefully from the current state.".to_owned());
     teile.join("\n\n")
 }
 
@@ -534,7 +532,7 @@ fn werte_tool_ergebnisse_aus(
 
 fn uebernehme_vorige_handoff_dateien(text: &str, ziel: &mut BTreeSet<String>) {
     for zeile in text.lines() {
-        if let Some(rest) = zeile.strip_prefix("Geänderte Dateien:") {
+        if let Some(rest) = zeile.strip_prefix("Modified files:") {
             for pfad in rest.split(',') {
                 let sauber = pfad.trim();
                 if !sauber.is_empty() {
@@ -600,7 +598,7 @@ impl FestfahrWaechter {
             self.letzter_fehler_schluessel = None;
             self.aufeinanderfolgende_fehler_runden = 0;
             return Some(
-                "[HARNESS-HINWEIS: Wiederholter identischer Fehlschlag erkannt. Wiederhole denselben Aufruf nicht unverändert: prüfe die genauen Zeilen mit read_file(line_numbers=true) oder find_files, ändere den Ansatz oder nutze update_plan zum Umplanen.]".to_owned(),
+                "[HARNESS NOTE: Repeated identical failure detected. Do not retry the same call unchanged: inspect exact lines with read_file(line_numbers=true) or find_files, change your approach, or use update_plan to re-plan.]".to_owned(),
             );
         }
         if self.aufeinanderfolgende_fehler_runden >= 3 {
@@ -608,7 +606,7 @@ impl FestfahrWaechter {
             self.identische_fehler_serie = 0;
             self.letzter_fehler_schluessel = None;
             return Some(
-                "[HARNESS-HINWEIS: Drei aufeinanderfolgende Runden sind vollständig fehlgeschlagen. Halte inne, lies die Fehlermeldungen und relevanten Dateien präzise nach, bevor du den nächsten Schritt ausführst.]".to_owned(),
+                "[HARNESS NOTE: Three consecutive turns failed completely. Pause and carefully re-read the error messages and relevant files before taking the next step.]".to_owned(),
             );
         }
         None
@@ -720,7 +718,7 @@ impl SpillSpeicher {
     fn stelle_ordner_sicher(&self) -> Result<(), String> {
         if let Ok(meta) = fs::symlink_metadata(&self.ordner) {
             if meta.file_type().is_symlink() || !meta.is_dir() {
-                return Err("Spill-Ordner ist kein reguläres Verzeichnis".to_owned());
+                return Err("Spill directory is not a regular directory".to_owned());
             }
             #[cfg(unix)]
             let _ = fs::set_permissions(&self.ordner, fs::Permissions::from_mode(0o700));
@@ -732,10 +730,10 @@ impl SpillSpeicher {
         builder.mode(0o700);
         builder
             .create(&self.ordner)
-            .map_err(|f| format!("Spill-Ordner nicht anlegbar: {f}"))?;
+            .map_err(|f| format!("Cannot create spill directory: {f}"))?;
         #[cfg(unix)]
         fs::set_permissions(&self.ordner, fs::Permissions::from_mode(0o700))
-            .map_err(|f| format!("Spill-Ordner-Rechte nicht setzbar: {f}"))?;
+            .map_err(|f| format!("Cannot set spill directory permissions: {f}"))?;
         Ok(())
     }
 
@@ -743,7 +741,7 @@ impl SpillSpeicher {
         self.stelle_ordner_sicher()?;
         let ziel = self.ordner.join(dateiname);
         kalnor_security::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
-            .map_err(|fehler| format!("Spill-Datei nicht schreibbar: {fehler}"))?;
+            .map_err(|fehler| format!("Cannot write spill file: {fehler}"))?;
         Ok(ziel)
     }
 }
@@ -811,7 +809,7 @@ fn baue_spill_summary(
         }
     };
     abschnitte.push(format!(
-        "[Kompakte Ausgabe fuer {werkzeug_name} ({kopf_exit}) | gesamt: {gesamt_zeilen} Zeilen, {gesamt_bytes} Bytes]"
+        "[Compact output for {werkzeug_name} ({kopf_exit}) | total: {gesamt_zeilen} lines, {gesamt_bytes} bytes]"
     ));
 
     let kopf_ende = gesamt_zeilen.min(SPILL_KOPF_ZEILEN);
@@ -848,7 +846,7 @@ fn baue_spill_summary(
         }
         if !fehler_zeilen.is_empty() {
             abschnitte.push(format!(
-                "--- Erkannte Fehlerzeilen ({}) ---\n{}",
+                "--- Detected error lines ({}) ---\n{}",
                 fehler_zeilen.len(),
                 fehler_zeilen.join("\n")
             ));
@@ -875,12 +873,12 @@ fn baue_spill_summary(
 
     if let Some(pfad) = pfad {
         abschnitte.push(format!(
-            "[Vollständige Ausgabe ({gesamt_zeilen} Zeilen, {gesamt_bytes} Bytes) gespeichert unter: {pfad}]\n\
-             [Zum gezielten Nachlesen: read_file(path=\"{pfad}\", offset=0, limit=250)]"
+            "[Full output ({gesamt_zeilen} lines, {gesamt_bytes} bytes) saved to: {pfad}]\n\
+             [Read specific sections with: read_file(path=\"{pfad}\", offset=0, limit=250)]"
         ));
     } else {
         abschnitte.push(format!(
-            "[Hinweis: Auslagerung auf Platte fehlgeschlagen; {gesamt_zeilen} Zeilen / {gesamt_bytes} Bytes gekürzt]"
+            "[Note: spilling to disk failed; truncated {gesamt_zeilen} lines / {gesamt_bytes} bytes]"
         ));
     }
 
@@ -893,22 +891,21 @@ fn lese_spill_datei_bereich(
     limit: Option<u64>,
     line_numbers: Option<bool>,
 ) -> Result<String, String> {
-    let meta =
-        fs::symlink_metadata(pfad).map_err(|f| format!("Ausgelagerte Datei nicht lesbar: {f}"))?;
+    let meta = fs::symlink_metadata(pfad).map_err(|f| format!("Cannot read spilled file: {f}"))?;
     if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err("Ausgelagerte Datei ist keine reguläre Datei".to_owned());
+        return Err("Spilled file is not a regular file".to_owned());
     }
-    let daten = fs::read(pfad).map_err(|f| format!("Ausgelagerte Datei nicht lesbar: {f}"))?;
+    let daten = fs::read(pfad).map_err(|f| format!("Cannot read spilled file: {f}"))?;
     let text = String::from_utf8_lossy(&daten);
     let offset =
-        usize::try_from(offset.unwrap_or(0)).map_err(|_| "offset ist zu groß".to_owned())?;
+        usize::try_from(offset.unwrap_or(0)).map_err(|_| "offset is too large".to_owned())?;
     let (limit_u64, automatisch_begrenzt) = match limit {
-        Some(0) => return Err("limit muss mindestens 1 sein".to_owned()),
+        Some(0) => return Err("limit must be at least 1".to_owned()),
         Some(l) if l > MAX_LESE_ZEILEN => (MAX_LESE_ZEILEN, true),
         Some(l) => (l, false),
         None => (STANDARD_LESE_ZEILEN, true),
     };
-    let limit = usize::try_from(limit_u64).map_err(|_| "limit ist zu groß".to_owned())?;
+    let limit = usize::try_from(limit_u64).map_err(|_| "limit is too large".to_owned())?;
     let mit_zeilennummern = line_numbers.unwrap_or(false);
     let mut gesamt = 0_usize;
     let mut gelesen = 0_usize;
@@ -934,7 +931,7 @@ fn lese_spill_datei_bereich(
     if (automatisch_begrenzt || byte_begrenzt) && ende < gesamt {
         let start = offset.saturating_add(1);
         auszug.push_str(&format!(
-            "\n[... Zeilen {start}..{ende} von {gesamt} angezeigt; nutze offset={ende} und limit fuer weitere Abschnitte]"
+            "\n[... showing lines {start}..{ende} of {gesamt}; use offset={ende} and limit for more]"
         ));
     }
     Ok(auszug)
@@ -989,14 +986,10 @@ mod tests {
                 "notes": "Tests laufen"
             }))
             .unwrap();
-        assert!(ausgabe.contains("1/2 erledigt"), "{ausgabe}");
+        assert!(ausgabe.contains("1/2 done"), "{ausgabe}");
         assert!(ausgabe.contains("[done] Analysieren"), "{ausgabe}");
         assert!(ausgabe.contains("Notizen: Tests laufen"), "{ausgabe}");
-        assert!(
-            plan.formatiert()
-                .unwrap()
-                .contains("Arbeitsplan (1/2 erledigt)")
-        );
+        assert!(plan.formatiert().unwrap().contains("Plan (1/2 done)"));
     }
 
     fn runde_msgs(id: usize, tool_name: &str, path: &str, tool_text: &str) -> (Value, Value) {
@@ -1045,7 +1038,7 @@ mod tests {
             msgs[3]["content"]
                 .as_str()
                 .unwrap()
-                .contains("gekürzt durch Kontext-Hygiene")
+                .contains("truncated by context hygiene")
         );
         // Letzte 4 Runden bleiben voll erhalten.
         assert_eq!(msgs[7]["content"].as_str().unwrap().len(), 3000);
@@ -1102,15 +1095,12 @@ mod tests {
         assert_eq!(msgs[0]["content"], "Sys");
         let handoff = msgs[1]["content"].as_str().unwrap();
         assert!(
-            handoff.contains("[KONTEXT-HANDOFF nach Runde 4]"),
+            handoff.contains("[CONTEXT-HANDOFF after turn 4]"),
             "{handoff}"
         );
         assert!(handoff.contains("Baue Feature"), "{handoff}");
         assert!(handoff.contains("[done] Umsetzen"), "{handoff}");
-        assert!(
-            handoff.contains("Geänderte Dateien: src/lib.rs"),
-            "{handoff}"
-        );
+        assert!(handoff.contains("Modified files: src/lib.rs"), "{handoff}");
         // Nach behaltenen Runden (jetzt Indizes 2..6): Runde 2 & 3 sind geblieben.
         assert_eq!(msgs.len(), 6);
     }
@@ -1127,7 +1117,7 @@ mod tests {
         let h = w
             .runde_auswerten(&[("replace_file", &a2, Some("old kommt nicht vor"))])
             .expect("2x identischer Fehlschlag");
-        assert!(h.contains("[HARNESS-HINWEIS:"), "{h}");
+        assert!(h.contains("[HARNESS NOTE:"), "{h}");
 
         // Unterschiedliche Fehler in 3 reinen Fehlerrunden hintereinander.
         for i in 1..=2 {
@@ -1140,7 +1130,7 @@ mod tests {
         let h3 = w
             .runde_auswerten(&[("execute_command", &json!({"i": 3}), Some("err 3"))])
             .expect("3 reine Fehlerrunden");
-        assert!(h3.contains("Drei aufeinanderfolgende Runden"), "{h3}");
+        assert!(h3.contains("Three consecutive turns"), "{h3}");
 
         // Erfolg setzt alles zurueck.
         assert!(w.runde_auswerten(&[("read_file", &a1, None)]).is_none());

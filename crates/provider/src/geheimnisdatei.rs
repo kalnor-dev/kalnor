@@ -9,7 +9,7 @@
 use std::path::Path;
 
 /// Ergebnistext fuer eine gesperrte Datei.
-pub const GESPERRT_TEXT: &str = "gesperrt (Geheimnisdatei), Freigabe mit --allow-secret-files";
+pub const GESPERRT_TEXT: &str = "blocked (secret file), allow with --allow-secret-files";
 
 const SCHLUESSEL_ENDUNGEN: [&str; 9] = [
     "pem", "key", "p12", "pfx", "jks", "keystore", "tfvars", "tfstate", "env",

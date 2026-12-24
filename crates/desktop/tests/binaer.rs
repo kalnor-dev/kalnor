@@ -29,7 +29,7 @@ fn ohne_konfig_oder_mit_false_startet_der_server_nicht() {
     ] {
         let out = befehl(d.path(), k).stdin(Stdio::null()).output().unwrap();
         assert_eq!(out.status.code(), Some(2), "{k:?}");
-        assert!(String::from_utf8_lossy(&out.stderr).contains("desktop_bedienen ist aus"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("desktop_bedienen is disabled"));
     }
 }
 
@@ -85,7 +85,7 @@ fn eingeschaltet_spricht_mcp_und_lehnt_ohne_sitzung_ab() {
         r["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("keine Sitzung")
+            .contains("No active session")
     );
     // Start einer Nicht-Allowlist-App: abgelehnt, bevor das Portal angefragt wird
     let r = frage(
@@ -95,7 +95,7 @@ fn eingeschaltet_spricht_mcp_und_lehnt_ohne_sitzung_ab() {
         r["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("Allowlist")
+            .contains("allowlist")
     );
     drop(ein);
     assert!(kind.wait().unwrap().success());
@@ -142,7 +142,7 @@ fn vorgabe_aus_der_umgebung_bindet_die_app_und_ist_fail_closed() {
             r["result"]["content"][0]["text"]
                 .as_str()
                 .unwrap()
-                .contains("nur 'org.kde.kcalc'")
+                .contains("only control 'org.kde.kcalc'")
         );
     }
     drop(ein);
@@ -168,9 +168,14 @@ fn pixel_modus_startet_unter_windows_keine_sitzung() {
             1,
             "desktop_start",
             json!({"app_id":"probe.exe","modus":"pixel"}),
-            "Pixel-Modus",
+            "Pixel mode",
         ),
-        (2, "desktop_click", json!({"x":1,"y":1}), "keine Sitzung"),
+        (
+            2,
+            "desktop_click",
+            json!({"x":1,"y":1}),
+            "No active session",
+        ),
     ] {
         writeln!(
             ein,

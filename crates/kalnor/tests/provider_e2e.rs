@@ -633,10 +633,7 @@ fn env_datei_ist_fuer_read_file_gesperrt_und_mit_flag_frei() {
     }
     let (an_modell, fehler) = lauf_mit_env_lesen(false);
     assert!(fehler, "{an_modell}");
-    assert!(
-        an_modell.contains("gesperrt (Geheimnisdatei)"),
-        "{an_modell}"
-    );
+    assert!(an_modell.contains("blocked (secret file)"), "{an_modell}");
     assert!(
         !an_modell.contains("geheimer-projektinhalt-42"),
         "{an_modell}"
@@ -2306,7 +2303,7 @@ fn resume_mit_unbekannter_session_scheitert() {
     );
     let stderr = String::from_utf8_lossy(&ausgang.stderr).into_owned();
     assert_ne!(ausgang.status.code(), Some(0), "stderr: {stderr}");
-    assert!(stderr.contains("unbekannt"), "stderr: {stderr}");
+    assert!(stderr.contains("unknown"), "stderr: {stderr}");
 }
 
 #[test]
@@ -2828,7 +2825,7 @@ fn grosse_ausgabe_auf_stdout_und_stderr_wird_gekuerzt_statt_zu_haengen() {
         "kein Fristablauf: {ausgabe:.120}"
     );
     assert!(
-        ausgabe.contains("Vollständige Ausgabe") && ausgabe.contains("read_file"),
+        ausgabe.contains("Full output") && ausgabe.contains("read_file"),
         "grosse Shell-Ausgabe wird auf Platte ausgelagert: {ausgabe}"
     );
     assert!(ausgabe.contains("ENDE"), "Ende fehlt: {ausgabe}");
@@ -3367,7 +3364,7 @@ fn resume_funktioniert_nach_abbruch_waehrend_ein_befehl_laeuft() {
         abgeschlossen["content"]
             .as_str()
             .unwrap_or_default()
-            .contains("abgebrochen"),
+            .contains("aborted"),
         "{abgeschlossen}"
     );
 
@@ -3468,7 +3465,7 @@ fn oben_ueber_der_grenze_nach_einem_befehl_beendet_den_lauf_mit_fehler() {
     };
     assert_eq!(ergebnis.beendet.status, LaufEndStatus::Error);
     assert!(
-        detail_text(&ergebnis).contains("zu groß"),
+        detail_text(&ergebnis).contains("exceeded size limit"),
         "{}",
         detail_text(&ergebnis)
     );
@@ -3496,7 +3493,7 @@ fn oben_ueber_der_grenze_nach_einem_schreibwerkzeug_beendet_den_lauf_mit_fehler(
     };
     assert_eq!(ergebnis.beendet.status, LaufEndStatus::Error);
     assert!(
-        detail_text(&ergebnis).contains("zu groß"),
+        detail_text(&ergebnis).contains("exceeded size limit"),
         "{}",
         detail_text(&ergebnis)
     );
@@ -3516,7 +3513,7 @@ fn oben_grenze_greift_auch_waehrend_ein_befehl_noch_laeuft() {
     };
     assert_eq!(ergebnis.beendet.status, LaufEndStatus::Error);
     assert!(
-        detail_text(&ergebnis).contains("zu groß"),
+        detail_text(&ergebnis).contains("exceeded size limit"),
         "{}",
         detail_text(&ergebnis)
     );

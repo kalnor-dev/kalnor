@@ -159,7 +159,7 @@ pub fn einzelbild(fd: OwnedFd, node: u32, frist: Duration) -> Ergebnis<Frame> {
             let groesse = d.format.size();
             let (b, h) = (groesse.width as usize, groesse.height as usize);
             let Some(px) = pixel_aus(d.format.format()) else {
-                *erg_proc.borrow_mut() = Some(Err(fehler("Pixelformat nicht unterstuetzt")));
+                *erg_proc.borrow_mut() = Some(Err(fehler("Unsupported pixel format")));
                 fertig_proc.set(true);
                 ml_proc.quit();
                 return;
@@ -185,7 +185,7 @@ pub fn einzelbild(fd: OwnedFd, node: u32, frist: Duration) -> Ergebnis<Frame> {
         .map_err(pw_fehler)?;
 
     let bytes = baue_format_pod()?;
-    let mut params = [spa::pod::Pod::from_bytes(&bytes).ok_or_else(|| fehler("Pod ungueltig"))?];
+    let mut params = [spa::pod::Pod::from_bytes(&bytes).ok_or_else(|| fehler("Invalid pod"))?];
 
     stream
         .connect(
@@ -205,5 +205,5 @@ pub fn einzelbild(fd: OwnedFd, node: u32, frist: Duration) -> Ergebnis<Frame> {
     mainloop.run();
     let _ = stream.disconnect();
     let r = ergebnis.borrow_mut().take();
-    r.unwrap_or_else(|| Err(fehler("kein Bild innerhalb der Frist")))
+    r.unwrap_or_else(|| Err(fehler("No frame received before timeout")))
 }

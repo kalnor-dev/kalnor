@@ -86,12 +86,12 @@ pub enum FreigabeFehler {
 impl std::fmt::Display for FreigabeFehler {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::UngueltigeId => f.write_str("ungültige Freigabe-ID"),
-            Self::UngueltigerEntscheider => f.write_str("ungültiger Entscheider"),
-            Self::Unbekannt => f.write_str("keine offene Freigabe mit dieser ID"),
-            Self::SchonEntschieden => f.write_str("Freigabe wurde bereits entschieden"),
-            Self::Abgelaufen => f.write_str("Frist der Freigabe ist abgelaufen"),
-            Self::Io(text) => write!(f, "Freigabe-Datei: {text}"),
+            Self::UngueltigeId => f.write_str("Invalid approval ID"),
+            Self::UngueltigerEntscheider => f.write_str("Invalid approver"),
+            Self::Unbekannt => f.write_str("No pending approval with this ID"),
+            Self::SchonEntschieden => f.write_str("Approval has already been decided"),
+            Self::Abgelaufen => f.write_str("Approval deadline has expired"),
+            Self::Io(text) => write!(f, "Approval file: {text}"),
         }
     }
 }

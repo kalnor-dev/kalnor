@@ -31,16 +31,16 @@ async fn main() -> ExitCode {
         match a.as_str() {
             "--config" => match args.next() {
                 Some(p) => cfg_arg = Some(PathBuf::from(p)),
-                None => return fehler_ende("--config braucht einen Pfad"),
+                None => return fehler_ende("--config requires a path"),
             },
-            _ => return fehler_ende(&format!("unbekanntes Argument '{a}'")),
+            _ => return fehler_ende(&format!("Unknown argument '{a}'")),
         }
     }
     let Some(pfad) = konfig_pfad(cfg_arg) else {
         return fehler_ende("Konfigurationspfad unbestimmbar (HOME/KALNOR_CONFIG)");
     };
     let Some(notaus) = notaus_standard() else {
-        return fehler_ende("XDG_RUNTIME_DIR / LOCALAPPDATA / TMPDIR fehlt");
+        return fehler_ende("XDG_RUNTIME_DIR / LOCALAPPDATA / TMPDIR missing");
     };
     let konfig = match Konfig::laden(&pfad, notaus) {
         Ok(k) => k,
@@ -61,6 +61,6 @@ async fn main() -> ExitCode {
     };
     match laufen(Server::neu(sitzung), signal).await {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => fehler_ende(&format!("E/A-Fehler: {e}")),
+        Err(e) => fehler_ende(&format!("I/O error: {e}")),
     }
 }

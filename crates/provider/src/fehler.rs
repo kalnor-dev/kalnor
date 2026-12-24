@@ -113,36 +113,36 @@ impl fmt::Display for ProviderFehler {
                 Some(code) => write!(f, "Provider-HTTP {status} ({code}): {detail}"),
                 None => write!(f, "Provider-HTTP {status}: {detail}"),
             },
-            ProviderFehler::Guthaben => write!(f, "Provider-Guthaben leer"),
+            ProviderFehler::Guthaben => write!(f, "Provider balance exhausted"),
             ProviderFehler::LokalNichtErreichbar => {
                 write!(
                     f,
-                    "Provider-lokal: Dienst nicht erreichbar (läuft der lokale Server?)"
+                    "Local provider: service unreachable (is the local server running?)"
                 )
             }
             ProviderFehler::ModellFehlt(text) => {
-                write!(f, "Provider-lokal: Modell fehlt: {text}")
+                write!(f, "Local provider: model missing: {text}")
             }
             ProviderFehler::NichtLoopback(text) => write!(f, "Provider-lokal: {text}"),
             ProviderFehler::LokalStart(text) => {
-                write!(f, "Provider-lokal: Server-Start fehlgeschlagen ({text})")
+                write!(f, "Local provider: server start failed ({text})")
             }
             ProviderFehler::AusgabeAbgeschnitten => {
-                write!(f, "Provider: Antwort wegen der Ausgabegrenze abgeschnitten")
+                write!(f, "Provider: response truncated due to output token limit")
             }
-            ProviderFehler::MaxRunden => write!(f, "Provider-Maximalrunden erreicht"),
-            ProviderFehler::Zeitueberschritten => write!(f, "Provider-Zeitlimit erreicht"),
+            ProviderFehler::MaxRunden => write!(f, "Provider max turns reached"),
+            ProviderFehler::Zeitueberschritten => write!(f, "Provider timeout reached"),
             ProviderFehler::Abgebrochen => write!(f, "Provider-Lauf abgebrochen"),
             ProviderFehler::Strom(grund) => {
-                write!(f, "Provider-Antwortstrom abgebrochen ({grund})")
+                write!(f, "Provider response stream aborted ({grund})")
             }
             ProviderFehler::Budget(text) => write!(f, "Provider-Kostengrenze: {text}"),
-            ProviderFehler::Werkzeug(text) => write!(f, "Provider-Werkzeug: {text}"),
+            ProviderFehler::Werkzeug(text) => write!(f, "Provider tool: {text}"),
             ProviderFehler::Rohstrom(text) => write!(f, "Provider-Rohstrom: {text}"),
             ProviderFehler::Ledger(text) => write!(f, "Provider-Ledger: {text}"),
             ProviderFehler::Lebenszyklus(text) => write!(f, "Provider-Lebenszyklus: {text}"),
             ProviderFehler::Json(text) => write!(f, "Provider-JSON: {text}"),
-            ProviderFehler::Io(text) => write!(f, "Provider-Dateisystem: {text}"),
+            ProviderFehler::Io(text) => write!(f, "Provider filesystem: {text}"),
         }
     }
 }

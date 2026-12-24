@@ -203,7 +203,7 @@ async fn start_verlangt_allowlist_und_beachtet_sperrliste() {
     for id in ["firefox", "Kalnor", "kwalletd6", "pinentry-qt"] {
         let e = s.start(id, Instant::now()).await.err().unwrap().to_string();
         assert!(
-            e.contains("gesperrt") || e.contains("Allowlist"),
+            e.contains("blocked") || e.contains("Allowlist"),
             "{id}: {e}"
         );
     }
@@ -259,7 +259,7 @@ async fn eingabe_nur_bei_aktivem_freigegebenem_fenster() {
         a.s.scroll(5.0, 5.0, 0, 3, a.t0).await,
     ] {
         let e = r.expect_err("muss scheitern").to_string();
-        assert!(e.contains("nicht nach vorn geholt"), "{e}");
+        assert!(e.contains("Could not bring window to front"), "{e}");
     }
     assert!(
         a.s.laeuft(),
@@ -290,7 +290,7 @@ async fn gesperrtes_aktives_fenster_verwirft_eingabe() {
         ),
     ];
     let e = a.s.text("passwort", a.t0).await.err().unwrap().to_string();
-    assert!(e.contains("nicht nach vorn geholt"), "{e}");
+    assert!(e.contains("Could not bring window to front"), "{e}");
     // kein aktives Fenster
     a.m.0.lock().unwrap().fenster = vec![fenster("org.kde.kcalc", "Rechner", false)];
     assert!(a.s.key("Return", a.t0).await.is_err());
@@ -343,7 +343,7 @@ async fn fokuswechsel_waehrend_der_eingabe_beendet_die_sitzung() {
             .err()
             .unwrap()
             .to_string();
-    assert!(e.contains("Sitzung beendet"), "{e}");
+    assert!(e.contains("session ended"), "{e}");
     assert!(!a.s.laeuft());
     assert!(a.m.log().contains(&"ende".to_owned()));
 }
@@ -363,7 +363,7 @@ async fn zeitlimit_und_leerlauf_beenden_die_sitzung() {
     }
     jetzt += Duration::from_secs(51); // 601 s gesamt
     let e = a.s.window_info(jetzt).await.err().unwrap().to_string();
-    assert!(e.contains("Zeitlimit"), "{e}");
+    assert!(e.contains("Time limit"), "{e}");
     assert!(!a.s.laeuft());
 
     // Leerlauf 60 s
@@ -378,7 +378,7 @@ async fn zeitlimit_und_leerlauf_beenden_die_sitzung() {
             .err()
             .unwrap()
             .to_string();
-    assert!(e.contains("Leerlauf"), "{e}");
+    assert!(e.contains("Idle timeout"), "{e}");
     assert_eq!(b.m.eingaben(), 0);
 
     // tick ohne Aufruf
@@ -573,7 +573,7 @@ async fn monitor_verschobenes_fenster_bricht_ab() {
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("verschoben"), "{e}");
+    assert!(e.contains("moved or resized"), "{e}");
     assert!(!s.laeuft());
     assert_eq!(m.eingaben(), 0);
     // Groesse geaendert, nach Neustart: auch beim Foto
@@ -620,7 +620,7 @@ async fn monitor_fenster_nicht_vollstaendig_auf_dem_monitor_bricht_ab() {
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("nicht vollstaendig"), "{e}");
+    assert!(e.contains("not fully within"), "{e}");
     assert!(!s.laeuft() && m.log().contains(&"ende".to_owned()));
     // liegt auf dem anderen Monitor (links)
     let (mut s, _m, t0) = monitor_aufbau(vec![fg("w1", true, (100.0, 100.0, 400.0, 300.0))], 1);
@@ -643,7 +643,7 @@ async fn monitor_mehrere_fenster_brauchen_ein_aktives() {
         .unwrap()
         .to_string();
     assert!(
-        e.contains("mehrere Fenster") && e.contains("aktivieren"),
+        e.contains("Multiple windows") && e.contains("activate"),
         "{e}"
     );
     assert!(!s.laeuft() && m.log().contains(&"ende".to_owned()));
@@ -715,7 +715,7 @@ async fn aktivierung_scheitert_fehler_ohne_eingabe_sitzung_lebt() {
             .unwrap()
             .to_string();
     assert!(
-        e.contains("nicht nach vorn geholt") && e.contains("Sitzung laeuft weiter"),
+        e.contains("Could not bring window to front") && e.contains("session remains active"),
         "{e}"
     );
     assert!(a.s.laeuft());
@@ -740,7 +740,7 @@ async fn minimiert_beendet_statt_zu_aktivieren() {
         .unwrap()
         .to_string();
     assert!(
-        e.contains("minimiert") && e.contains("Sitzung beendet"),
+        e.contains("minimized") && e.contains("session ended"),
         "{e}"
     );
     assert!(!s.laeuft());
@@ -765,7 +765,7 @@ async fn gesperrtes_gebundenes_fenster_wird_nie_aktiviert() {
             .err()
             .unwrap()
             .to_string();
-    assert!(e.contains("gesperrt"), "{e}");
+    assert!(e.contains("blocked"), "{e}");
     assert!(!a.m.log().iter().any(|l| l.starts_with("aktivieren")));
     assert_eq!(a.m.eingaben(), 0);
 }
@@ -794,7 +794,7 @@ async fn fokuswechsel_waehrend_type_beendet_nach_aktivierung() {
             .unwrap()
             .to_string();
     assert!(
-        e.contains("nicht mehr aktiv") || e.contains("gehoert nicht"),
+        e.contains("no longer active") || e.contains("does not belong"),
         "{e}"
     );
     assert!(!a.s.laeuft());
@@ -836,7 +836,7 @@ async fn modus_sperrliste_startet_jede_nicht_gesperrte_app() {
         "org.kde.kate",
     ] {
         let e = s.start(id, Instant::now()).await.err().unwrap().to_string();
-        assert!(e.contains("gesperrt"), "{id}: {e}");
+        assert!(e.contains("blocked"), "{id}: {e}");
     }
     assert!(
         !m.log().contains(&"start".to_owned()),
@@ -870,17 +870,17 @@ async fn vorgabe_freigeben_hebt_nur_die_vorgabe_auf() {
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("gesperrt") && e.contains("fest"), "{e}");
+    assert!(e.contains("blocked") && e.contains("always blocked"), "{e}");
     let e = s
         .start("firefox", Instant::now())
         .await
         .err()
         .unwrap()
         .to_string();
-    assert!(e.contains("gesperrt"), "{e}");
+    assert!(e.contains("blocked"), "{e}");
     let e = s.start("signal-desktop", Instant::now()).await;
     assert!(
-        e.is_ok() || !e.err().unwrap().to_string().contains("gesperrt"),
+        e.is_ok() || !e.err().unwrap().to_string().contains("blocked"),
         "freigegebene Vorgabe ist nicht mehr gesperrt"
     );
 }

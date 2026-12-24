@@ -261,7 +261,7 @@ async fn baum_zeigt_struktur_und_nie_passwortwerte() {
         "{t}"
     );
     assert!(t.contains("\"wert\":\"42\""), "{t}");
-    assert!(t.contains("nicht vertrauenswuerdig"));
+    assert!(t.contains("untrusted data"));
     assert!(!t.contains("geheim-xyz"), "Passwortwert im Baum: {t}");
     assert!(t.contains("gesperrt"));
     // Audit: nur Hash, nie der Inhalt.
@@ -296,7 +296,7 @@ async fn aktion_drueckt_taste_ueber_standardaktion() {
             .await
             .unwrap_err()
             .to_string();
-    assert!(e.contains("nicht aktiviert"), "{e}");
+    assert!(e.contains("disabled"), "{e}");
 }
 
 #[tokio::test]
@@ -308,13 +308,13 @@ async fn passwortfelder_werden_nie_beschrieben_oder_bedient() {
             .await
             .unwrap_err()
             .to_string();
-    assert!(e.contains("Passwortfeld"), "{e}");
+    assert!(e.contains("Password field"), "{e}");
     let e =
         a.s.aktion(&id(4), None, a.t0)
             .await
             .unwrap_err()
             .to_string();
-    assert!(e.contains("Passwortfeld"), "{e}");
+    assert!(e.contains("Password field"), "{e}");
     assert!(a.s.wert_setzen(&id(4), 1.0, a.t0).await.is_err());
     assert_eq!(
         a.m.log().len(),
@@ -328,7 +328,7 @@ async fn eingebettete_terminals_werden_nie_gelesen_oder_bedient() {
     let mut a = laufend(None).await;
     let t = text(a.s.baum(None, None, a.t0).await.unwrap());
     assert!(!t.contains("secret-term-output"), "Terminal im Baum: {t}");
-    assert!(t.contains("Terminal: nie gelesen oder beschrieben"), "{t}");
+    assert!(t.contains("Terminal: never read or written"), "{t}");
     let vorher = a.m.log().len();
     let e =
         a.s.text_setzen(&id(8), "rm -rf /", a.t0)
@@ -449,7 +449,7 @@ async fn vorgabe_bindet_an_eine_app_und_ein_ende() {
                 .await
                 .unwrap_err()
                 .to_string();
-        assert!(e.contains("nur 'org.kde.kcalc'"), "{e}");
+        assert!(e.contains("only control 'org.kde.kcalc'"), "{e}");
     }
     assert!(a.m.log().is_empty(), "{:?}", a.m.log());
     // richtige App (andere Schreibweise): ok
@@ -471,7 +471,7 @@ async fn vorgabe_bindet_an_eine_app_und_ein_ende() {
             .await
             .unwrap_err()
             .to_string();
-    assert!(e.contains("abgelaufen"), "{e}");
+    assert!(e.contains("expired"), "{e}");
     assert!(b.s.baum(None, None, b.t0).await.is_ok());
 }
 
@@ -486,7 +486,7 @@ async fn ende_der_auftragsfreigabe_beendet_laufende_sitzung() {
     assert!(a.s.baum(None, None, a.t0).await.is_ok());
     tokio::time::sleep(Duration::from_millis(250)).await;
     let e = a.s.baum(None, None, a.t0).await.unwrap_err().to_string();
-    assert!(e.contains("abgelaufen"), "{e}");
+    assert!(e.contains("expired"), "{e}");
     assert!(!a.s.laeuft());
     assert!(a.m.log().contains(&"ende".to_owned()));
 }
@@ -525,7 +525,7 @@ async fn modi_sind_getrennt() {
         a.s.scroll(1.0, 1.0, 0, 1, a.t0).await.err(),
     ] {
         let e = e.expect("Pixel-Werkzeug im Hintergrund-Modus").to_string();
-        assert!(e.contains("Pixel-Modus"), "{e}");
+        assert!(e.contains("pixel mode"), "{e}");
     }
     assert!(!a.m.log().iter().any(|l| l == "eingabe" || l == "bild"));
     // window_info zeigt den Modus

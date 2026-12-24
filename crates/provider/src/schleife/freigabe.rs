@@ -26,17 +26,17 @@ pub(super) fn freigabe_text(
     let server = freigabe::json_zeile(server)?;
     let tool = freigabe::json_zeile(tool)?;
     let kopf = format!(
-        "approval: {run_id} {approval_id} {server} {tool}\nFreigabe nötig: {server} / {tool}"
+        "approval: {run_id} {approval_id} {server} {tool}\nApproval required: {server} / {tool}"
     );
     let befehl = format!("kalnor approve {run_id} {approval_id} --allow|--deny");
     match argumente {
         Some(wert) => {
             let json = freigabe::json_zeile(wert)?;
             Ok(format!(
-                "{kopf}\nArgumente: {json}\nErlauben? [j/N] (oder: {befehl})"
+                "{kopf}\nArguments: {json}\nAllow? [y/N] (or: {befehl})"
             ))
         }
-        None => Ok(format!("{kopf}; entscheiden mit: {befehl}")),
+        None => Ok(format!("{kopf}; decide with: {befehl}")),
     }
 }
 

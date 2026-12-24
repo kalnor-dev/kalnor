@@ -76,7 +76,7 @@ pub fn auswerten(text: &str, tools: &Value) -> Textaufrufe {
         // Nur verwaiste Marker, aber echter Text davor: eine normale Antwort mit Zierrat.
         Ok((_, text)) if !text.is_empty() => Textaufrufe::Keine,
         Ok(_) => Textaufrufe::Unbrauchbar {
-            grund: "nur Markup, kein Aufruf".to_owned(),
+            grund: "markup only, no tool call".to_owned(),
         },
         Err(grund) => Textaufrufe::Unbrauchbar { grund },
     }
@@ -108,7 +108,7 @@ fn auswerten_innen(text: &str, tools: &Value) -> Result<(Vec<GeretteterAufruf>, 
                     rest = "";
                     continue;
                 }
-                return Err("`<tool_call>` ohne Schliesser".to_owned());
+                return Err("`<tool_call>` without closing tag".to_owned());
             };
             let innen = innen_start[..ende].trim();
             if innen.starts_with('{') {
@@ -116,11 +116,11 @@ fn auswerten_innen(text: &str, tools: &Value) -> Result<(Vec<GeretteterAufruf>, 
             } else if innen.starts_with(OEFFNER_FUNKTION) {
                 let (aufruf, nach) = qwen(innen, tools)?;
                 if !nach.trim().is_empty() {
-                    return Err("Text nach `</function>` im `<tool_call>`".to_owned());
+                    return Err("text after `</function>` inside `<tool_call>`".to_owned());
                 }
                 aufrufe.push(aufruf);
             } else {
-                return Err("`<tool_call>` mit unbekanntem Inhalt".to_owned());
+                return Err("`<tool_call>` with unrecognized content".to_owned());
             }
             rest = &innen_start[ende + SCHLIESSER_TOOL.len()..];
         } else {
@@ -135,12 +135,12 @@ fn auswerten_innen(text: &str, tools: &Value) -> Result<(Vec<GeretteterAufruf>, 
 /// Liest `<function=NAME> ... </function>` am Anfang von `ab`; liefert den Rest dahinter.
 fn qwen<'a>(ab: &'a str, tools: &Value) -> Result<(GeretteterAufruf, &'a str), String> {
     let nach_marke = &ab[OEFFNER_FUNKTION.len()..];
-    let name_ende = nach_marke.find('>').ok_or("`<function=` ohne `>`")?;
+    let name_ende = nach_marke.find('>').ok_or("`<function=` without `>`")?;
     let name = nach_marke[..name_ende].trim().to_owned();
     let body_start = &nach_marke[name_ende + 1..];
     let ende = body_start
         .find(SCHLIESSER_FUNKTION)
-        .ok_or("`<function=` ohne `</function>`")?;
+        .ok_or("`<function=` without `</function>`")?;
     let mut body = &body_start[..ende];
     let mut roh = Vec::new();
     loop {
@@ -151,12 +151,12 @@ fn qwen<'a>(ab: &'a str, tools: &Value) -> Result<(GeretteterAufruf, &'a str), S
         let nach = body
             .strip_prefix(OEFFNER_PARAMETER)
             .ok_or("unerwarteter Text im `<function>`")?;
-        let schluessel_ende = nach.find('>').ok_or("`<parameter=` ohne `>`")?;
+        let schluessel_ende = nach.find('>').ok_or("`<parameter=` without `>`")?;
         let schluessel = nach[..schluessel_ende].trim().to_owned();
         let wert_start = &nach[schluessel_ende + 1..];
         let wert_ende = wert_start
             .find(SCHLIESSER_PARAMETER)
-            .ok_or("`<parameter=` ohne `</parameter>`")?;
+            .ok_or("`<parameter=` without `</parameter>`")?;
         // Qwen setzt je einen Zeilenumbruch vor und nach den Wert; sonst bleibt er wortgleich.
         let wert = &wert_start[..wert_ende];
         let wert = wert.strip_prefix('\n').unwrap_or(wert);
@@ -173,23 +173,22 @@ fn qwen<'a>(ab: &'a str, tools: &Value) -> Result<(GeretteterAufruf, &'a str), S
 
 /// Liest `{"name": ..., "arguments": {...}}`.
 fn hermes(innen: &str, tools: &Value) -> Result<GeretteterAufruf, String> {
-    let wert: Value =
-        serde_json::from_str(innen).map_err(|_| "ungueltiges JSON im `<tool_call>`")?;
-    let objekt = wert.as_object().ok_or("`<tool_call>` ist kein Objekt")?;
+    let wert: Value = serde_json::from_str(innen).map_err(|_| "invalid JSON in `<tool_call>`")?;
+    let objekt = wert.as_object().ok_or("`<tool_call>` is not an object")?;
     let name = objekt
         .get("name")
         .and_then(Value::as_str)
-        .ok_or("`<tool_call>` ohne `name`")?
+        .ok_or("`<tool_call>` missing `name`")?
         .to_owned();
     let argumente = match objekt.get("arguments") {
         Some(Value::Object(karte)) => karte.clone(),
         // Manche Modelle senden die Argumente als JSON-String.
         Some(Value::String(text)) => match serde_json::from_str::<Value>(text) {
             Ok(Value::Object(karte)) => karte,
-            _ => return Err("`arguments` ist kein JSON-Objekt".to_owned()),
+            _ => return Err("`arguments` is not a JSON object".to_owned()),
         },
         None => Map::new(),
-        Some(_) => return Err("`arguments` hat falschen Typ".to_owned()),
+        Some(_) => return Err("`arguments` has wrong type".to_owned()),
     };
     let roh = argumente
         .into_iter()
@@ -213,7 +212,7 @@ fn pruefen(name: &str, roh: Vec<(String, Roh)>, tools: &Value) -> Result<Value, 
         .into_iter()
         .flatten()
         .find(|tool| tool.pointer("/function/name").and_then(Value::as_str) == Some(name))
-        .ok_or_else(|| format!("Werkzeug `{name}` ist nicht angeboten"))?;
+        .ok_or_else(|| format!("tool `{name}` is not available"))?;
     let schema = definition.pointer("/function/parameters");
     let eigenschaften = schema
         .and_then(|s| s.get("properties"))
@@ -221,13 +220,13 @@ fn pruefen(name: &str, roh: Vec<(String, Roh)>, tools: &Value) -> Result<Value, 
     let mut ergebnis = Map::new();
     for (schluessel, wert) in roh {
         if ergebnis.contains_key(&schluessel) {
-            return Err(format!("Parameter `{schluessel}` doppelt"));
+            return Err(format!("duplicate parameter `{schluessel}`"));
         }
         let typ = match eigenschaften {
             Some(eigenschaften) => Some(
                 eigenschaften
                     .get(&schluessel)
-                    .ok_or_else(|| format!("Parameter `{schluessel}` unbekannt in `{name}`"))?
+                    .ok_or_else(|| format!("unknown parameter `{schluessel}` in `{name}`"))?
                     .get("type")
                     .and_then(Value::as_str),
             ),
@@ -245,14 +244,14 @@ fn pruefen(name: &str, roh: Vec<(String, Roh)>, tools: &Value) -> Result<Value, 
         .filter_map(Value::as_str);
     for feld in pflicht {
         if !ergebnis.contains_key(feld) {
-            return Err(format!("Pflichtparameter `{feld}` fehlt in `{name}`"));
+            return Err(format!("required parameter `{feld}` missing in `{name}`"));
         }
     }
     Ok(Value::Object(ergebnis))
 }
 
 fn umwandeln(schluessel: &str, wert: Roh, typ: Option<&str>) -> Result<Value, String> {
-    let falsch = || format!("Parameter `{schluessel}` hat falschen Typ");
+    let falsch = || format!("parameter `{schluessel}` has wrong type");
     match (wert, typ) {
         (Roh::Text(text), None | Some("string")) => Ok(Value::String(text)),
         (Roh::Text(text), Some("integer")) => text

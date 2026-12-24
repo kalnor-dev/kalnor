@@ -97,7 +97,7 @@ fn grenze_senken(ressource: Resource, wert: u64) -> Result<(), ProviderFehler> {
             maximum: niedriger(alt.maximum),
         },
     )
-    .map_err(|fehler| ProviderFehler::Io(format!("Ressourcengrenze nicht setzbar: {fehler}")))
+    .map_err(|fehler| ProviderFehler::Io(format!("Cannot set resource limit: {fehler}")))
 }
 
 /// Haertet das Kind selbst: nicht dumpbar (kein ptrace, keine lesbaren
@@ -105,7 +105,7 @@ fn grenze_senken(ressource: Resource, wert: u64) -> Result<(), ProviderFehler> {
 /// jeder Kindprozess erbt. Scheitert eine Massnahme, startet das Kind nicht.
 fn kind_haerten() -> Result<(), ProviderFehler> {
     rustix::process::set_dumpable_behavior(DumpableBehavior::NotDumpable)
-        .map_err(|fehler| ProviderFehler::Io(format!("nicht dumpbar nicht setzbar: {fehler}")))?;
+        .map_err(|fehler| ProviderFehler::Io(format!("Cannot set non-dumpable flag: {fehler}")))?;
     grenze_senken(Resource::Nproc, GRENZE_PROZESSE)?;
     grenze_senken(Resource::Fsize, GRENZE_DATEIGROESSE)?;
     grenze_senken(Resource::Nofile, GRENZE_DATEIEN)?;
@@ -155,7 +155,7 @@ pub fn werkzeug_modus_ausfuehren(zugriff: Zugriff) -> Result<(), ProviderFehler>
             Ok(anfrage) => (anfrage.id, werkzeug_ausfuehren(&basis, zugriff, &anfrage)),
             Err(fehler) => (
                 0,
-                WerkzeugAntwort::fehler(format!("ungültige Anfrage: {fehler}")),
+                WerkzeugAntwort::fehler(format!("Invalid request: {fehler}")),
             ),
         };
         antwort.id = id;

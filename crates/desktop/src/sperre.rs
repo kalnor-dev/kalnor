@@ -59,7 +59,7 @@ pub const FEST_LINUX: &[Gruppe] = &[
     },
     Gruppe {
         name: "geheimnisse",
-        titel: "Passwörter, Schlüsselbund, Anmeldedialoge",
+        titel: "Passwords, keyring, login dialogs",
         exakt: &[
             "kwalletd",
             "kwalletd5",
@@ -83,7 +83,7 @@ pub const FEST_LINUX: &[Gruppe] = &[
     },
     Gruppe {
         name: "system",
-        titel: "Sperrbildschirm und Systemeinstellungen",
+        titel: "Lock screen and system settings",
         exakt: &[
             "kscreenlocker_greet",
             "org.kde.systemsettings",
@@ -232,7 +232,7 @@ pub const VORGABE_LINUX: &[Gruppe] = &[
     },
     Gruppe {
         name: "finanz",
-        titel: "Banking und Finanz",
+        titel: "Banking and finance",
         exakt: &[
             "org.kde.kmymoney",
             "kmymoney",
@@ -286,7 +286,7 @@ pub const VORGABE_LINUX: &[Gruppe] = &[
     },
     Gruppe {
         name: "ide",
-        titel: "IDEs mit Terminal",
+        titel: "IDEs with integrated terminal",
         exakt: &[
             "idea",
             "pycharm",
@@ -392,7 +392,7 @@ pub fn fest_gesperrt(id: &str) -> Option<Sperre> {
         .iter()
         .flat_map(|s| fest_liste(*s))
         .find(|g| g.treffer(&id).is_some())
-        .map(|g| sperre(Stufe::Fest, format!("fest gesperrt: {}", g.titel)))
+        .map(|g| sperre(Stufe::Fest, format!("always blocked: {}", g.titel)))
 }
 
 /// Vorgabe-Sperre: Gruppe und Schluessel des Treffers, unabhaengig von der Freigabe.
@@ -426,13 +426,11 @@ fn entscheiden(k: &Konfig, id: &str) -> Entscheid {
         .or_else(|| treffer.and_then(|(_, schluessel)| k.apps.get(schluessel)));
     match eintrag {
         Some(AppZustand::Erlaubt) => Entscheid::Erlaubt,
-        Some(AppZustand::Gesperrt) => {
-            Entscheid::Gesperrt(sperre(Stufe::Eigene, "von dir gesperrt"))
-        }
+        Some(AppZustand::Gesperrt) => Entscheid::Gesperrt(sperre(Stufe::Eigene, "blocked by user")),
         None => match treffer {
             Some((g, _)) => Entscheid::Gesperrt(sperre(
                 Stufe::Vorgabe,
-                format!("Vorgabe-Sperre: {} (freigebbar)", g.titel),
+                format!("Default block: {} (can be allowed)", g.titel),
             )),
             None => Entscheid::Offen,
         },
@@ -468,7 +466,7 @@ pub fn app_pruefen(k: &Konfig, id: &str) -> Result<(), Sperre> {
         Entscheid::Erlaubt => Ok(()),
         Entscheid::Offen => match k.modus {
             SperrModus::Sperrliste => Ok(()),
-            SperrModus::Allowlist => Err(sperre(Stufe::Allowlist, "nicht als erlaubt eingetragen")),
+            SperrModus::Allowlist => Err(sperre(Stufe::Allowlist, "not listed as allowed")),
         },
     }
 }
@@ -479,13 +477,13 @@ pub fn app_pruefen(k: &Konfig, id: &str) -> Result<(), Sperre> {
 pub fn fenster_blockiert(k: &Konfig, f: &Fenster) -> Option<Sperre> {
     let ids = f.app_ids();
     if ids.is_empty() {
-        return Some(sperre(Stufe::Fest, "Fenster ohne App-ID"));
+        return Some(sperre(Stufe::Fest, "Window without app ID"));
     }
     if let Some(s) = ids.iter().find_map(|i| app_blockiert(k, i)) {
         return Some(s);
     }
     if f.titel.to_lowercase().contains("kalnor") {
-        return Some(sperre(Stufe::Fest, "Titel enthaelt Kalnor"));
+        return Some(sperre(Stufe::Fest, "title contains Kalnor"));
     }
     None
 }
@@ -519,7 +517,7 @@ pub fn fenster_einstufen(k: &Konfig, f: &Fenster) -> Einstufung {
             },
             None => Einstufung {
                 app_id: erste,
-                sperre: Some(sperre(Stufe::Allowlist, "nicht als erlaubt eingetragen")),
+                sperre: Some(sperre(Stufe::Allowlist, "not listed as allowed")),
             },
         };
     }

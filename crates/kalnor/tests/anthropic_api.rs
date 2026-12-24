@@ -792,7 +792,7 @@ fn abgeschnittener_werkzeugaufruf_bekommt_fehlerergebnis_und_die_runde_geht_weit
         m[2]["content"][0]["content"]
             .as_str()
             .unwrap()
-            .contains("Ausgabe abgeschnitten")
+            .contains("Output truncated")
     );
     let ev = ereignisse(&daten, &run_id(&stderr));
     let ergebnisse: Vec<_> = ev
@@ -865,7 +865,7 @@ fn openai_length_wird_wie_bei_anthropic_behandelt() {
         werkzeug["content"]
             .as_str()
             .unwrap()
-            .contains("Ausgabe abgeschnitten")
+            .contains("Output truncated")
     );
     assert!(
         werkzeug.get("is_error").is_none(),

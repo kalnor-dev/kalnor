@@ -222,15 +222,15 @@ impl WerkzeugKind {
         let stdout = kind
             .stdout
             .take()
-            .ok_or_else(|| ProviderFehler::Werkzeug("stdout fehlt".to_owned()))?;
+            .ok_or_else(|| ProviderFehler::Werkzeug("stdout missing".to_owned()))?;
         let stderr = kind
             .stderr
             .take()
-            .ok_or_else(|| ProviderFehler::Werkzeug("stderr fehlt".to_owned()))?;
+            .ok_or_else(|| ProviderFehler::Werkzeug("stderr missing".to_owned()))?;
         let stdin = kind
             .stdin
             .take()
-            .ok_or_else(|| ProviderFehler::Werkzeug("stdin fehlt".to_owned()))?;
+            .ok_or_else(|| ProviderFehler::Werkzeug("stdin missing".to_owned()))?;
 
         let (sender, empfangen) = sync_channel::<KindZeile>(8);
         let lese_faden = thread::spawn(move || lese_stdout(stdout, sender));
@@ -267,7 +267,7 @@ impl WerkzeugKind {
             Some(KindZeile::Text(text)) => text,
             Some(_) | None => {
                 return Err(ProviderFehler::Werkzeug(format!(
-                    "Trampolin-Beitritt fehlt{}",
+                    "Trampoline cgroup join missing{}",
                     self.stderr_hinweis()
                 )));
             }
@@ -308,7 +308,7 @@ impl WerkzeugKind {
         // Zwischen zwei Anfragen darf das Kind nichts senden.
         match self.antworten.as_ref().map(Receiver::try_recv) {
             Some(Err(TryRecvError::Empty)) => {}
-            Some(Ok(_)) => return Err(self.verletzung("Zeile ohne Anfrage")),
+            Some(Ok(_)) => return Err(self.verletzung("Line received without request")),
             Some(Err(TryRecvError::Disconnected)) | None => return Err(self.kind_beendet()),
         }
 
@@ -317,7 +317,7 @@ impl WerkzeugKind {
         let stdin = self
             .stdin
             .as_mut()
-            .ok_or_else(|| ProviderFehler::Werkzeug("Kind-stdin fehlt".to_owned()))?;
+            .ok_or_else(|| ProviderFehler::Werkzeug("Child stdin missing".to_owned()))?;
         if abbruch.ist_gesetzt() {
             return Err(ProviderFehler::Abgebrochen);
         }
@@ -376,7 +376,7 @@ impl WerkzeugKind {
             let jetzt = Instant::now();
             if jetzt >= ende {
                 return Err(ProviderFehler::Werkzeug(format!(
-                    "Werkzeug-Antwort fehlt (Frist von {} s)",
+                    "Tool response missing (timeout of {} s)",
                     frist.as_secs()
                 )));
             }
@@ -389,21 +389,21 @@ impl WerkzeugKind {
             KindZeile::Text(text) => text,
             KindZeile::ZuLang => {
                 return Err(self.verletzung(&format!(
-                    "Antwortzeile länger als {} KiB",
+                    "Response line longer than {} KiB",
                     ZEILE_GRENZE / 1024
                 )));
             }
-            KindZeile::KeinUtf8 => return Err(self.verletzung("Antwortzeile ist kein UTF-8")),
+            KindZeile::KeinUtf8 => return Err(self.verletzung("Response line is not valid UTF-8")),
         };
         let antwort: WerkzeugAntwort = match serde_json::from_str(&antwort_text) {
             Ok(antwort) => antwort,
             Err(fehler) => {
-                return Err(self.verletzung(&format!("ungültiges JSON in der Antwort: {fehler}")));
+                return Err(self.verletzung(&format!("Invalid JSON in response: {fehler}")));
             }
         };
         if antwort.id != id {
             return Err(self.verletzung(&format!(
-                "unerwartete Antwort (Nummer {}, erwartet {id})",
+                "Unexpected response (id {}, expected {id})",
                 antwort.id
             )));
         }
@@ -431,15 +431,12 @@ impl WerkzeugKind {
     /// Beendet das Kind nach einer Abweichung vom Protokoll.
     fn verletzung(&mut self, grund: &str) -> ProviderFehler {
         let _ = self.beenden(Duration::from_secs(5));
-        ProviderFehler::Werkzeug(format!("Protokollverletzung im Werkzeug-Kind: {grund}"))
+        ProviderFehler::Werkzeug(format!("Protocol violation in tool child: {grund}"))
     }
 
     /// Fehler fuer ein Kind, das ohne Antwort beendet ist.
     fn kind_beendet(&self) -> ProviderFehler {
-        ProviderFehler::Werkzeug(format!(
-            "Werkzeug-Kind ist beendet{}",
-            self.stderr_hinweis()
-        ))
+        ProviderFehler::Werkzeug(format!("Tool child exited{}", self.stderr_hinweis()))
     }
 
     /// Letzte Meldung des Kinds auf stderr als Zusatz fuer Fehlertexte.
@@ -487,7 +484,7 @@ impl WerkzeugKind {
         if let Err(fehler) = self.cgroup.kill()
             && self.cgroup.existiert()
         {
-            meldung = Some(format!("cgroup.kill fehlgeschlagen: {fehler}"));
+            meldung = Some(format!("cgroup.kill failed: {fehler}"));
         }
         if let Some(mut kind) = self.kind.take() {
             // Zusaetzlich der direkte Kill: greift auch, wenn die cgroup-Datei
@@ -508,11 +505,11 @@ impl WerkzeugKind {
             Ok(true) => {}
             Ok(false) if !self.cgroup.existiert() => {}
             Ok(false) => {
-                meldung.get_or_insert_with(|| "Lauf-cgroup wurde nicht leer".to_owned());
+                meldung.get_or_insert_with(|| "Run cgroup did not become empty".to_owned());
             }
             Err(fehler) if self.cgroup.existiert() => {
                 meldung.get_or_insert_with(|| {
-                    format!("Lauf-cgroup nicht als leer bestätigt: {fehler}")
+                    format!("Run cgroup emptiness could not be confirmed: {fehler}")
                 });
             }
             Err(_) => {}
@@ -564,7 +561,7 @@ fn arbeitskopie_und_argumente(
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
-        .ok_or_else(|| ProviderFehler::Bedienung("HOME nicht gesetzt".to_owned()))?;
+        .ok_or_else(|| ProviderFehler::Bedienung("HOME not set".to_owned()))?;
     // Schluessel der Arbeitskopie: zuerst workcopy_id, dann geerbte Unterhaltungs-AK,
     // sonst die Session-ID des Laufs.
     let session = match spez
@@ -576,7 +573,7 @@ fn arbeitskopie_und_argumente(
         None => spez
             .session_id_aktuell
             .as_deref()
-            .ok_or_else(|| ProviderFehler::Werkzeug("Session-ID fehlt".to_owned()))?,
+            .ok_or_else(|| ProviderFehler::Werkzeug("Session ID missing".to_owned()))?,
     };
 
     let (arbeitskopie, sperre) = match spez.daten_wurzel.as_deref() {
@@ -668,7 +665,7 @@ fn pruefe_bwrap_overlay() -> Result<(), ProviderFehler> {
     let ausgabe = std::process::Command::new(BWRAP)
         .arg("--version")
         .output()
-        .map_err(|fehler| ProviderFehler::Werkzeug(format!("bwrap nicht ausfuehrbar: {fehler}")))?;
+        .map_err(|fehler| ProviderFehler::Werkzeug(format!("Cannot execute bwrap: {fehler}")))?;
     if !ausgabe.status.success() {
         return Err(ProviderFehler::Werkzeug(format!(
             "bwrap --version scheiterte: {}",
@@ -689,12 +686,12 @@ fn pruefe_bwrap_overlay() -> Result<(), ProviderFehler> {
                 None
             }
         })
-        .ok_or_else(|| ProviderFehler::Werkzeug("bwrap-Version nicht lesbar".to_owned()))?;
+        .ok_or_else(|| ProviderFehler::Werkzeug("Cannot read bwrap version".to_owned()))?;
     if version.0 > 0 || version.1 >= 11 {
         Ok(())
     } else {
         Err(ProviderFehler::Werkzeug(format!(
-            "bwrap {}.{} ist zu alt; Overlays brauchen mindestens 0.11",
+            "bwrap {}.{} is too old; overlays require at least 0.11",
             version.0, version.1
         )))
     }
@@ -1014,7 +1011,7 @@ mod tests {
             falsches_kind("read z; head -c 400000 /dev/zero | tr '\\0' 'a'; echo; sleep 30");
         let start = Instant::now();
         let text = verletzung_text(rufe(&mut kind));
-        assert!(text.contains("Protokollverletzung"), "{text}");
+        assert!(text.contains("Protocol violation"), "{text}");
         assert!(text.contains("300 KiB"), "{text}");
         assert!(kind.kind.is_none(), "Kind wurde nicht beendet");
         assert!(start.elapsed() < Duration::from_secs(10));
@@ -1037,7 +1034,7 @@ mod tests {
     fn ungueltiges_json_beendet_das_kind() {
         let (_d, mut kind) = falsches_kind("read z; echo 'das ist kein json'; sleep 30");
         let text = verletzung_text(rufe(&mut kind));
-        assert!(text.contains("Protokollverletzung"), "{text}");
+        assert!(text.contains("Protocol violation"), "{text}");
         assert!(text.contains("JSON"), "{text}");
         assert!(kind.kind.is_none());
     }
@@ -1055,7 +1052,7 @@ mod tests {
         let (_d, mut kind) =
             falsches_kind(&format!("read z; echo '{}'; sleep 30", gute_antwort(7)));
         let text = verletzung_text(rufe(&mut kind));
-        assert!(text.contains("unerwartete Antwort"), "{text}");
+        assert!(text.contains("Unexpected response"), "{text}");
         assert!(kind.kind.is_none());
     }
 
@@ -1065,7 +1062,7 @@ mod tests {
         let (_d, mut kind) = falsches_kind(&format!("echo '{}'; sleep 30", gute_antwort(1)));
         std::thread::sleep(Duration::from_millis(300));
         let text = verletzung_text(rufe(&mut kind));
-        assert!(text.contains("ohne Anfrage"), "{text}");
+        assert!(text.contains("without request"), "{text}");
         assert!(kind.kind.is_none());
     }
 
@@ -1079,14 +1076,14 @@ mod tests {
         assert!(rufe(&mut kind).is_ok());
         std::thread::sleep(Duration::from_millis(300));
         let text = verletzung_text(rufe(&mut kind));
-        assert!(text.contains("ohne Anfrage"), "{text}");
+        assert!(text.contains("without request"), "{text}");
     }
 
     #[test]
     fn beendetes_kind_meldet_klaren_fehler() {
         let (_d, mut kind) = falsches_kind("read z; echo 'kaputt' >&2; exit 3");
         let text = verletzung_text(rufe(&mut kind));
-        assert!(text.contains("beendet"), "{text}");
+        assert!(text.contains("exited"), "{text}");
     }
 
     #[test]

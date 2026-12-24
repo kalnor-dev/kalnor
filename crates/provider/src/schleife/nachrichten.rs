@@ -52,11 +52,11 @@ pub(super) fn verlauf_maskierte_bilder_als_text(verlauf: &mut [Value]) {
 }
 
 /// Fehlertext fuer einen Werkzeugaufruf, dessen Antwort an der Ausgabegrenze abgeschnitten wurde.
-pub(super) const ABGESCHNITTEN_ERGEBNIS: &str = "Ausgabe abgeschnitten, bitte kürzer antworten";
+pub(super) const ABGESCHNITTEN_ERGEBNIS: &str = "Output truncated; please respond more concisely";
 
 /// Text, mit dem ein nie beantworteter Werkzeugaufruf im Verlauf abgeschlossen wird.
 pub(super) const ABGEBROCHEN_ERGEBNIS: &str =
-    "abgebrochen: Der Lauf endete, bevor das Werkzeug ein Ergebnis lieferte.";
+    "aborted: run ended before the tool returned a result.";
 
 /// Schliesst Werkzeugaufrufe der letzten Assistenten-Nachricht ohne Ergebnis
 /// mit einem Ergebnis "abgebrochen" ab; die API der Anbieter lehnt einen
@@ -119,14 +119,14 @@ pub(super) fn pruefe_werkzeug_argumente(aufruf: &Value) -> Result<Value, String>
             match serde_json::from_str::<Value>(text) {
                 Ok(wert @ Value::Object(_)) => Ok(wert),
                 Ok(anderer) => Err(format!(
-                    "erwartet wurde ein JSON-Objekt, erhalten: {}",
+                    "expected a JSON object, got: {}",
                     json_wert_typ(&anderer)
                 )),
                 Err(fehler) => Err(fehler.to_string()),
             }
         }
         Some(anderer) => Err(format!(
-            "erwartet wurde ein JSON-String mit Objekt, erhalten: {}",
+            "expected a JSON string containing an object, got: {}",
             json_wert_typ(anderer)
         )),
     }
@@ -147,10 +147,10 @@ pub(super) fn parameter_hinweis(tools: &Value, name: &str) -> Option<String> {
         .and_then(|p| p.get("properties"))
         .and_then(Value::as_object)
     else {
-        return Some("keine Parameter ({})".to_owned());
+        return Some("no parameters ({})".to_owned());
     };
     if props.is_empty() {
-        return Some("keine Parameter ({})".to_owned());
+        return Some("no parameters ({})".to_owned());
     }
     let felder: Vec<String> = props
         .keys()
@@ -168,14 +168,14 @@ pub(super) fn parameter_hinweis(tools: &Value, name: &str) -> Option<String> {
 pub(super) fn ungueltiges_json_meldung(tools: &Value, name: &str, fehler: &str) -> String {
     match parameter_hinweis(tools, name) {
         Some(hinweis) => format!(
-            "Ungueltiges Argument-JSON fuer Werkzeug '{name}': {fehler}. \
-             Erwartetes JSON-Objekt mit Parametern: {hinweis}. \
-             Bitte rufe '{name}' erneut mit gueltigem JSON-Objekt auf."
+            "Invalid argument JSON for tool '{name}': {fehler}. \
+             Expected a JSON object with parameters: {hinweis}. \
+             Please call '{name}' again with a valid JSON object."
         ),
         None => format!(
-            "Ungueltiges Argument-JSON fuer Werkzeug '{name}': {fehler}. \
-             Werkzeug '{name}' ist unbekannt. \
-             Bitte rufe ein bekanntes Werkzeug erneut mit gueltigem JSON-Objekt auf."
+            "Invalid argument JSON for tool '{name}': {fehler}. \
+             Tool '{name}' is unknown. \
+             Please call a known tool again with a valid JSON object."
         ),
     }
 }
@@ -457,7 +457,7 @@ pub(super) fn lade_datei_begrenzt(pfad: &std::path::Path, bezeichnung: &str) -> 
         return None;
     }
     if gekuerzt {
-        gefiltert.push_str(&format!("\n[... {bezeichnung} bei 8 KiB gekürzt]"));
+        gefiltert.push_str(&format!("\n[... {bezeichnung} truncated at 8 KiB]"));
     }
     Some(gefiltert)
 }
@@ -486,40 +486,40 @@ pub(super) fn system_nachricht(
     ui_profil_einbinden: bool,
 ) -> String {
     if zugriff == Zugriff::Kein {
-        return "Du bist ein hilfreicher Assistent in einem reinen Gespräch. Du hast keine \
-                Werkzeuge und keinen Zugriff auf Dateien oder Befehle. Antworte knapp."
+        return "You are a helpful assistant in a text-only conversation. You have no \
+                tools and no access to files or commands. Respond concisely."
             .to_owned();
     }
     let werkzeuge = match zugriff {
         Zugriff::Kein | Zugriff::Lesen => {
-            "read_file, list_directory, find_files, repo_map, search und update_plan"
+            "read_file, list_directory, find_files, repo_map, search, and update_plan"
         }
         Zugriff::Schreiben => {
-            "read_file, list_directory, find_files, repo_map, search, update_plan, write_file und replace_file"
+            "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, and replace_file"
         }
         Zugriff::Ausfuehren => {
-            "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, replace_file und execute_command"
+            "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, replace_file, and execute_command"
         }
     };
     let netz_hinweis = if zugriff.fuehrt_aus() {
-        " Du hast kein Netz, nur der Arbeitsordner ist beschreibbar; Git-Commits werden nicht übernommen."
+        " You have no network access and only the working directory is writable; git commits are not persisted."
     } else {
         ""
     };
     let arbeitsweise = if zugriff.fuehrt_aus() {
-        " Orientiere dich zuerst gezielt mit find_files oder search und prüfe relevante Stellen mit read_file(line_numbers=true), bevor du etwas änderst. \
-          Pflege bei mehrschrittigen Aufgaben zu Beginn und nach Meilensteinen einen kurzen Plan mit update_plan. \
-          Verifiziere geänderten Code mit execute_command (Tests/Build/Linter), bevor du fertig meldest, und berichte Fehlschläge oder Lücken ehrlich."
+        " Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true) before making edits. \
+          For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. \
+          Verify changed code with execute_command (tests/build/linter) before reporting completion, and report failures or gaps honestly."
     } else {
-        " Orientiere dich zuerst gezielt mit find_files oder search und prüfe relevante Stellen mit read_file(line_numbers=true). \
-          Pflege bei mehrschrittigen Aufgaben zu Beginn und nach Meilensteinen einen kurzen Plan mit update_plan. \
-          Melde Lücken oder Unsicherheiten ehrlich."
+        " Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true). \
+          For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. \
+          Report gaps or uncertainties honestly."
     };
     // Statisches Prefix ohne laufspezifische Pfade (`cwd` steht im ersten User-Turn),
     // damit der KV-/Prompt-Cache ueber Worktrees und Runden stabil bleibt.
     let mut text = format!(
-        "Du bist ein Codier-Agent. Nutze nur die Werkzeuge {werkzeuge}. \
-         Alle Pfade sind relativ zum Arbeitsverzeichnis.{netz_hinweis}{arbeitsweise} Antworte knapp."
+        "You are a coding agent. Use only the tools {werkzeuge}. \
+         All paths are relative to the working directory.{netz_hinweis}{arbeitsweise} Respond concisely."
     );
     if let Some(standards) = standards_guide {
         let gefiltert = kalnor_security::filtern(standards).trim().to_owned();
@@ -534,19 +534,18 @@ pub(super) fn system_nachricht(
     }
     if ui_profil_einbinden && let Some(ui_profil) = lade_ui_profil_guide(cwd) {
         text.push_str(
-            "\n\nUI- & Sprach-Vertrag (.kalnor/ui-profile.json) — halte Tokens, Primitives, \
-             Anredeform und Verbotslisten strikt ein; nutze bei Werkzeug-/App-Oberflächen die \
-             volle Breite (Master-Detail, breite Tabellen, Neben-Panels; keine zentrierten \
-             50-%-Container wie `max-w-4xl mx-auto`) und begrenze nur Fließtext/Formulare innen \
-             auf 60–75 ch; 4px/8px-Spacing-Raster, `tabular-nums` für Zahlen/Tabellen, `min-width: 0` gegen Überlauf und Tabellenköpfe/-zellen nicht mitten im Wort umbrechen (`overflow-wrap: normal`, horizontaler Scroll bei Bedarf); Dark Mode in abgestuftem Schiefer-/Graphitgrau ohne \
-             Rein-Schwarz (`#000000`) oder Schlammbraun, Elevation über Helligkeit + feine Hairlines, \
-             weiches Off-White für Text, gedämpfte Akzent-/Auswahlflächen (keine grellen weißen \
-             Blöcke) und >= 4,5:1 Kontrast in Hell und Dunkel; alle UI-Zustände (Leer mit Aktion, \
-             Laden ohne Sprung, Fehler mit Wiederholen, `disabled` beim Senden, Undo/Bestätigung) \
-             ausbauen; semantische `<button>`/`<a>`, echte `<label>` (Placeholder ersetzt kein \
-             Label), `:focus-visible`, `Esc`-Schließen, `prefers-reduced-motion` sowie >= 44 px \
-             Touch-Ziele beachten; keine KI-Floskeln und keine Entwickler-/Design-Begründungen \
-             in UI-Texten:\n",
+            "\n\nUI & Language Contract (.kalnor/ui-profile.json) — strictly follow tokens, primitives, \
+             tone, and forbidden lists; use full width for tool/app surfaces (master-detail, wide tables, \
+             side panels; no centered 50% containers like `max-w-4xl mx-auto`) and cap only prose/forms \
+             at 60-75 ch; 4px/8px spacing grid, `tabular-nums` for numbers/tables, `min-width: 0` against \
+             overflow, and avoid mid-word wrapping in table headers/cells (`overflow-wrap: normal`, \
+             horizontal scroll as needed); dark mode in stepped slate/graphite grays without pure black \
+             (`#000000`) or muddy brown, elevation via luminance + fine hairlines, soft off-white text, \
+             muted accent/selection surfaces (no harsh white blocks), and >= 4.5:1 contrast in light and \
+             dark; implement all UI states (empty with action, non-jumping loading, error with retry, \
+             `disabled` while submitting, undo/confirmation); use semantic `<button>`/`<a>`, real `<label>` \
+             (placeholders do not replace labels), `:focus-visible`, `Esc` close, `prefers-reduced-motion`, \
+             and >= 44 px touch targets; no AI filler phrasing or dev/design rationale in UI copy:\n",
         );
         text.push_str(&ui_profil);
     }
@@ -584,14 +583,14 @@ fn lese_werkzeug_definitionen() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "read_file",
-                "description": "Liest eine Textdatei relativ zum Arbeitsverzeichnis (Standard: höchstens 250 Zeilen, max. 2000 Zeilen, bis 256 KiB).",
+                "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": {"type": "string", "description": "Pfad relativ zum Arbeitsverzeichnis"},
-                        "offset": {"type": "integer", "description": "Anzahl Zeilen, die am Anfang übersprungen werden (Standard 0)"},
-                        "limit": {"type": "integer", "description": "Höchstens so viele Zeilen lesen (Standard 250, max. 2000)"},
-                        "line_numbers": {"type": "boolean", "description": "Zeilennummern voranstellen (hilfreich vor replace_file); Standard false"}
+                        "path": {"type": "string", "description": "Path relative to the working directory"},
+                        "offset": {"type": "integer", "description": "Number of lines to skip from the start (default 0)"},
+                        "limit": {"type": "integer", "description": "Maximum number of lines to read (default 250, max 2000)"},
+                        "line_numbers": {"type": "boolean", "description": "Prefix lines with line numbers (helpful before replace_file); default false"}
                     },
                     "required": ["path"]
                 }
@@ -601,7 +600,7 @@ fn lese_werkzeug_definitionen() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "list_directory",
-                "description": "Listet ein Verzeichnis relativ zum Arbeitsverzeichnis.",
+                "description": "Lists a directory relative to the working directory.",
                 "parameters": {
                     "type": "object",
                     "properties": {"path": {"type": "string"}},
@@ -613,12 +612,12 @@ fn lese_werkzeug_definitionen() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "find_files",
-                "description": "Findet Dateipfade unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert standardmäßig .git, target, node_modules usw., höchstens 200 Treffer).",
+                "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": {"type": "string", "description": "Startverzeichnis relativ zum Arbeitsverzeichnis (z. B. '.')"},
-                        "pattern": {"type": "string", "description": "Optionales Glob-Muster (z. B. '*.rs' oder 'crates/**/*.toml')"}
+                        "path": {"type": "string", "description": "Start directory relative to the working directory (e.g. '.')"},
+                        "pattern": {"type": "string", "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')"}
                     },
                     "required": ["path"]
                 }
@@ -628,13 +627,13 @@ fn lese_werkzeug_definitionen() -> Vec<Value> {
             "type": "function",
             "function": {
                 "name": "repo_map",
-                "description": "Erzeugt eine deterministische Struktur- und Symbolkarte (Dateibaum + Top-Level-Signaturen für Rust, TypeScript/JS, Python, C#, Go), ignoriert .git/target/node_modules/geschützte Ordner und kappt auf max_chars (Standard 12288).",
+                "description": "Generates a deterministic structure and symbol map (file tree + top-level signatures for Rust, TypeScript/JS, Python, C#, Go), ignores .git/target/node_modules/protected directories, and caps at max_chars (default 12288).",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": {"type": "string", "description": "Startverzeichnis relativ zum Arbeitsverzeichnis (Standard '.')"},
-                        "max_chars": {"type": "integer", "description": "Zeichenbudget (Standard 12288, Bereich 512..65536)"},
-                        "max_depth": {"type": "integer", "description": "Maximale Verzeichnistiefe (Standard 12, Bereich 1..32)"}
+                        "path": {"type": "string", "description": "Start directory relative to the working directory (default '.')"},
+                        "max_chars": {"type": "integer", "description": "Character budget (default 12288, range 512..65536)"},
+                        "max_depth": {"type": "integer", "description": "Maximum directory depth (default 12, range 1..32)"}
                     },
                     "required": []
                 }
@@ -650,15 +649,15 @@ fn search_werkzeug_definition() -> Value {
         "type": "function",
         "function": {
             "name": "search",
-            "description": "Durchsucht Textdateien unter einem Pfad relativ zum Arbeitsverzeichnis (ignoriert .git, target, node_modules usw.).",
+            "description": "Searches text files under a path relative to the working directory (ignores .git, target, node_modules, etc.).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "pattern": {"type": "string", "description": "Gesuchte Teilzeichenkette oder regulärer Ausdruck (mit regex=true)"},
-                    "path": {"type": "string", "description": "Startpfad relativ zum Arbeitsverzeichnis"},
-                    "case_insensitive": {"type": "boolean", "description": "Groß-/Kleinschreibung ignorieren (Standard false)"},
-                    "regex": {"type": "boolean", "description": "Muster als regulären Ausdruck auswerten (Standard false)"},
-                    "file_glob": {"type": "string", "description": "Optionaler Dateifilter (z. B. '*.rs' oder 'src/**/*.ts')"}
+                    "pattern": {"type": "string", "description": "Substring or regular expression to search for (with regex=true)"},
+                    "path": {"type": "string", "description": "Start path relative to the working directory"},
+                    "case_insensitive": {"type": "boolean", "description": "Case-insensitive search (default false)"},
+                    "regex": {"type": "boolean", "description": "Treat pattern as a regular expression (default false)"},
+                    "file_glob": {"type": "string", "description": "Optional file filter (e.g. '*.rs' or 'src/**/*.ts')"}
                 },
                 "required": ["pattern", "path"]
             }
@@ -671,23 +670,23 @@ fn update_plan_werkzeug_definition() -> Value {
         "type": "function",
         "function": {
             "name": "update_plan",
-            "description": "Pflegt einen kurzen strukturierten Arbeitsplan bei mehrschrittigen Aufgaben (bleibt bei langer Laufzeit und Kontext-Kompaktierung erhalten).",
+            "description": "Maintains a short structured plan for multi-step tasks (preserved across long runs and context compaction).",
             "parameters": {
                 "type": "object",
                 "properties": {
                     "steps": {
                         "type": "array",
-                        "description": "Geordnete Arbeitsschritte (höchstens 16)",
+                        "description": "Ordered plan steps (max 16)",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "title": {"type": "string", "description": "Kurzer Schritttitel (max. 120 Zeichen)"},
+                                "title": {"type": "string", "description": "Short step title (max 120 characters)"},
                                 "status": {"type": "string", "enum": ["pending", "in_progress", "done", "blocked"]}
                             },
                             "required": ["title", "status"]
                         }
                     },
-                    "notes": {"type": "string", "description": "Optionale knappe Notizen zu Entscheidungen oder Blockern"}
+                    "notes": {"type": "string", "description": "Optional brief notes on decisions or blockers"}
                 },
                 "required": ["steps"]
             }
@@ -701,12 +700,12 @@ fn schreib_werkzeug_definitionen() -> [Value; 2] {
             "type": "function",
             "function": {
                 "name": "write_file",
-                "description": "Legt eine Datei relativ zum Arbeitsverzeichnis an oder überschreibt sie; Elternordner werden angelegt. Der Inhalt ist auf 1 MiB begrenzt.",
+                "description": "Creates or overwrites a file relative to the working directory; parent directories are created. Content is limited to 1 MiB.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": {"type": "string", "description": "Pfad relativ zum Arbeitsverzeichnis"},
-                        "content": {"type": "string", "description": "Vollständiger neuer Dateiinhalt"}
+                        "path": {"type": "string", "description": "Path relative to the working directory"},
+                        "content": {"type": "string", "description": "Full new file content"}
                     },
                     "required": ["path", "content"]
                 }
@@ -716,12 +715,12 @@ fn schreib_werkzeug_definitionen() -> [Value; 2] {
             "type": "function",
             "function": {
                 "name": "replace_file",
-                "description": "Ersetzt alt durch neu in einer Datei relativ zum Arbeitsverzeichnis; alt muss genau einmal vorkommen.",
+                "description": "Replaces old with new in a file relative to the working directory; old must occur exactly once.",
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "path": {"type": "string", "description": "Pfad relativ zum Arbeitsverzeichnis"},
-                        "old": {"type": "string", "description": "Text, der ersetzt wird"},
+                        "path": {"type": "string", "description": "Path relative to the working directory"},
+                        "old": {"type": "string", "description": "Text to replace"},
                         "new": {"type": "string", "description": "Neuer Text"}
                     },
                     "required": ["path", "old", "new"]
@@ -736,12 +735,12 @@ fn befehl_werkzeug_definition() -> Value {
         "type": "function",
         "function": {
             "name": "execute_command",
-            "description": "Führt einen Shell-Befehl im Arbeitsordner ohne Netz aus; Frist in Sekunden (Standard 120, höchstens 900).",
+            "description": "Runs a shell command in the working directory without network access; timeout in seconds (default 120, max 900).",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "command": {"type": "string", "description": "Auszuführender Shell-Befehl"},
-                    "timeout_s": {"type": "integer", "description": "Frist in Sekunden (Standard 120, höchstens 900)"}
+                    "command": {"type": "string", "description": "Shell command to execute"},
+                    "timeout_s": {"type": "integer", "description": "Timeout in seconds (default 120, max 900)"}
                 },
                 "required": ["command"]
             }
