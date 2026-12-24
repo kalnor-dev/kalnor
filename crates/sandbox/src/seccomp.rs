@@ -42,18 +42,15 @@ impl fmt::Display for SeccompFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::PlattformNichtUnterstuetzt => {
-                write!(
-                    f,
-                    "seccomp ist nur unter Linux verfuegbar. Start abgebrochen."
-                )
+                write!(f, "seccomp is only available on Linux; launch aborted.")
             }
             Self::ArchitekturUnbekannt(arch) => write!(
                 f,
                 "Kein seccomp-Filter für die Architektur {arch} (unterstützt: x86_64, aarch64); \
                  das Werkzeug-Kind startet nicht ohne Filter"
             ),
-            Self::ZuGross => write!(f, "seccomp-Filter ist zu groß für klassisches BPF"),
-            Self::Io(text) => write!(f, "seccomp-Programmdatei nicht anlegbar: {text}"),
+            Self::ZuGross => write!(f, "seccomp filter is too large for classic BPF"),
+            Self::Io(text) => write!(f, "could not create seccomp program file: {text}"),
         }
     }
 }

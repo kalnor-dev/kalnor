@@ -21,7 +21,7 @@ pub enum RunIdFehler {
 impl fmt::Display for RunIdFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RunIdFehler::Format(text) => write!(f, "ungueltige Lauf-ID: {text}"),
+            RunIdFehler::Format(text) => write!(f, "invalid run ID: {text}"),
             RunIdFehler::Entropie(text) => write!(f, "Entropiequelle: {text}"),
         }
     }

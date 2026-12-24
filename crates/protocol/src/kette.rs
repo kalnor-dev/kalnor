@@ -50,20 +50,20 @@ pub enum KettenFehler {
 impl fmt::Display for KettenFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KettenFehler::Leer => write!(f, "Kette ist leer"),
+            KettenFehler::Leer => write!(f, "chain is empty"),
             KettenFehler::Sequenz {
                 position,
                 erwartet,
                 ist,
-            } => write!(f, "seq {position}: erwartet {erwartet}, ist {ist}"),
+            } => write!(f, "seq {position}: expected {erwartet}, got {ist}"),
             KettenFehler::RunIdWechsel { position } => {
-                write!(f, "run_id wechselt bei seq {position}")
+                write!(f, "run_id changes at seq {position}")
             }
             KettenFehler::FalschesGenesis { position } => {
-                write!(f, "seq {position}: prev_hash ist nicht der Genesis-Hash")
+                write!(f, "seq {position}: prev_hash is not the genesis hash")
             }
             KettenFehler::HashStimmtNicht { position } => {
-                write!(f, "seq {position}: prev_hash passt nicht zum Vorgaenger")
+                write!(f, "seq {position}: prev_hash does not match predecessor")
             }
             KettenFehler::Vertrag { position, text } => {
                 write!(f, "seq {position} verletzt den Vertrag: {text}")

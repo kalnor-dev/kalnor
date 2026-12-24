@@ -1,6 +1,6 @@
 {
   "reason": "same backend needs two explicit models",
-  "expect_error": "unabhaengig",
+  "expect_error": "not independent",
   "document": {
     "schema_version": 0,
     "chain_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

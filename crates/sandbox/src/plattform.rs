@@ -132,45 +132,42 @@ pub enum SandboxPlanFehler {
 impl fmt::Display for SandboxPlanFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::PfadLeer(feld) => write!(f, "Sandbox-Plan: Pfad in `{feld}` ist leer"),
+            Self::PfadLeer(feld) => write!(f, "sandbox plan: path in `{feld}` is empty"),
             Self::NichtAbsolut(feld, p) => {
                 write!(
                     f,
-                    "Sandbox-Plan: Pfad in `{feld}` ist nicht absolut: {}",
+                    "sandbox plan: path in `{feld}` is not absolute: {}",
                     p.display()
                 )
             }
             Self::ElternKomponente(feld, p) => {
                 write!(
                     f,
-                    "Sandbox-Plan: Pfad in `{feld}` enthaelt `..`: {}",
+                    "sandbox plan: path in `{feld}` contains `..`: {}",
                     p.display()
                 )
             }
             Self::Steuerzeichen(feld, p) => {
                 write!(
                     f,
-                    "Sandbox-Plan: Pfad in `{feld}` enthaelt Steuerzeichen: {}",
+                    "sandbox plan: path in `{feld}` contains control characters: {}",
                     p.display()
                 )
             }
             Self::ArbeitsverzeichnisWurzel => {
-                write!(
-                    f,
-                    "Sandbox-Plan: Arbeitsverzeichnis darf nicht die Wurzel sein"
-                )
+                write!(f, "sandbox plan: working directory must not be root")
             }
             Self::ArbeitsverzeichnisIstHome(p) => {
                 write!(
                     f,
-                    "Sandbox-Plan: Arbeitsverzeichnis darf nicht home selbst sein: {}",
+                    "sandbox plan: working directory must not be home itself: {}",
                     p.display()
                 )
             }
             Self::VerbotenerPfad { pfad, verboten } => {
                 write!(
                     f,
-                    "Sandbox-Plan: Pfad {} kollidiert mit verbotenem Pfad {}",
+                    "sandbox plan: path {} collides with forbidden path {}",
                     pfad.display(),
                     verboten.display()
                 )
@@ -178,13 +175,13 @@ impl fmt::Display for SandboxPlanFehler {
             Self::MaskeInSchreibbaremPfad { quelle, pfad } => {
                 write!(
                     f,
-                    "Sandbox-Plan: Maske {} liegt im schreibbaren Pfad {}",
+                    "sandbox plan: mask {} lies inside writable path {}",
                     pfad.display(),
                     quelle.display()
                 )
             }
             Self::UngueltigerProxyPort => {
-                write!(f, "Sandbox-Plan: Loopback-Proxy-Port darf nicht 0 sein")
+                write!(f, "sandbox plan: loopback proxy port must not be 0")
             }
             Self::UngueltigeGrenze(feld) => {
                 write!(f, "Sandbox-Plan: ungueltige Ressourcengrenze `{feld}`")

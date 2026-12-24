@@ -116,7 +116,7 @@ fn registratur() -> Result<jsonschema::Registry<'static>, String> {
             .get("$id")
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .ok_or_else(|| format!("Schema {name} ohne $id"))?;
+            .ok_or_else(|| format!("schema {name} missing $id"))?;
         paare.push((id, wert));
     }
     jsonschema::Registry::new()
@@ -172,14 +172,12 @@ fn pruefe_ts(wert: &Value) -> Result<(), VertragsFehler> {
     let ts = wert
         .get("ts")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("ts fehlt"))?;
+        .ok_or_else(|| semantisch("ts is missing"))?;
     let gueltig = ts.ends_with('Z') && OffsetDateTime::parse(ts, &Rfc3339).is_ok();
     if gueltig {
         Ok(())
     } else {
-        Err(semantisch(
-            "ts ist kein gueltiger RFC-3339-Zeitstempel mit Z",
-        ))
+        Err(semantisch("ts is not a valid RFC-3339 timestamp with Z"))
     }
 }
 
@@ -189,7 +187,7 @@ fn pruefe_run_finished(payload: &Value) -> Result<(), VertragsFehler> {
     let exit_code_null = payload.get("exit_code").is_none_or(Value::is_null);
     if !signal_null && !exit_code_null {
         return Err(semantisch(
-            "run_finished: signal und exit_code duerfen nicht beide gesetzt sein",
+            "run_finished: signal and exit_code cannot both be set",
         ));
     }
     Ok(())
@@ -206,12 +204,12 @@ fn pruefe_check_result(payload: &Value) -> Result<(), VertragsFehler> {
         .unwrap_or(false);
     if !signal_null && !exit_code_null {
         return Err(semantisch(
-            "check_result: signal und exit_code duerfen nicht beide gesetzt sein",
+            "check_result: signal and exit_code cannot both be set",
         ));
     }
     if signal_null && exit_code_null && !timed_out {
         return Err(semantisch(
-            "check_result: ohne exit_code und signal ist nur timed_out zulaessig",
+            "check_result: without exit_code and signal only timed_out is allowed",
         ));
     }
     Ok(())
@@ -221,7 +219,7 @@ fn pruefe_routing(payload: &Value) -> Result<(), VertragsFehler> {
     let kandidaten = payload
         .get("candidates")
         .and_then(Value::as_array)
-        .ok_or_else(|| semantisch("candidates fehlt"))?;
+        .ok_or_else(|| semantisch("candidates is missing"))?;
     let mut gefilterte: Vec<&str> = Vec::new();
     if let Some(liste) = payload.get("filtered_out").and_then(Value::as_array) {
         for eintrag in liste {
@@ -236,20 +234,20 @@ fn pruefe_routing(payload: &Value) -> Result<(), VertragsFehler> {
                 .iter()
                 .any(|kandidat| kandidat.as_str() == Some(gewaehlt.as_str()));
             if !vorhanden {
-                return Err(semantisch("routing: chosen ist kein Kandidat"));
+                return Err(semantisch("routing: chosen is not a candidate"));
             }
             if gefilterte.contains(&gewaehlt.as_str()) {
-                return Err(semantisch("routing: chosen wurde herausgefiltert"));
+                return Err(semantisch("routing: chosen was filtered out"));
             }
         }
         Some(Value::Null) => {
             for kandidat in kandidaten {
                 let name = kandidat
                     .as_str()
-                    .ok_or_else(|| semantisch("routing: candidates enthaelt keinen Text"))?;
+                    .ok_or_else(|| semantisch("routing: candidates contains a non-string entry"))?;
                 if !gefilterte.contains(&name) {
                     return Err(semantisch(
-                        "routing: chosen ist null, obwohl ein Kandidat offen ist",
+                        "routing: chosen is null even though a candidate is eligible",
                     ));
                 }
             }
@@ -263,11 +261,11 @@ fn pruefe_lebenszyklus(wert: &Value) -> Result<(), VertragsFehler> {
     let von = wert
         .get("from")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("from fehlt"))?;
+        .ok_or_else(|| semantisch("from is missing"))?;
     let nach = wert
         .get("to")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("to fehlt"))?;
+        .ok_or_else(|| semantisch("to is missing"))?;
     lebenszyklus::uebergang_erlaubt(von, nach)
         .map_err(|fehler| semantisch(&fehler.to_string()))
         .and_then(|erlaubt| {
@@ -275,7 +273,7 @@ fn pruefe_lebenszyklus(wert: &Value) -> Result<(), VertragsFehler> {
                 Ok(())
             } else {
                 Err(semantisch(&format!(
-                    "Uebergang {von} -> {nach} nicht erlaubt"
+                    "transition {von} -> {nach} is not allowed"
                 )))
             }
         })
@@ -285,11 +283,11 @@ fn pruefe_billing(wert: &Value) -> Result<(), VertragsFehler> {
     let mode = wert
         .get("billing_mode")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("billing_mode fehlt"))?;
+        .ok_or_else(|| semantisch("billing_mode is missing"))?;
     let quota_null = wert.get("quota_window_id").is_some_and(Value::is_null);
     if (mode == "api_metered" || mode == "local") && !quota_null {
         return Err(semantisch(
-            "quota_window_id muss bei api_metered oder local null sein",
+            "quota_window_id must be null for api_metered or local",
         ));
     }
     Ok(())
@@ -299,7 +297,7 @@ fn pruefe_profil(wert: &Value) -> Result<(), VertragsFehler> {
     let gemeldet = wert
         .get("sha")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("sha fehlt"))?;
+        .ok_or_else(|| semantisch("sha is missing"))?;
     let mut ohne_sha = wert.clone();
     if let Some(objekt) = ohne_sha.as_object_mut() {
         objekt.remove("sha");
@@ -308,7 +306,7 @@ fn pruefe_profil(wert: &Value) -> Result<(), VertragsFehler> {
     if erwartet == gemeldet {
         Ok(())
     } else {
-        Err(semantisch("sha passt nicht zum Inhalt"))
+        Err(semantisch("sha does not match content"))
     }
 }
 
@@ -316,7 +314,7 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
     let round = wert
         .get("round")
         .and_then(Value::as_i64)
-        .ok_or_else(|| semantisch("round fehlt"))?;
+        .ok_or_else(|| semantisch("round is missing"))?;
     let vor_hash_null = wert.get("prev_review_hash").is_some_and(Value::is_null);
     if round == 1 {
         if !vor_hash_null {
@@ -329,15 +327,15 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
     let verdict = wert
         .get("verdict")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("verdict fehlt"))?;
+        .ok_or_else(|| semantisch("verdict is missing"))?;
     let kriterien = wert
         .get("criteria")
         .and_then(Value::as_array)
-        .ok_or_else(|| semantisch("criteria fehlt"))?;
+        .ok_or_else(|| semantisch("criteria is missing"))?;
     let findings = wert
         .get("findings")
         .and_then(Value::as_array)
-        .ok_or_else(|| semantisch("findings fehlt"))?;
+        .ok_or_else(|| semantisch("findings is missing"))?;
     let alle_erfuellt = kriterien
         .iter()
         .all(|kriterium| kriterium.get("verdict").and_then(Value::as_str) == Some("satisfied"));
@@ -346,9 +344,7 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
         .any(|kriterium| kriterium.get("verdict").and_then(Value::as_str) != Some("satisfied"));
     match verdict {
         "pass" if !(alle_erfuellt && findings.is_empty()) => {
-            return Err(semantisch(
-                "pass braucht alle Kriterien erfuellt und keine Findings",
-            ));
+            return Err(semantisch("pass requires all criteria met and no findings"));
         }
         "changes_requested" if !ein_mangel && findings.is_empty() => {
             return Err(semantisch("changes_requested braucht einen Mangel"));
@@ -359,30 +355,30 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
     let builder_profil = wert
         .get("builder_profile_id")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("builder_profile_id fehlt"))?;
+        .ok_or_else(|| semantisch("builder_profile_id is missing"))?;
     let reviewer_profil = wert
         .get("reviewer_profile")
         .and_then(Value::as_object)
         .and_then(|objekt| objekt.get("profile_id"))
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("reviewer_profile.profile_id fehlt"))?;
+        .ok_or_else(|| semantisch("reviewer_profile.profile_id is missing"))?;
     let builder_modell = wert
         .get("builder_model")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("builder_model fehlt"))?;
+        .ok_or_else(|| semantisch("builder_model is missing"))?;
     let reviewer_modell = wert
         .get("reviewer_model")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("reviewer_model fehlt"))?;
+        .ok_or_else(|| semantisch("reviewer_model is missing"))?;
     if reviewer_profil == builder_profil {
-        return Err(semantisch("Reviewer ist der Umsetzer"));
+        return Err(semantisch("reviewer must not be the builder"));
     }
     if builder_modell == "unknown" || reviewer_modell == "unknown" {
-        return Err(semantisch("Unabhaengigkeit bei unknown nicht nachweisbar"));
+        return Err(semantisch("independence cannot be verified when unknown"));
     }
     if reviewer_modell == builder_modell {
         return Err(semantisch(
-            "Reviewer-Modell gleicht Builder-Modell: nicht unabhaengig",
+            "reviewer model matches builder model: not independent",
         ));
     }
     Ok(())
@@ -439,11 +435,11 @@ pub fn chain_unabhaengig(
 fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
     let feld = |name: &str| {
         wert.get(name)
-            .ok_or_else(|| semantisch(&format!("{name} fehlt")))
+            .ok_or_else(|| semantisch(&format!("{name} is missing")))
     };
     let round = feld("round")?
         .as_i64()
-        .ok_or_else(|| semantisch("round fehlt"))?;
+        .ok_or_else(|| semantisch("round is missing"))?;
     let vor_null = feld("prev_review_sha256")?.is_null();
     if round == 1 && !vor_null {
         return Err(semantisch("Runde 1 braucht prev_review_sha256 null"));
@@ -453,7 +449,7 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
     }
     let kriterien = feld("criteria")?
         .as_array()
-        .ok_or_else(|| semantisch("criteria fehlt"))?;
+        .ok_or_else(|| semantisch("criteria is missing"))?;
     let mut gesehen = std::collections::BTreeSet::new();
     for kriterium in kriterien {
         let schluessel = (
@@ -464,7 +460,7 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
             kriterium.get("index").and_then(Value::as_u64).unwrap_or(0),
         );
         if !gesehen.insert(schluessel) {
-            return Err(semantisch("criteria: doppeltes Urteil fuer ein Kriterium"));
+            return Err(semantisch("criteria: duplicate verdict for a criterion"));
         }
     }
     let alle_erfuellt = kriterien
@@ -475,7 +471,7 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
     let host_leer = feld("host_findings")?.as_array().is_some_and(Vec::is_empty);
     let pruefungen = feld("check_results")?
         .as_array()
-        .ok_or_else(|| semantisch("check_results fehlt"))?;
+        .ok_or_else(|| semantisch("check_results is missing"))?;
     let alle_gruen = pruefungen
         .iter()
         .all(|p| p.get("green").and_then(Value::as_bool) == Some(true));
@@ -483,17 +479,17 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
     match feld("verdict")?.as_str() {
         Some("pass") if !sauber || pruefungen.is_empty() => {
             return Err(semantisch(
-                "pass braucht plan_covers_request, alle Kriterien erfuellt, keine Befunde und gruene Pruefungen",
+                "pass requires plan_covers_request, all criteria met, no findings, and passing checks",
             ));
         }
         Some("pass_unchecked") if !sauber || !pruefungen.is_empty() => {
             return Err(semantisch(
-                "pass_unchecked gilt nur ohne Pruefbefehle und ohne jeden Befund",
+                "pass_unchecked applies only with no check commands and no findings",
             ));
         }
         Some("repair" | "changes_remaining") if sauber => {
             return Err(semantisch(
-                "repair und changes_remaining brauchen einen Mangel",
+                "repair and changes_remaining require at least one defect",
             ));
         }
         _ => {}
@@ -503,7 +499,7 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
         let backend = objekt
             .get("backend")
             .and_then(Value::as_str)
-            .ok_or_else(|| semantisch(&format!("{name}.backend fehlt")))?;
+            .ok_or_else(|| semantisch(&format!("{name}.backend is missing")))?;
         let modell = objekt
             .get("model")
             .and_then(Value::as_str)
@@ -513,7 +509,7 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
     let (bb, bm) = akteur("builder")?;
     let (rb, rm) = akteur("reviewer")?;
     if !chain_unabhaengig(&bb, bm.as_deref(), &rb, rm.as_deref()) {
-        return Err(semantisch("Reviewer ist vom Umsetzer nicht unabhaengig"));
+        return Err(semantisch("reviewer is not independent from builder"));
     }
     Ok(())
 }
@@ -531,26 +527,26 @@ pub fn pruefe_review_kette(review: &Value, vorgaenger: &Value) -> Result<(), Ver
     let round = review
         .get("round")
         .and_then(Value::as_i64)
-        .ok_or_else(|| semantisch("round fehlt"))?;
+        .ok_or_else(|| semantisch("round is missing"))?;
     let vor_round = vorgaenger
         .get("round")
         .and_then(Value::as_i64)
-        .ok_or_else(|| semantisch("Vorgaenger-round fehlt"))?;
+        .ok_or_else(|| semantisch("previous round is missing"))?;
     let soll_round = vor_round
         .checked_add(1)
         .ok_or_else(|| semantisch("Vorgaenger-round ueberlaeuft"))?;
     if round != soll_round {
-        return Err(semantisch("round muss Vorgaengerrunde + 1 sein"));
+        return Err(semantisch("round must equal previous round + 1"));
     }
     let gemeldet = review
         .get("prev_review_hash")
         .and_then(Value::as_str)
-        .ok_or_else(|| semantisch("prev_review_hash fehlt"))?;
+        .ok_or_else(|| semantisch("prev_review_hash is missing"))?;
     let erwartet = hash_wert(vorgaenger).map_err(|fehler| semantisch(&fehler.to_string()))?;
     if gemeldet == erwartet {
         Ok(())
     } else {
-        Err(semantisch("prev_review_hash passt nicht zum Vorgaenger"))
+        Err(semantisch("prev_review_hash does not match predecessor"))
     }
 }
 
@@ -558,16 +554,16 @@ fn pruefe_revision(wert: &Value) -> Result<(), VertragsFehler> {
     let erwartet = wert
         .get("expected_revision")
         .and_then(Value::as_i64)
-        .ok_or_else(|| semantisch("expected_revision fehlt"))?;
+        .ok_or_else(|| semantisch("expected_revision is missing"))?;
     let neu = wert
         .get("new_revision")
         .and_then(Value::as_i64)
-        .ok_or_else(|| semantisch("new_revision fehlt"))?;
+        .ok_or_else(|| semantisch("new_revision is missing"))?;
     let soll = erwartet
         .checked_add(1)
         .ok_or_else(|| semantisch("expected_revision ueberlaeuft"))?;
     if neu != soll {
-        return Err(semantisch("new_revision muss expected_revision + 1 sein"));
+        return Err(semantisch("new_revision must equal expected_revision + 1"));
     }
     let vor_hash_null = wert.get("previous_sha256").is_some_and(Value::is_null);
     if erwartet == 0 {

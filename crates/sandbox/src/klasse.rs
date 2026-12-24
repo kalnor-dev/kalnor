@@ -72,7 +72,7 @@ impl fmt::Display for ZulaessigkeitsFehler {
         match self {
             ZulaessigkeitsFehler::BackendNichtStrengGenug { backend, daten } => write!(
                 f,
-                "Backendklasse {backend:?} ist nicht streng genug fuer Datenklasse {daten:?}"
+                "backend class {backend:?} is not strict enough for data class {daten:?}"
             ),
             ZulaessigkeitsFehler::Trifecta(fehler) => fehler.fmt(f),
         }

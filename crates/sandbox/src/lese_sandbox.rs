@@ -50,24 +50,24 @@ impl fmt::Display for LeseSandboxFehler {
             Self::PlattformNichtUnterstuetzt => {
                 write!(
                     f,
-                    "Die bwrap-Sandbox ist nur unter Linux verfuegbar. Start abgebrochen."
+                    "bwrap sandbox is only available on Linux; launch aborted."
                 )
             }
-            Self::NichtAbsolut(p) => write!(f, "Pfad ist nicht absolut: {}", p.display()),
+            Self::NichtAbsolut(p) => write!(f, "path is not absolute: {}", p.display()),
             Self::ElternKomponente(p) => {
-                write!(f, "Pfad enthaelt eine ..-Komponente: {}", p.display())
+                write!(f, "path contains a .. component: {}", p.display())
             }
-            Self::ArbeitsverzeichnisWurzel => write!(f, "Arbeitsverzeichnis darf nicht / sein"),
+            Self::ArbeitsverzeichnisWurzel => write!(f, "working directory must not be /"),
             Self::ArbeitsverzeichnisIstHome(p) => {
                 write!(
                     f,
-                    "Arbeitsverzeichnis darf nicht home selbst sein: {}",
+                    "working directory must not be home itself: {}",
                     p.display()
                 )
             }
             Self::VerbotenerPfad { pfad, verboten } => write!(
                 f,
-                "Pfad {} kollidiert mit verbotenem Pfad {}",
+                "path {} collides with forbidden path {}",
                 pfad.display(),
                 verboten.display()
             ),

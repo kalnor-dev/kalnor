@@ -64,29 +64,26 @@ impl fmt::Display for EventStoreFehler {
         match self {
             EventStoreFehler::Sqlite(text) => write!(f, "SQLite: {text}"),
             EventStoreFehler::UngueltigesEreignis(text) => {
-                write!(f, "ungueltiges Ereignis: {text}")
+                write!(f, "invalid event: {text}")
             }
-            EventStoreFehler::LaufFehlt { run_id } => write!(f, "Lauf fehlt: {run_id}"),
-            EventStoreFehler::KopfFehlt { run_id } => write!(f, "Kopf fehlt: {run_id}"),
-            EventStoreFehler::Kette(fehler) => write!(f, "Kette ungueltig: {fehler}"),
+            EventStoreFehler::LaufFehlt { run_id } => write!(f, "run not found: {run_id}"),
+            EventStoreFehler::KopfFehlt { run_id } => write!(f, "header missing: {run_id}"),
+            EventStoreFehler::Kette(fehler) => write!(f, "invalid chain: {fehler}"),
             EventStoreFehler::FremdeRunId { erwartet, ist } => {
-                write!(f, "fremde Lauf-ID: erwartet {erwartet}, ist {ist}")
+                write!(f, "mismatched run ID: expected {erwartet}, got {ist}")
             }
             EventStoreFehler::NichtKanonisch { seq, erwartet, ist } => write!(
                 f,
-                "seq {seq}: gespeicherter Text ist nicht kanonisch (erwartet {erwartet}, ist {ist})"
+                "seq {seq}: stored text is not canonical (expected {erwartet}, got {ist})"
             ),
             EventStoreFehler::Abschneiden { erwartet, ist } => {
-                write!(
-                    f,
-                    "Kette am Ende abgeschnitten: erwartet {erwartet}, ist {ist}"
-                )
+                write!(f, "chain truncated at tail: expected {erwartet}, got {ist}")
             }
             EventStoreFehler::KopfHashStimmtNicht { erwartet, ist } => {
-                write!(f, "Kopf-Hash stimmt nicht: erwartet {erwartet}, ist {ist}")
+                write!(f, "head hash mismatch: expected {erwartet}, got {ist}")
             }
-            EventStoreFehler::Serialisierung(text) => write!(f, "Serialisierung: {text}"),
-            EventStoreFehler::Intern(text) => write!(f, "interner Fehler: {text}"),
+            EventStoreFehler::Serialisierung(text) => write!(f, "serialization error: {text}"),
+            EventStoreFehler::Intern(text) => write!(f, "internal error: {text}"),
         }
     }
 }
@@ -164,7 +161,7 @@ impl fmt::Display for ZustandsFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ZustandsFehler::Sqlite(text) => write!(f, "SQLite: {text}"),
-            ZustandsFehler::LaufFehlt { run_id } => write!(f, "Lauf fehlt: {run_id}"),
+            ZustandsFehler::LaufFehlt { run_id } => write!(f, "run not found: {run_id}"),
             ZustandsFehler::Existiert { run_id } => write!(f, "Lauf existiert: {run_id}"),
             ZustandsFehler::Beendet { run_id } => write!(f, "Lauf beendet: {run_id}"),
             ZustandsFehler::LeaseBelegt { run_id } => write!(f, "Lease belegt: {run_id}"),
@@ -181,7 +178,7 @@ impl fmt::Display for ZustandsFehler {
                 write!(f, "unbekannter Zustand: {zustand}")
             }
             ZustandsFehler::Lebenszyklus(text) => write!(f, "Lebenszyklus: {text}"),
-            ZustandsFehler::Intern(text) => write!(f, "interner Fehler: {text}"),
+            ZustandsFehler::Intern(text) => write!(f, "internal error: {text}"),
         }
     }
 }
@@ -200,8 +197,8 @@ pub enum LaufFehler {
 impl fmt::Display for LaufFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LaufFehler::Event(fehler) => write!(f, "Ereignis-Speicher: {fehler}"),
-            LaufFehler::Zustand(fehler) => write!(f, "Zustands-Speicher: {fehler}"),
+            LaufFehler::Event(fehler) => write!(f, "event store: {fehler}"),
+            LaufFehler::Zustand(fehler) => write!(f, "state store: {fehler}"),
         }
     }
 }

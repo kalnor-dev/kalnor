@@ -47,18 +47,18 @@ pub enum LebenszyklusFehler {
 impl fmt::Display for LebenszyklusFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            LebenszyklusFehler::Event(fehler) => write!(f, "Ereignis-Speicher: {fehler}"),
-            LebenszyklusFehler::Zustand(fehler) => write!(f, "Zustands-Speicher: {fehler}"),
-            LebenszyklusFehler::Lauf(fehler) => write!(f, "Lauf-Speicher: {fehler}"),
+            LebenszyklusFehler::Event(fehler) => write!(f, "event store: {fehler}"),
+            LebenszyklusFehler::Zustand(fehler) => write!(f, "state store: {fehler}"),
+            LebenszyklusFehler::Lauf(fehler) => write!(f, "run store: {fehler}"),
             LebenszyklusFehler::NichtUnbekannt { run_id, ist } => {
-                write!(f, "Lauf {run_id} ist nicht unknown, sondern {ist}")
+                write!(f, "run {run_id} is not unknown, it is {ist}")
             }
             LebenszyklusFehler::KeinAufloesungszustand(ziel) => {
-                write!(f, "kein Aufloesungszustand: {ziel}")
+                write!(f, "not a resolution state: {ziel}")
             }
-            LebenszyklusFehler::LeererGrund => write!(f, "Aufloesungsgrund ist leer"),
+            LebenszyklusFehler::LeererGrund => write!(f, "resolution reason is empty"),
             LebenszyklusFehler::LeaseZeitUeberschritten { run_id } => {
-                write!(f, "Lease konnte nicht uebernommen werden: {run_id}")
+                write!(f, "could not acquire lease: {run_id}")
             }
         }
     }

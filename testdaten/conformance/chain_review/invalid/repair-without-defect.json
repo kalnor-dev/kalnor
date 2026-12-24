@@ -1,6 +1,6 @@
 {
   "reason": "repair needs a defect",
-  "expect_error": "Mangel",
+  "expect_error": "defect",
   "document": {
     "schema_version": 0,
     "chain_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
