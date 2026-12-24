@@ -177,6 +177,16 @@ fn programm() -> Result<PathBuf, Sprachfehler> {
         .ok_or(Sprachfehler::ProgrammFehlt)
 }
 
+/// Checks whether the local `whisper.cpp` binary and speech model are available.
+///
+/// # Errors
+/// Returns [`Sprachfehler::ProgrammFehlt`] or [`Sprachfehler::ModellFehlt`] when missing.
+pub fn lokal_verfuegbar() -> Result<(), Sprachfehler> {
+    programm()?;
+    modell()?;
+    Ok(())
+}
+
 /// Reserviert den CPU-Decoder pro Prozess. Der HTTP-Handler reserviert vor dem Einlesen
 /// des Bodys, damit parallele Anfragen keine wartenden Aufnahmen ansammeln.
 pub(crate) struct Diktat(());

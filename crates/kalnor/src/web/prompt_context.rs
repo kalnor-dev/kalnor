@@ -10,6 +10,12 @@ pub(crate) struct Verlaufsauftrag<'a> {
     pub(super) notizen: wissen::notiz_anhaenge::Verlaufsnotizen<'a>,
 }
 
+/// Strips any `[Referenced conversations] ... [/Referenced conversations]` suffix.
+fn ohne_referenz_kontext(text: &str) -> &str {
+    let start = format!("\n\n{}\n", btw::REF_KONTEXT_START);
+    text.split_once(&start).map_or(text, |(davor, _)| davor)
+}
+
 /// Entfernt die Bloecke in umgekehrter Reihenfolge zum Aufbau in start_lauf.
 /// Die erste Projektmarke begrenzt auch Anweisungen mit verschachtelter Marke.
 pub(crate) fn verlaufsauftrag(roh: &str) -> Verlaufsauftrag<'_> {
@@ -19,7 +25,8 @@ pub(crate) fn verlaufsauftrag(roh: &str) -> Verlaufsauftrag<'_> {
         .prompt
         .split_once(&projekt_start)
         .map_or(notizen.prompt, |(davor, _)| davor);
-    let (sauber, anhaenge) = anhaenge::trennen(ohne_projekt);
+    let ohne_refs = ohne_referenz_kontext(ohne_projekt);
+    let (sauber, anhaenge) = anhaenge::trennen(ohne_refs);
     let eingabe = if sauber.starts_with(KONTEXT_KOPF_PRAEFIX) {
         sauber
             .rsplit_once(&format!("\n{KONTEXT_ANFRAGE_MARKE}\n"))
@@ -42,7 +49,8 @@ pub(super) fn bereinige_auftrag_huelle(roh: &str) -> &str {
         .prompt
         .split_once(&projekt_start)
         .map_or(notizen.prompt, |(davor, _)| davor);
-    let (sauber, _) = anhaenge::trennen(ohne_projekt);
+    let ohne_refs = ohne_referenz_kontext(ohne_projekt);
+    let (sauber, _) = anhaenge::trennen(ohne_refs);
     sauber
 }
 

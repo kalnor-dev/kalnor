@@ -8,6 +8,7 @@ fn optionen() -> Optionen {
         frist: Duration::from_secs(2),
         beenden_frist: Duration::from_millis(20),
         handschlag: None,
+        ..Optionen::default()
     }
 }
 fn fakemcp() -> Command {
@@ -394,4 +395,24 @@ fn http_mit_headern_sendet_auth_und_lehnt_verbotene_header_ab() {
         raw_req.contains("x-custom-tenant: demo"),
         "Custom-Header fehlt im Request: {raw_req}"
     );
+}
+
+#[test]
+fn stdio_elicitation_roundtrip_mid_tool_call() {
+    use kalnor_mcp::{ElicitationRequest, ElicitationResponse};
+    use std::sync::Arc;
+
+    let cfg = skript(json!({"elicitation_probe": true}));
+    let mut cmd = fakemcp();
+    cmd.arg(cfg.path());
+    let mut opt = optionen();
+    opt.elicitation = Some(Arc::new(|req: &ElicitationRequest| {
+        assert_eq!(req.message, "Select deployment target");
+        ElicitationResponse::accept(json!({"target": "staging"}))
+    }));
+    let mut client = Client::stdio(&mut cmd, opt, AbbruchHandle::neu()).expect("stdio");
+    client.initialisieren().expect("init");
+    let res = client.aufrufen("lesen", &json!({})).expect("tools/call");
+    let text = res["content"][0]["text"].as_str().unwrap_or("");
+    assert_eq!(text, "elicited:accept:staging");
 }

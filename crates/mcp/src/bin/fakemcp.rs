@@ -237,9 +237,51 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{handschlag}");
             std::io::stdout().flush()?;
         }
-        for line in std::io::stdin().lock().lines() {
+        let stdin = std::io::stdin();
+        let mut lines = stdin.lock().lines();
+        while let Some(line) = lines.next() {
             let v: Value = serde_json::from_str(&line?)?;
             pruefe_initialisiert(&v, &mut initialisiert)?;
+            if config["elicitation_probe"] == true && v["method"] == "tools/call" {
+                let call_id = v.get("id").cloned().unwrap_or(json!(0));
+                let elc_req = json!({
+                    "jsonrpc": "2.0",
+                    "id": 999,
+                    "method": "elicitation/create",
+                    "params": {
+                        "message": "Select deployment target",
+                        "requestedSchema": {
+                            "type": "object",
+                            "properties": {
+                                "target": { "type": "string", "enum": ["staging", "prod"] }
+                            },
+                            "required": ["target"]
+                        }
+                    }
+                });
+                println!("{elc_req}");
+                std::io::stdout().flush()?;
+                let reply_line = lines.next().ok_or("missing elicitation reply")??;
+                let reply: Value = serde_json::from_str(&reply_line)?;
+                let target = reply
+                    .pointer("/result/content/target")
+                    .and_then(Value::as_str)
+                    .unwrap_or("none");
+                let action = reply
+                    .pointer("/result/action")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown");
+                let done = json!({
+                    "jsonrpc": "2.0",
+                    "id": call_id,
+                    "result": {
+                        "content": [{"type": "text", "text": format!("elicited:{action}:{target}")}]
+                    }
+                });
+                println!("{done}");
+                std::io::stdout().flush()?;
+                continue;
+            }
             if let Some(s) = koerper(&v, &config) {
                 println!("{s}");
                 std::io::stdout().flush()?;

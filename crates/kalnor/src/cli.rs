@@ -242,6 +242,14 @@ pub struct WebArgs {
     /// Port for the preview listener (default main port + 1; 0 = pick a free port).
     #[arg(long = "preview-port", global = true, value_name = "PORT")]
     pub vorschau_port: Option<u16>,
+
+    /// Bind IP for the web listener (default 127.0.0.1; LAN RFC1918 and Tailscale 100.64.0.0/10 supported).
+    #[arg(long, global = true, value_name = "IP")]
+    pub bind: Option<String>,
+
+    /// Additional allowed Host header values for remote LAN/Tailscale access (repeatable).
+    #[arg(long = "allow-host", global = true, value_name = "HOST")]
+    pub allow_host: Vec<String>,
 }
 
 /// Actions for the local web workspace.

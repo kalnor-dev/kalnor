@@ -95,6 +95,58 @@ impl AbbruchHandle {
         self.0.load(Ordering::SeqCst)
     }
 }
+/// Structured user-input request sent by an MCP server via `elicitation/create`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ElicitationRequest {
+    /// Human-readable prompt explaining what input is requested.
+    pub message: String,
+    /// JSON Schema (`type: "object"`) describing the requested fields.
+    #[serde(rename = "requestedSchema", default)]
+    pub requested_schema: Value,
+}
+
+/// User response to an MCP `elicitation/create` request.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ElicitationResponse {
+    /// One of `"accept"`, `"decline"`, or `"cancel"`.
+    pub action: String,
+    /// Structured response fields when `action == "accept"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<Value>,
+}
+
+impl ElicitationResponse {
+    /// Declines an elicitation request without supplying data.
+    #[must_use]
+    pub fn decline() -> Self {
+        Self {
+            action: "decline".to_owned(),
+            content: None,
+        }
+    }
+
+    /// Cancels an elicitation request.
+    #[must_use]
+    pub fn cancel() -> Self {
+        Self {
+            action: "cancel".to_owned(),
+            content: None,
+        }
+    }
+
+    /// Accepts an elicitation request with validated structured content.
+    #[must_use]
+    pub fn accept(content: Value) -> Self {
+        Self {
+            action: "accept".to_owned(),
+            content: Some(content),
+        }
+    }
+}
+
+/// Callback invoked synchronously when an MCP server sends `elicitation/create`.
+pub type ElicitationHandler = Arc<dyn Fn(&ElicitationRequest) -> ElicitationResponse + Send + Sync>;
+
 /// Zeitgrenzen und optionaler Trampolin-Handschlag fuer den MCP-Client.
 #[derive(Clone)]
 pub struct Optionen {
@@ -105,6 +157,8 @@ pub struct Optionen {
     /// Zeile, die ein vorgeschaltetes Trampolin vor dem Start des Servers auf
     /// stdout schreibt; sie wird gelesen, geprueft und verworfen.
     pub handschlag: Option<String>,
+    /// Optionaler Handler fuer MCP-Elicitation (`elicitation/create`).
+    pub elicitation: Option<ElicitationHandler>,
 }
 impl Default for Optionen {
     fn default() -> Self {
@@ -112,6 +166,7 @@ impl Default for Optionen {
             frist: Duration::from_secs(60),
             beenden_frist: Duration::from_millis(500),
             handschlag: None,
+            elicitation: None,
         }
     }
 }
@@ -209,6 +264,7 @@ impl Client {
         let writer_stdin = stdin.clone();
         let (tx, rx) = mpsc::sync_channel::<Auftrag>(1);
         let handschlag = optionen.handschlag.clone();
+        let elicitation = optionen.elicitation.clone();
         thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             if let Some(erwartet) = handschlag {
@@ -232,6 +288,68 @@ impl Client {
                     loop {
                         let line = lese_zeile(&mut reader)?;
                         let v: Value = serde_json::from_slice(&line)?;
+                        if let (Some(req_id), Some(method)) =
+                            (v.get("id"), v.get("method").and_then(Value::as_str))
+                        {
+                            let reply = if method == "elicitation/create" {
+                                match (&elicitation, v.get("params")) {
+                                    (Some(handler), Some(params)) => {
+                                        match serde_json::from_value::<ElicitationRequest>(
+                                            params.clone(),
+                                        ) {
+                                            Ok(req) => {
+                                                let resp = handler(&req);
+                                                json!({
+                                                    "jsonrpc": "2.0",
+                                                    "id": req_id,
+                                                    "result": resp,
+                                                })
+                                            }
+                                            Err(_) => json!({
+                                                "jsonrpc": "2.0",
+                                                "id": req_id,
+                                                "error": {
+                                                    "code": -32602,
+                                                    "message": "Invalid elicitation params",
+                                                },
+                                            }),
+                                        }
+                                    }
+                                    (None, _) => json!({
+                                        "jsonrpc": "2.0",
+                                        "id": req_id,
+                                        "result": ElicitationResponse::decline(),
+                                    }),
+                                    (_, None) => json!({
+                                        "jsonrpc": "2.0",
+                                        "id": req_id,
+                                        "error": {
+                                            "code": -32602,
+                                            "message": "Missing elicitation params",
+                                        },
+                                    }),
+                                }
+                            } else {
+                                json!({
+                                    "jsonrpc": "2.0",
+                                    "id": req_id,
+                                    "error": {
+                                        "code": -32601,
+                                        "message": "Method not found",
+                                    },
+                                })
+                            };
+                            let text = serde_json::to_string(&reply)?;
+                            if text.len() > NACHRICHT_MAX {
+                                return Err(Fehler::ZuGross);
+                            }
+                            let mut guard = writer_stdin.lock().map_err(|_| Fehler::Beendet)?;
+                            let writer = guard.as_mut().ok_or(Fehler::Beendet)?;
+                            writer.write_all(text.as_bytes())?;
+                            writer.write_all(b"\n")?;
+                            writer.flush()?;
+                            continue;
+                        }
                         if v.get("id").is_some() {
                             return Ok(Some(v));
                         }
@@ -335,7 +453,19 @@ impl Client {
     }
     fn initialisieren_schritte(&mut self, ende: Option<Instant>) -> Result<(), Fehler> {
         self.restzeit(ende)?;
-        let result=self.anfrage("initialize",json!({"protocolVersion":PROTOKOLL,"capabilities":{},"clientInfo":{"name":"kalnor","version":env!("CARGO_PKG_VERSION")}}));
+        let capabilities = if self.optionen.elicitation.is_some() {
+            json!({"elicitation": {}})
+        } else {
+            json!({})
+        };
+        let result = self.anfrage(
+            "initialize",
+            json!({
+                "protocolVersion": PROTOKOLL,
+                "capabilities": capabilities,
+                "clientInfo": {"name": "kalnor", "version": env!("CARGO_PKG_VERSION")}
+            }),
+        );
         let result = result?;
         let version = result
             .get("protocolVersion")

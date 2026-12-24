@@ -13,6 +13,10 @@ const FILE_NAME: &str = "appearance.json";
 #[cfg(test)]
 const MAX_FILE_SIZE: u64 = 4096;
 
+fn default_seasonal_effect() -> String {
+    "auto".to_owned()
+}
+
 /// Selected appearance identifiers shared across Kalnor surfaces.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -23,6 +27,9 @@ pub struct Appearance {
     pub palette_light: String,
     /// One of the web UI's supported dark palette identifiers.
     pub palette_dark: String,
+    /// Seasonal composer overlay mode: `auto`, `off`, `winter`, or `new_year`.
+    #[serde(default = "default_seasonal_effect")]
+    pub seasonal_effect: String,
 }
 
 impl Default for Appearance {
@@ -31,6 +38,7 @@ impl Default for Appearance {
             theme: "dark".to_owned(),
             palette_light: "kalnor-lime-light".to_owned(),
             palette_dark: "kalnor-lime-dark".to_owned(),
+            seasonal_effect: default_seasonal_effect(),
         }
     }
 }
@@ -106,6 +114,12 @@ impl Appearance {
 
     fn validate(&self, data_dir: &Path) -> Result<(), AppearanceError> {
         if !matches!(self.theme.as_str(), "system" | "light" | "dark") {
+            return Err(AppearanceError::InvalidPreference);
+        }
+        if !matches!(
+            self.seasonal_effect.as_str(),
+            "auto" | "off" | "winter" | "new_year"
+        ) {
             return Err(AppearanceError::InvalidPreference);
         }
         for (id, mode, legacy) in [
@@ -264,9 +278,29 @@ mod tests {
             theme: "dark".to_owned(),
             palette_light: "solarized-light".to_owned(),
             palette_dark: "dracula".to_owned(),
+            seasonal_effect: "winter".to_owned(),
         };
         choice.save(directory.path()).expect("save appearance");
         assert_eq!(Appearance::load(directory.path()).unwrap(), (choice, true));
+        // Backward compatibility: legacy appearance.json without seasonal_effect defaults to auto.
+        fs::write(
+            Appearance::path(directory.path()),
+            r#"{"theme":"dark","palette_light":"solarized-light","palette_dark":"dracula"}"#,
+        )
+        .expect("legacy selection");
+        let (legacy, configured) = Appearance::load(directory.path()).expect("legacy load");
+        assert!(configured);
+        assert_eq!(legacy.seasonal_effect, "auto");
+        // Reject unknown seasonal_effect values.
+        fs::write(
+            Appearance::path(directory.path()),
+            r#"{"theme":"dark","palette_light":"solarized-light","palette_dark":"dracula","seasonal_effect":"halloween"}"#,
+        )
+        .expect("invalid seasonal");
+        assert!(matches!(
+            Appearance::load(directory.path()),
+            Err(AppearanceError::InvalidPreference)
+        ));
         fs::write(
             Appearance::path(directory.path()),
             r#"{"theme":"dark","palette_light":"workbook","palette_dark":"dracula"}"#,

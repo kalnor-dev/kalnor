@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::fs;
+use std::net::IpAddr;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -137,24 +138,136 @@ pub(super) fn rotate_audit_if_needed(
     Ok(true)
 }
 
+/// Validates an explicit `--bind` IP address.
+/// Allows loopback, RFC1918 private LAN IPv4, Tailscale CGNAT (`100.64.0.0/10`),
+/// IPv6 ULA (`fc00::/7`), or unspecified (`0.0.0.0`/`::`) only when explicit
+/// `--allow-host` entries are provided. Public internet IPs are rejected.
+///
+/// # Errors
+/// Returns a static error reason if the address is malformed or not a private/LAN/Tailscale IP.
+pub(super) fn validate_bind_ip(raw: &str, has_allow_hosts: bool) -> Result<IpAddr, &'static str> {
+    let ip: IpAddr = raw.trim().parse().map_err(|_| "Invalid bind IP address")?;
+    if ip.is_loopback() {
+        return Ok(ip);
+    }
+    if ip.is_unspecified() {
+        if has_allow_hosts {
+            return Ok(ip);
+        }
+        return Err("Wildcard bind requires at least one explicit --allow-host");
+    }
+    let allowed_private = match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            v4.is_private() || (a == 100 && (64..=127).contains(&b))
+        }
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+    };
+    if allowed_private {
+        Ok(ip)
+    } else {
+        Err("Bind IP must be loopback, private LAN (RFC1918), or Tailscale (100.64.0.0/10)")
+    }
+}
+
+/// Validates a single `--allow-host` hostname or IP literal (without scheme, port, or path).
+///
+/// # Errors
+/// Returns a static error reason when the host contains invalid characters.
+pub(super) fn validate_allow_host(raw: &str) -> Result<String, &'static str> {
+    let host = raw.trim().to_ascii_lowercase();
+    if host.is_empty()
+        || host.len() > 253
+        || host.contains(['/', '\\', '@', '?', '#', ' ', '\t', '\r', '\n', '\0'])
+    {
+        return Err("Invalid --allow-host value");
+    }
+    if host.parse::<IpAddr>().is_ok() {
+        return Ok(host);
+    }
+    if host.contains(':') {
+        return Err("Specify --allow-host without a port number");
+    }
+    let valid_labels = host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    });
+    if valid_labels {
+        Ok(host)
+    } else {
+        Err("Invalid --allow-host hostname")
+    }
+}
+
 /// Verifies that the HTTP `Host` header matches `kalnor.localhost:{port}`
 /// exactly (DNS-rebinding protection).
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn host_ok(port: u16, headers: &HeaderMap) -> bool {
-    headers
+    host_ok_allowed(port, &[], headers)
+}
+
+/// Verifies that `Host` matches either `kalnor.localhost:{port}` or one of the
+/// explicitly configured LAN/Tailscale hosts (`{host}:{port}`, or `{host}` on default ports).
+#[must_use]
+pub(super) fn host_ok_allowed(port: u16, allowed_hosts: &[String], headers: &HeaderMap) -> bool {
+    let Some(host) = headers
         .get(header::HOST)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|host| host == format!("kalnor.localhost:{port}"))
+    else {
+        return false;
+    };
+    if host == format!("kalnor.localhost:{port}") {
+        return true;
+    }
+    let host_lower = host.to_ascii_lowercase();
+    allowed_hosts.iter().any(|allowed| {
+        if allowed.contains(':') {
+            host_lower == format!("[{allowed}]:{port}") || host_lower == format!("[{allowed}]")
+        } else {
+            host_lower == format!("{allowed}:{port}") || host_lower == *allowed
+        }
+    })
 }
 
 /// Verifies that the `Origin` header matches `http://kalnor.localhost:{port}`
 /// exactly (CSRF and Cross-Site WebSocket Hijacking protection).
 #[must_use]
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn origin_ok(port: u16, headers: &HeaderMap) -> bool {
-    headers
+    origin_ok_allowed(port, &[], headers)
+}
+
+/// Verifies that `Origin` matches `http://kalnor.localhost:{port}` or an explicitly
+/// configured LAN/Tailscale host (`http://` or `https://`).
+#[must_use]
+pub(super) fn origin_ok_allowed(port: u16, allowed_hosts: &[String], headers: &HeaderMap) -> bool {
+    let Some(origin) = headers
         .get(header::ORIGIN)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|origin| origin == format!("http://kalnor.localhost:{port}"))
+    else {
+        return false;
+    };
+    if origin == format!("http://kalnor.localhost:{port}") {
+        return true;
+    }
+    let origin_lower = origin.to_ascii_lowercase();
+    allowed_hosts.iter().any(|allowed| {
+        let authority = if allowed.contains(':') {
+            format!("[{allowed}]")
+        } else {
+            allowed.clone()
+        };
+        origin_lower == format!("http://{authority}:{port}")
+            || origin_lower == format!("https://{authority}:{port}")
+            || origin_lower == format!("https://{authority}")
+            || origin_lower == format!("http://{authority}")
+    })
 }
 
 /// Verifies that the custom CSRF header `x-kalnor: 1` is present.
@@ -186,6 +299,40 @@ mod tests {
         let mut h = HeaderMap::new();
         assert!(!host_ok(8080, &h));
         assert!(!origin_ok(8080, &h));
+
+        // LAN/Tailscale allowlist validation and host/origin matching.
+        assert!(validate_bind_ip("127.0.0.1", false).is_ok());
+        assert!(validate_bind_ip("192.168.1.50", false).is_ok());
+        assert!(validate_bind_ip("100.88.12.34", false).is_ok());
+        assert!(validate_bind_ip("0.0.0.0", false).is_err());
+        assert!(validate_bind_ip("0.0.0.0", true).is_ok());
+        assert!(validate_bind_ip("8.8.8.8", true).is_err());
+        assert_eq!(
+            validate_allow_host("Tower.Tail123.ts.net"),
+            Ok("tower.tail123.ts.net".to_owned())
+        );
+        assert!(validate_allow_host("https://evil.test").is_err());
+        let allowed = vec!["100.88.12.34".to_owned(), "tower.tail123.ts.net".to_owned()];
+        let mut rh = HeaderMap::new();
+        rh.insert(header::HOST, HeaderValue::from_static("100.88.12.34:8741"));
+        rh.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("http://100.88.12.34:8741"),
+        );
+        assert!(host_ok_allowed(8741, &allowed, &rh));
+        assert!(origin_ok_allowed(8741, &allowed, &rh));
+        rh.insert(
+            header::HOST,
+            HeaderValue::from_static("tower.tail123.ts.net"),
+        );
+        rh.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://tower.tail123.ts.net"),
+        );
+        assert!(host_ok_allowed(8741, &allowed, &rh));
+        assert!(origin_ok_allowed(8741, &allowed, &rh));
+        rh.insert(header::HOST, HeaderValue::from_static("evil.example:8741"));
+        assert!(!host_ok_allowed(8741, &allowed, &rh));
 
         h.insert(
             header::HOST,

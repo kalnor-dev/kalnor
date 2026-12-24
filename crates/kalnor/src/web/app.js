@@ -1928,6 +1928,22 @@ function renderListe() {
           }
         }
       });
+      li.draggable = true;
+      li.addEventListener("dragstart", (ereignis) => {
+        const aktuell = eintragMitId(e.id) || e;
+        if (!ereignis.dataTransfer || !aktuell || !aktuell.id) {
+          return;
+        }
+        const payload = JSON.stringify({
+          run_id: aktuell.id,
+          conversation_id: aktuell.conversation_id || aktuell.id,
+          title: aktuell.title || aktuell.id,
+          local_only: Boolean(aktuell.local_only),
+        });
+        ereignis.dataTransfer.setData("application/x-kalnor-run", payload);
+        ereignis.dataTransfer.setData("text/plain", aktuell.title || aktuell.id);
+        ereignis.dataTransfer.effectAllowed = "copy";
+      });
       setzeIkone(feld(li, "pin"), "pin");
       listeKnoten.set(e.id, li);
     }
@@ -4763,6 +4779,9 @@ async function ladeKonfigHub() {
     renderKonfigSchluessel(sec);
     renderKonfigMcps(mcps);
     renderKonfigSkills(skills);
+    if (COCKPIT && COCKPIT.bundles) {
+      COCKPIT.bundles.load();
+    }
   } catch (fehler) {
     const ziel = $("konfig-orte");
     if (ziel) ziel.replaceChildren(el("p", "feld-info fehler", fehler.message || tr("app.p1_941873ed36", "Could not load configuration")));
@@ -8265,6 +8284,21 @@ function baueAnsicht() {
   if (D.reiter === "aenderungen" && D.aend.geladen) {
     aktualisiereAendAktionen();
   }
+  if (COCKPIT && D.letzter) {
+    const latestRun = D.runs.get(D.letzter);
+    if (COCKPIT.sideChat) {
+      COCKPIT.sideChat.onRunOpened(D.letzter);
+    }
+    if (COCKPIT.contextDoctor) {
+      COCKPIT.contextDoctor.refresh(D.letzter);
+    }
+    if (COCKPIT.elicitation) {
+      COCKPIT.elicitation.render(
+        D.letzter,
+        latestRun && latestRun.daten ? latestRun.daten.open_elicitations : []
+      );
+    }
+  }
 }
 
 function aktualisiereListenMarkierung() {
@@ -9754,6 +9788,21 @@ function sessionKomprimieren(fokus) {
 }
 
 function fuehreLokalenSlashBefehlAus(prompt, quelle) {
+  if (COCKPIT && COCKPIT.sideChat) {
+    const sc = COCKPIT.sideChat.handleSlash(prompt, quelle);
+    if (sc && sc.handled && sc.clearInput) {
+      if (quelle === "folge") {
+        const z = folgeZ();
+        z.unterbrechen = false;
+        $("folge-prompt").value = "";
+        aktualisiereFolge();
+      } else {
+        $("c-prompt").value = "";
+        composerAktualisieren();
+      }
+      return true;
+    }
+  }
   const cmd = parseLokalerSlashBefehl(prompt);
   if (!cmd) return false;
   if (quelle === "folge") {
@@ -9850,7 +9899,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   const compactOpt = z.pendingCompact;
   z.pendingCompact = null;
   const istCompact = Boolean(compactOpt && compactOpt.compact);
-  const prompt = istCompact ? compactPromptText(compactOpt) : $("folge-prompt").value;
+  let prompt = istCompact ? compactPromptText(compactOpt) : $("folge-prompt").value;
   setzeFolgeFehler(z, key, "");
   if (!istCompact && fuehreLokalenSlashBefehlAus(prompt, "folge")) {
     return;
@@ -9871,6 +9920,9 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   if (prompt.trim().startsWith("-")) {
     setzeFolgeFehler(z, key, tr("app.p1_e1e3d4563a", "The prompt must not start with '-'."));
     return;
+  }
+  if (!istCompact) {
+    prompt = verarbeiteBoostSlashFolge(prompt);
   }
   if (Array.from(prompt).length > MAX_PROMPT) {
     setzeFolgeFehler(z, key, tr("app.s_5193ea4e58", "The prompt is too long (at most ") + ZAHL.format(MAX_PROMPT) + " Zeichen).");
@@ -9996,8 +10048,15 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   if (skipContext) {
     body.skip_context = true;
   }
+  const folgeRefs = COCKPIT && COCKPIT.sideChat ? COCKPIT.sideChat.getRefConversationIds("folge") : [];
+  if (folgeRefs.length) {
+    body.ref_conversations = folgeRefs;
+  }
   try {
     const antwort = await post("/api/runs/" + encodeURIComponent(lauf) + "/follow-up", body);
+    if (COCKPIT && COCKPIT.sideChat) {
+      COCKPIT.sideChat.clearRefConversations("folge");
+    }
     z.imVersand = antwort && antwort.run_id ? { text: versandText, runId: antwort.run_id } : null;
     z.text = "";
     z.unterbrechen = false;
@@ -17008,6 +17067,12 @@ function zeichneDiffZeilen(ziel, zeilen, von, bis) {
     const z = zeilen[i];
     const klasse = z.k === "+" ? "dz-plus" : z.k === "-" ? "dz-minus" : z.k === "h" ? "dz-kopf" : "dz-kontext";
     const row = el("div", "dz " + klasse);
+    if (z.k !== "h") {
+      if (z.old !== null) row.dataset.oldLine = String(z.old);
+      if (z.new !== null) row.dataset.newLine = String(z.new);
+      row.dataset.lineKind = z.k;
+      row.dataset.lineText = z.text;
+    }
     row.appendChild(el("span", "dnr zahl", z.old === null ? "" : String(z.old)));
     row.appendChild(el("span", "dnr zahl", z.new === null ? "" : String(z.new)));
     row.appendChild(el("span", "dzeichen", z.k === "+" ? "+" : z.k === "-" ? "−" : ""));
@@ -21844,6 +21909,13 @@ function notizChipsVerdrahten() {
 
 /* ---------- Befehle & Vervollständigung: Logik ---------- */
 
+function verarbeiteBoostSlashFolge(prompt) {
+  if (!COCKPIT || !COCKPIT.sideChat) return prompt;
+  const res = COCKPIT.sideChat.handleSlash(prompt, "folge");
+  if (!res || !res.handled) return prompt;
+  return res.rewrittenPrompt || prompt;
+}
+
 const SLASH_BEFEHLE_LOKAL = [
   { befehl: "/diff", aliase: ["/changes"], beschreibung: tr("app.s_e5f8bbdec4", "Show working copy changes"), gruppe: "lokal", mitArg: false },
   { befehl: "/status", aliase: [], beschreibung: tr("app.p2_ef6fa5b863", "Show status and details"), gruppe: "lokal", mitArg: false },
@@ -21857,17 +21929,24 @@ const SLASH_BEFEHLE_LOKAL = [
   { befehl: "/mcp", aliase: ["/settings", "/config"], beschreibung: tr("app.s_1c2e42d6c1", "Open settings and tools"), gruppe: "lokal", mitArg: false },
   { befehl: "/clear", aliase: ["/new"], beschreibung: tr("app.s_f1909d3cca", "Start a new conversation"), gruppe: "lokal", mitArg: false },
   { befehl: "/compact", aliase: [], beschreibung: tr("composer.compact_desc", "Compact session (fresh session with summary)"), gruppe: "lokal", mitArg: true },
+  { befehl: "/btw", aliase: [], beschreibung: tr("side_chat.btw_slash_desc", "Parallel side question without polluting main context"), gruppe: "lokal", mitArg: true },
+  { befehl: "/rubber-duck", aliase: [], beschreibung: tr("side_chat.rd_slash_desc", "Independent 2nd-model review for blind spots and edge cases"), gruppe: "lokal", mitArg: true },
+  { befehl: "/interview", aliase: [], beschreibung: tr("modes.grill_slash_desc", "Short Q&A design interview before implementing larger changes"), gruppe: "lokal", mitArg: true },
   { befehl: "/help", aliase: [], beschreibung: tr("app.s_7cbc34f33b", "Overview of local commands"), gruppe: "lokal", mitArg: false }
 ];
 
 const SLASH_BEFEHLE_BACKEND = {
   claude: [
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "claude", mitArg: true },
+    { befehl: "/grill-me", beschreibung: tr("modes.grill_slash_desc", "Short Q&A design interview before implementing larger changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/review", beschreibung: tr("app.s_695e7600e4", "Review changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/security-review", beschreibung: tr("app.s_1f50d8f4ed", "Security review of changes"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/init", beschreibung: tr("app.p2_7e4eb29271", "Initialize project context"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/pr-comments", beschreibung: tr("app.s_55f4a5f00c", "Check pull request comments"), gruppe: "backend", backend: "claude", mitArg: true },
     { befehl: "/memory", beschreibung: tr("app.s_7a749adf1e", "Edit project memory"), gruppe: "backend", backend: "claude", mitArg: true }
+  ],
+  local: [
+    { befehl: "/grill-me", beschreibung: tr("modes.grill_slash_desc", "Short Q&A design interview before implementing larger changes"), gruppe: "backend", backend: "local", mitArg: true }
   ],
   codex: [
     { befehl: "/plan", beschreibung: "Erst planen, danach umsetzen", gruppe: "backend", backend: "codex", mitArg: true },
@@ -22263,7 +22342,7 @@ async function composerSenden(externBestaetigt) {
   if (C.sendet || N.sendet) {
     return;
   }
-  const prompt = $("c-prompt").value;
+  let prompt = $("c-prompt").value;
   notizPopZu("c", false);
   befehlPopZu("c", false);
   composerPopoverZu(false);
@@ -22271,6 +22350,7 @@ async function composerSenden(externBestaetigt) {
   if (fuehreLokalenSlashBefehlAus(prompt, "composer")) {
     return;
   }
+  prompt = verarbeiteBoostSlashFolge(prompt);
   if (notizSperreAktiv("c")) {
     $("c-notiz-wechseln").focus();
     return;
@@ -22311,7 +22391,14 @@ async function composerSenden(externBestaetigt) {
         body.attachments_external_ok = true;
       }
     }
+    const startRefs = COCKPIT && COCKPIT.sideChat ? COCKPIT.sideChat.getRefConversationIds("start") : [];
+    if (startRefs.length) {
+      body.ref_conversations = startRefs;
+    }
     const antwort = await post("/api/runs", body);
+    if (COCKPIT && COCKPIT.sideChat) {
+      COCKPIT.sideChat.clearRefConversations("start");
+    }
     $("c-prompt").value = "";
     N.localOnly = false;
     if ($("neu-local-only")) {
@@ -27067,12 +27154,32 @@ function themePaketeStarten() {
   return themePackagesReady;
 }
 
+function saisonAnwenden(wert) {
+  const gueltig = ["auto", "off", "winter", "new_year"].includes(String(wert)) ? String(wert) : "auto";
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.dataset.seasonalEffect = gueltig;
+  }
+  ["ein-saison", "am-saison"].forEach((id) => {
+    const sel = typeof $ === "function" ? $(id) : null;
+    if (sel) sel.value = gueltig;
+  });
+  if (COCKPIT && COCKPIT.seasonal) {
+    COCKPIT.seasonal.setMode(gueltig);
+  }
+  return gueltig;
+}
+
 function appearanceAusSpeicher() {
   const stored = speicherLesen();
+  const rootSeasonal =
+    typeof document !== "undefined" && document.documentElement
+      ? document.documentElement.dataset.seasonalEffect
+      : "";
   return {
     theme: ["system", "light", "dark"].includes(stored.theme) ? stored.theme : "dark",
     palette_light: paletteLightAnwenden(stored.paletteLight),
-    palette_dark: paletteDarkAnwenden(stored.paletteDark)
+    palette_dark: paletteDarkAnwenden(stored.paletteDark),
+    seasonal_effect: saisonAnwenden(stored.seasonalEffect || rootSeasonal || "auto")
   };
 }
 
@@ -27101,7 +27208,8 @@ async function appearanceGemeinsamLaden() {
     themeCycleKnopfSynchronisieren(theme);
     const light = paletteLightAnwenden(shared.palette_light);
     const dark = paletteDarkAnwenden(shared.palette_dark);
-    speicherSchreiben({ theme, paletteLight: light, paletteDark: dark });
+    const seasonalEffect = saisonAnwenden(shared.seasonal_effect || "auto");
+    speicherSchreiben({ theme, paletteLight: light, paletteDark: dark, seasonalEffect });
     themeFamilieSynchronisieren();
     if (themePackageManager) themePackageManager.refresh(appearanceAusSpeicher());
   } catch (_) {
@@ -28697,7 +28805,132 @@ function cockpitInstallieren() {
       tick(true);
       toast(tr("app.p2_297c1ac79e", "New branch started."));
     },
+    getSeasonalEffect: () => appearanceAusSpeicher().seasonal_effect,
+    onBundlesChanged: () => {
+      ladeKonfigHub();
+      ladeNeuKatalog();
+    },
+    onElicitationDecided: () => {
+      D.frisch = 4;
+      tick(true);
+    },
+    insertFollowUpText: (text) => {
+      const target = S.ansicht === "detail" && $("folge-prompt") ? $("folge-prompt") : $("c-prompt");
+      if (!target) return;
+      const cur = target.value || "";
+      target.value = cur ? cur.trimEnd() + "\n\n" + text : text;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.focus();
+    },
+    getCurrentConversationId: () => D.wurzel || D.id || null,
+    getBackends: () => (Array.isArray(S.backends) ? S.backends : []),
+    notify: (msg) => {
+      if (msg) {
+        toast(msg);
+        melde(msg);
+      }
+    },
   };
+
+  ["ein-saison", "am-saison"].forEach((id) => {
+    const sel = $(id);
+    if (sel) {
+      sel.value = appearanceAusSpeicher().seasonal_effect;
+      sel.addEventListener("change", () => {
+        const next = saisonAnwenden(sel.value);
+        speicherSchreiben({ seasonalEffect: next });
+        appearanceGemeinsamSpeichern();
+      });
+    }
+  });
+
+  // Remote LAN/Tailscale mobile PWA status & login link generator
+  async function ladeRemoteStatus() {
+    const statusEl = $("ein-remote-status");
+    const btn = $("ein-remote-link-knopf");
+    const out = $("ein-remote-link-aus");
+    if (!statusEl) return;
+    try {
+      const res = await api("/api/remote/status");
+      if (res && res.remote_enabled) {
+        const hosts = Array.isArray(res.allowed_hosts) ? res.allowed_hosts : [];
+        statusEl.textContent = tr("settings.remote.active", "Remote LAN/Tailscale active on {bind}:{port} (allowed: {hosts}).", {
+          bind: res.bind_ip || "",
+          port: String(res.port || ""),
+          hosts: hosts.join(", ") || "localhost",
+        });
+        if (btn && hosts.length > 0) {
+          btn.hidden = false;
+          if (!btn.dataset.wired) {
+            btn.dataset.wired = "1";
+            btn.addEventListener("click", async () => {
+              try {
+                const link = await post("/api/remote/login-link", { host: hosts[0], https: false });
+                if (out && link && link.url) {
+                  out.textContent = link.url;
+                  out.hidden = false;
+                  if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(link.url).catch(() => {});
+                  }
+                  toast(tr("settings.remote.link_created", "One-time mobile login link created (valid 2 min)."));
+                }
+              } catch (err) {
+                toast((err && err.message) || tr("settings.remote.link_failed", "Could not create login link."));
+              }
+            });
+          }
+        }
+      } else {
+        statusEl.textContent = tr("settings.remote.local_only", "Localhost only (127.0.0.1). Start with kalnor web --bind <LAN/Tailscale-IP> --allow-host <host> for mobile access.");
+        if (btn) btn.hidden = true;
+      }
+    } catch {
+      // Ignore when offline or signed out.
+    }
+  }
+  ladeRemoteStatus();
+
+  // Mobile bottom quick-navigation bar
+  const mListe = $("mobil-nav-liste");
+  const mInbox = $("mobil-nav-inbox");
+  const mDiff = $("mobil-nav-diff");
+  const mStatus = $("mobil-nav-status");
+  if (mListe) {
+    mListe.addEventListener("click", () => {
+      geheZu("#/");
+      const appEl = $("app");
+      if (appEl) appEl.dataset.mobil = "liste";
+    });
+  }
+  if (mInbox) {
+    mInbox.addEventListener("click", () => {
+      const btn = $("braucht-knopf");
+      if (btn && !btn.hidden) {
+        btn.click();
+      } else {
+        geheZu("#/");
+      }
+    });
+  }
+  if (mDiff) {
+    mDiff.addEventListener("click", () => {
+      if (D.id) {
+        layoutZoneSetzen("arbeit", true);
+        geheZu(reiterHash("aenderungen"));
+      } else {
+        geheZu("#/");
+      }
+    });
+  }
+  if (mStatus) {
+    mStatus.addEventListener("click", () => {
+      if (D.id) {
+        layoutZoneSetzen("details", true);
+      } else {
+        geheZu("#/verbrauch");
+      }
+    });
+  }
 
   import("/app/main.js")
     .then((mod) => {
@@ -28706,6 +28939,9 @@ function cockpitInstallieren() {
       }
       COCKPIT = mod.createCockpit(bridge);
       COCKPIT.inbox.refresh();
+      if (COCKPIT.seasonal) {
+        COCKPIT.seasonal.setMode(appearanceAusSpeicher().seasonal_effect);
+      }
       if (D.aend && D.aend.geladen && D.aend.daten) {
         COCKPIT.diff.onChangesRendered(D.aend.daten);
       }

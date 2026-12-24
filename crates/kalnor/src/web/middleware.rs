@@ -96,6 +96,9 @@ pub(super) fn anzeige_wird_gefiltert(pfad: &str) -> bool {
             | ["api", "inbox"]
             | ["api", "runs", _, "answer"]
             | ["api", "runs", _, "export"]
+            | ["api", "runs", _, "btw"]
+            | ["api", "runs", _, "rubber-duck"]
+            | ["api", "runs", _, "summary"]
             | ["api", "chains", ..]
     )
 }
@@ -143,6 +146,8 @@ pub(super) fn ueberschreitet_body_limit(anfrage: &Request) -> bool {
         MAX_ARCHIV_BODY
     } else if anfrage.uri().path() == "/api/speech/transcribe" {
         crate::sprache::MAX_WAV_BYTES
+    } else if anfrage.uri().path() == "/api/settings/bundles/install" {
+        konfig_ui::BUNDLE_MAX_BYTES
     } else if anfrage.uri().path() == "/api/attachments" {
         anhaenge::MAX_DATEI
     } else if anfrage.method() == Method::POST
@@ -161,7 +166,7 @@ pub(super) fn ueberschreitet_body_limit(anfrage: &Request) -> bool {
 }
 
 pub(super) fn host_ok(zustand: &AppState, anfrage: &Request) -> bool {
-    auth::host_ok(zustand.port, anfrage.headers())
+    auth::host_ok_allowed(zustand.port, &zustand.allowed_hosts, anfrage.headers())
 }
 
 pub(super) fn x_kalnor_ok(anfrage: &Request) -> bool {
@@ -169,7 +174,7 @@ pub(super) fn x_kalnor_ok(anfrage: &Request) -> bool {
 }
 
 pub(super) fn origin_ok(zustand: &AppState, anfrage: &Request) -> bool {
-    auth::origin_ok(zustand.port, anfrage.headers())
+    auth::origin_ok_allowed(zustand.port, &zustand.allowed_hosts, anfrage.headers())
 }
 
 pub(super) fn sitzung_aus_cookie(cookie: &str, port: u16) -> Option<&str> {

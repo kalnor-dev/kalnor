@@ -151,6 +151,10 @@ mod workspace;
 #[cfg(test)]
 use workspace::*;
 pub(super) use workspace::{sources_setzen, wissen_init, workspace_lesen};
+mod bundles;
+pub(super) use bundles::{
+    BUNDLE_MAX_BYTES, bundle_deinstallieren, bundle_installieren, bundle_umschalten, bundles_lesen,
+};
 
 #[cfg(test)]
 mod tests;

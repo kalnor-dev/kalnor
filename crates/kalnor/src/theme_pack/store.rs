@@ -344,6 +344,8 @@ fn ensure_not_selected(directory: &Directory, id: &str) -> Result<(), ThemeError
         theme: String,
         palette_light: String,
         palette_dark: String,
+        #[serde(default)]
+        seasonal_effect: Option<String>,
     }
     let Some(bytes) = directory.read_appearance_bytes()? else {
         return Ok(());
@@ -352,6 +354,10 @@ fn ensure_not_selected(directory: &Directory, id: &str) -> Result<(), ThemeError
     if !matches!(selected.theme.as_str(), "system" | "light" | "dark")
         || !valid_id(&selected.palette_light)
         || !valid_id(&selected.palette_dark)
+        || selected
+            .seasonal_effect
+            .as_deref()
+            .is_some_and(|v| !matches!(v, "auto" | "off" | "winter" | "new_year"))
     {
         return Err(ThemeError::Registry);
     }

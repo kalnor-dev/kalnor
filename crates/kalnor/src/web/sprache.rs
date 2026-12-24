@@ -13,6 +13,23 @@ use std::time::Duration;
 use super::{AppState, audit, json_fehler};
 use crate::sprache::{Diktat, Sprachfehler};
 
+/// `GET /api/speech/status`: reports whether local `whisper.cpp` transcription is ready.
+pub(super) async fn status() -> Response {
+    match tokio::task::spawn_blocking(crate::sprache::lokal_verfuegbar).await {
+        Ok(Ok(())) => Json(json!({
+            "local_whisper_available": true,
+            "reason": null
+        }))
+        .into_response(),
+        Ok(Err(fehler)) => Json(json!({
+            "local_whisper_available": false,
+            "reason": fehler.to_string()
+        }))
+        .into_response(),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
+    }
+}
+
 /// Gibt nur einen Entwurf zurück. Jeder reservierte Platz wird bei verworfenem Upload,
 /// abgeschlossenem Auftrag, Timeout oder Abbruch des Clients wieder freigegeben.
 pub(super) async fn diktat(State(zustand): State<AppState>, request: Request) -> Response {

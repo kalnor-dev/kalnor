@@ -175,7 +175,7 @@ pub(super) async fn verbinden(
         );
         return json_fehler(StatusCode::FORBIDDEN, MELDUNG_AUS);
     }
-    if !super::auth::origin_ok(zustand.port, &kopf) {
+    if !super::auth::origin_ok_allowed(zustand.port, &zustand.allowed_hosts, &kopf) {
         audit_abgewiesen(
             &zustand,
             StatusCode::FORBIDDEN,
