@@ -21,7 +21,7 @@ pub enum KonfigurationsFehler {
 impl fmt::Display for KonfigurationsFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            KonfigurationsFehler::Io(fehler) => write!(f, "Konfiguration lesen: {fehler}"),
+            KonfigurationsFehler::Io(fehler) => write!(f, "read configuration: {fehler}"),
             KonfigurationsFehler::Json(text) => write!(f, "Konfiguration parsen: {text}"),
         }
     }
@@ -74,9 +74,7 @@ fn klasse_aus_str<E: serde::de::Error>(wert: &str) -> Result<Vertraulichkeitskla
         "local" => Ok(Vertraulichkeitsklasse::LocalOnly),
         "subscription" => Ok(Vertraulichkeitsklasse::AboCli),
         "external" => Ok(Vertraulichkeitsklasse::ApiExtern),
-        _ => Err(E::custom(format!(
-            "unbekannte Vertraulichkeitsklasse: {wert}"
-        ))),
+        _ => Err(E::custom(format!("unknown confidentiality class: {wert}"))),
     }
 }
 

@@ -86,8 +86,8 @@ pub enum PreisFehler {
 impl fmt::Display for PreisFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PreisFehler::Parsen(text) => write!(f, "Preistabelle parsen: {text}"),
-            PreisFehler::Schema(text) => write!(f, "Preistabelle verletzt das Schema: {text}"),
+            PreisFehler::Parsen(text) => write!(f, "parse price table: {text}"),
+            PreisFehler::Schema(text) => write!(f, "price table violates schema: {text}"),
             PreisFehler::Typen(text) => write!(f, "Preistabelle in Typen: {text}"),
         }
     }

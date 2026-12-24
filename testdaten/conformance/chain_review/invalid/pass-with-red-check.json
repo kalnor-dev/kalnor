@@ -1,6 +1,6 @@
 {
   "reason": "model pass cannot override a red check",
-  "expect_error": "pass braucht",
+  "expect_error": "pass requires",
   "document": {
     "schema_version": 0,
     "chain_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

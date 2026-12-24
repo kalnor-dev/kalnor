@@ -39,8 +39,8 @@ pub enum EgressFehler {
 impl fmt::Display for EgressFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UngueltigerHost(h) => write!(f, "egress-proxy: ungültiger Host `{h}`"),
-            Self::Bind(msg) => write!(f, "egress-proxy: Bind fehlgeschlagen: {msg}"),
+            Self::UngueltigerHost(h) => write!(f, "egress-proxy: invalid host `{h}`"),
+            Self::Bind(msg) => write!(f, "egress-proxy: bind failed: {msg}"),
         }
     }
 }

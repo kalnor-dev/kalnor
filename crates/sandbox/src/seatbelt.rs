@@ -36,16 +36,16 @@ impl fmt::Display for SeatbeltFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Plan(p) => write!(f, "Seatbelt: {p}"),
-            Self::UngueltigerPfad(p) => write!(f, "Seatbelt: unsicherer Pfad in SBPL: {p}"),
+            Self::UngueltigerPfad(p) => write!(f, "Seatbelt: unsafe path in SBPL: {p}"),
             Self::ProfilPfadUngueltig(p) => {
                 write!(
                     f,
-                    "Seatbelt: Profil- oder Programmpfad ungueltig: {}",
+                    "Seatbelt: invalid profile or program path: {}",
                     p.display()
                 )
             }
             Self::PlattformNichtUnterstuetzt => {
-                write!(f, "Seatbelt-Isolation ist nur unter macOS verfuegbar")
+                write!(f, "Seatbelt isolation is only available on macOS")
             }
         }
     }

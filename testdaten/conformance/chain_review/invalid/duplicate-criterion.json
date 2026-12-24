@@ -1,6 +1,6 @@
 {
   "reason": "one verdict per (ticket_id, index)",
-  "expect_error": "doppelt",
+  "expect_error": "duplicate",
   "document": {
     "schema_version": 0,
     "chain_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

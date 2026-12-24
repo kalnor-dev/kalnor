@@ -115,15 +115,15 @@ impl fmt::Display for AppContainerFehler {
         match self {
             Self::Plan(p) => write!(f, "AppContainer: {p}"),
             Self::ProfilNameUngueltig(name) => {
-                write!(f, "AppContainer: ungueltiger Profilname `{name}`")
+                write!(f, "AppContainer: invalid profile name `{name}`")
             }
             Self::UnsichererWindowsPfad(p) => {
-                write!(f, "AppContainer: unsicherer Windows-Pfad: {}", p.display())
+                write!(f, "AppContainer: unsafe Windows path: {}", p.display())
             }
             Self::VerbotenerPfadInFreigabe { pfad, verboten } => {
                 write!(
                     f,
-                    "AppContainer: Pfad {} kollidiert (case-insensitive) mit verbotenem Pfad {}",
+                    "AppContainer: path {} collides (case-insensitive) with forbidden path {}",
                     pfad.display(),
                     verboten.display()
                 )
@@ -131,7 +131,7 @@ impl fmt::Display for AppContainerFehler {
             Self::MaskeInFreigabe { quelle, pfad } => {
                 write!(
                     f,
-                    "AppContainer: Maske {} innerhalb von {} wird fail-closed abgelehnt",
+                    "AppContainer: mask {} inside {} rejected (fail-closed)",
                     pfad.display(),
                     quelle.display()
                 )

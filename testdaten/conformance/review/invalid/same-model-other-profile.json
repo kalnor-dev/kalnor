@@ -1,6 +1,6 @@
 {
   "reason": "different profile ids but the same model: not independent",
-  "expect_error": "semantic rule violated: Reviewer-Modell",
+  "expect_error": "semantic rule violated: reviewer model",
   "document": {
     "schema_version": 0,
     "review_id": "rv-1",

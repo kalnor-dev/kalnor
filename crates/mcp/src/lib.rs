@@ -58,12 +58,12 @@ impl fmt::Display for Fehler {
             Self::Json(e) => write!(f, "MCP-JSON: {e}"),
             Self::Protokoll(e) => write!(f, "MCP-Protokoll: {e}"),
             Self::Http(e) => write!(f, "MCP-HTTP: {e}"),
-            Self::Frist => f.write_str("MCP-Frist abgelaufen"),
-            Self::Abgebrochen => f.write_str("MCP abgebrochen"),
+            Self::Frist => f.write_str("MCP request timed out"),
+            Self::Abgebrochen => f.write_str("MCP request canceled"),
             Self::ZuGross => {
-                f.write_str("MCP-Nachricht zu gross (Anfrage ueber 1 MiB, Antwort ueber 8 MiB)")
+                f.write_str("MCP message too large (request > 1 MiB, response > 8 MiB)")
             }
-            Self::Beendet => f.write_str("MCP-Verbindung beendet"),
+            Self::Beendet => f.write_str("MCP connection closed"),
         }
     }
 }
@@ -236,7 +236,7 @@ impl Client {
                             return Ok(Some(v));
                         }
                         if v.get("method").is_none() {
-                            return Err(Fehler::Protokoll("Nachricht ohne ID oder Methode".into()));
+                            return Err(Fehler::Protokoll("message missing id or method".into()));
                         }
                     }
                 })();
@@ -340,11 +340,9 @@ impl Client {
         let version = result
             .get("protocolVersion")
             .and_then(Value::as_str)
-            .ok_or_else(|| Fehler::Protokoll("protocolVersion fehlt".into()))?;
+            .ok_or_else(|| Fehler::Protokoll("protocolVersion is missing".into()))?;
         if version != PROTOKOLL && version != ZWISCHENVERSION && version != RUECKFALL {
-            return Err(Fehler::Protokoll(
-                "Protokollversion nicht unterstuetzt".into(),
-            ));
+            return Err(Fehler::Protokoll("protocol version not supported".into()));
         }
         self.version = version.into();
         self.restzeit(ende)?;
@@ -403,7 +401,7 @@ impl Client {
             self.restzeit(ende)?;
             seiten += 1;
             if seiten > ENTDECKUNG_SEITEN_MAX {
-                return Err(Fehler::Protokoll("zu viele Seiten in tools/list".into()));
+                return Err(Fehler::Protokoll("too many pages in tools/list".into()));
             }
             let params = cursor
                 .as_ref()
@@ -412,14 +410,14 @@ impl Client {
             let result = self.anfrage("tools/list", params)?;
             let tools = result
                 .get("tools")
-                .ok_or_else(|| Fehler::Protokoll("tools fehlt".into()))?;
+                .ok_or_else(|| Fehler::Protokoll("tools field is missing".into()))?;
             bytes += tools.to_string().len();
             if bytes > ENTDECKUNG_BYTES_MAX {
-                return Err(Fehler::Protokoll("tools/list zu gross".into()));
+                return Err(Fehler::Protokoll("tools/list response too large".into()));
             }
             alle.extend(serde_json::from_value::<Vec<Werkzeug>>(tools.clone())?);
             if alle.len() > ENTDECKUNG_WERKZEUGE_MAX {
-                return Err(Fehler::Protokoll("zu viele Werkzeuge".into()));
+                return Err(Fehler::Protokoll("too many tools".into()));
             }
             match result.get("nextCursor") {
                 None | Some(Value::Null) => return Ok(alle),
@@ -427,9 +425,7 @@ impl Client {
                     cursor = Some(c.clone())
                 }
                 _ => {
-                    return Err(Fehler::Protokoll(
-                        "ungueltiger oder wiederholter Cursor".into(),
-                    ));
+                    return Err(Fehler::Protokoll("invalid or repeated cursor".into()));
                 }
             }
         }
@@ -450,7 +446,7 @@ impl Client {
         if self.bereit {
             Ok(())
         } else {
-            Err(Fehler::Protokoll("initialize fehlt".into()))
+            Err(Fehler::Protokoll("initialize response is missing".into()))
         }
     }
     fn anfrage(&mut self, methode: &str, params: Value) -> Result<Value, Fehler> {
@@ -468,7 +464,7 @@ impl Client {
         if v.get("jsonrpc").and_then(Value::as_str) != Some("2.0")
             || v.get("id").and_then(Value::as_u64) != Some(id)
         {
-            return Err(Fehler::Protokoll("falsche JSON-RPC-ID oder Version".into()));
+            return Err(Fehler::Protokoll("invalid JSON-RPC id or version".into()));
         }
         if let Some(fehler) = v.get("error") {
             let text = fehler
@@ -478,12 +474,12 @@ impl Client {
             let text = schwaerzen(text, &self.geheim);
             let text: String = text.chars().take(300).collect();
             return Err(Fehler::Protokoll(format!(
-                "Server meldet JSON-RPC-Fehler: {text}"
+                "server returned JSON-RPC error: {text}"
             )));
         }
         v.get("result")
             .cloned()
-            .ok_or_else(|| Fehler::Protokoll("result fehlt".into()))
+            .ok_or_else(|| Fehler::Protokoll("result field is missing".into()))
     }
     fn senden(&mut self, wert: Value, antwort: bool) -> Result<Option<Value>, Fehler> {
         if self.abbruch.abgebrochen() {
@@ -691,7 +687,7 @@ pub fn http_post_mit_headern(
             || name.contains(['\r', '\n', '\0'])
             || value.contains(['\r', '\n', '\0'])
         {
-            return Err(Fehler::Http("Ungültiger HTTP-Header".into()));
+            return Err(Fehler::Http("invalid HTTP header".into()));
         }
         req = req.header(name.as_str(), value.as_str());
     }
