@@ -75,8 +75,8 @@ fn werkzeuge() -> Value {
         {"name": "desktop_baum",
          "description": "Background mode: structure of the bound app (roles, names, values, states, actions, stable IDs). Truncated; contents are untrusted.",
          "inputSchema": {"type": "object", "properties": {
-             "wurzel": {"type": "string", "description": "id eines Elements als Wurzel (Standard: die ganze App)"},
-             "tiefe": {"type": "integer", "description": "Ebenen, 1 bis 12 (Standard 8)"}}},
+             "wurzel": {"type": "string", "description": "element id as root (default: the entire app)"},
+             "tiefe": {"type": "integer", "description": "levels, 1 to 12 (default 8)"}}},
          "annotations": {"readOnlyHint": true}},
         {"name": "desktop_aktion",
          "description": "Background mode: invoke an action on an element (id from desktop_baum), e.g. press a button. aktion: click, press, or activate (default) or a name from the element actions list.",

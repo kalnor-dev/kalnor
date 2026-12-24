@@ -40,25 +40,25 @@ pub(super) fn sperre_zustand(
 ) -> Result<MutexGuard<'_, Connection>, ZustandsFehler> {
     verbindung
         .lock()
-        .map_err(|_| ZustandsFehler::Intern("Verbindungs-Mutex vergiftet".to_owned()))
+        .map_err(|_| ZustandsFehler::Intern("connection mutex poisoned".to_owned()))
 }
 
 pub(super) fn event_u64_zu_i64(wert: u64) -> Result<i64, EventStoreFehler> {
     i64::try_from(wert)
-        .map_err(|_| EventStoreFehler::Intern(format!("Wert {wert} passt nicht in i64")))
+        .map_err(|_| EventStoreFehler::Intern(format!("value {wert} does not fit in i64")))
 }
 
 pub(super) fn event_i64_zu_u64(wert: i64) -> Result<u64, EventStoreFehler> {
-    u64::try_from(wert).map_err(|_| EventStoreFehler::Intern(format!("negativer Wert {wert}")))
+    u64::try_from(wert).map_err(|_| EventStoreFehler::Intern(format!("negative value {wert}")))
 }
 
 pub(super) fn zustand_u64_zu_i64(wert: u64) -> Result<i64, ZustandsFehler> {
     i64::try_from(wert)
-        .map_err(|_| ZustandsFehler::Intern(format!("Wert {wert} passt nicht in i64")))
+        .map_err(|_| ZustandsFehler::Intern(format!("value {wert} does not fit in i64")))
 }
 
 pub(super) fn zustand_i64_zu_u64(wert: i64) -> Result<u64, ZustandsFehler> {
-    u64::try_from(wert).map_err(|_| ZustandsFehler::Intern(format!("negativer Wert {wert}")))
+    u64::try_from(wert).map_err(|_| ZustandsFehler::Intern(format!("negative value {wert}")))
 }
 
 pub(super) fn lese_kopf(

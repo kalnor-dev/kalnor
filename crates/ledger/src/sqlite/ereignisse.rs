@@ -68,7 +68,7 @@ impl EventStore for SqliteLedger {
                         }
                     }
                     eprintln!(
-                        "Warnung: Roh-Kopie {run_id} Ereignis {seq} passt nicht zur Ablage; verworfen",
+                        "Warning: raw copy {run_id} event {seq} does not match store; discarded",
                         run_id = run_id.as_str()
                     );
                 }
@@ -94,7 +94,7 @@ impl EventStore for SqliteLedger {
         rohe.iter()
             .map(|text| {
                 RunId::parse(text).map_err(|_| {
-                    EventStoreFehler::Intern(format!("ungueltige Lauf-ID in der Datenbank: {text}"))
+                    EventStoreFehler::Intern(format!("invalid run ID in database: {text}"))
                 })
             })
             .collect()

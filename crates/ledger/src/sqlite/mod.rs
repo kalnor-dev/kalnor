@@ -57,7 +57,7 @@ pub(super) struct LaufZeile {
 fn dateispeicher_pruefen() -> Result<(), LedgerFehler> {
     if cfg!(windows) {
         return Err(LedgerFehler::Oeffnen(
-            "Dateibasierte Ledger sind unter Windows ohne geprueften NTFS-Dateischutz nicht verfuegbar"
+            "File-based ledgers are unavailable on Windows without verified NTFS file permissions"
                 .to_owned(),
         ));
     }
@@ -200,7 +200,7 @@ impl SqliteLedger {
         })();
         if let Err(fehler) = ergebnis {
             eprintln!(
-                "Warnung: Roh-Kopie {} nicht schreibbar ({fehler}); es gilt der geschwärzte Text",
+                "Warning: raw copy {} not writable ({fehler}); redacted text applies",
                 pfad.display()
             );
         }
@@ -347,7 +347,7 @@ impl SqliteLedger {
             let (run_id, max_seq) = zeile?;
             let seq = u64::try_from(max_seq).map_err(|_| {
                 EventStoreFehler::Intern(format!(
-                    "ungueltige Sequenznummer {max_seq} fuer Lauf {run_id}"
+                    "invalid sequence number {max_seq} for run {run_id}"
                 ))
             })?;
             aus.insert(run_id, seq);
@@ -382,7 +382,7 @@ impl SqliteLedger {
         for zeile in zeilen {
             let (run_id, zustand, revision, epoche, lease_owner, lease_bis_ms) = zeile?;
             let run_id = RunId::parse(&run_id).map_err(|_| {
-                ZustandsFehler::Intern(format!("ungueltige Lauf-ID in der Datenbank: {run_id}"))
+                ZustandsFehler::Intern(format!("invalid run ID in database: {run_id}"))
             })?;
             ergebnis.push(zeile_zu_laufzustand(
                 &run_id,

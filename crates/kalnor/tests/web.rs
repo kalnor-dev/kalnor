@@ -18385,7 +18385,7 @@ fn detail_json_liefert_git_stand_und_ui_hat_branch_und_arbeitskopie_status() {
         assert!(html.contains(marker), "index.html ohne {marker}");
     }
     assert!(js.contains("git.branch"));
-    assert!(js.contains("Workcopy: 0 changes"));
+    assert!(js.contains("Working copy: 0 changes"));
 
     let (_verz, daten, cwd, home) = neues_umfeld();
     assert!(

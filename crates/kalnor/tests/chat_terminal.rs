@@ -789,7 +789,7 @@ fn werkzeug_prompt_freigabe_verbraucht_keinen_entwurf() {
     fs::remove_file(&chat.protokoll).unwrap();
     fs::write(&chat.protokoll, b"").unwrap();
     t.aktion(&["send-keys", "Enter"]);
-    t.warte(|b| ist_bereit(b) && b.contains("Freigabe abgelehnt"));
+    t.warte(|b| ist_bereit(b) && b.contains("Approval denied"));
     t.aktion(&["send-keys", "-l", "etzt"]);
     t.warte(|b| entwurf_sichtbar(b, "jetzt"));
     assert_eq!(

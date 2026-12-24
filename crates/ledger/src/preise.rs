@@ -134,13 +134,13 @@ fn pruefe_eindeutig(tabelle: &PreisTabelle) -> Result<(), PreisFehler> {
             .any(|frueher| frueher.provider == eintrag.provider && frueher.model == eintrag.model)
         {
             return Err(PreisFehler::Schema(format!(
-                "{id}: kommt mehrfach in der Tabelle vor, nur der erste Eintrag würde gelten"
+                "{id}: appears multiple times in the table, only the first entry would apply"
             )));
         }
         for (j, fenster) in eintrag.fenster.iter().enumerate() {
             if eintrag.fenster[..j].iter().any(|f| f.name == fenster.name) {
                 return Err(PreisFehler::Schema(format!(
-                    "{id}: ein Fenstername kommt mehrfach vor, nur das erste Fenster würde gelten"
+                    "{id}: a window name appears multiple times, only the first window would apply"
                 )));
             }
         }
@@ -166,7 +166,7 @@ fn pruefe_erreichbar(eintrag: &PreisEintrag) -> Result<(), PreisFehler> {
             .find(|f| !zeitnamen.contains(&f.name))
         {
             return Err(PreisFehler::Schema(format!(
-                "{id}: das Fenster {:?} wird bei diesem Anbieter nie gewählt (erlaubt: {})",
+                "{id}: window {:?} is never selected for this provider (allowed: {})",
                 f.name,
                 zeitnamen.join(", ")
             )));
@@ -175,7 +175,7 @@ fn pruefe_erreichbar(eintrag: &PreisEintrag) -> Result<(), PreisFehler> {
     }
     if eintrag.fenster.iter().all(|f| f.prompt_ueber.is_none()) && eintrag.fenster.len() != 1 {
         return Err(PreisFehler::Schema(format!(
-            "{id}: ohne Promptlängen-Stufen braucht dieser Anbieter genau ein Fenster"
+            "{id}: without prompt-length tiers this provider requires exactly one window"
         )));
     }
     Ok(())
@@ -194,8 +194,8 @@ fn pruefe_stufen(eintrag: &PreisEintrag) -> Result<(), PreisFehler> {
     let id = format!("{}/{}", eintrag.provider, eintrag.model);
     if fenster_name(&eintrag.provider, "1970-01-01T00:00:00Z").is_some() {
         return Err(PreisFehler::Schema(format!(
-            "{id}: Promptlängen-Stufen (prompt_tokens_over) sind bei diesem Anbieter nicht erlaubt, \
-             weil er sein Preisfenster nach Zeitfenster wählt"
+            "{id}: prompt-length tiers (prompt_tokens_over) are not allowed for this provider, \
+             because it selects its pricing window by time window"
         )));
     }
     if eintrag
@@ -204,7 +204,7 @@ fn pruefe_stufen(eintrag: &PreisEintrag) -> Result<(), PreisFehler> {
         .any(|f| f.prompt_ueber == Some(u64::MAX))
     {
         return Err(PreisFehler::Schema(format!(
-            "{id}: prompt_tokens_over darf nicht {} sein, die Stufe würde nie greifen",
+            "{id}: prompt_tokens_over must not be {}, the tier would never trigger",
             u64::MAX
         )));
     }
@@ -222,7 +222,7 @@ fn pruefe_stufen(eintrag: &PreisEintrag) -> Result<(), PreisFehler> {
     let doppelt = schwellen.windows(2).any(|paar| paar[0] == paar[1]);
     if basis != 1 || doppelt {
         return Err(PreisFehler::Schema(format!(
-            "{id}: Promptlängen-Stufen brauchen genau ein Basisfenster ohne prompt_tokens_over und verschiedene Schwellen"
+            "{id}: prompt-length tiers require exactly one base window without prompt_tokens_over and distinct thresholds"
         )));
     }
     Ok(())
@@ -886,7 +886,7 @@ mod tests {
         assert!(matches!(fehler, super::PreisFehler::Schema(_)));
         let text = fehler.to_string();
         assert!(text.contains("kimi/m"), "{text}");
-        assert!(text.contains("Zeitfenster"), "{text}");
+        assert!(text.contains("time window"), "{text}");
         // DeepSeek: die Zeitwahl (peak/off_peak) uebersteuerte die Schwelle ebenso.
         let deepseek = eintrag_json(
             "deepseek",
@@ -972,7 +972,7 @@ mod tests {
         assert!(matches!(fehler, super::PreisFehler::Schema(_)));
         let text = fehler.to_string();
         assert!(text.contains("anthropic/m"), "{text}");
-        assert!(text.contains("mehrfach"), "{text}");
+        assert!(text.contains("multiple times"), "{text}");
         // Gleicher Anbieter mit anderem Modell bleibt gueltig.
         let andere = format!(
             r#"{{"version":"v3","source":"test","entries":[{},{}]}}"#,
@@ -1002,7 +1002,7 @@ mod tests {
         );
         let text = laden(&deepseek).unwrap_err().to_string();
         assert!(text.contains("deepseek/m"), "{text}");
-        assert!(text.contains("Fenstername"), "{text}");
+        assert!(text.contains("window name"), "{text}");
         // Kimi: zweimal `always`.
         let kimi = eintrag_json(
             "kimi",
@@ -1028,7 +1028,7 @@ mod tests {
         let kimi = eintrag_json("kimi", &fenster_json("other", None));
         let text = laden(&kimi).unwrap_err().to_string();
         assert!(
-            text.contains("kimi/m") && text.contains("nie gewählt"),
+            text.contains("kimi/m") && text.contains("never selected"),
             "{text}"
         );
         assert!(laden(&eintrag_json("kimi", &fenster_json("always", None))).is_ok());
@@ -1049,7 +1049,7 @@ mod tests {
             &format!("{},{}", fenster_json("a", None), fenster_json("b", None)),
         );
         let text = laden(&zwei).unwrap_err().to_string();
-        assert!(text.contains("genau ein Fenster"), "{text}");
+        assert!(text.contains("exactly one window"), "{text}");
         assert!(laden(&eintrag_json("anthropic", &fenster_json("always", None))).is_ok());
     }
 }

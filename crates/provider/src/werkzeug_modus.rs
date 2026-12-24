@@ -303,8 +303,8 @@ mod befehlstests {
             "{}",
             &antwort.inhalt[..60]
         );
-        assert!(antwort.inhalt.contains("Bytes gekürzt"));
-        assert!(antwort.inhalt.contains("134464 Bytes gekürzt"));
+        assert!(antwort.inhalt.contains("bytes truncated"));
+        assert!(antwort.inhalt.contains("134464 bytes truncated"));
         assert!(antwort.inhalt.len() < 70 * 1024);
     }
 
@@ -315,7 +315,7 @@ mod befehlstests {
             return;
         };
         assert!(antwort.inhalt.starts_with("exit=0 "));
-        assert!(antwort.inhalt.contains("Bytes gekürzt"));
+        assert!(antwort.inhalt.contains("bytes truncated"));
         assert!(antwort.inhalt.len() < 70 * 1024);
     }
 
@@ -443,11 +443,11 @@ mod befehlstests {
         let t = k.text();
         assert!(t.starts_with("aaaa"));
         assert!(t.ends_with("ENDE"));
-        assert!(t.contains("Bytes gekürzt"));
+        assert!(t.contains("bytes truncated"));
         let kopf = 32 * 1024;
         let erwartet = 100_004 - 2 * kopf;
         assert!(
-            t.contains(&format!("[{erwartet} Bytes gekürzt]")),
+            t.contains(&format!("[{erwartet} bytes truncated]")),
             "{t:.200}"
         );
     }
@@ -476,10 +476,10 @@ fn werkzeug_ausfuehren(
         DATEI_ERSETZEN if zugriff.schreibt() => datei_ersetzen(basis, anfrage),
         BEFEHL_AUSFUEHREN if zugriff.fuehrt_aus() => befehl_ausfuehren(basis, anfrage),
         DATEI_SCHREIBEN | DATEI_ERSETZEN | BEFEHL_AUSFUEHREN => {
-            Err("Werkzeug ist in dieser Zugriffsstufe nicht verfügbar".to_owned())
+            Err("tool is not available at this access level".to_owned())
         }
         DIAGNOSE_NETZ => netz_diagnose(),
-        anderer => Err(format!("unbekanntes Werkzeug: {anderer}")),
+        anderer => Err(format!("unknown tool: {anderer}")),
     };
     match ergebnis {
         Ok(mut antwort) => {
@@ -493,23 +493,23 @@ fn werkzeug_ausfuehren(
 /// Liefert den kanonischen Zielpfad oder eine Fehlermeldung.
 fn sicherer_pfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> {
     if relativ.is_empty() {
-        return Err("Pfad fehlt".to_owned());
+        return Err("path missing".to_owned());
     }
     let pfad = Path::new(relativ);
     if pfad.is_absolute() {
-        return Err("Pfad muss relativ zum Arbeitsverzeichnis sein".to_owned());
+        return Err("path must be relative to the working directory".to_owned());
     }
     if pfad
         .components()
         .any(|komponente| komponente == Component::ParentDir)
     {
-        return Err("Pfad darf keine ..-Komponente enthalten".to_owned());
+        return Err("path must not contain a .. component".to_owned());
     }
     let ungeprueft = basis.join(pfad);
     let kanonisch =
-        fs::canonicalize(&ungeprueft).map_err(|fehler| format!("Pfad nicht lesbar: {fehler}"))?;
+        fs::canonicalize(&ungeprueft).map_err(|fehler| format!("path not readable: {fehler}"))?;
     if !kanonisch.starts_with(basis) {
-        return Err("Pfad verlässt das Arbeitsverzeichnis".to_owned());
+        return Err("path leaves the working directory".to_owned());
     }
     Ok(kanonisch)
 }
@@ -520,11 +520,11 @@ fn sicherer_pfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> {
 /// gesperrt (Arbeitskopie und Uebernahme-Regeln schuetzen).
 fn sicherer_schreibpfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> {
     if relativ.is_empty() {
-        return Err("Pfad fehlt".to_owned());
+        return Err("path missing".to_owned());
     }
     let pfad = Path::new(relativ);
     if pfad.is_absolute() {
-        return Err("Pfad muss relativ zum Arbeitsverzeichnis sein".to_owned());
+        return Err("path must be relative to the working directory".to_owned());
     }
     let mut hat_komponente = false;
     for komponente in pfad.components() {
@@ -532,20 +532,20 @@ fn sicherer_schreibpfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> 
             Component::Normal(name) => {
                 hat_komponente = true;
                 if name == ".git" {
-                    return Err("Pfad darf keinen .git-Bestandteil enthalten".to_owned());
+                    return Err("path must not contain a .git component".to_owned());
                 }
             }
             Component::CurDir => {}
             Component::ParentDir => {
-                return Err("Pfad darf keine ..-Komponente enthalten".to_owned());
+                return Err("path must not contain a .. component".to_owned());
             }
             Component::RootDir | Component::Prefix(_) => {
-                return Err("Pfad muss relativ zum Arbeitsverzeichnis sein".to_owned());
+                return Err("path must be relative to the working directory".to_owned());
             }
         }
     }
     if !hat_komponente {
-        return Err("Pfad fehlt".to_owned());
+        return Err("path missing".to_owned());
     }
     let ungeprueft = basis.join(pfad);
     // Der tiefste existierende Vorfahr wird kanonisiert; darunter darf nichts
@@ -560,22 +560,22 @@ fn sicherer_schreibpfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> 
         }
         match existierender.parent() {
             Some(eltern) => existierender = eltern,
-            None => return Err("Pfad nicht aufloesbar".to_owned()),
+            None => return Err("path cannot be resolved".to_owned()),
         }
     }
     let kanonisch =
-        fs::canonicalize(existierender).map_err(|fehler| format!("Pfad nicht lesbar: {fehler}"))?;
+        fs::canonicalize(existierender).map_err(|fehler| format!("path not readable: {fehler}"))?;
     if !kanonisch.starts_with(basis) {
-        return Err("Pfad verlässt das Arbeitsverzeichnis".to_owned());
+        return Err("path leaves the working directory".to_owned());
     }
     Ok(ungeprueft)
 }
 
 /// Legt eine Datei an oder ueberschreibt sie; Elternordner werden angelegt.
 fn datei_schreiben(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
-    let inhalt = anfrage.inhalt.as_deref().ok_or("content fehlt")?;
+    let inhalt = anfrage.inhalt.as_deref().ok_or("content missing")?;
     if inhalt.len() > INHALT_GRENZE {
-        return Err("content ist größer als 1 MiB".to_owned());
+        return Err("content exceeds 1 MiB".to_owned());
     }
     let pfad = sicherer_schreibpfad(basis, &anfrage.pfad)?;
     if schreibziel_gesperrt(basis, anfrage, &pfad) {
@@ -585,10 +585,10 @@ fn datei_schreiben(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAn
         && !eltern.as_os_str().is_empty()
     {
         fs::create_dir_all(eltern)
-            .map_err(|fehler| format!("Elternordner nicht anlegbar: {fehler}"))?;
+            .map_err(|fehler| format!("cannot create parent directory: {fehler}"))?;
     }
     if pfad.exists() && pfad.is_dir() {
-        return Err("Ziel ist ein Verzeichnis".to_owned());
+        return Err("target is a directory".to_owned());
     }
     let mut datei = fs::OpenOptions::new()
         .write(true)
@@ -596,15 +596,15 @@ fn datei_schreiben(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAn
         .truncate(true)
         .mode(0o644)
         .open(&pfad)
-        .map_err(|fehler| format!("Datei nicht schreibbar: {fehler}"))?;
+        .map_err(|fehler| format!("file not writable: {fehler}"))?;
     datei
         .write_all(inhalt.as_bytes())
-        .map_err(|fehler| format!("Datei nicht schreibbar: {fehler}"))?;
+        .map_err(|fehler| format!("file not writable: {fehler}"))?;
     datei
         .flush()
-        .map_err(|fehler| format!("Datei nicht schreibbar: {fehler}"))?;
+        .map_err(|fehler| format!("file not writable: {fehler}"))?;
     Ok(WerkzeugAntwort::erfolg(format!(
-        "Datei geschrieben: {} ({} Bytes)",
+        "file written: {} ({} bytes)",
         anfrage.pfad,
         inhalt.len()
     )))
@@ -612,23 +612,23 @@ fn datei_schreiben(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAn
 
 /// Ersetzt `alt` durch `neu`; `alt` muss genau einmal vorkommen.
 fn datei_ersetzen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
-    let alt = anfrage.alt.as_deref().ok_or("old fehlt")?;
-    let neu = anfrage.neu.as_deref().ok_or("new fehlt")?;
+    let alt = anfrage.alt.as_deref().ok_or("old missing")?;
+    let neu = anfrage.neu.as_deref().ok_or("new missing")?;
     if neu.len() > INHALT_GRENZE {
-        return Err("neu ist größer als 1 MiB".to_owned());
+        return Err("new exceeds 1 MiB".to_owned());
     }
     let pfad = sicherer_schreibpfad(basis, &anfrage.pfad)?;
     if schreibziel_gesperrt(basis, anfrage, &pfad) {
         return Err(GESPERRT_TEXT.to_owned());
     }
     if !pfad.is_file() {
-        return Err("Ziel ist keine Datei".to_owned());
+        return Err("target is not a file".to_owned());
     }
-    let daten = fs::read(&pfad).map_err(|fehler| format!("Datei nicht lesbar: {fehler}"))?;
+    let daten = fs::read(&pfad).map_err(|fehler| format!("file not readable: {fehler}"))?;
     if daten.len() > INHALT_GRENZE {
-        return Err("Datei ist größer als 1 MiB".to_owned());
+        return Err("file exceeds 1 MiB".to_owned());
     }
-    let text = String::from_utf8(daten).map_err(|_| "Datei ist kein UTF-8-Text".to_owned())?;
+    let text = String::from_utf8(daten).map_err(|_| "file is not UTF-8 text".to_owned())?;
     let treffer = text.matches(alt).count();
     if treffer == 0 {
         return Err(diagnostik_ohne_treffer(&text, alt));
@@ -643,14 +643,14 @@ fn datei_ersetzen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAnt
             })
             .collect();
         return Err(format!(
-            "old kommt mehrfach vor ({treffer}x, u.a. ab Zeile {}): gib mehr umgebenden Kontext in old an",
+            "old matches multiple times ({treffer}x, e.g. from line {}): provide more surrounding context in old",
             zeilen.join(", ")
         ));
     }
     let ersetzt = text.replacen(alt, neu, 1);
-    fs::write(&pfad, ersetzt).map_err(|fehler| format!("Datei nicht schreibbar: {fehler}"))?;
+    fs::write(&pfad, ersetzt).map_err(|fehler| format!("file not writable: {fehler}"))?;
     Ok(WerkzeugAntwort::erfolg(format!(
-        "Datei ersetzt: {}",
+        "file replaced: {}",
         anfrage.pfad
     )))
 }
@@ -690,11 +690,10 @@ fn diagnostik_ohne_treffer(text: &str, alt: &str) -> String {
         }
     }
     if kandidaten.is_empty() {
-        "old kommt nicht vor\nNutze read_file mit line_numbers=true, um die exakten Zeilen zu prüfen."
-            .to_owned()
+        "old not found\nUse read_file with line_numbers=true to inspect the exact lines.".to_owned()
     } else {
         format!(
-            "old kommt nicht vor\nMögliche nahe Stellen (Whitespace-tolerant):\n{}",
+            "old not found\nPossible nearby lines (whitespace-tolerant):\n{}",
             kandidaten.join("\n")
         )
     }
@@ -705,7 +704,7 @@ fn diagnostik_ohne_treffer(text: &str, alt: &str) -> String {
 /// `--share-net` ist das nur `lo`.
 fn netz_diagnose() -> Result<WerkzeugAntwort, String> {
     let text = fs::read_to_string("/proc/net/dev")
-        .map_err(|fehler| format!("Netzdiagnose nicht lesbar: {fehler}"))?;
+        .map_err(|fehler| format!("network diagnostics not readable: {fehler}"))?;
     let mut schnittstellen: Vec<String> = text
         .lines()
         .filter_map(|zeile| {
@@ -794,7 +793,7 @@ impl Kuerzer {
         }
         let mut text = String::from_utf8_lossy(&self.kopf).into_owned();
         if verworfen > 0 {
-            text.push_str(&format!("\n...[{verworfen} Bytes gekürzt]...\n"));
+            text.push_str(&format!("\n...[{verworfen} bytes truncated]...\n"));
         }
         text.push_str(&String::from_utf8_lossy(rest));
         text
@@ -835,15 +834,15 @@ fn frist_beenden(kind: &mut std::process::Child) -> Option<std::process::ExitSta
 fn befehl_ausfuehren(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
     let befehl = anfrage.befehl.as_deref().unwrap_or_default();
     if befehl.trim().is_empty() {
-        return Err("command fehlt".to_owned());
+        return Err("command missing".to_owned());
     }
     let timeout_s = befehl_timeout_s(anfrage.timeout_s);
     let start = Instant::now();
     let (leser, schreiber) =
-        pipe().map_err(|fehler| format!("Ausgabe-Pipe nicht erzeugbar: {fehler}"))?;
+        pipe().map_err(|fehler| format!("cannot create output pipe: {fehler}"))?;
     let schreiber_stderr = schreiber
         .try_clone()
-        .map_err(|fehler| format!("Ausgabe-Pipe nicht duplizierbar: {fehler}"))?;
+        .map_err(|fehler| format!("cannot duplicate output pipe: {fehler}"))?;
     // Der Command (und mit ihm die Schreibenden der Pipe im Kind) wird am Ende
     // dieser Anweisung freigegeben, sonst kaeme nie ein EOF.
     let mut kind = innerer_befehl(basis, befehl)
@@ -851,7 +850,7 @@ fn befehl_ausfuehren(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<Werkzeug
         .stdout(Stdio::from(schreiber))
         .stderr(Stdio::from(schreiber_stderr))
         .spawn()
-        .map_err(|fehler| format!("innere Sandbox ({BWRAP}) nicht startbar: {fehler}"))?;
+        .map_err(|fehler| format!("cannot start inner sandbox ({BWRAP}): {fehler}"))?;
 
     let kuerzer = Arc::new(Mutex::new(Kuerzer::neu()));
     let lese_faden = {
@@ -863,7 +862,7 @@ fn befehl_ausfuehren(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<Werkzeug
     let status = loop {
         if let Some(status) = kind
             .try_wait()
-            .map_err(|fehler| format!("Befehl nicht lesbar: {fehler}"))?
+            .map_err(|fehler| format!("command status not readable: {fehler}"))?
         {
             break Some(status);
         }
@@ -932,21 +931,21 @@ fn datei_lesen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwor
         return Err(GESPERRT_TEXT.to_owned());
     }
     if !pfad.is_file() {
-        return Err("Ziel ist keine Datei".to_owned());
+        return Err("target is not a file".to_owned());
     }
-    let daten = fs::read(&pfad).map_err(|fehler| format!("Datei nicht lesbar: {fehler}"))?;
+    let daten = fs::read(&pfad).map_err(|fehler| format!("file not readable: {fehler}"))?;
     let text = String::from_utf8_lossy(&daten);
     // offset und limit zaehlen Zeilen (so verstehen Modelle sie), nicht Bytes;
     // Zeilenenden bleiben erhalten, UTF-8 wird nie mitten im Zeichen geteilt.
     let offset = usize::try_from(anfrage.offset.unwrap_or(0))
-        .map_err(|_| "offset ist zu groß".to_owned())?;
+        .map_err(|_| "offset is too large".to_owned())?;
     let (limit_u64, automatisch_begrenzt) = match anfrage.limit {
-        Some(0) => return Err("limit muss mindestens 1 sein".to_owned()),
+        Some(0) => return Err("limit must be at least 1".to_owned()),
         Some(limit) if limit > MAX_LESE_ZEILEN => (MAX_LESE_ZEILEN, true),
         Some(limit) => (limit, false),
         None => (STANDARD_LESE_ZEILEN, true),
     };
-    let limit = usize::try_from(limit_u64).map_err(|_| "limit ist zu groß".to_owned())?;
+    let limit = usize::try_from(limit_u64).map_err(|_| "limit is too large".to_owned())?;
     let mit_zeilennummern = anfrage.line_numbers.unwrap_or(false);
     let mut gesamt = 0_usize;
     let mut gelesen = 0_usize;
@@ -966,7 +965,7 @@ fn datei_lesen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwor
     if automatisch_begrenzt && ende < gesamt {
         let start = offset.saturating_add(1);
         auszug.push_str(&format!(
-            "\n[... Zeilen {start}..{ende} von {gesamt} angezeigt; nutze offset={ende} und limit fuer weitere Abschnitte]"
+            "\n[... lines {start}..{ende} of {gesamt} shown; use offset={ende} and limit for more sections]"
         ));
     }
     Ok(WerkzeugAntwort::erfolg(auszug))
@@ -975,13 +974,13 @@ fn datei_lesen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwor
 fn verzeichnis_listen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
     let pfad = sicherer_pfad(basis, &anfrage.pfad)?;
     if !pfad.is_dir() {
-        return Err("Ziel ist kein Verzeichnis".to_owned());
+        return Err("target is not a directory".to_owned());
     }
     let mut eintraege = Vec::new();
     for eintrag in
-        fs::read_dir(&pfad).map_err(|fehler| format!("Verzeichnis nicht lesbar: {fehler}"))?
+        fs::read_dir(&pfad).map_err(|fehler| format!("directory not readable: {fehler}"))?
     {
-        let eintrag = eintrag.map_err(|fehler| format!("Eintrag nicht lesbar: {fehler}"))?;
+        let eintrag = eintrag.map_err(|fehler| format!("entry not readable: {fehler}"))?;
         eintraege.push(eintrag.file_name().to_string_lossy().into_owned());
     }
     eintraege.sort();
@@ -992,13 +991,13 @@ fn verzeichnis_listen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<Werkzeu
         versteckt = vorher - eintraege.len();
     }
     let mut text = if eintraege.is_empty() {
-        "(leer)".to_owned()
+        "(empty)".to_owned()
     } else {
         eintraege.join("\n")
     };
     if versteckt > 0 {
         text.push_str(&format!(
-            "\n({versteckt} Geheimnisdatei(en) ausgeblendet; Freigabe mit --allow-secret-files)"
+            "\n({versteckt} secret file(s) hidden; allow with --allow-secret-files)"
         ));
     }
     Ok(WerkzeugAntwort::erfolg(text))
@@ -1097,9 +1096,9 @@ fn verzeichnispfade_sammeln(
                 continue;
             }
             for kind in fs::read_dir(&eintrag).map_err(|fehler| {
-                format!("Verzeichnis nicht lesbar ({}): {fehler}", eintrag.display())
+                format!("directory not readable ({}): {fehler}", eintrag.display())
             })? {
-                let kind = kind.map_err(|fehler| format!("Eintrag nicht lesbar: {fehler}"))?;
+                let kind = kind.map_err(|fehler| format!("entry not readable: {fehler}"))?;
                 let kind_pfad = kind.path();
                 let kanonisch = fs::canonicalize(&kind_pfad).unwrap_or_else(|_| kind_pfad.clone());
                 if !kanonisch.starts_with(basis) {
@@ -1177,18 +1176,18 @@ fn dateien_finden(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAnt
         treffer.truncate(MAX_FIND_TREFFER);
     }
     let mut text = if treffer.is_empty() {
-        "keine Dateien gefunden".to_owned()
+        "no files found".to_owned()
     } else {
         treffer.join("\n")
     };
     if gekappt {
         text.push_str(&format!(
-            "\n[... {MAX_FIND_TREFFER} von {gesamt} Dateien angezeigt; grenze path oder pattern weiter ein]"
+            "\n[... {MAX_FIND_TREFFER} of {gesamt} files shown; narrow path or pattern]"
         ));
     }
     if uebersprungen > 0 {
         text.push_str(&format!(
-            "\n({uebersprungen} Geheimnisdatei(en) übersprungen; Freigabe mit --allow-secret-files)"
+            "\n({uebersprungen} secret file(s) skipped; allow with --allow-secret-files)"
         ));
     }
     Ok(WerkzeugAntwort::erfolg(text))
@@ -1213,7 +1212,7 @@ impl SuchMatcher<'_> {
 fn baue_regex_sicher(muster: &str, case_insensitive: bool) -> Result<Regex, String> {
     if muster.len() > MAX_REGEX_MUSTER_BYTES {
         return Err(format!(
-            "Regex-Muster ist zu lang (max. {MAX_REGEX_MUSTER_BYTES} Bytes)"
+            "regex pattern is too long (max {MAX_REGEX_MUSTER_BYTES} bytes)"
         ));
     }
     RegexBuilder::new(muster)
@@ -1222,14 +1221,14 @@ fn baue_regex_sicher(muster: &str, case_insensitive: bool) -> Result<Regex, Stri
         .dfa_size_limit(REGEX_DFA_SIZE_LIMIT)
         .nest_limit(REGEX_NEST_LIMIT)
         .build()
-        .map_err(|fehler| format!("ungültiger regulärer Ausdruck: {fehler}"))
+        .map_err(|fehler| format!("invalid regular expression: {fehler}"))
 }
 
 fn suchen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
     let pfad = sicherer_pfad(basis, &anfrage.pfad)?;
     let muster = anfrage.muster.as_deref().unwrap_or("");
     if muster.is_empty() {
-        return Err("Suchmuster fehlt".to_owned());
+        return Err("search pattern missing".to_owned());
     }
     if !anfrage.geheimnisdateien_frei && pfad.is_file() && gesperrt(basis, &anfrage.pfad, &pfad) {
         return Err(GESPERRT_TEXT.to_owned());
@@ -1267,18 +1266,18 @@ fn suchen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, St
         treffer.truncate(MAX_SUCH_TREFFER);
     }
     let mut text = if treffer.is_empty() {
-        "keine Treffer".to_owned()
+        "no matches".to_owned()
     } else {
         treffer.join("\n")
     };
     if gekappt {
         text.push_str(&format!(
-            "\n[... {MAX_SUCH_TREFFER} von {gesamt} Treffern angezeigt; grenze path oder pattern weiter ein]"
+            "\n[... {MAX_SUCH_TREFFER} of {gesamt} matches shown; narrow path or pattern]"
         ));
     }
     if uebersprungen > 0 {
         text.push_str(&format!(
-            "\n({uebersprungen} Geheimnisdatei(en) übersprungen; Freigabe mit --allow-secret-files)"
+            "\n({uebersprungen} secret file(s) skipped; allow with --allow-secret-files)"
         ));
     }
     Ok(WerkzeugAntwort::erfolg(text))
@@ -1378,14 +1377,14 @@ mod datei_lesen_zeilen_tests {
         std::fs::write(basis.join("a.md"), &genau_250).unwrap();
         let antwort_250 = datei_lesen(&basis, &anfrage(None, None)).unwrap();
         assert_eq!(antwort_250.inhalt, genau_250);
-        assert!(!antwort_250.inhalt.contains("nutze offset="));
+        assert!(!antwort_250.inhalt.contains("use offset="));
 
         // 400 Zeilen ohne limit -> 250 Zeilen + Footer mit offset=250.
         let voll_400 = zeilen_inhalt(400);
         std::fs::write(basis.join("a.md"), &voll_400).unwrap();
         let teil1 = datei_lesen(&basis, &anfrage(None, None)).unwrap();
         let erwartet_teil1 = format!(
-            "{}\n[... Zeilen 1..250 von 400 angezeigt; nutze offset=250 und limit fuer weitere Abschnitte]",
+            "{}\n[... lines 1..250 of 400 shown; use offset=250 and limit for more sections]",
             zeilen_inhalt(250)
         );
         assert_eq!(teil1.inhalt, erwartet_teil1);
@@ -1394,7 +1393,7 @@ mod datei_lesen_zeilen_tests {
         let teil2 = datei_lesen(&basis, &anfrage(Some(250), Some(150))).unwrap();
         let erwartet_teil2: String = (251..=400).map(|i| format!("zeile-{i}\n")).collect();
         assert_eq!(teil2.inhalt, erwartet_teil2);
-        assert!(!teil2.inhalt.contains("nutze offset="));
+        assert!(!teil2.inhalt.contains("use offset="));
 
         // Explizites limit > MAX_LESE_ZEILEN (2000) wird gekappt und bekommt Footer.
         let voll_2100 = zeilen_inhalt(2100);
@@ -1402,7 +1401,7 @@ mod datei_lesen_zeilen_tests {
         let gekappt = datei_lesen(&basis, &anfrage(None, Some(MAX_LESE_ZEILEN + 500))).unwrap();
         assert!(gekappt.inhalt.starts_with(&zeilen_inhalt(2000)));
         assert!(gekappt.inhalt.ends_with(
-            "\n[... Zeilen 1..2000 von 2100 angezeigt; nutze offset=2000 und limit fuer weitere Abschnitte]"
+            "\n[... lines 1..2000 of 2100 shown; use offset=2000 and limit for more sections]"
         ));
     }
 
@@ -1426,7 +1425,7 @@ mod datei_lesen_zeilen_tests {
         std::fs::write(basis.join("hundert.txt"), hundert).unwrap();
         let ok = suchen(&basis, &such_anfrage("TREFFER_100_")).unwrap();
         assert_eq!(ok.inhalt.lines().count(), MAX_SUCH_TREFFER);
-        assert!(!ok.inhalt.contains("Treffern angezeigt"));
+        assert!(!ok.inhalt.contains("matches shown"));
 
         // 120 Treffer -> genau 100 Zeilen Treffer + Footer-Zeile.
         let mehr: String = (1..=120).map(|i| format!("TREFFER_VIEL_{i}\n")).collect();
@@ -1436,7 +1435,7 @@ mod datei_lesen_zeilen_tests {
         assert_eq!(zeilen.len(), MAX_SUCH_TREFFER + 1);
         assert_eq!(
             zeilen[MAX_SUCH_TREFFER],
-            "[... 100 von 120 Treffern angezeigt; grenze path oder pattern weiter ein]"
+            "[... 100 of 120 matches shown; narrow path or pattern]"
         );
     }
 }
@@ -1598,17 +1597,11 @@ mod geheimnisdatei_tests {
             .inhalt;
         assert!(s.contains("a.txt:1") && s.contains(".env.example:1"), "{s}");
         assert!(!s.contains("\n.env:") && !s.starts_with(".env:"), "{s}");
-        assert!(
-            !s.contains("server.pem") && s.contains("übersprungen"),
-            "{s}"
-        );
+        assert!(!s.contains("server.pem") && s.contains("skipped"), "{s}");
         let s = suchen(&basis, &anfrage("search", ".", true))
             .unwrap()
             .inhalt;
-        assert!(
-            s.contains("server.pem:1") && !s.contains("übersprungen"),
-            "{s}"
-        );
+        assert!(s.contains("server.pem:1") && !s.contains("skipped"), "{s}");
         let l = verzeichnis_listen(&basis, &anfrage("list_directory", ".", false))
             .unwrap()
             .inhalt;
@@ -1616,7 +1609,7 @@ mod geheimnisdatei_tests {
             l.lines().any(|z| z == "a.txt") && !l.lines().any(|z| z == ".env"),
             "{l}"
         );
-        assert!(l.contains("ausgeblendet"), "{l}");
+        assert!(l.contains("hidden"), "{l}");
         let l = verzeichnis_listen(&basis, &anfrage("list_directory", ".", true))
             .unwrap()
             .inhalt;
@@ -1713,7 +1706,7 @@ mod stage_a_tests {
         assert!(!alle.contains("target/"), "{alle}");
         assert!(!alle.contains("node_modules/"), "{alle}");
         assert!(!alle.contains(".env\n"), "{alle}");
-        assert!(alle.contains("übersprungen"), "{alle}");
+        assert!(alle.contains("skipped"), "{alle}");
 
         // Expliziter Start in target betritt den Ordner trotzdem.
         let in_target = dateien_finden(
@@ -1754,7 +1747,7 @@ mod stage_a_tests {
         .unwrap()
         .inhalt;
         assert!(
-            gekappt.contains(&format!("{MAX_FIND_TREFFER} von")),
+            gekappt.contains(&format!("{MAX_FIND_TREFFER} of")),
             "{gekappt}"
         );
     }
@@ -1868,7 +1861,7 @@ mod stage_a_tests {
             })),
         )
         .unwrap_err();
-        assert!(err0.starts_with("old kommt nicht vor"), "{err0}");
+        assert!(err0.starts_with("old not found"), "{err0}");
         assert!(err0.contains("Z.2:"), "{err0}");
 
         let err_multi = datei_ersetzen(
@@ -1882,7 +1875,7 @@ mod stage_a_tests {
         )
         .unwrap_err();
         assert!(
-            err_multi.starts_with("old kommt mehrfach vor"),
+            err_multi.starts_with("old matches multiple times"),
             "{err_multi}"
         );
         assert!(err_multi.contains("5, 6"), "{err_multi}");
@@ -1910,7 +1903,7 @@ mod stage_a_tests {
         )
         .unwrap()
         .inhalt;
-        assert_eq!(lit, "keine Treffer");
+        assert_eq!(lit, "no matches");
 
         // Mit regex=true: findet beide Funktionszeilen.
         let re = suchen(
@@ -1956,7 +1949,7 @@ mod stage_a_tests {
         )
         .unwrap_err();
         assert!(
-            err_syntax.contains("ungültiger regulärer Ausdruck"),
+            err_syntax.contains("invalid regular expression"),
             "{err_syntax}"
         );
 
@@ -1972,7 +1965,7 @@ mod stage_a_tests {
             })),
         )
         .unwrap_err();
-        assert!(err_lang.contains("zu lang"), "{err_lang}");
+        assert!(err_lang.contains("too long"), "{err_lang}");
 
         // Aufgeblaehte Wiederholung wird ueber size_limit abgelehnt (Compile-DoS-Schutz).
         let err_limit = suchen(
@@ -1986,7 +1979,7 @@ mod stage_a_tests {
         )
         .unwrap_err();
         assert!(
-            err_limit.contains("ungültiger regulärer Ausdruck"),
+            err_limit.contains("invalid regular expression"),
             "{err_limit}"
         );
     }

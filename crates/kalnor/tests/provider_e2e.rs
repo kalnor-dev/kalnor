@@ -1911,7 +1911,7 @@ fn zugriff_schreiben_lehnt_aussen_symlink_und_git_ab() {
         .map(|ergebnis| ergebnis.output.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(text.contains("..-Komponente"), "text: {text}");
+    assert!(text.contains(".. component"), "text: {text}");
     assert!(text.contains(".git"), "text: {text}");
 }
 
@@ -1975,7 +1975,7 @@ fn zugriff_lesen_bietet_keine_schreibwerkzeuge_an_und_lehnt_sie_ab() {
     let ergebnisse = tool_ergebnisse(&ereignisse);
     assert_eq!(ergebnisse.len(), 1);
     assert_eq!(ergebnisse[0].is_error, Wert::Bekannt(true));
-    assert!(ergebnisse[0].output.contains("Zugriffsstufe"));
+    assert!(ergebnisse[0].output.contains("access level"));
 
     let anfragen = anfragen_lesen(&anfragen_pfad);
     assert_eq!(anfragen.len(), 2);
@@ -2064,8 +2064,8 @@ fn datei_ersetzen_meldet_null_oder_mehrere_treffer() {
         .map(|ergebnis| ergebnis.output.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(text.contains("kommt nicht vor"), "text: {text}");
-    assert!(text.contains("mehrfach"), "text: {text}");
+    assert!(text.contains("old not found"), "text: {text}");
+    assert!(text.contains("matches multiple times"), "text: {text}");
 }
 
 #[test]
@@ -3096,7 +3096,7 @@ fn stufe_schreiben_unter_home_schreibt_in_die_arbeitskopie() {
     ) else {
         return;
     };
-    assert!(ausgabe.contains("Datei geschrieben"), "{ausgabe}");
+    assert!(ausgabe.contains("file written"), "{ausgabe}");
     assert!(!u.projekt.join("neu/a.txt").exists());
     let datei = finde_datei(&u.daten, "a.txt").expect("a.txt in oben");
     assert_eq!(fs::read_to_string(datei).expect("read"), "hallo");

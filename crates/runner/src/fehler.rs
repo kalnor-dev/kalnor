@@ -223,11 +223,11 @@ pub enum SupervisorFehler {
 impl fmt::Display for SupervisorFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SupervisorFehler::Konfiguration(text) => write!(f, "Konfiguration: {text}"),
+            SupervisorFehler::Konfiguration(text) => write!(f, "configuration: {text}"),
             SupervisorFehler::Cgroup(fehler) => write!(f, "Run cgroup: {fehler}"),
             SupervisorFehler::KindStart(fehler) => write!(f, "Spawn child: {fehler}"),
             SupervisorFehler::KindVerschwunden => write!(f, "Child process has already exited"),
-            SupervisorFehler::KindBeitritt(text) => write!(f, "Kind-Beitritt: {text}"),
+            SupervisorFehler::KindBeitritt(text) => write!(f, "child join: {text}"),
             SupervisorFehler::Stat(fehler) => write!(f, "Process status: {fehler}"),
             SupervisorFehler::Prozess(fehler) => write!(f, "Process operation: {fehler}"),
             SupervisorFehler::PidDatei(fehler) => write!(f, "Write PID file: {fehler}"),

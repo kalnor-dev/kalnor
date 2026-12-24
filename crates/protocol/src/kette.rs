@@ -66,9 +66,9 @@ impl fmt::Display for KettenFehler {
                 write!(f, "seq {position}: prev_hash does not match predecessor")
             }
             KettenFehler::Vertrag { position, text } => {
-                write!(f, "seq {position} verletzt den Vertrag: {text}")
+                write!(f, "seq {position} violates the contract: {text}")
             }
-            KettenFehler::Kanonisch(text) => write!(f, "kanonische Form: {text}"),
+            KettenFehler::Kanonisch(text) => write!(f, "canonical form: {text}"),
         }
     }
 }

@@ -453,39 +453,39 @@ fn katalog_code_und_qualitaet() -> Vec<Value> {
     vec![
         json!({
             "key": "clean_code",
-            "gruppe": "Code & Qualität",
+            "gruppe": "Code & Quality",
             "typ": "bool",
             "titel": "Clean Code & KISS",
-            "kurz": "Kleine, klar benannte Funktionen ohne Duplikate und ohne schnelle Workarounds.",
-            "erklaerung": "Verlangt einfache, direkt verständliche Lösungen: wiederkehrende Logik bündeln, tiefe Verschachtelung vermeiden, bei Fehlern die Ursache beheben und keine Code-Teile auf Vorrat anlegen. So bleibt das Projekt wartbar, auch wenn später ein anderes Modell daran weiterarbeitet.",
-            "beispiel": "Gemeinsamen Parser in eine Hilfsfunktion auslagern statt denselben Block dreimal zu kopieren; echte Fehlerursache fixen statt ein Symptom zu überdecken."
+            "kurz": "Small, clearly named functions without duplication or quick workarounds.",
+            "erklaerung": "Requires simple, easy-to-follow solutions: factor out repeated logic, avoid deep nesting, fix root causes, and avoid speculative code. Keeps the project maintainable even when another model continues the work later.",
+            "beispiel": "Extract a shared parser into a helper instead of copying the same block three times; fix the actual bug instead of masking the symptom."
         }),
         json!({
             "key": "security_baseline",
-            "gruppe": "Code & Qualität",
+            "gruppe": "Code & Quality",
             "typ": "bool",
-            "titel": "Security- & Privacy-Baseline",
-            "kurz": "Eingaben an Systemgrenzen prüfen und nie Geheimnisse in Code oder Logs legen.",
-            "erklaerung": "Verpflichtet Agenten auf saubere Validierung an API-, Datei- und Shell-Grenzen: Eingaben sind Daten und werden nie als Befehle ausgeführt, Geheimnisse bleiben außerhalb des Repos, und Krypto wird nie selbst erfunden. Ideal immer aktiv lassen — schützt auch interne Tools vor Fehlern und Datenlecks.",
-            "beispiel": "Pfade auf Traversal prüfen, SQL/Shell-Argumente parametrisieren, Tokens nur aus `~/.config/kalnor/secrets/` lesen."
+            "titel": "Security & Privacy Baseline",
+            "kurz": "Validate inputs at trust boundaries and never put secrets in code or logs.",
+            "erklaerung": "Requires agents to validate API, file, and shell boundaries: inputs are data and are never executed as commands, secrets stay outside the repository, and cryptography is never hand-rolled. Best left enabled at all times.",
+            "beispiel": "Check paths for traversal, parameterize SQL/shell arguments, read tokens only from `~/.config/kalnor/secrets/`."
         }),
         json!({
             "key": "test_discipline",
-            "gruppe": "Code & Qualität",
+            "gruppe": "Code & Quality",
             "typ": "bool",
-            "titel": "Test- & Grenzfall-Disziplin",
-            "kurz": "Neben Erfolgsfällen auch Fehler-, Grenz- und Missbrauchsfälle mit künstlichen Testdaten prüfen.",
-            "erklaerung": "Reine Schönwetter-Tests übersehen oft Off-by-one-Fehler, ungültige Eingaben oder Abbrüche. Mit dieser Regel prüft der Agent Werte direkt unter, auf und über Grenzen sowie klare Ablehnungsfälle — immer mit isolierten Testdaten statt echten Kontodaten.",
-            "beispiel": "Leere Eingabe, Maximalwert + 1, ungültiges Unicode/JSON und fehlende Rechte genauso testen wie den Normalfall."
+            "titel": "Test & Boundary Discipline",
+            "kurz": "Test error, boundary, and abuse cases with synthetic test data in addition to happy paths.",
+            "erklaerung": "Happy-path-only tests often miss off-by-one bugs, invalid inputs, or cancellations. This rule requires checking values just below, at, and above limits as well as clean rejections — always with isolated synthetic data.",
+            "beispiel": "Test empty input, max value + 1, invalid Unicode/JSON, and missing permissions alongside the normal case."
         }),
         json!({
             "key": "adr",
-            "gruppe": "Code & Qualität",
+            "gruppe": "Code & Quality",
             "typ": "bool",
-            "titel": "Architektur-Notizen (ADRs)",
-            "kurz": "Hält größere Architektur-Entscheidungen kurz und datiert unter `docs/adr/` fest.",
-            "erklaerung": "Ein Architecture Decision Record erklärt in wenigen Zeilen das Problem, die gewählte Lösung und warum Alternativen verworfen wurden. Sinnvoll für größere oder langlebige Projekte; bei kleinen Einmal-Skripten eher Ballast.",
-            "beispiel": "`docs/adr/0001-sqlite-ledger.md`: Entscheidung für append-only SQLite statt verteilter Datenbank samt Konsequenzen."
+            "titel": "Architecture Notes (ADRs)",
+            "kurz": "Records major architecture decisions concisely and dated under `docs/adr/`.",
+            "erklaerung": "An Architecture Decision Record explains the problem, the chosen solution, and why alternatives were rejected in a few lines. Useful for larger or long-lived projects; overhead for tiny one-off scripts.",
+            "beispiel": "`docs/adr/0001-sqlite-ledger.md`: decision for append-only SQLite instead of a distributed database, including consequences."
         }),
     ]
 }
@@ -493,36 +493,36 @@ fn katalog_code_und_qualitaet() -> Vec<Value> {
 fn katalog_branching() -> Value {
     json!({
         "key": "branching",
-        "gruppe": "Git & Versionierung",
+        "gruppe": "Git & Versioning",
         "typ": "select",
-        "titel": "Branch-Modell",
-        "kurz": "Steuert, ob Änderungen auf Task-Branches, per Pull Request oder direkt entwickelt werden.",
-        "erklaerung": "Saubere Task-Branches halten `main` jederzeit baubar, auch wenn eine Sitzung abbricht oder Experimente verworfen werden. `PR Pflicht` passt besonders für Team-Repos mit zweitem Review.",
-        "beispiel": "`feat/login-reset` oder `fix/table-overflow` statt unfertiger Commits auf `main`.",
+        "titel": "Branching Model",
+        "kurz": "Controls whether changes are developed on task branches, via pull requests, or directly.",
+        "erklaerung": "Clean task branches keep `main` buildable at all times, even if a session aborts or experiments are discarded. `PR required` fits team repositories with a second reviewer.",
+        "beispiel": "`feat/login-reset` or `fix/table-overflow` instead of unfinished commits on `main`.",
         "optionen": [
             {
                 "value": "task_branch",
-                "label": "Task-Branch (Standard)",
-                "kurz": "Arbeit auf `feat|fix|docs|refactor|test|chore/<kurzname>`; Merge nach `main` erst nach grünen Tests.",
+                "label": "Task Branch (Default)",
+                "kurz": "Work on `feat|fix|docs|refactor|test|chore/<short-name>`; merge to `main` only after green tests.",
                 "beispiel": "git checkout -b fix/row-alignment"
             },
             {
                 "value": "pr_required",
-                "label": "Pull Request Pflicht (Team)",
-                "kurz": "Wie Task-Branch, aber nie Direkt-Merge auf `main` — Zusammenführung über Pull Request.",
-                "beispiel": "Task-Branch pushen und PR zur Freigabe öffnen"
+                "label": "Pull Request Required (Team)",
+                "kurz": "Like task branch, but never merge directly to `main` — integrate via pull request.",
+                "beispiel": "Push task branch and open a PR for approval"
             },
             {
                 "value": "trunk_based",
-                "label": "Trunk-Based (Direkt auf Hauptzweig)",
-                "kurz": "Kleine, sofort grüne Commits direkt auf dem Hauptzweig (z. B. reine Wissens- oder Einzel-Notizen).",
-                "beispiel": "Direkter Commit mit unmittelbarer Validierung"
+                "label": "Trunk-Based (Direct on Main Branch)",
+                "kurz": "Small, immediately green commits directly on the main branch (e.g. pure notes or single-file docs).",
+                "beispiel": "Direct commit with immediate validation"
             },
             {
                 "value": "off",
-                "label": "Aus",
-                "kurz": "Keine Vorgabe zu Branches.",
-                "beispiel": "Beliebige lokale Zweigstruktur"
+                "label": "Off",
+                "kurz": "No branching requirement.",
+                "beispiel": "Any local branch structure"
             }
         ]
     })
@@ -532,76 +532,76 @@ fn katalog_git_und_versionierung() -> Vec<Value> {
     vec![
         json!({
             "key": "commit_style",
-            "gruppe": "Git & Versionierung",
+            "gruppe": "Git & Versioning",
             "typ": "select",
-            "titel": "Commit-Nachrichten (Conventional Commits)",
-            "kurz": "Einheitliches Präfix wie `feat:` oder `fix:` für klare Historie und automatische Versionssprünge.",
-            "erklaerung": "Conventional Commits geben jedem Commit einen klaren Typ (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`). Dadurch erkennt man sofort, was passiert ist — und welches SemVer-Update daraus folgt. `kalnor standards check` prüft die letzten Commits automatisch.",
-            "beispiel": "`feat(auth): Passwort-Reset ergänzen` oder `fix(web): Überlauf in Tabelle beheben`",
+            "titel": "Commit Messages (Conventional Commits)",
+            "kurz": "Consistent prefix like `feat:` or `fix:` for clear history and automatic version bumps.",
+            "erklaerung": "Conventional Commits give each commit a clear type (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`). That makes history readable and maps directly to SemVer bumps. `kalnor standards check` validates recent commits automatically.",
+            "beispiel": "`feat(auth): add password reset` or `fix(web): fix table overflow`",
             "optionen": [
                 {
                     "value": "conventional",
                     "label": "Conventional Commits",
-                    "kurz": "Präfix `feat|fix|refactor|docs|test|chore(bereich): beschreibung` (max. 100 Zeichen, kein Punkt am Ende).",
-                    "beispiel": "feat(ui): Tab für Entwicklungsstandards ergänzt"
+                    "kurz": "Prefix `feat|fix|refactor|docs|test|chore(scope): description` (max 100 chars, no trailing period).",
+                    "beispiel": "feat(ui): add engineering standards tab"
                 },
                 {
                     "value": "off",
-                    "label": "Aus (frei)",
-                    "kurz": "Keine Formatvorgabe für Commit-Betreffs.",
-                    "beispiel": "Tabellen-Alignment im Dashboard korrigiert"
+                    "label": "Off (freeform)",
+                    "kurz": "No format requirement for commit subjects.",
+                    "beispiel": "Fix table alignment in dashboard"
                 }
             ]
         }),
         json!({
             "key": "versioning",
-            "gruppe": "Git & Versionierung",
+            "gruppe": "Git & Versioning",
             "typ": "select",
-            "titel": "Versionierung",
-            "kurz": "Legt fest, wie Releases gezählt und Versionsdateien geprüft werden.",
-            "erklaerung": "Eine klare Versionsregel verhindert chaotische Sprünge zwischen `VERSION`, `Cargo.toml` oder `package.json`. Der Host-Check prüft vorhandene Versionsdateien auf gültiges Format und warnt bei Abweichungen untereinander.",
-            "beispiel": "Bei SemVer: `fix` → `1.2.4`, `feat` → `1.3.0`, inkompatibler Umbau → `2.0.0`.",
+            "titel": "Versioning",
+            "kurz": "Defines how releases are numbered and how version files are checked.",
+            "erklaerung": "A clear versioning rule prevents drift across `VERSION`, `Cargo.toml`, or `package.json`. The host check validates existing version files and warns on mismatches.",
+            "beispiel": "With SemVer: `fix` → `1.2.4`, `feat` → `1.3.0`, breaking change → `2.0.0`.",
             "optionen": [
                 {
                     "value": "semver",
                     "label": "SemVer (MAJOR.MINOR.PATCH)",
-                    "kurz": "PATCH für Fehlerbehebungen, MINOR für abwärtskompatible Features, MAJOR für Breaking Changes.",
-                    "beispiel": "0.18.1 → 0.19.0 (neues Feature)"
+                    "kurz": "PATCH for bug fixes, MINOR for compatible features, MAJOR for breaking changes.",
+                    "beispiel": "0.18.1 → 0.19.0 (new feature)"
                 },
                 {
                     "value": "calver",
-                    "label": "CalVer (JJJJ.MM[.PATCH])",
-                    "kurz": "Datumsbasierte Versionen, z. B. für laufend deployte Homelab- oder Konfig-Repos.",
-                    "beispiel": "2026.12 oder 2026.12.1"
+                    "label": "CalVer (YYYY.MM[.PATCH])",
+                    "kurz": "Date-based versions, e.g. for continuously deployed homelab or config repos.",
+                    "beispiel": "2026.12 or 2026.12.1"
                 },
                 {
                     "value": "off",
-                    "label": "Aus",
-                    "kurz": "Keine automatische Prüfung von Versionsdateien.",
-                    "beispiel": "Interne Prototypen ohne Versionsnummer"
+                    "label": "Off",
+                    "kurz": "No automatic check of version files.",
+                    "beispiel": "Internal prototypes without a version number"
                 }
             ]
         }),
         json!({
             "key": "changelog",
-            "gruppe": "Git & Versionierung",
+            "gruppe": "Git & Versioning",
             "typ": "select",
-            "titel": "Changelog-Format",
-            "kurz": "Legt fest, wie sichtbare Änderungen in `CHANGELOG.md` dokumentiert werden.",
-            "erklaerung": "Mit `Keep a Changelog` landen Änderungen lesbar nach `Added`, `Changed`, `Fixed`, `Removed` unter der jeweiligen Version statt roher Git-Logs. So sieht man vor einem Release auf einen Blick, was sich geändert hat.",
-            "beispiel": "`## [0.19.0] - 2026-12-03` mit Unterpunkten unter `### Added` / `### Fixed`.",
+            "titel": "Changelog Format",
+            "kurz": "Defines how visible changes are documented in `CHANGELOG.md`.",
+            "erklaerung": "With `Keep a Changelog`, changes are grouped under `Added`, `Changed`, `Fixed`, and `Removed` per version instead of raw Git logs.",
+            "beispiel": "`## [0.19.0] - 2026-12-03` with items under `### Added` / `### Fixed`.",
             "optionen": [
                 {
                     "value": "keep_a_changelog",
                     "label": "Keep a Changelog",
-                    "kurz": "Strukturierte Abschnitte `## [Version]` und `[Unreleased]` in `CHANGELOG.md`.",
+                    "kurz": "Structured `## [Version]` and `[Unreleased]` sections in `CHANGELOG.md`.",
                     "beispiel": "## [1.2.0] - 2026-12-03"
                 },
                 {
                     "value": "off",
-                    "label": "Aus",
-                    "kurz": "Keine Vorgabe für das Format von `CHANGELOG.md`.",
-                    "beispiel": "Kleines Tool ohne Release-Notes"
+                    "label": "Off",
+                    "kurz": "No format requirement for `CHANGELOG.md`.",
+                    "beispiel": "Small tool without release notes"
                 }
             ]
         }),
@@ -613,59 +613,59 @@ fn katalog_ui() -> Vec<Value> {
     vec![
         json!({
             "key": "ui_default_preset",
-            "gruppe": "UI-Vorgabe (ohne Projektprofil)",
+            "gruppe": "UI Default (without project profile)",
             "typ": "select",
-            "titel": "Standard-UI-Profil",
-            "kurz": "Greift automatisch, wenn ein Projekt noch keine eigene `.kalnor/ui-profile.json` mitbringt.",
-            "erklaerung": "Bestimmt den gestalterischen Rahmen neuer Oberflächen: kompakte Werkzeuge nutzen auf Desktops die volle Breite (`workspace-full`, Fließtext innen auf 60–75 Zeichen begrenzt), sachliche Business-UIs bleiben ruhig und aufgeräumt, Spiele folgen ihrer Welt. Dazu gehören kühles Schiefergrau im Dark Mode (ohne Rein-Schwarz `#000` oder grelle Weiß-Blöcke), Helligkeits-Elevation mit feinen Linien, gedämpfte Akzentfarben, vollständige Zustände (Leer/Laden/Fehler/Disabled), `tabular-nums` für Zahlen und Barrierefreiheit (`<label>`, `:focus-visible`, Kontrast >= 4,5:1 in Hell und Dunkel).",
-            "beispiel": "Für Admin-Tools und Dashboards passt `Werkzeug / Dense`; für Artikel oder Portale `Sachlich / Clean`.",
+            "titel": "Default UI Profile",
+            "kurz": "Applies automatically when a project has no `.kalnor/ui-profile.json` yet.",
+            "erklaerung": "Sets the visual frame for new interfaces: compact tools use full desktop width (`workspace-full`, prose inside capped at 60-75 characters), business UIs stay calm and orderly, games match their world. Includes cool slate/graphite dark mode (no pure `#000` or glaring white blocks), luminance elevation with subtle borders, muted accent colors, complete states (empty/loading/error/disabled), `tabular-nums` for numbers, and accessibility (`<label>`, `:focus-visible`, contrast >= 4.5:1 in light and dark).",
+            "beispiel": "For admin tools and dashboards use `Tool / Dense`; for articles or portals use `Business / Clean`.",
             "optionen": [
                 {
                     "value": "tool-dense",
-                    "label": "Werkzeug / Dense (Vollbreite)",
-                    "kurz": "Volle Desktop-Breite mit Master-Detail/Tabellen/Panels, kompakte Kontrollen, Fließtext innen max. 60–75 Zeichen.",
-                    "beispiel": "IDE, Leitstand, Ticket-Tool, Dashboards"
+                    "label": "Tool / Dense (Full Width)",
+                    "kurz": "Full desktop width with master-detail/tables/panels, compact controls, prose inside max 60-75 chars.",
+                    "beispiel": "IDE, operations console, ticket tool, dashboards"
                 },
                 {
                     "value": "business-clean",
-                    "label": "Sachlich / Clean",
-                    "kurz": "Ruhiges Layout mit großzügigem Weißraum, klaren Formularen und einheitlichen Aktionshöhen.",
-                    "beispiel": "Kundenportal, Buchung, Unternehmens-Webapp"
+                    "label": "Business / Clean",
+                    "kurz": "Calm layout with generous whitespace, clear forms, and consistent action heights.",
+                    "beispiel": "Customer portal, booking, company web app"
                 },
                 {
                     "value": "game-diegetic",
-                    "label": "Spiel / Diegetisch",
-                    "kurz": "Atmosphärische Oberflächen passend zur Spielwelt ohne generische SaaS-Optik.",
-                    "beispiel": "Inventar, Karte, Quest-Log im Spiel"
+                    "label": "Game / Diegetic",
+                    "kurz": "Atmospheric interfaces matching the game world without generic SaaS visuals.",
+                    "beispiel": "Inventory, map, quest log in a game"
                 }
             ]
         }),
         json!({
             "key": "ui_default_address",
-            "gruppe": "UI-Vorgabe (ohne Projektprofil)",
+            "gruppe": "UI Default (without project profile)",
             "typ": "select",
-            "titel": "Standard-Anrede in UI-Texten",
-            "kurz": "Hält `Du` und `Sie` über alle Seiten hinweg einheitlich.",
-            "erklaerung": "Vermischte Anreden („Wählen Sie eine Datei“ neben „Klicke auf Speichern“) fallen sofort als zusammengestückelte KI-Texte auf. Mit dieser Vorgabe bleibt die Ansprache konsistent, sofern kein Projektprofil etwas anderes verlangt.",
-            "beispiel": "`Du`: „Speichern kannst du hier jederzeit rückgängig machen.“",
+            "titel": "Default Form of Address in UI Copy",
+            "kurz": "Keeps `Du` and `Sie` consistent across all views in German UI copy.",
+            "erklaerung": "Mixing informal and formal address reads like stitched-together copy. This setting keeps the tone consistent unless a project profile overrides it.",
+            "beispiel": "`Du`: informal, direct wording across labels and hints.",
             "optionen": [
                 {
                     "value": "du",
-                    "label": "Du (informell)",
-                    "kurz": "Persönliche, direkte Ansprache in Formularen, Hilfetexten und Meldungen.",
-                    "beispiel": "Wähle einen Ordner, um zu starten."
+                    "label": "Du (informal)",
+                    "kurz": "Personal, direct address in forms, help text, and messages.",
+                    "beispiel": "Choose a folder to get started."
                 },
                 {
                     "value": "sie",
-                    "label": "Sie (formell)",
-                    "kurz": "Sachlich-höfliche Sie-Form für Kunden- oder Behörden-Apps.",
-                    "beispiel": "Wählen Sie einen Ordner, um zu starten."
+                    "label": "Sie (formal)",
+                    "kurz": "Polite formal address for customer or public-sector apps.",
+                    "beispiel": "Please select a folder to begin."
                 },
                 {
                     "value": "none",
-                    "label": "Neutral (ohne direkte Anrede)",
-                    "kurz": "Vermeidet sowohl Du als auch Sie durch sachliche Imperative oder Substantive.",
-                    "beispiel": "Ordner wählen, um zu starten."
+                    "label": "Neutral (no direct address)",
+                    "kurz": "Avoids direct pronouns using neutral imperatives or nouns.",
+                    "beispiel": "Select folder to start."
                 }
             ]
         }),
@@ -849,90 +849,90 @@ fn als_guide_text_mit_ui_defaults(s: &Standards, ui_defaults_einbinden: bool) ->
     let mut zeilen = Vec::new();
     if s.clean_code {
         zeilen.push(
-            "- Clean Code (KISS/YAGNI): kleine, fokussierte Funktionen; keine Duplikate; Bugs an der Ursache beheben statt Workarounds."
+            "- Clean Code (KISS/YAGNI): small, focused functions; no duplication; fix root causes instead of workarounds."
                 .to_owned(),
         );
     }
     match s.commit_style {
         CommitStil::Conventional => zeilen.push(
-            "- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): beschreibung`, <=100 Zeichen, kein Punkt am Ende)."
+            "- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): description`, <=100 chars, no trailing period)."
                 .to_owned(),
         ),
         CommitStil::Off => {}
     }
     match s.versioning {
         Versionierung::Semver => zeilen.push(
-            "- Versionierung: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, Breaking Change -> MAJOR); Versionsdateien konsistent halten."
+            "- Versioning: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, breaking change -> MAJOR); keep version files consistent."
                 .to_owned(),
         ),
         Versionierung::Calver => zeilen.push(
-            "- Versionierung: CalVer (`JJJJ.MM` / `JJJJ.MM.PATCH`) über alle Versionsdateien konsistent halten."
+            "- Versioning: CalVer (`YYYY.MM` / `YYYY.MM.PATCH`) kept consistent across all version files."
                 .to_owned(),
         ),
         Versionierung::Off => {}
     }
     match s.changelog {
         ChangelogFormat::KeepAChangelog => zeilen.push(
-            "- Changelog: Änderungen nutzerverständlich unter `## [Version]` / `Unreleased` nach Keep a Changelog führen (wenn `CHANGELOG.md` existiert)."
+            "- Changelog: keep user-facing changes under `## [Version]` / `Unreleased` following Keep a Changelog (when `CHANGELOG.md` exists)."
                 .to_owned(),
         ),
         ChangelogFormat::Off => {}
     }
     match s.branching {
         BranchingModell::TaskBranch => zeilen.push(
-            "- Git-Workflow: Nie unfertig direkt auf `main`; auf Task-Branch (`feat|fix|docs|refactor|test|chore/<name>`) arbeiten und erst nach grünen Tests mergen."
+            "- Git workflow: never leave unfinished work on `main`; work on a task branch (`feat|fix|docs|refactor|test|chore/<name>`) and merge only after green tests."
                 .to_owned(),
         ),
         BranchingModell::PrRequired => zeilen.push(
-            "- Git-Workflow: Task-Branch nutzen, nie direkt auf `main` mergen — Änderungen über Pull Request einreichen."
+            "- Git workflow: use a task branch, never merge directly to `main` — submit changes via Pull Request."
                 .to_owned(),
         ),
         BranchingModell::TrunkBased => zeilen.push(
-            "- Git-Workflow: Kleine, sofort getestete Änderungen direkt auf dem Hauptzweig."
+            "- Git workflow: small, immediately tested changes directly on the main branch."
                 .to_owned(),
         ),
         BranchingModell::Off => {}
     }
     if s.security_baseline {
         zeilen.push(
-            "- Sicherheit: Eingaben an Trust-Boundaries prüfen; keine Secrets in Code/Logs; keine eigenen Krypto-Primitiven."
+            "- Security: validate inputs at trust boundaries; no secrets in code or logs; no custom cryptographic primitives."
                 .to_owned(),
         );
     }
     if s.test_discipline {
         zeilen.push(
-            "- Tests: Immer auch Fehler-, Grenz- und Missbrauchsfälle mit isolierten synthetischen Daten testen — nicht nur den Erfolgsfall."
+            "- Tests: always test error, boundary, and abuse cases with isolated synthetic data — not just the happy path."
                 .to_owned(),
         );
     }
     if s.adr {
         zeilen.push(
-            "- Architektur-Notizen: Größere Design-Entscheidungen knapp und datiert unter `docs/adr/` festhalten."
+            "- Architecture notes: record major design decisions concisely and dated under `docs/adr/`."
                 .to_owned(),
         );
     }
     if ui_defaults_einbinden {
         let preset = match s.ui_default_preset {
             UiStandardPreset::ToolDense => {
-                "tool-dense (volle Desktop-Breite für Werkzeuge/Tabellen, Fließtext innen 60–75 ch, einheitliche Controls, kein AI-Slop)"
+                "tool-dense (full desktop width for tools/tables, prose 60-75 ch inside, consistent controls, no AI slop)"
             }
             UiStandardPreset::BusinessClean => {
-                "business-clean (ruhiges Layout, einheitliche Controls, kein AI-Slop oder Entwickler-Jargon im UI)"
+                "business-clean (calm layout, consistent controls, no AI slop or developer jargon in UI)"
             }
             UiStandardPreset::GameDiegetic => {
-                "game-diegetic (spielweltpassend ohne generische SaaS-Optik, kein Entwickler-Jargon im UI)"
+                "game-diegetic (diegetic to the game world without generic SaaS visuals, no developer jargon in UI)"
             }
         };
         let anrede = match s.ui_default_address {
             AnredeStandard::Du => "du",
             AnredeStandard::Sie => "sie",
-            AnredeStandard::None => "neutral (ohne Du/Sie)",
+            AnredeStandard::None => "neutral (no direct address)",
         };
         zeilen.push(format!(
-            "- UI-Vorgabe (ohne eigenes .kalnor/ui-profile.json): Stil `{preset}`, Anrede `{anrede}`."
+            "- UI default (no project .kalnor/ui-profile.json): style `{preset}`, address `{anrede}`."
         ));
         zeilen.push(
-            "- UI-Best-Practices (Standard für Oberflächen): Kühler Schiefer-/Graphit-Dark-Mode (kein #000000, kein matschiges Braun, keine grellen reinweißen Blöcke, Off-White-Text >= 4,5:1, Elevation über Helligkeit + feine Linien, gedämpfte Akzent-/Semantikfarben); 4px/8px-Raster, tabular-nums für Zahlen/Tabellen, min-width: 0 in Flex/Grid; Tabellenköpfe/-zellen nicht mitten im Wort umbrechen (overflow-wrap: normal, horizontaler Scroll bei Bedarf); echte Leer-/Lade-/Fehler-/Disabled-Zustände; semantische <button>/<a>/<label>, :focus-visible, Esc und prefers-reduced-motion."
+            "- UI best practices (default for interfaces): cool slate/graphite dark mode (no #000000, no muddy brown, no glaring pure-white blocks, off-white text >= 4.5:1, elevation via brightness + subtle borders, muted accent/semantic colors); 4px/8px grid, tabular-nums for numbers/tables, min-width: 0 in flex/grid; do not wrap table headers/cells mid-word (overflow-wrap: normal, horizontal scroll if needed); real empty/loading/error/disabled states; semantic <button>/<a>/<label>, :focus-visible, Esc, and prefers-reduced-motion."
                 .to_owned(),
         );
     }
@@ -1493,11 +1493,11 @@ mod tests {
             ..Standards::default()
         };
         assert!(als_guide_text(&s, true).is_empty());
-        assert!(als_guide_text(&s, false).contains("UI-Vorgabe"));
-        assert!(!als_guide_text(&Standards::default(), true).contains("UI-Vorgabe"));
+        assert!(als_guide_text(&s, false).contains("UI default"));
+        assert!(!als_guide_text(&Standards::default(), true).contains("UI default"));
         let standard_ui = als_guide_text(&Standards::default(), false);
-        assert!(standard_ui.contains("UI-Vorgabe"));
-        assert!(standard_ui.contains("UI-Best-Practices"));
+        assert!(standard_ui.contains("UI default"));
+        assert!(standard_ui.contains("UI best practices"));
         assert!(standard_ui.contains("overflow-wrap: normal"));
     }
 
@@ -1643,9 +1643,9 @@ mod tests {
         .unwrap();
         assert!(hat_frontend_stack(frontend.path()));
         let guide_frontend = als_guide_text_fuer_projekt(&Standards::default(), frontend.path());
-        assert!(guide_frontend.contains("UI-Vorgabe"), "{guide_frontend}");
+        assert!(guide_frontend.contains("UI default"), "{guide_frontend}");
         assert!(
-            guide_frontend.contains("UI-Best-Practices"),
+            guide_frontend.contains("UI best practices"),
             "{guide_frontend}"
         );
 
@@ -1663,7 +1663,7 @@ mod tests {
         .unwrap();
         let guide_mit_profil = als_guide_text_fuer_projekt(&Standards::default(), frontend.path());
         assert!(
-            !guide_mit_profil.contains("UI-Vorgabe"),
+            !guide_mit_profil.contains("UI default"),
             "{guide_mit_profil}"
         );
     }

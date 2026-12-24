@@ -12,7 +12,7 @@ pub enum TrifectaFehler {
 impl fmt::Display for TrifectaFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            TrifectaFehler::AlleDrei => write!(f, "alle drei Trifecta-Faktoren treffen zu"),
+            TrifectaFehler::AlleDrei => write!(f, "all three Trifecta factors apply"),
         }
     }
 }

@@ -1183,7 +1183,7 @@ fn fehlermeldung_eines_werkzeugs_erreicht_das_modell() {
         .iter()
         .find(|nachricht| nachricht["role"] == "tool")
         .unwrap();
-    assert_eq!(tool["content"], json!("Fehler: old kommt nicht vor"));
+    assert_eq!(tool["content"], json!("Error: old kommt nicht vor"));
 }
 
 #[test]
@@ -3002,7 +3002,7 @@ fn festfahr_waechter_und_wrap_up_hinweis_erreichen_das_modell() {
         anfragen[2]
     );
     assert!(
-        anfragen[3].contains("Nur noch 1 Werkzeug-Runde verbleibend"),
+        anfragen[3].contains("Only 1 tool round remaining"),
         "{}",
         anfragen[3]
     );

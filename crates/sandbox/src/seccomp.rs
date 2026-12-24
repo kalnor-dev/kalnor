@@ -46,8 +46,8 @@ impl fmt::Display for SeccompFehler {
             }
             Self::ArchitekturUnbekannt(arch) => write!(
                 f,
-                "Kein seccomp-Filter für die Architektur {arch} (unterstützt: x86_64, aarch64); \
-                 das Werkzeug-Kind startet nicht ohne Filter"
+                "No seccomp filter for architecture {arch} (supported: x86_64, aarch64); \
+                 tool child will not start without a filter"
             ),
             Self::ZuGross => write!(f, "seccomp filter is too large for classic BPF"),
             Self::Io(text) => write!(f, "could not create seccomp program file: {text}"),

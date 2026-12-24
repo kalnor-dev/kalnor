@@ -73,9 +73,9 @@ impl fmt::Display for LeseSandboxFehler {
             ),
             Self::MaskeInSchreibbarerQuelle { quelle, pfad } => write!(
                 f,
-                "geschuetzter Pfad {} liegt in der schreibbar gebundenen Quelle {}: ohne \
-                 Overlay laesst er sich nicht sicher ausblenden (der Elternordner waere \
-                 umbenennbar); Quelle nur lesend einblenden oder als Overlay",
+                "protected path {} is inside writable bind source {}: without an overlay \
+                 it cannot be hidden safely (its parent directory could be renamed); \
+                 mount the source read-only or as an overlay",
                 pfad.display(),
                 quelle.display()
             ),
@@ -84,10 +84,9 @@ impl fmt::Display for LeseSandboxFehler {
                 arbeitsverzeichnis,
             } => write!(
                 f,
-                "die Arbeitskopie {} liegt im Arbeitsverzeichnis {} (Datenordner im Arbeitsordner): \
-                 der lesende Blick auf eine vorhandene Arbeitskopie ist so nicht moeglich \
-                 (Overlay-Schichten ueberlappen); KALNOR_DATA ausserhalb des Arbeitsordners \
-                 legen oder --access write nutzen",
+                "working copy {} is inside working directory {} (data directory inside workspace): \
+                 read-only view of an existing working copy is not possible (overlay layers overlap); \
+                 move KALNOR_DATA outside the workspace or use --access write",
                 oben.display(),
                 arbeitsverzeichnis.display()
             ),

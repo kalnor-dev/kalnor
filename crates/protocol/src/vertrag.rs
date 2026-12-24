@@ -347,7 +347,7 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
             return Err(semantisch("pass requires all criteria met and no findings"));
         }
         "changes_requested" if !ein_mangel && findings.is_empty() => {
-            return Err(semantisch("changes_requested braucht einen Mangel"));
+            return Err(semantisch("changes_requested requires at least one defect"));
         }
         _ => {}
     }

@@ -221,7 +221,7 @@ impl HttpClient {
             // S1 vor jeder Anfrage: https ausser Loopback und, ohne Schluessel, privaten
             // Adressliteralen; ein Schluessel geht nie im Klartext ueber ein Netz.
             externe_url_pruefen(url, profil.auth.mit_schluessel())
-                .map_err(|grund| ProviderFehler::Bedienung(format!("Anbieter-Adresse {grund}")))?;
+                .map_err(|grund| ProviderFehler::Bedienung(format!("provider address {grund}")))?;
         }
         // Ein Schluessel mit Steuerzeichen waere ein ungueltiger Header; die Meldung nennt
         // den Wert nicht.

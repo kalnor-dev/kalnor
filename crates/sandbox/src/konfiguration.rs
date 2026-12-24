@@ -22,7 +22,7 @@ impl fmt::Display for KonfigurationsFehler {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             KonfigurationsFehler::Io(fehler) => write!(f, "read configuration: {fehler}"),
-            KonfigurationsFehler::Json(text) => write!(f, "Konfiguration parsen: {text}"),
+            KonfigurationsFehler::Json(text) => write!(f, "parse configuration: {text}"),
         }
     }
 }
