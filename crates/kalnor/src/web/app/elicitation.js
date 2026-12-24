@@ -80,6 +80,7 @@ export function createElicitationController({ post, onDecided }) {
   let activeKey = "";
   let busy = false;
   let currentSubmit = null;
+  const decidedIds = new Set();
 
   const initAccept = byId("elc-inline-ja");
   const initDecline = byId("elc-inline-nein");
@@ -93,7 +94,9 @@ export function createElicitationController({ post, onDecided }) {
     if (!card) {
       return;
     }
-    const list = Array.isArray(items) ? items : [];
+    const list = (Array.isArray(items) ? items : []).filter(
+      (item) => item && item.elicitation_id && !decidedIds.has(item.elicitation_id)
+    );
     const current = list[0] || null;
     if (!runId || !current || !current.elicitation_id) {
       activeKey = "";
@@ -155,6 +158,11 @@ export function createElicitationController({ post, onDecided }) {
         } else {
           input = el("input", "eingabe");
           input.type = f.type === "integer" || f.type === "number" ? "number" : "text";
+          if (f.type === "number") {
+            input.step = "any";
+          } else if (f.type === "integer") {
+            input.step = "1";
+          }
           if (f.defaultValue !== undefined && f.defaultValue !== null) {
             input.value = String(f.defaultValue);
           }
@@ -195,10 +203,11 @@ export function createElicitationController({ post, onDecided }) {
             encodeURIComponent(current.elicitation_id),
           payload
         );
+        decidedIds.add(current.elicitation_id);
         activeKey = "";
         card.hidden = true;
         if (typeof onDecided === "function") {
-          onDecided();
+          onDecided(runId, current.elicitation_id);
         }
       } catch (err) {
         if (errEl) {

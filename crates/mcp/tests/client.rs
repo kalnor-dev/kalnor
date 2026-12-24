@@ -416,3 +416,27 @@ fn stdio_elicitation_roundtrip_mid_tool_call() {
     let text = res["content"][0]["text"].as_str().unwrap_or("");
     assert_eq!(text, "elicited:accept:staging");
 }
+
+#[test]
+fn stdio_elicitation_pauses_tool_call_timeout_while_waiting_for_user() {
+    use kalnor_mcp::{ElicitationRequest, ElicitationResponse};
+    use std::sync::Arc;
+
+    let cfg = skript(json!({"elicitation_probe": true}));
+    let mut cmd = fakemcp();
+    cmd.arg(cfg.path());
+    let mut opt = optionen();
+    // Elicitation handler sleeps 350ms, longer than the 180ms tool-call timeout.
+    opt.elicitation = Some(Arc::new(|_req: &ElicitationRequest| {
+        std::thread::sleep(Duration::from_millis(350));
+        ElicitationResponse::accept(json!({"target": "prod"}))
+    }));
+    let mut client = Client::stdio(&mut cmd, opt, AbbruchHandle::neu()).expect("stdio");
+    client.initialisieren().expect("init");
+    client.frist_setzen(Duration::from_millis(180));
+    let res = client
+        .aufrufen("lesen", &json!({}))
+        .expect("tools/call must not time out while awaiting user elicitation");
+    let text = res["content"][0]["text"].as_str().unwrap_or("");
+    assert_eq!(text, "elicited:accept:prod");
+}

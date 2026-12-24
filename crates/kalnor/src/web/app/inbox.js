@@ -56,6 +56,11 @@ export function createInboxController(bridge) {
     if (countEl) {
       countEl.textContent = String(latestCount);
     }
+    const mobileCountEl = byId("mobil-nav-inbox-n");
+    if (mobileCountEl) {
+      mobileCountEl.textContent = String(latestCount);
+      mobileCountEl.hidden = latestCount === 0;
+    }
     bridge.updateWindowTitle(latestCount);
 
     if (!listEl) {

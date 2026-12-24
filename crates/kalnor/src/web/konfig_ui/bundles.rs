@@ -342,6 +342,24 @@ fn gueltige_bundle_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'_')
 }
 
+fn gueltige_https_url(url: &str, leer_erlaubt: bool) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return leer_erlaubt;
+    }
+    if trimmed.len() > 512
+        || trimmed.contains('\0')
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return false;
+    }
+    let Some(rest) = trimmed.strip_prefix("https://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !authority.is_empty() && !authority.contains('@') && !authority.starts_with(':')
+}
+
 fn validate_manifest(m: &BundleManifest) -> Result<(), (StatusCode, &'static str)> {
     if m.version != 1 {
         return Err((
@@ -392,6 +410,16 @@ fn validate_manifest(m: &BundleManifest) -> Result<(), (StatusCode, &'static str
     for sec in &m.secrets {
         if !gueltiger_secret_name(sec.key.trim()) {
             return Err((StatusCode::BAD_REQUEST, "Invalid secret key name in bundle"));
+        }
+        if let Some(oauth) = &sec.oauth
+            && (!gueltige_https_url(&oauth.authorize_url, false)
+                || !gueltige_https_url(&oauth.token_url, false)
+                || !gueltige_https_url(&oauth.docs_url, true))
+        {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Invalid OAuth URL in bundle (expected https://)",
+            ));
         }
     }
     Ok(())
@@ -502,9 +530,12 @@ pub(super) fn bundle_installieren_in(
     manifest: BundleManifest,
 ) -> Result<Value, (StatusCode, &'static str)> {
     validate_manifest(&manifest)?;
-    let mut installed_servers = Vec::new();
-    for srv in &manifest.mcp_servers {
-        let form = crate::web::konfig_ui::mcps::McpForm {
+    // Stage all MCP server edits against a scratch copy first so a failing second
+    // server never leaves partial mutations in the real environment.json.
+    let mcp_forms: Vec<crate::web::konfig_ui::mcps::McpForm> = manifest
+        .mcp_servers
+        .iter()
+        .map(|srv| crate::web::konfig_ui::mcps::McpForm {
             action: "upsert".to_owned(),
             name: srv.name.clone(),
             transport: srv.transport.clone(),
@@ -515,9 +546,28 @@ pub(super) fn bundle_installieren_in(
             headers: srv.headers.clone(),
             note: srv.note.clone(),
             enabled: Some(true),
-        };
-        mcp_bearbeiten_in(env_datei, &form)?;
-        installed_servers.push(srv.name.trim().to_owned());
+        })
+        .collect();
+    if !mcp_forms.is_empty() {
+        let staging_dir = env_datei.parent().unwrap_or(konfig_dir);
+        dir_0700(staging_dir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+        let staging = staging_dir.join(format!(
+            ".environment.bundle-stage-{}.json",
+            std::process::id()
+        ));
+        if env_datei.is_file() {
+            let _ = fs::copy(env_datei, &staging);
+        }
+        let stage_res = mcp_forms
+            .iter()
+            .try_for_each(|form| mcp_bearbeiten_in(&staging, form));
+        let _ = fs::remove_file(&staging);
+        stage_res?;
+    }
+    let mut installed_servers = Vec::new();
+    for form in &mcp_forms {
+        mcp_bearbeiten_in(env_datei, form)?;
+        installed_servers.push(form.name.trim().to_owned());
     }
 
     let mut installed_skills = Vec::new();
@@ -617,6 +667,28 @@ pub(super) fn bundle_umschalten_in(
             enabled: Some(enabled),
         };
         let _ = mcp_bearbeiten_in(env_datei, &form);
+    }
+    let rdir = rules_dir(konfig_dir);
+    if enabled {
+        if !rec.manifest.rules.is_empty() {
+            dir_0700(&rdir).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
+            for rule in &rec.manifest.rules {
+                let slug = rule.name.trim();
+                if gueltiger_skill_slug(slug) {
+                    let _ = atomar_schreiben_modus(
+                        &rdir.join(format!("{slug}.md")),
+                        rule.content.as_bytes(),
+                        0o600,
+                    );
+                }
+            }
+        }
+    } else {
+        for slug in &rec.installed_rules {
+            if gueltiger_skill_slug(slug) {
+                let _ = fs::remove_file(rdir.join(format!("{slug}.md")));
+            }
+        }
     }
     rec.enabled = enabled;
     save_registry(konfig_dir, &reg).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))
@@ -869,6 +941,8 @@ mod tests {
         assert!(env_file.is_file());
 
         bundle_umschalten_in(&konfig, &env_file, "github", false).unwrap();
+        // Disabling removes active rule file; re-enabling restores it.
+        assert!(!konfig.join("rules/github-safety.md").exists());
         let summary = bundles_zusammenfassen(&konfig, &env_file, &secrets_dir);
         let gh = summary["bundles"]
             .as_array()
@@ -879,34 +953,87 @@ mod tests {
         assert_eq!(gh["installed"], true);
         assert_eq!(gh["enabled"], false);
 
+        bundle_umschalten_in(&konfig, &env_file, "github", true).unwrap();
+        assert!(konfig.join("rules/github-safety.md").is_file());
+
         bundle_deinstallieren_in(&konfig, &env_file, &skills_root, "github").unwrap();
         assert!(!skills_root.join("github-pr-review/SKILL.md").exists());
         assert!(!konfig.join("rules/github-safety.md").exists());
     }
 
     #[test]
-    fn rejects_plaintext_secret_in_custom_bundle_mcp_env() {
+    fn rejects_plaintext_secret_in_custom_bundle_mcp_env_atomically() {
         let dir = tempfile::tempdir().unwrap();
         let konfig = dir.path().join("konfig");
+        let env_file = konfig.join("environment.json");
         let bad = BundleManifest {
             version: 1,
             id: "bad-bundle".to_owned(),
             name: "Bad Bundle".to_owned(),
-            description: "Contains plaintext secret".to_owned(),
+            description: "Contains valid first server and plaintext secret in second".to_owned(),
             category: "custom".to_owned(),
-            mcp_servers: vec![BundleMcpTemplate {
-                name: "bad-srv".to_owned(),
-                transport: "stdio".to_owned(),
-                command: "npx".to_owned(),
-                args: vec!["-y".to_owned(), "pkg".to_owned()],
-                url: String::new(),
-                env: BTreeMap::from([("TOKEN".to_owned(), "ghp_plaintext_secret".to_owned())]),
-                headers: BTreeMap::new(),
-                note: String::new(),
-            }],
+            mcp_servers: vec![
+                BundleMcpTemplate {
+                    name: "good-srv".to_owned(),
+                    transport: "stdio".to_owned(),
+                    command: "npx".to_owned(),
+                    args: vec!["-y".to_owned(), "pkg-a".to_owned()],
+                    url: String::new(),
+                    env: BTreeMap::new(),
+                    headers: BTreeMap::new(),
+                    note: String::new(),
+                },
+                BundleMcpTemplate {
+                    name: "bad-srv".to_owned(),
+                    transport: "stdio".to_owned(),
+                    command: "npx".to_owned(),
+                    args: vec!["-y".to_owned(), "pkg-b".to_owned()],
+                    url: String::new(),
+                    env: BTreeMap::from([("TOKEN".to_owned(), "ghp_plaintext_secret".to_owned())]),
+                    headers: BTreeMap::new(),
+                    note: String::new(),
+                },
+            ],
             skills: vec![],
             rules: vec![],
             secrets: vec![],
+        };
+        let res = bundle_installieren_in(
+            &konfig,
+            &env_file,
+            &konfig.join("skills"),
+            &konfig.join("secrets"),
+            bad,
+        );
+        assert!(res.is_err());
+        // First server must NOT have been partially committed.
+        assert!(!env_file.exists());
+    }
+
+    #[test]
+    fn rejects_non_https_oauth_urls_in_bundle() {
+        let dir = tempfile::tempdir().unwrap();
+        let konfig = dir.path().join("konfig");
+        let bad = BundleManifest {
+            version: 1,
+            id: "bad-oauth".to_owned(),
+            name: "Bad OAuth".to_owned(),
+            description: "Invalid OAuth scheme".to_owned(),
+            category: "custom".to_owned(),
+            mcp_servers: vec![],
+            skills: vec![],
+            rules: vec![],
+            secrets: vec![BundleSecretTemplate {
+                key: "DEMO_TOKEN".to_owned(),
+                label: "Demo".to_owned(),
+                hint: String::new(),
+                oauth: Some(BundleOAuthTemplate {
+                    authorize_url: "javascript:alert(1)".to_owned(),
+                    token_url: "https://example.com/token".to_owned(),
+                    scopes: vec![],
+                    docs_url: String::new(),
+                }),
+            }],
         };
         let res = bundle_installieren_in(
             &konfig,

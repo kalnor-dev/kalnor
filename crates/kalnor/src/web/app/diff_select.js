@@ -490,10 +490,16 @@ export function createDiffSelectController(bridge) {
     const diffRoot = document.querySelector("#a-diff .diff");
     const box = byId("a-diff");
     if (!diffRoot || !box) {
+      const existingBar = byId("diff-zeilen-leiste");
+      if (existingBar) existingBar.hidden = true;
       return;
     }
-    lineAnchorIdx = -1;
-    lineRange = null;
+    const isSameFile = diffRoot.dataset.linePath === path;
+    diffRoot.dataset.linePath = path;
+    if (!isSameFile) {
+      lineAnchorIdx = -1;
+      lineRange = null;
+    }
     let bar = byId("diff-zeilen-leiste");
     if (!bar) {
       bar = el("div", "diff-zeilen-leiste");
@@ -519,16 +525,20 @@ export function createDiffSelectController(bridge) {
       }
     }
 
-    const rowEls = Array.from(diffRoot.querySelectorAll(".dz:not(.dz-kopf)"));
-    const rowsMeta = rowEls.map((row) => ({
-      oldLine: row.dataset.oldLine ? Number.parseInt(row.dataset.oldLine, 10) : null,
-      newLine: row.dataset.newLine ? Number.parseInt(row.dataset.newLine, 10) : null,
-      kind: row.dataset.lineKind || " ",
-      text: row.dataset.lineText || "",
-    }));
+    const readRows = () => {
+      const rowEls = Array.from(diffRoot.querySelectorAll(".dz:not(.dz-kopf)"));
+      const rowsMeta = rowEls.map((row) => ({
+        oldLine: row.dataset.oldLine ? Number.parseInt(row.dataset.oldLine, 10) : null,
+        newLine: row.dataset.newLine ? Number.parseInt(row.dataset.newLine, 10) : null,
+        kind: row.dataset.lineKind || " ",
+        text: row.dataset.lineText || "",
+      }));
+      return { rowEls, rowsMeta };
+    };
 
-    function syncLineBar() {
+    const syncLineBar = () => {
       const refBadge = byId("diff-zeilen-ref");
+      const { rowEls } = readRows();
       rowEls.forEach((row, idx) => {
         const selected = Boolean(lineRange && idx >= lineRange.from && idx <= lineRange.to);
         row.classList.toggle("dz-zeile-aktiv", selected);
@@ -539,9 +549,14 @@ export function createDiffSelectController(bridge) {
       }
       bar.hidden = false;
       if (refBadge) {
-        refBadge.textContent = formatLineRef(path, lineRange.startLine, lineRange.endLine, lineRange.side);
+        refBadge.textContent = formatLineRef(
+          diffRoot.dataset.linePath || path,
+          lineRange.startLine,
+          lineRange.endLine,
+          lineRange.side
+        );
       }
-    }
+    };
 
     const refBtn = byId("diff-zeilen-ref-btn");
     const codeBtn = byId("diff-zeilen-code-btn");
@@ -580,17 +595,30 @@ export function createDiffSelectController(bridge) {
       });
     }
 
-    rowEls.forEach((row, idx) => {
-      if (row.dataset.lineWired) {
-        return;
+    // Mark newly rendered rows (including after "Show more lines").
+    const hint = tr("diff.line_click_hint", "Click to select line, Shift+Click for range, double-click to quote into prompt");
+    diffRoot.querySelectorAll(".dz:not(.dz-kopf)").forEach((row) => {
+      if (!row.classList.contains("dz-klickbar")) {
+        row.classList.add("dz-klickbar");
+        row.title = hint;
       }
-      row.dataset.lineWired = "1";
-      row.classList.add("dz-klickbar");
-      row.title = tr("diff.line_click_hint", "Click to select line, Shift+Click for range, double-click to quote into prompt");
-      row.addEventListener("click", (ev) => {
-        if (window.getSelection && String(window.getSelection()).length > 0 && !ev.shiftKey) {
+    });
+
+    // Event delegation on diffRoot avoids stale closures after "Show more lines".
+    if (!diffRoot.dataset.lineDelegated) {
+      diffRoot.dataset.lineDelegated = "1";
+      diffRoot.addEventListener("click", (ev) => {
+        const row = ev.target && ev.target.closest ? ev.target.closest(".dz:not(.dz-kopf)") : null;
+        if (!row || !diffRoot.contains(row)) return;
+        if (!ev.shiftKey && window.getSelection && String(window.getSelection()).length > 0) {
           return;
         }
+        if (ev.shiftKey) {
+          ev.preventDefault();
+        }
+        const { rowEls, rowsMeta } = readRows();
+        const idx = rowEls.indexOf(row);
+        if (idx < 0) return;
         const anchor = ev.shiftKey && lineAnchorIdx >= 0 ? lineAnchorIdx : idx;
         if (!ev.shiftKey) {
           lineAnchorIdx = idx;
@@ -598,13 +626,21 @@ export function createDiffSelectController(bridge) {
         lineRange = computeLineRange(anchor, idx, rowsMeta);
         syncLineBar();
       });
-      row.addEventListener("dblclick", () => {
+      diffRoot.addEventListener("dblclick", (ev) => {
+        const row = ev.target && ev.target.closest ? ev.target.closest(".dz:not(.dz-kopf)") : null;
+        if (!row || !diffRoot.contains(row)) return;
+        const { rowEls, rowsMeta } = readRows();
+        const idx = rowEls.indexOf(row);
+        if (idx < 0) return;
         const range = computeLineRange(idx, idx, rowsMeta);
         if (!range) return;
-        const ref = formatLineRef(path, range.startLine, range.endLine, range.side);
+        const activePath = diffRoot.dataset.linePath || currentPath || path;
+        const ref = formatLineRef(activePath, range.startLine, range.endLine, range.side);
         bridge.insertFollowUpComment("`" + ref + "` ");
       });
-    });
+    }
+
+    syncLineBar();
   }
 
   function applySelected() {
@@ -647,6 +683,10 @@ export function createDiffSelectController(bridge) {
       selection = createDiffSelection([]);
       currentPath = null;
       currentHunks = [];
+      lineAnchorIdx = -1;
+      lineRange = null;
+      const bar = byId("diff-zeilen-leiste");
+      if (bar) bar.hidden = true;
       syncToolbar();
     },
   };

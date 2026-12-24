@@ -205,6 +205,7 @@ enum Transport {
         kind: Child,
         stdin: Arc<Mutex<Option<std::process::ChildStdin>>>,
         diagnose: Arc<Mutex<Vec<u8>>>,
+        in_elicitation: Arc<AtomicBool>,
     },
     Http {
         url: String,
@@ -265,7 +266,15 @@ impl Client {
         let (tx, rx) = mpsc::sync_channel::<Auftrag>(1);
         let handschlag = optionen.handschlag.clone();
         let elicitation = optionen.elicitation.clone();
+        let in_elicitation = Arc::new(AtomicBool::new(false));
+        let in_elc_reader = in_elicitation.clone();
         thread::spawn(move || {
+            struct ElicitationGuard(Arc<AtomicBool>);
+            impl Drop for ElicitationGuard {
+                fn drop(&mut self) {
+                    self.0.store(false, Ordering::SeqCst);
+                }
+            }
             let mut reader = BufReader::new(stdout);
             if let Some(erwartet) = handschlag {
                 match lese_zeile(&mut reader) {
@@ -298,7 +307,11 @@ impl Client {
                                             params.clone(),
                                         ) {
                                             Ok(req) => {
+                                                in_elc_reader.store(true, Ordering::SeqCst);
+                                                let _guard =
+                                                    ElicitationGuard(in_elc_reader.clone());
                                                 let resp = handler(&req);
+                                                drop(_guard);
                                                 json!({
                                                     "jsonrpc": "2.0",
                                                     "id": req_id,
@@ -371,6 +384,7 @@ impl Client {
                 kind,
                 stdin,
                 diagnose,
+                in_elicitation,
             },
             optionen,
             abbruch,
@@ -623,8 +637,12 @@ impl Client {
             return Err(Fehler::ZuGross);
         }
         let (tx, rx) = mpsc::sync_channel(1);
-        let http = match &mut self.transport {
-            Transport::Stdio { kanal, .. } => {
+        let (http, in_elicitation) = match &mut self.transport {
+            Transport::Stdio {
+                kanal,
+                in_elicitation,
+                ..
+            } => {
                 kanal
                     .as_ref()
                     .ok_or(Fehler::Beendet)?
@@ -634,7 +652,7 @@ impl Client {
                         kanal: tx,
                     })
                     .map_err(|_| Fehler::Beendet)?;
-                false
+                (false, Some(in_elicitation.clone()))
             }
             Transport::Http {
                 url,
@@ -660,16 +678,26 @@ impl Client {
                         .map(|(v, s)| Some(json!({"wert":v,"session":s}))),
                     );
                 });
-                true
+                (true, None)
             }
         };
-        let beginn = Instant::now();
+        let mut verstrichen = Duration::ZERO;
+        let mut letzter_tick = Instant::now();
         loop {
             if self.abbruch.abgebrochen() {
                 self.beenden();
                 return Err(Fehler::Abgebrochen);
             }
-            if beginn.elapsed() >= self.optionen.frist {
+            let jetzt = Instant::now();
+            let pausiert = in_elicitation
+                .as_ref()
+                .is_some_and(|flag| flag.load(Ordering::SeqCst));
+            if !pausiert {
+                verstrichen =
+                    verstrichen.saturating_add(jetzt.saturating_duration_since(letzter_tick));
+            }
+            letzter_tick = jetzt;
+            if verstrichen >= self.optionen.frist {
                 self.beenden();
                 return Err(Fehler::Frist);
             }

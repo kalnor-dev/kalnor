@@ -97,6 +97,7 @@ export function createSideChatController(bridge) {
     folge: [],
   };
   let activeRunId = null;
+  let activeConversationId = null;
   let activeTab = "btw"; // "btw" | "rubber_duck"
   let drawerOpen = false;
   let btwEntries = [];
@@ -439,7 +440,10 @@ export function createSideChatController(bridge) {
       }
       box.classList.add("drop-kontext-ziel");
     });
-    box.addEventListener("dragleave", () => {
+    box.addEventListener("dragleave", (ev) => {
+      if (!isRunDrag(ev)) {
+        return;
+      }
       if (depth > 0) {
         depth -= 1;
       }
@@ -549,26 +553,37 @@ export function createSideChatController(bridge) {
   }
 
   return {
-    onRunOpened(runId) {
-      if (activeRunId !== runId) {
-        activeRunId = runId || null;
+    onRunOpened(runId, conversationId) {
+      const nextConv = conversationId || runId || null;
+      const convChanged = activeConversationId !== nextConv;
+      const runChanged = activeRunId !== (runId || null);
+      activeRunId = runId || null;
+      activeConversationId = nextConv;
+      if (convChanged) {
         btwEntries = [];
         rdEntries = [];
         stopPolling();
         setGrillMe(false);
+        refsByTarget.folge = [];
+        renderRefChips("folge");
         renderDrawer();
         if (activeRunId && drawerOpen) {
           refreshEntries();
         }
+      } else if (runChanged) {
+        renderDrawer();
       }
     },
     reset() {
       activeRunId = null;
+      activeConversationId = null;
       btwEntries = [];
       rdEntries = [];
       drawerOpen = false;
       stopPolling();
       setGrillMe(false);
+      refsByTarget.folge = [];
+      renderRefChips("folge");
       renderDrawer();
     },
     handleSlash(prompt, target) {

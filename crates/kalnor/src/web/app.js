@@ -8287,7 +8287,7 @@ function baueAnsicht() {
   if (COCKPIT && D.letzter) {
     const latestRun = D.runs.get(D.letzter);
     if (COCKPIT.sideChat) {
-      COCKPIT.sideChat.onRunOpened(D.letzter);
+      COCKPIT.sideChat.onRunOpened(D.letzter, D.wurzel || D.id || D.letzter);
     }
     if (COCKPIT.contextDoctor) {
       COCKPIT.contextDoctor.refresh(D.letzter);
@@ -9421,8 +9421,11 @@ function aktualisiereFolge() {
   $("folge-senden").title = laeuftKette
     ? tr("app.p1_978f816f3b", "Queue it - starts automatically after the current run")
     : tr("app.p1_27de109625", "Send follow-up prompt");
-  const hatInhalt = auftragHatInhalt("f", $("folge-prompt").value);
-  $("folge-senden").disabled = gesperrt || Boolean(visionFehler) || Boolean(anhangFehler) || !hatInhalt;
+  const rawFolgeVal = $("folge-prompt").value;
+  const hatInhalt = auftragHatInhalt("f", rawFolgeVal);
+  $("folge-senden").disabled = istSideChatSlash(rawFolgeVal)
+    ? false
+    : gesperrt || Boolean(visionFehler) || Boolean(anhangFehler) || !hatInhalt;
   const unterbrechenKnopf = $("folge-unterbrechen");
   unterbrechenKnopf.hidden = !laeuftKette;
   if (laeuftKette) {
@@ -9793,6 +9796,7 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
     if (sc && sc.handled && sc.clearInput) {
       if (quelle === "folge") {
         const z = folgeZ();
+        z.text = "";
         z.unterbrechen = false;
         $("folge-prompt").value = "";
         aktualisiereFolge();
@@ -9882,6 +9886,16 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
     melde(cmd.text);
   }
   return true;
+}
+
+function istSideChatSlash(text) {
+  return /^\s*\/(btw|rubber-duck)(?:\s|$)/i.test(String(text || ""));
+}
+
+function folgeSideChatAbfertigen(z, lauf) {
+  if (!lauf || (z.pendingCompact && z.pendingCompact.compact)) return false;
+  const p = $("folge-prompt").value;
+  return istSideChatSlash(p) && fuehreLokalenSlashBefehlAus(p, "folge");
 }
 
 async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
@@ -27633,7 +27647,9 @@ function installieren() {
   /* Folgeauftrag */
   $("folge-form").addEventListener("submit", (ereignis) => {
     ereignis.preventDefault();
-    sendeFolge();
+    if (!folgeSideChatAbfertigen(folgeZ(), D.letzter)) {
+      sendeFolge();
+    }
   });
   $("folge-prompt").addEventListener("input", () => {
     const z = folgeZ();
@@ -28810,7 +28826,16 @@ function cockpitInstallieren() {
       ladeKonfigHub();
       ladeNeuKatalog();
     },
-    onElicitationDecided: () => {
+    onElicitationDecided: (runId, eid) => {
+      const entry = runId ? D.runs.get(runId) : null;
+      if (entry && entry.daten && Array.isArray(entry.daten.open_elicitations)) {
+        entry.daten.open_elicitations = entry.daten.open_elicitations.filter(
+          (item) => item && item.elicitation_id !== eid
+        );
+      }
+      if (COCKPIT && COCKPIT.inbox) {
+        COCKPIT.inbox.refresh();
+      }
       D.frisch = 4;
       tick(true);
     },
@@ -28915,7 +28940,13 @@ function cockpitInstallieren() {
   if (mDiff) {
     mDiff.addEventListener("click", () => {
       if (D.id) {
-        layoutZoneSetzen("arbeit", true);
+        const appEl = $("app");
+        if (layoutMobil() && appEl) {
+          appEl.dataset.mobil = "arbeit";
+          layoutAnwenden();
+        } else {
+          layoutZoneSetzen("arbeit", true);
+        }
         geheZu(reiterHash("aenderungen"));
       } else {
         geheZu("#/");
@@ -28925,7 +28956,13 @@ function cockpitInstallieren() {
   if (mStatus) {
     mStatus.addEventListener("click", () => {
       if (D.id) {
-        layoutZoneSetzen("details", true);
+        const appEl = $("app");
+        if (layoutMobil() && appEl) {
+          appEl.dataset.mobil = appEl.dataset.mobil === "details" ? "haupt" : "details";
+          layoutAnwenden();
+        } else {
+          layoutZoneSetzen("details", true);
+        }
       } else {
         geheZu("#/verbrauch");
       }

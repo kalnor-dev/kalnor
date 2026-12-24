@@ -2547,11 +2547,16 @@ async fn remote_login_link(
     let Ok(token) = zufalls_hex(32) else {
         return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
     };
-    if schreibe_token_datei(&zustand.token_pfad, &token).is_err() {
-        return json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Could not create one-time login token",
-        );
+    {
+        let Ok(_sperre) = zustand.anmeldungs_sperre.lock() else {
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error");
+        };
+        if schreibe_token_datei(&zustand.token_pfad, &token).is_err() {
+            return json_fehler(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not create one-time login token",
+            );
+        }
     }
     let scheme = if form.https { "https" } else { "http" };
     let authority = if host.contains(':') {

@@ -357,13 +357,15 @@ export function createSeasonalController({ getMode }) {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const targetW = Math.round(cssW * dpr);
     const targetH = Math.round(cssH * dpr);
-    if (entry.canvas.width !== targetW || entry.canvas.height !== targetH) {
+    entry.width = cssW;
+    entry.height = cssH;
+    if (entry.canvas.width !== targetW || entry.canvas.height !== targetH || entry.flakes.length === 0) {
       entry.canvas.width = targetW;
       entry.canvas.height = targetH;
-      entry.width = cssW;
-      entry.height = cssH;
       entry.flakes = createFlakes(cssW, cssH, Math.min(72, Math.max(24, Math.round(cssW / 12))));
-      entry.sleigh = createSleigh(cssW);
+      if (!entry.sleigh.active) {
+        entry.sleigh = createSleigh(cssW);
+      }
     }
   }
 
@@ -583,6 +585,25 @@ export function createSeasonalController({ getMode }) {
     });
   }
 
+  let themeObserver = null;
+  if (typeof MutationObserver === "function" && typeof document !== "undefined" && document.documentElement) {
+    themeObserver = new MutationObserver(() => {
+      const state = shouldAnimateSeasonal(
+        currentMode,
+        new Date(),
+        Boolean(reducedMedia && reducedMedia.matches),
+        Boolean(document.hidden)
+      );
+      if (state.staticFrame) {
+        hosts.forEach((entry) => renderFrame(entry, 0, 0, state.season, true));
+      }
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-resolved-theme"],
+    });
+  }
+
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", sync);
   }
@@ -605,6 +626,9 @@ export function createSeasonalController({ getMode }) {
       stopLoop();
       if (resizeObserver) {
         resizeObserver.disconnect();
+      }
+      if (themeObserver) {
+        themeObserver.disconnect();
       }
     },
   };

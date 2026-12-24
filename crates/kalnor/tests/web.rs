@@ -21468,10 +21468,21 @@ fn boost_features_und_saison_effekt_e2e() {
     );
     assert_eq!(st_uninst, 200);
 
-    // 2. MCP Elicitation: appears in detail & list, validates schema, accepts once, rejects duplicate.
+    // 2. MCP Elicitation: appears in detail, inbox, & list, validates schema, accepts once, rejects duplicate.
     let rid = run_id.as_str();
     let detail = json_antwort(get_cookie(&server, &cookie, &format!("/api/runs/{rid}")));
     assert_eq!(detail["open_elicitations"].as_array().unwrap().len(), 1);
+    let inbox_with_elc = json_antwort(get_cookie(&server, &cookie, "/api/inbox"));
+    assert!(
+        inbox_with_elc["items"].as_array().unwrap().iter().any(|i| {
+            i["run_id"] == rid
+                && i["kind"] == "waiting_input"
+                && i["detail"]
+                    .as_str()
+                    .is_some_and(|d| d.contains("cloudflare"))
+        }),
+        "pending MCP elicitation missing from /api/inbox: {inbox_with_elc}"
+    );
     let elc_list = json_antwort(get_cookie(
         &server,
         &cookie,
@@ -21498,6 +21509,16 @@ fn boost_features_und_saison_effekt_e2e() {
     );
     assert_eq!(st_ok_elc, 200, "body={ok_elc}");
     assert_eq!(ok_elc["action"], "accept");
+
+    let inbox_after_elc = json_antwort(get_cookie(&server, &cookie, "/api/inbox"));
+    assert!(
+        !inbox_after_elc["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["run_id"] == rid && i["kind"] == "waiting_input"),
+        "resolved MCP elicitation still shown in /api/inbox: {inbox_after_elc}"
+    );
 
     let (st_dup_elc, _) = post_status(
         &server,
@@ -21546,7 +21567,7 @@ fn boost_features_und_saison_effekt_e2e() {
         &format!("/api/runs/{rid}/btw"),
     ));
     assert_eq!(btw_list["entries"].as_array().unwrap().len(), 1);
-    // Side-chat run must NOT pollute the main sidebar list!
+    // Side-chat run must NOT pollute the main sidebar list or the unified inbox!
     let main_runs = json_antwort(get_cookie(&server, &cookie, "/api/runs"));
     assert!(
         !main_runs
@@ -21555,6 +21576,15 @@ fn boost_features_und_saison_effekt_e2e() {
             .iter()
             .any(|r| r["run_id"] == btw_run_id),
         "btw run leaked into main /api/runs list"
+    );
+    let inbox_with_btw = json_antwort(get_cookie(&server, &cookie, "/api/inbox"));
+    assert!(
+        !inbox_with_btw["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["run_id"] == btw_run_id),
+        "btw run leaked into /api/inbox: {inbox_with_btw}"
     );
 
     let (st_rd, rd_resp) = post_status(

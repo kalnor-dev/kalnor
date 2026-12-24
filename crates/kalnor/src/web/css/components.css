@@ -1746,7 +1746,7 @@ select.eingabe {
   display: none;
 }
 
-@media (max-width: 768px) {
+@media (pointer: coarse), (max-width: 719.98px) {
   .mobil-nav {
     position: fixed;
     left: 0;

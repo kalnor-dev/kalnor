@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
@@ -24,12 +25,15 @@ use kalnor_ledger::{EventStore, SqliteLedger, StateStore};
 use kalnor_protocol::RunId;
 
 use super::{
-    AppState, StartPlan, allgemein, audit_abgewiesen, audit_lokal, baue_gespraechskontext,
-    externer_backend_name, fehler_json, json_fehler, json_fehler_code, kette_und_zweige,
-    kuerzen_zeichen, lauf_meta, lauf_start, ledger_lesen, letzter_assistent_text, modelle,
-    starte_lauf_kind_intern, verwaltung, werkzeuge,
+    AppState, StartPlan, aenderungen, allgemein, audit_abgewiesen, audit_lokal,
+    baue_gespraechskontext, externer_backend_name, fehler_json, json_fehler, json_fehler_code,
+    kette_und_zweige, kuerzen_zeichen, lauf_meta, lauf_start, ledger_lesen, letzter_assistent_text,
+    modelle, starte_lauf_kind_intern, verwaltung, werkzeuge,
 };
 use crate::backend::Backend;
+
+static BTW_STORE_LOCK: Mutex<()> = Mutex::new(());
+const MAX_RUBBER_DUCK_DIFF_CHARS: usize = 6_000;
 
 const MAX_QUESTION_CHARS: usize = 8_000;
 const MAX_SUMMARY_CHARS: usize = 4_000;
@@ -99,6 +103,99 @@ fn index_hinzufuegen(daten: &Path, run_id: &str) -> Result<(), String> {
     sorted.sort();
     let bytes = serde_json::to_vec(&sorted).map_err(|e| e.to_string())?;
     kalnor_security::fs_atomic::atomic_write(&index_file(daten), &bytes).map_err(|e| e.to_string())
+}
+
+fn eintrag_speichern(daten: &Path, root: &str, entry: SideChatEintrag) -> Result<(), String> {
+    let _guard = BTW_STORE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    index_hinzufuegen(daten, &entry.run_id)?;
+    let mut datei = lade_chain_datei(daten, root);
+    datei.entries.push(entry);
+    if datei.entries.len() > MAX_BTW_ENTRIES {
+        let drop_n = datei.entries.len() - MAX_BTW_ENTRIES;
+        datei.entries.drain(..drop_n);
+    }
+    speichere_chain_datei(daten, root, &datei)
+}
+
+fn sammle_arbeitskopie_diff(
+    zustand: &AppState,
+    ledger: &SqliteLedger,
+    kette: &[String],
+) -> Option<String> {
+    let mut session_und_cwd: Option<(String, PathBuf)> = None;
+    for cid in kette.iter().rev() {
+        let Ok(rid) = RunId::parse(cid) else {
+            continue;
+        };
+        let Ok(evs) = ledger.ereignisse(&rid) else {
+            continue;
+        };
+        let Some(gestartet) = lauf_start(&evs) else {
+            continue;
+        };
+        let Some(session) = gestartet
+            .arbeitskopie_schluessel()
+            .filter(|s| kalnor_workcopy::arbeitskopie_id_gueltig(s))
+        else {
+            continue;
+        };
+        let Some(cwd_raw) = gestartet.cwd.bekannt() else {
+            continue;
+        };
+        let Ok(cwd) = aenderungen::gepruefte_cwd(cwd_raw, zustand) else {
+            continue;
+        };
+        if aenderungen::arbeitskopie_existiert_meta(&zustand.daten, session) {
+            session_und_cwd = Some((session.to_owned(), cwd));
+            break;
+        }
+    }
+    let (session, cwd) = session_und_cwd?;
+    let ak = kalnor_workcopy::Arbeitskopie::oeffnen(&zustand.daten, &session, &cwd).ok()?;
+    let aend = ak.aenderungen().ok()?;
+    let mut out = String::new();
+    for eintrag in aend
+        .eintraege
+        .iter()
+        .filter(|e| !e.ignoriert && e.gesperrt_grund.is_none())
+        .take(8)
+    {
+        if out.chars().count() >= MAX_RUBBER_DUCK_DIFF_CHARS {
+            break;
+        }
+        let Ok(diff) = ak.datei_diff(Path::new(&eintrag.pfad)) else {
+            continue;
+        };
+        if diff.binaer || diff.zu_gross || diff.hunks.is_empty() {
+            out.push_str(&format!("--- {}\n(non-text or empty diff)\n", diff.pfad));
+            continue;
+        }
+        out.push_str(&format!("--- {}\n", diff.pfad));
+        for hunk in diff.hunks.iter().take(4) {
+            out.push_str(&format!("@@ -{}, +{} @@\n", hunk.alt_start, hunk.neu_start));
+            for zeile in hunk.zeilen.iter().take(40) {
+                let prefix = match zeile.art {
+                    kalnor_workcopy::ZeilenArt::Kontext => ' ',
+                    kalnor_workcopy::ZeilenArt::Entfernt => '-',
+                    kalnor_workcopy::ZeilenArt::Hinzugefuegt => '+',
+                };
+                out.push(prefix);
+                out.push_str(&zeile.text);
+                out.push('\n');
+            }
+        }
+    }
+    let trimmed = out.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(kalnor_security::filtern(&kuerzen_zeichen(
+            trimmed,
+            MAX_RUBBER_DUCK_DIFF_CHARS,
+        )))
+    }
 }
 
 /// Returns the set of all side-chat and rubber-duck run IDs so the main sidebar hides them.
@@ -305,6 +402,9 @@ pub(super) async fn btw_leeren(
         };
         let (root, _) = chain_root_fuer(&ledger, &run_id)
             .map_err(|_| (StatusCode::NOT_FOUND, "Unknown run"))?;
+        let _guard = BTW_STORE_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut datei = lade_chain_datei(&daten, &root);
         datei.entries.retain(|e| e.kind != "btw");
         speichere_chain_datei(&daten, &root, &datei).map_err(|_| {
@@ -465,17 +565,9 @@ pub(super) async fn btw_fragen(
     let daten_save = zustand.daten.clone();
     let root_save = root.clone();
     let entry_save = entry.clone();
-    let saved = tokio::task::spawn_blocking(move || {
-        index_hinzufuegen(&daten_save, &entry_save.run_id)?;
-        let mut datei = lade_chain_datei(&daten_save, &root_save);
-        datei.entries.push(entry_save);
-        if datei.entries.len() > MAX_BTW_ENTRIES {
-            let drop_n = datei.entries.len() - MAX_BTW_ENTRIES;
-            datei.entries.drain(..drop_n);
-        }
-        speichere_chain_datei(&daten_save, &root_save, &datei)
-    })
-    .await;
+    let saved =
+        tokio::task::spawn_blocking(move || eintrag_speichern(&daten_save, &root_save, entry_save))
+            .await;
     if !matches!(saved, Ok(Ok(()))) {
         return json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -556,6 +648,7 @@ pub(super) async fn rubber_duck_starten(
         return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: focus");
     }
     let verfuegbare = modelle::backend_liste(&zustand.preise).await;
+    let zustand_prep = zustand.clone();
     let daten = zustand.daten.clone();
     let req_backend = form.backend.clone();
     let req_model = form.model.clone();
@@ -609,6 +702,9 @@ pub(super) async fn rubber_duck_starten(
         let snapshot = baue_gespraechskontext(&ledger, &kette, backend, model.as_deref())
             .unwrap_or_default();
         let bounded = kuerzen_zeichen(&snapshot, 12_000);
+        let diff_block = sammle_arbeitskopie_diff(&zustand_prep, &ledger, &kette)
+            .map(|d| format!("\n\n[Working Copy Diff Under Review]\n```diff\n{d}\n```"))
+            .unwrap_or_default();
         let focus_block = if focus_clone.is_empty() {
             String::new()
         } else {
@@ -623,7 +719,7 @@ pub(super) async fn rubber_duck_starten(
              1. Critical blind spots & risks (ordered by severity)\n\
              2. Edge cases & failure paths to test\n\
              3. Concrete recommendations\n\n\
-             [Conversation & Plan Under Review]\n{bounded}"
+             [Conversation & Plan Under Review]\n{bounded}{diff_block}"
         );
         let home = std::env::var_os("HOME")
             .filter(|h| !h.is_empty())
@@ -697,17 +793,9 @@ pub(super) async fn rubber_duck_starten(
     let daten_save = zustand.daten.clone();
     let root_save = root.clone();
     let entry_save = entry.clone();
-    let saved = tokio::task::spawn_blocking(move || {
-        index_hinzufuegen(&daten_save, &entry_save.run_id)?;
-        let mut datei = lade_chain_datei(&daten_save, &root_save);
-        datei.entries.push(entry_save);
-        if datei.entries.len() > MAX_BTW_ENTRIES {
-            let drop_n = datei.entries.len() - MAX_BTW_ENTRIES;
-            datei.entries.drain(..drop_n);
-        }
-        speichere_chain_datei(&daten_save, &root_save, &datei)
-    })
-    .await;
+    let saved =
+        tokio::task::spawn_blocking(move || eintrag_speichern(&daten_save, &root_save, entry_save))
+            .await;
     if !matches!(saved, Ok(Ok(()))) {
         return json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -841,7 +929,13 @@ pub(super) fn baue_referenz_kontext(
         if !seen.insert(root.clone()) {
             continue;
         }
-        let ref_local_only = verwaltung::ist_local_only(&ledger, daten, &rid).unwrap_or(false);
+        let ref_local_only = verwaltung::ist_local_only(&ledger, daten, &rid).map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "metadata_error",
+                "Could not verify privacy lock for referenced conversation",
+            )
+        })?;
         if ref_local_only && ziel_backend != Backend::Lokal {
             return Err((
                 StatusCode::CONFLICT,

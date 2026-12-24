@@ -414,6 +414,8 @@ fn run_einzelversuch(
         vor.hat_private_notizen,
         vor.freigabe.is_some(),
         &vor.trampolin,
+        &vor.daten_pfad,
+        &vor.run_id,
     )?;
     let freigabe_modus = run_freigabe_modus(&args);
     run_ausfuehren_und_beenden(
@@ -1045,6 +1047,47 @@ fn run_provider_resume_laden(plan: &mut LaufPlan, resume: Option<&str>) -> Resul
     Ok(())
 }
 
+/// Reads active connector bundle rule files (`<konfig_dir>/rules/*.md`) safely
+/// (regular non-symlink files, capped at 16 files / 32 KiB total).
+fn lade_aktive_bundle_regeln() -> Option<String> {
+    const MAX_FILES: usize = 16;
+    const MAX_TOTAL_BYTES: usize = 32 * 1024;
+    let rules_dir = crate::konfig::konfig_verzeichnis()?.join("rules");
+    let entries = std::fs::read_dir(&rules_dir).ok()?;
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "md"))
+        .collect();
+    paths.sort();
+    let mut out = String::new();
+    let mut bytes = 0_usize;
+    for path in paths.into_iter().take(MAX_FILES) {
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            continue;
+        }
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let trimmed = content.trim();
+        if trimmed.is_empty() || bytes.saturating_add(trimmed.len()) > MAX_TOTAL_BYTES {
+            continue;
+        }
+        if out.is_empty() {
+            out.push_str("[Active Bundle Rules]\n");
+        } else {
+            out.push_str("\n\n");
+        }
+        out.push_str(trimmed);
+        bytes = bytes.saturating_add(trimmed.len());
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_werkzeugsatz_bauen(
     plan: &LaufPlan,
     args: &RunArgs,
@@ -1053,6 +1096,8 @@ fn run_werkzeugsatz_bauen(
     hat_private_notizen: bool,
     hat_freigabe: bool,
     trampolin: &Path,
+    daten_pfad: &Path,
+    run_id: &RunId,
 ) -> Result<Option<Arc<crate::werkzeugsatz::Werkzeugsatz>>, Fehler> {
     let LaufPlan::Provider { zugriff, .. } = plan else {
         return Ok(None);
@@ -1082,7 +1127,10 @@ fn run_werkzeugsatz_bauen(
         trampolin.to_path_buf(),
     )?
     .map(|satz| {
-        let satz = satz.mit_backend(backend.name()).mit_browser_ankern(prompt);
+        let satz = satz
+            .mit_backend(backend.name())
+            .mit_browser_ankern(prompt)
+            .mit_elicitation(daten_pfad.to_path_buf(), run_id.clone());
         if hat_private_notizen {
             satz.markiere_privat_gelesen();
         }
@@ -1519,7 +1567,13 @@ fn run_provider_plan_ausfuehren(
                 crate::standards::Standards::default()
             }
         };
-        let text = crate::standards::als_guide_text_fuer_projekt(&s, &cwd_kanonisch);
+        let mut text = crate::standards::als_guide_text_fuer_projekt(&s, &cwd_kanonisch);
+        if let Some(bundle_rules) = lade_aktive_bundle_regeln() {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(&bundle_rules);
+        }
         (!text.is_empty()).then_some(text)
     };
     let mut spez = ProviderLaufSpez::neu(

@@ -206,6 +206,9 @@ export function spracheEinrichten(api, kontext) {
     if (s.engine === "browser" && s.recognition) {
       zustand(s, "verarbeiten", tr("speech.transcribing", "Transcribing …"));
       clearTimeout(s.frist);
+      s.frist = setTimeout(() => {
+        if (aktiv === s) beenden();
+      }, 3500);
       try {
         s.recognition.stop();
       } catch {
@@ -264,6 +267,7 @@ export function spracheEinrichten(api, kontext) {
     rec.interimResults = true;
     rec.lang = document.documentElement.lang === "de" ? "de-DE" : "en-US";
     let finalText = "";
+    let lastInterim = "";
     s.recognition = rec;
     s.wache = setInterval(() => {
       if (!gueltig(s) && aktiv === s) beenden();
@@ -279,7 +283,8 @@ export function spracheEinrichten(api, kontext) {
           interim += seg;
         }
       }
-      const preview = (finalText + (interim ? " " + interim : "")).trim();
+      lastInterim = interim.trim();
+      const preview = (finalText + (lastInterim ? " " + lastInterim : "")).trim();
       if (s.status) {
         s.status.textContent = preview
           ? tr("speech.listening_preview", "Web Speech: {text}", { text: preview })
@@ -297,7 +302,7 @@ export function spracheEinrichten(api, kontext) {
     };
     rec.onend = () => {
       if (aktiv !== s) return;
-      const clean = finalText.trim();
+      const clean = (finalText + (lastInterim ? " " + lastInterim : "")).trim();
       if (gueltig(s) && clean) {
         einfuegen(s.feld, clean);
         s.feld.focus();
@@ -370,7 +375,7 @@ export function spracheEinrichten(api, kontext) {
           else s.stream = stream;
         });
       await Promise.all([bereit, geraet]);
-      if (!gueltig(s) || !s.stream) {
+      if (!gueltig(s) || !s.stream || s.pttReleased) {
         if (aktiv === s) beenden();
         return;
       }
@@ -415,6 +420,11 @@ export function spracheEinrichten(api, kontext) {
       if (!e.isTrusted || e.button !== 0 || aktiv?.feld === feld) return;
       holdTriggered = false;
       clearTimeout(holdTimer);
+      try {
+        knopf.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if capture is not supported.
+      }
       holdTimer = setTimeout(() => {
         holdTriggered = true;
         starten(feld, knopf, abbrechen, status, true);
@@ -422,8 +432,13 @@ export function spracheEinrichten(api, kontext) {
     });
     const releasePtt = () => {
       clearTimeout(holdTimer);
-      if (holdTriggered && aktiv && aktiv.feld === feld && aktiv.phase === "aufnahme") {
-        stoppen(aktiv);
+      if (holdTriggered && aktiv && aktiv.feld === feld) {
+        aktiv.pttReleased = true;
+        if (aktiv.phase === "aufnahme") {
+          stoppen(aktiv);
+        } else if (aktiv.phase === "erlaubnis") {
+          beenden();
+        }
       }
     };
     knopf.addEventListener("pointerup", releasePtt);
@@ -462,8 +477,13 @@ export function spracheEinrichten(api, kontext) {
   }, true);
 
   document.addEventListener("keyup", (e) => {
-    if ((e.code === "Space" || e.key === "Alt") && aktiv && aktiv.ptt && aktiv.phase === "aufnahme") {
-      stoppen(aktiv);
+    if ((e.code === "Space" || e.key === "Alt") && aktiv && aktiv.ptt) {
+      aktiv.pttReleased = true;
+      if (aktiv.phase === "aufnahme") {
+        stoppen(aktiv);
+      } else if (aktiv.phase === "erlaubnis") {
+        beenden();
+      }
     }
   }, true);
 
