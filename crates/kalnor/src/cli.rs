@@ -200,334 +200,334 @@ pub enum Befehl {
     Uninstall(UninstallArgs),
 }
 
-/// Argumente von `kalnor models`.
+/// Arguments for `kalnor models`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct ModelsArgs {
-    /// Zeigt nur Modelle dieses Backends.
+    /// Show only models from this backend.
     #[arg(long, value_name = "BACKEND")]
     pub backend: Option<String>,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor catalog`.
+/// Arguments for `kalnor catalog`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct KatalogArgs {
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
-    /// Verbindet jeden Server einmal (Frist 20 Sekunden).
+    /// Connect to each server once (20-second timeout).
     #[arg(long = "check")]
     pub pruefen: bool,
-    /// Vergleicht die Servernamen mit Claude und Codex.
+    /// Compare server names with Claude and Codex.
     #[arg(long = "compare")]
     pub abgleich: bool,
 }
 
-/// Argumente von `kalnor web`.
+/// Arguments for `kalnor web`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct WebArgs {
-    /// Auszuführender Unterbefehl für die Web-Arbeitsfläche.
+    /// Web workspace subcommand to execute.
     #[command(subcommand)]
     pub befehl: Option<WebBefehl>,
 
-    /// Port, an den der Server bindet (Standard 8741; 0 = frei wählen).
+    /// Port the server binds to (default 8741; 0 = pick a free port).
     #[arg(long, global = true, value_name = "PORT")]
     pub port: Option<u16>,
 
-    /// Port des Vorschau-Listeners (Standard Hauptport plus 1; 0 = frei wählen).
+    /// Port for the preview listener (default main port + 1; 0 = pick a free port).
     #[arg(long = "preview-port", global = true, value_name = "PORT")]
     pub vorschau_port: Option<u16>,
 }
 
-/// Aktionen der lokalen Arbeitsfläche.
+/// Actions for the local web workspace.
 #[derive(Debug, Subcommand)]
 pub enum WebBefehl {
-    /// Startet die lokale Arbeitsfläche.
+    /// Start the local web workspace.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Serve,
-    /// Erzeugt ein neues Einmal-Token.
+    /// Generate a new one-time login token.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Login,
-    /// Erzeugt ein Einmal-Token und öffnet die Arbeitsfläche im Browser.
+    /// Generate a one-time token and open the workspace in a browser.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Open {
-        /// Als eigenes App-Fenster öffnen (sofern Chromium/Chrome/Edge installiert ist).
+        /// Open in a standalone app window (if Chromium/Chrome/Edge is installed).
         #[arg(long)]
         app: bool,
-        /// In der Kalnor Desktop-Shell mit integriertem Inline-Browser öffnen; fällt ohne Electron auf `--app` zurück.
+        /// Open in the Kalnor desktop shell with inline browser; falls back to `--app` without Electron.
         #[arg(long)]
         desktop: bool,
     },
-    /// Installiert oder entfernt den Desktop-Starter (`kalnor.desktop`) für KDE/Freedesktop.
+    /// Install or remove the desktop launcher (`kalnor.desktop`) for KDE/Freedesktop.
     #[command(name = "install-desktop", disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     InstallDesktop {
-        /// Entfernt den installierten Desktop-Starter wieder.
+        /// Remove the installed desktop launcher.
         #[arg(long)]
         uninstall: bool,
     },
 }
 
-/// Argumente von `kalnor chain`.
+/// Arguments for `kalnor chain`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct ChainArgs {
-    /// Auszuführender Ketten-Unterbefehl.
+    /// Task chain subcommand to execute.
     #[command(subcommand)]
     pub befehl: ChainBefehl,
 }
 
-/// Aktionen der Auftragsketten.
+/// Actions for task chains.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum ChainBefehl {
-    /// Startet eine Kette: Plan, Umsetzung, Prüfung, Review, höchstens eine Reparatur.
+    /// Start a chain: plan, implement, verify, review, and at most one repair.
     #[command(name = "run", disable_help_flag = true, help_template = HILFE_BLATT)]
     Run(ChainRunArgs),
-    /// Zeigt die Ketten oder Schritte, Plan, Prüfungen und Review einer Kette.
+    /// List chains or show steps, plan, checks, and review for a chain.
     #[command(name = "status", disable_help_flag = true, help_template = HILFE_BLATT)]
     Status(ChainStatusArgs),
-    /// Bricht eine laufende Kette ab (Schritt und Prüfung werden beendet).
+    /// Cancel a running chain (stops active step and check).
     #[command(name = "cancel", disable_help_flag = true, help_template = HILFE_BLATT)]
     Cancel(ChainCancelArgs),
-    /// Gibt den pausierten Plan einer Kette (`waiting_plan_approval`) frei und führt ab Umsetzung weiter.
+    /// Approve a paused chain plan (`waiting_plan_approval`) and continue to implementation.
     #[command(name = "proceed", disable_help_flag = true, help_template = HILFE_BLATT)]
     Proceed(ChainProceedArgs),
-    /// Wertet Ketten aus: Zeit, Requests, Tokens und Kosten je Schritt, Rolle oder Modell.
+    /// Report chain metrics: duration, requests, tokens, and costs by step, role, or model.
     #[command(name = "report", disable_help_flag = true, help_template = HILFE_BLATT)]
     Report(ChainReportArgs),
-    /// Erklärt die Router-Politik der Ketten (liest nur, startet nichts).
+    /// Explain chain routing policy (read-only, starts nothing).
     #[command(name = "route", disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Route(ChainRouteArgs),
 }
 
-/// Argumente von `kalnor chain run`.
+/// Arguments for `kalnor chain run`.
 #[derive(Debug, Args)]
 pub struct ChainRunArgs {
-    /// Arbeitsverzeichnis der Kette.
+    /// Working directory for the chain.
     #[arg(long, value_name = "DIR")]
     pub cwd: PathBuf,
 
-    /// Vertraulichkeitsklasse für alle Schritte: local, subscription (Standard) oder external.
+    /// Confidentiality class for all steps: local, subscription (default), or external.
     #[arg(long = "class", hide_possible_values = true, value_parser = ["local", "subscription", "external"], value_name = "CLASS")]
     pub klasse: Option<String>,
 
-    /// Planer fest vorgeben: BACKEND[:MODELL][@EFFORT]; ohne Angabe wählt der Router (mit --route fixed: Standard aus chains.v1.json).
+    /// Pin planner: BACKEND[:MODEL][@EFFORT]; otherwise chosen by router (with --route fixed: default from chains.v1.json).
     #[arg(long = "plan", value_name = "ROLE")]
     pub plan: Option<String>,
 
-    /// Umsetzer (und Reparatur) fest vorgeben: BACKEND[:MODELL][@EFFORT]; ohne Angabe wählt der Router (mit --route fixed: Standard aus chains.v1.json).
+    /// Pin builder (and repair): BACKEND[:MODEL][@EFFORT]; otherwise chosen by router (with --route fixed: default from chains.v1.json).
     #[arg(long = "implement", value_name = "ROLE")]
     pub implement: Option<String>,
 
-    /// Reviewer fest vorgeben: BACKEND[:MODELL][@EFFORT]; muss vom Umsetzer unabhängig sein; ohne Angabe wählt der Router (mit --route fixed: Standard aus chains.v1.json).
+    /// Pin reviewer: BACKEND[:MODEL][@EFFORT]; must differ from builder; otherwise chosen by router (with --route fixed: default from chains.v1.json).
     #[arg(long = "review", value_name = "ROLE")]
     pub review: Option<String>,
 
-    /// Effort des Planers (überschreibt den Effort aus Router oder chains.v1.json).
+    /// Planner effort level (overrides router or chains.v1.json).
     #[arg(long = "plan-effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub plan_effort: Option<String>,
 
-    /// Effort des Umsetzers (überschreibt den Effort aus Router oder chains.v1.json).
+    /// Builder effort level (overrides router or chains.v1.json).
     #[arg(long = "implement-effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub implement_effort: Option<String>,
 
-    /// Effort des Reviewers (überschreibt den Effort aus Router oder chains.v1.json).
+    /// Reviewer effort level (overrides router or chains.v1.json).
     #[arg(long = "review-effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub review_effort: Option<String>,
 
-    /// Zugriff des Umsetzers: write (Standard) oder exec (Befehle ohne Netz).
+    /// Builder access level: write (default) or exec (commands without network).
     #[arg(long = "access", hide_possible_values = true, value_parser = ["write", "exec"], value_name = "ACCESS")]
     pub zugriff: Option<String>,
 
-    /// Prüfbefehl als JSON-Array, wiederholbar, etwa '["cargo","test","--offline"]'; sonst .kalnor/checks.json.
+    /// Check command as JSON array, repeatable, e.g. '["cargo","test","--offline"]'; otherwise .kalnor/checks.json.
     #[arg(long = "check-json", value_name = "ARGV")]
     pub check_json: Vec<String>,
 
-    /// Reparaturläufe: 0 oder 1 (Standard 1).
+    /// Number of repair rounds: 0 or 1 (default 1).
     #[arg(long = "max-repairs", value_name = "COUNT", value_parser = clap::value_parser!(u64).range(0..=1))]
     pub max_repairs: Option<u64>,
 
-    /// Budget in USD (Dezimalzahl, höchstens 6 Nachkommastellen); Abo-Läufe kosten 0.
+    /// Budget in USD (decimal, up to 6 fractional digits); subscription runs cost 0.
     #[arg(long = "budget-usd", value_name = "USD")]
     pub budget_usd: Option<String>,
 
-    /// Budget auf den API-Gegenwert in USD (Listenpreis, auch Abo-Läufe; wie --budget-usd); nur mit --route auto.
+    /// Budget on API list-price equivalent in USD (including subscriptions; like --budget-usd); only with --route auto.
     #[arg(long = "budget-equiv-usd", value_name = "USD")]
     pub budget_equiv_usd: Option<String>,
 
-    /// Rollenwahl: auto (Standard, Router je Schritt nach router.v1.json) oder fixed (Rollen aus chains.v1.json, wie vor R23).
+    /// Role selection: auto (default, router per step via router.v1.json) or fixed (roles from chains.v1.json).
     #[arg(long = "route", hide_possible_values = true, value_parser = ["auto", "fixed"], value_name = "MODE")]
     pub route: Option<String>,
 
-    /// Höchste Stufe, die der Router wählen darf: Stufenname der Politik (etwa light) oder Nummer; nur mit --route auto.
+    /// Highest tier the router may choose: policy tier name (e.g. light) or number; only with --route auto.
     #[arg(long = "max-tier", value_name = "TIER")]
     pub max_tier: Option<String>,
 
-    /// Modelle, auf die der Router eskalieren darf (MODELL oder BACKEND:MODELL, ohne Effort, kommagetrennt oder wiederholt); nur mit --route auto.
+    /// Models the router may escalate to (MODEL or BACKEND:MODEL, without effort, comma-separated or repeated); only with --route auto.
     #[arg(long = "allow-escalation", value_name = "MODEL", value_delimiter = ',')]
     pub allow_escalation: Vec<String>,
 
-    /// Höchstzahl der Schrittläufe (Standard 6).
+    /// Maximum number of step runs (default 6).
     #[arg(long = "max-steps", value_name = "COUNT")]
     pub max_steps: Option<u64>,
 
-    /// Kettenzeit in Sekunden (Standard 3600).
+    /// Total chain timeout in seconds (default 3600).
     #[arg(long, value_name = "SECONDS")]
     pub timeout: Option<u64>,
 
-    /// Kettenprofil: full (Plan -> Umsetzung -> Prüfung -> Review, Standard) oder fast (Umsetzung -> Prüfung ohne Plan-/Review-LLM).
+    /// Chain profile: full (plan -> implement -> verify -> review, default) or fast (implement -> verify without plan/review LLM).
     #[arg(long, value_name = "PROFILE")]
     pub profile: Option<String>,
 
-    /// Erlaubter Schreibpfad für `--profile fast` (wiederholbar, höchstens 8).
+    /// Allowed write path for `--profile fast` (repeatable, max 8).
     #[arg(long = "write-path", value_name = "PATH")]
     pub write_path: Vec<String>,
 
-    /// Pausiert nach erfolgreicher Planungsphase zur Freigabe (`waiting_plan_approval`; weiter mit `chain proceed`).
+    /// Pause after successful planning for approval (`waiting_plan_approval`; continue with `chain proceed`).
     #[arg(long = "pause-after-plan")]
     pub pause_after_plan: bool,
 
-    /// Liest den Auftrag von stdin statt nach `--`.
+    /// Read the prompt from stdin instead of after `--`.
     #[arg(long = "prompt-stdin", conflicts_with = "prompt")]
     pub prompt_stdin: bool,
 
-    /// Der Auftrag, nach `--`.
+    /// The prompt, after `--`.
     #[arg(value_name = "PROMPT", last = true)]
     pub prompt: Vec<String>,
 }
 
-/// Argumente von `kalnor chain status`.
+/// Arguments for `kalnor chain status`.
 #[derive(Debug, Args)]
 pub struct ChainStatusArgs {
-    /// Lauf-ID der Kette; ohne Angabe werden alle Ketten gelistet.
+    /// Chain run ID; if omitted, lists all chains.
     #[arg(value_name = "RUN")]
     pub run: Option<String>,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor chain report`.
+/// Arguments for `kalnor chain report`.
 #[derive(Debug, Args)]
 pub struct ChainReportArgs {
-    /// Lauf-ID der Kette; ohne Angabe werden die letzten Ketten zusammengefasst.
+    /// Chain run ID; if omitted, summarizes recent chains.
     #[arg(value_name = "RUN")]
     pub run: Option<String>,
 
-    /// Nur die letzten N Ketten (Standard 20; nicht mit RUN).
+    /// Include only the last N chains (default 20; conflicts with RUN).
     #[arg(long, value_name = "N", conflicts_with = "run")]
     pub last: Option<usize>,
 
-    /// Nur Ketten ab diesem Zeitpunkt (UTC, `2026-11-13` oder `2026-11-13T12:00:00Z`; nicht mit RUN).
+    /// Include only chains since this timestamp (UTC, `2026-11-13` or `2026-11-13T12:00:00Z`; conflicts with RUN).
     #[arg(long, value_name = "TS", conflicts_with = "run")]
     pub since: Option<String>,
 
-    /// Zusammenfassen nach role, model oder verdict.
+    /// Group summary by role, model, or verdict.
     #[arg(long, value_name = "ART", hide_possible_values = true, value_parser = ["role", "model", "verdict"])]
     pub by: Option<String>,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor chain route`.
+/// Arguments for `kalnor chain route`.
 #[derive(Debug, Args)]
 pub struct ChainRouteArgs {
-    /// Erklärt die Entscheidungen der Router-Politik für die Startszenarien, auf Wunsch mit den Vorgaben eines Aufrufs (Pflicht).
+    /// Explain router policy decisions for start scenarios, optionally with run overrides (required).
     #[arg(long)]
     pub explain: bool,
 
-    /// Arbeitsverzeichnis für die Ordnermerkmale; ohne Angabe sind sie unbekannt.
+    /// Working directory for folder features; if omitted, they are treated as unknown.
     #[arg(long, value_name = "DIR")]
     pub cwd: Option<PathBuf>,
 
-    /// Vertraulichkeitsklasse: local, subscription (Standard) oder external.
+    /// Confidentiality class: local, subscription (default), or external.
     #[arg(long = "class", hide_possible_values = true, value_parser = ["local", "subscription", "external"], value_name = "CLASS")]
     pub klasse: Option<String>,
 
-    /// Planer fest vorgeben: BACKEND[:MODELL][@EFFORT].
+    /// Pin planner: BACKEND[:MODEL][@EFFORT].
     #[arg(long = "plan", value_name = "ROLE")]
     pub plan: Option<String>,
 
-    /// Umsetzer (und Reparatur) fest vorgeben: BACKEND[:MODELL][@EFFORT].
+    /// Pin builder (and repair): BACKEND[:MODEL][@EFFORT].
     #[arg(long = "implement", value_name = "ROLE")]
     pub implement: Option<String>,
 
-    /// Reviewer fest vorgeben: BACKEND[:MODELL][@EFFORT].
+    /// Pin reviewer: BACKEND[:MODEL][@EFFORT].
     #[arg(long = "review", value_name = "ROLE")]
     pub review: Option<String>,
 
-    /// Effort des Planers.
+    /// Planner effort level.
     #[arg(long = "plan-effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub plan_effort: Option<String>,
 
-    /// Effort des Umsetzers.
+    /// Builder effort level.
     #[arg(long = "implement-effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub implement_effort: Option<String>,
 
-    /// Effort des Reviewers.
+    /// Reviewer effort level.
     #[arg(long = "review-effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub review_effort: Option<String>,
 
-    /// Zugriff des Umsetzers: write (Standard) oder exec (Befehle ohne Netz).
+    /// Builder access level: write (default) or exec (commands without network).
     #[arg(long = "access", hide_possible_values = true, value_parser = ["write", "exec"], value_name = "ACCESS")]
     pub zugriff: Option<String>,
 
-    /// Höchste Stufe, die der Router wählen darf: Stufenname der Politik (etwa light) oder Nummer.
+    /// Highest tier the router may choose: policy tier name (e.g. light) or number.
     #[arg(long = "max-tier", value_name = "TIER")]
     pub max_tier: Option<String>,
 
-    /// Modelle, auf die der Router eskalieren darf (MODELL oder BACKEND:MODELL, ohne Effort, kommagetrennt oder wiederholt).
+    /// Models the router may escalate to (MODEL or BACKEND:MODEL, without effort, comma-separated or repeated).
     #[arg(long = "allow-escalation", value_name = "MODEL", value_delimiter = ',')]
     pub allow_escalation: Vec<String>,
 
-    /// Budget in USD (Dezimalzahl, höchstens 6 Nachkommastellen) für echtes Geld.
+    /// Budget in USD (decimal, up to 6 fractional digits) for actual spend.
     #[arg(long = "budget-usd", value_name = "USD")]
     pub budget_usd: Option<String>,
 
-    /// Budget auf den API-Gegenwert in USD (wie --budget-usd).
+    /// Budget on API list-price equivalent in USD (like --budget-usd).
     #[arg(long = "budget-equiv-usd", value_name = "USD")]
     pub budget_equiv_usd: Option<String>,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor chain cancel`.
+/// Arguments for `kalnor chain cancel`.
 #[derive(Debug, Args)]
 pub struct ChainCancelArgs {
-    /// Lauf-ID der Kette.
+    /// Chain run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 }
 
-/// Argumente von `kalnor chain proceed`.
+/// Arguments for `kalnor chain proceed`.
 #[derive(Debug, Args)]
 pub struct ChainProceedArgs {
-    /// Lauf-ID der Kette.
+    /// Chain run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Optionaler Korrektur-Hinweis für den Umsetzer (geheimnisgefiltert).
+    /// Optional correction note for the builder (secret-filtered).
     #[arg(long, value_name = "TEXT")]
     pub note: Option<String>,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Erlaubte Werte von `--backend`: claude, codex, agy, die lauffaehigen Registry-Anbieter (auch
-/// eigene aus `providers.v1.json`) und local. Die Meldung nennt bei einer unbrauchbaren
-/// eigenen Datei den Grund.
+/// Allowed values for `--backend`: claude, codex, agy, runnable registry providers (including
+/// custom entries from `providers.v1.json`), and local. Reports the reason if a custom
+/// file is unusable.
 fn backend_werte() -> clap::builder::ValueParser {
     clap::builder::ValueParser::new(|wert: &str| {
         crate::backend::Backend::parsen(Some(wert))
@@ -536,95 +536,95 @@ fn backend_werte() -> clap::builder::ValueParser {
     })
 }
 
-/// Argumente von `kalnor run`.
+/// Arguments for `kalnor run`.
 #[derive(Debug, Clone, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct RunArgs {
-    /// Arbeitsverzeichnis des Laufs.
+    /// Working directory for the run.
     #[arg(long, value_name = "DIR")]
     pub cwd: PathBuf,
 
-    /// Backend: claude (Standard), codex, agy, local oder ein Anbieter der Registry (siehe `provider list`).
+    /// Backend: claude (default), codex, agy, local, or a registry provider (see `provider list`).
     #[arg(long, hide_possible_values = true, value_parser = backend_werte(), value_name = "BACKEND")]
     pub backend: Option<String>,
 
-    /// Modell; Standard bei claude claude-haiku-5-5, bei agy gemini-pro-orchestrator-neon, bei codex das der CLI, bei local qwen3:8b.
+    /// Model; defaults: claude-haiku-5-5 (claude), gemini-pro-orchestrator-neon (agy), CLI default (codex), qwen3:8b (local).
     #[arg(long = "model", value_name = "MODEL")]
     pub modell: Option<String>,
 
-    /// Routing-Modus: fixed (Standard, feste Wahl über --backend) oder auto (15-Filter-Router aus router.v1.json inkl. Sidestep-Failover).
+    /// Routing mode: fixed (default, explicit --backend) or auto (15-filter router from router.v1.json incl. sidestep failover).
     #[arg(long = "route", hide_possible_values = true, value_parser = ["auto", "fixed"], value_name = "MODE")]
     pub route: Option<String>,
 
-    /// Höchste Stufe, die der Router wählen darf (Stufenname wie light/standard oder Nummer); nur mit --route auto.
+    /// Highest tier the router may choose (tier name like light/standard or number); only with --route auto.
     #[arg(long = "max-tier", value_name = "TIER")]
     pub max_tier: Option<String>,
 
-    /// Budget auf den API-Gegenwert in USD (Dezimalzahl, max. 6 Nachkommastellen); nur mit --route auto.
+    /// Budget on API list-price equivalent in USD (decimal, up to 6 fractional digits); only with --route auto.
     #[arg(long = "budget-equiv-usd", value_name = "USD")]
     pub budget_equiv_usd: Option<String>,
 
-    /// Erklärt die Auto-Router-Entscheidung ohne Laufstart (nur lesend, kein Netz); nur mit --route auto.
+    /// Explain the auto-router decision without starting a run (read-only, no network); only with --route auto.
     #[arg(long = "explain")]
     pub explain: bool,
 
-    /// Zeitlimit in Sekunden; Standard 1800.
+    /// Timeout in seconds; default 1800.
     #[arg(long, value_name = "SECONDS")]
     pub timeout: Option<u64>,
 
-    /// Nur deepseek/kimi/local: maximale Werkzeugrunden; Standard 20.
+    /// deepseek/kimi/local only: maximum tool turns; default 20.
     #[arg(long = "max-turns", value_name = "COUNT")]
     pub max_runden: Option<usize>,
 
-    /// Vertraulichkeitsklasse: local, subscription oder external.
+    /// Confidentiality class: local, subscription, or external.
     #[arg(long = "class", hide_possible_values = true, value_parser = ["local", "subscription", "external"], value_name = "CLASS")]
     pub klasse: Option<String>,
 
-    /// Zugriffsstufe der Werkzeuge, für alle Backends gleich: none (keine Werkzeuge), read (Standard), write (Änderungen in der Arbeitskopie) oder exec (zusätzlich Befehle in der Sandbox).
+    /// Tool access level (same across backends): none (no tools), read (default), write (edits in working copy), or exec (also commands in sandbox).
     #[arg(long = "access", hide_possible_values = true, value_parser = ["none", "read", "write", "exec"], value_name = "ACCESS")]
     pub zugriff: Option<String>,
 
-    /// Effort für alle Backends: low, medium, high, xhigh oder max (claude und agy: alle; codex: bis xhigh; local: bis high, nur wenn der Server sie kennt; deepseek und kimi kennen keinen Effort).
+    /// Effort level across backends: low, medium, high, xhigh, or max (claude/agy: all; codex: up to xhigh; local: up to high if supported; deepseek/kimi: none).
     #[arg(long = "effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max"], value_name = "LEVEL")]
     pub effort: Option<String>,
 
-    /// Service-Tier / Tempo: fast (claude und codex) oder flex (nur codex).
+    /// Service tier / speed: fast (claude and codex) or flex (codex only).
     #[arg(long = "service-tier", hide_possible_values = true, value_parser = ["fast", "flex"], value_name = "TIER")]
     pub service_tier: Option<String>,
 
-    /// Nur claude: Ausweichmodell bei Überlast (--fallback-model).
+    /// claude only: fallback model on overload (--fallback-model).
     #[arg(long = "fallback-model", value_name = "MODEL")]
     pub fallback_model: Option<String>,
 
-    /// Nur claude: Einzellauf-Budget in USD als positive Dezimalzahl (--max-budget-usd).
+    /// claude only: single-run budget in USD as a positive decimal (--max-budget-usd).
     #[arg(long = "max-budget-usd", value_name = "AMOUNT")]
     pub max_budget_usd: Option<String>,
 
-    /// Nur agy: Agent-Name für die CLI-Sitzung (siehe `agy agents`).
+    /// agy only: agent name for the CLI session (see `agy agents`).
     #[arg(long = "agent", value_name = "AGENT")]
     pub agent: Option<String>,
 
-    /// Nur agy: Prompt als NDJSON über stdin (`--input-format stream-json`) senden; bei führendem `-` oder über 32 KiB automatisch aktiv.
+    /// agy only: send prompt as NDJSON over stdin (`--input-format stream-json`); enabled automatically for leading `-` or >32 KiB.
     #[arg(long = "stream-input")]
     pub stream_input: bool,
 
-    /// Nur local: Reasoning-Stufe low, medium oder high (nur wenn der Server sie kennt); off schaltet die vom Vorlauf geerbte Stufe ab. Alias für --effort bei local.
+    /// local only: reasoning level low, medium, or high (if supported); off disables inherited level. Alias for --effort on local.
     #[arg(long, hide_possible_values = true, value_parser = ["low", "medium", "high", "off"], value_name = "LEVEL")]
     pub reasoning: Option<String>,
 
-    /// MCP-Server dieses Laufs aus der Registry, kommagetrennt oder wiederholbar.
+    /// MCP servers from the registry for this run, comma-separated or repeatable.
     #[arg(long = "mcp", value_name = "SERVER", value_delimiter = ',')]
     pub mcp: Vec<String>,
 
-    /// Schreibende Werkzeuge dieses Servers zulassen (Freigabe je Aufruf); der Server muss in --mcp stehen.
+    /// Allow write tools for this server (approval per call); server must be listed in --mcp.
     #[arg(long = "mcp-write", value_name = "SERVER", value_delimiter = ',')]
     pub mcp_schreiben: Vec<String>,
 
-    /// Server ohne Einstufung in catalog.v1.json trotzdem zulassen (gelten als privat, fremd und sendend).
+    /// Allow servers without a classification in catalog.v1.json (treated as private, untrusted, and sending).
     #[arg(long = "mcp-allow-risk")]
     pub mcp_risiko: bool,
 
-    /// Desktop-Sitzung dieses Auftrags: Der Lauf darf genau diese App (App-ID) bedienen; die Zustimmung gilt für alle Werkzeuge des Servers desktop bis zum Ende von --desktop-minutes, ohne Freigabe je Aufruf. Braucht --mcp desktop, --mcp-write desktop und --desktop-minutes; nur claude und codex. Andere Server bleiben bei der Freigabe je Aufruf.
+    /// Desktop session for this run: allows controlling only this app (app ID); consent covers all tools on the desktop server until --desktop-minutes expires without per-call approval. Requires --mcp desktop, --mcp-write desktop, and --desktop-minutes; claude and codex only.
     #[arg(
         long = "desktop-session",
         value_name = "APP_ID",
@@ -632,7 +632,7 @@ pub struct RunArgs {
     )]
     pub desktop_sitzung: Option<String>,
 
-    /// Dauer der Desktop-Sitzung in Minuten (1 bis 60), ab Start des Laufs.
+    /// Desktop session duration in minutes (1 to 60) from run start.
     #[arg(
         long = "desktop-minutes",
         value_name = "N",
@@ -640,9 +640,9 @@ pub struct RunArgs {
     )]
     pub desktop_minuten: Option<u32>,
 
-    /// Zielgebundene Sitzungsfreigabe dieses Auftrags (`SERVER:TARGET`): Der gewählte MCP-Server
-    /// darf genau dieses LAN-/Systemziel (Host, IP, Node, VM, Device) bis zum Ende von
-    /// --target-minutes ohne Einzel-Rückfrage bedienen; fehlende oder abweichende Ziele fallen auf ASK zurück.
+    /// Target-scoped session grant for this run (`SERVER:TARGET`): allows the selected MCP server
+    /// to operate on only this LAN/system target (host, IP, node, VM, device) until
+    /// --target-minutes expires without per-call prompts; missing or mismatched targets fall back to ASK.
     #[arg(
         long = "target-session",
         value_name = "SERVER:TARGET",
@@ -650,15 +650,15 @@ pub struct RunArgs {
     )]
     pub target_sitzung: Option<String>,
 
-    /// Dauer der zielgebundenen Sitzungsfreigabe in Minuten (1 bis 60), ab Start des Laufs.
+    /// Target-scoped session grant duration in minutes (1 to 60) from run start.
     #[arg(long = "target-minutes", value_name = "N", requires = "target_sitzung")]
     pub target_minuten: Option<u32>,
 
-    /// Lesewerkzeuge (read_file, search, list_directory) dürfen typische Geheimnisdateien liefern (.env, *.pem, id_rsa, ...); sonst gesperrt. Gilt nur für den Provider-Adapter.
+    /// Allow read tools (read_file, search, list_directory) to return typical secret files (.env, *.pem, id_rsa, ...); blocked otherwise. Provider adapter only.
     #[arg(long = "allow-secret-files")]
     pub geheimnisdateien: bool,
 
-    /// Nur codex mit --access exec: Befehlen in der Sandbox Netzzugriff erlauben (fließt in die Trifecta-Prüfung ein).
+    /// codex with --access exec only: allow network access for sandboxed commands (counts toward Trifecta check).
     #[arg(long = "allow-command-net")]
     pub befehle_netz: bool,
 
@@ -666,55 +666,55 @@ pub struct RunArgs {
     #[arg(long = "egress-proxy")]
     pub egress_proxy: bool,
 
-    /// Zusätzlicher erlaubter Upstream-Host für `--egress-proxy` (mehrfach verwendbar, braucht `--egress-proxy`).
+    /// Additional allowed upstream host for `--egress-proxy` (repeatable, requires `--egress-proxy`).
     #[arg(long = "egress-allow", value_name = "HOST", requires = "egress_proxy")]
     pub egress_erlaubt: Vec<String>,
 
-    /// Skills des Laufs: all (Standard), none oder Liste kommagetrennt.
+    /// Skills for this run: all (default), none, or comma-separated list.
     #[arg(long = "skills", value_name = "SELECTION")]
     pub skills: Option<String>,
 
-    /// Wissenswerkzeuge (`wissen_suchen`, `wissen_lesen`) ausdrücklich für diesen Lauf einbinden (startet bei claude, codex und agy das Gateway).
+    /// Explicitly enable knowledge tools (`wissen_suchen`, `wissen_lesen`) for this run (starts the gateway for claude, codex, and agy).
     #[arg(long = "wissen", conflicts_with = "kein_wissen")]
     pub wissen: bool,
 
-    /// Wissenswerkzeuge (`wissen_suchen`, `wissen_lesen`) für diesen Lauf abschalten.
+    /// Disable knowledge tools (`wissen_suchen`, `wissen_lesen`) for this run.
     #[arg(long = "no-wissen")]
     pub kein_wissen: bool,
 
-    /// Recherche-Modus (nur claude, codex, nur mit --access none): der eigene, leere Browser (playwrightIsolated) zum Lesen und Navigieren, ohne Freigabe je Schritt; feste Werkzeugliste, kein Klicken und keine Eingaben. Nicht mit --mcp, --mcp-write, --skills.
+    /// Research mode (claude/codex only, requires --access none): isolated empty browser (playwrightIsolated) for reading and navigating without per-step approval; fixed tool list, no clicking or typing. Conflicts with --mcp, --mcp-write, --skills.
     #[arg(long = "research-browser")]
     pub recherche_browser: bool,
 
-    /// Freigaben ohne Terminal extern entscheiden (kalnor approve, Arbeitsfläche); sonst gilt ohne TTY eine Ablehnung.
+    /// Decide approvals externally without a terminal (kalnor approve, web workspace); otherwise non-TTY denies.
     #[arg(long = "approval-external")]
     pub freigabe_extern: bool,
 
-    /// Session-ID für eine Wiederaufnahme (claude/codex: Thread-ID, Provider: sess_-ID).
+    /// Session ID to resume (claude/codex: thread ID, provider: sess_ ID).
     #[arg(long, value_name = "SESSION")]
     pub resume: Option<String>,
 
-    /// Git-Repositories bei write/exec als eigenen Git-Worktree (`kalnor/<id>`) isolieren.
+    /// Isolate Git repositories in a dedicated Git worktree (`kalnor/<id>`) on write/exec.
     #[arg(long = "worktree")]
     pub worktree: bool,
 
-    /// Optionaler Branch-Name für `--worktree` (Standard: `kalnor/<kurz-id>`).
+    /// Optional branch name for `--worktree` (default: `kalnor/<short-id>`).
     #[arg(long = "worktree-branch", value_name = "BRANCH", requires = "worktree")]
     pub worktree_branch: Option<String>,
 
-    /// Lauf-ID des Vorgängers; erscheint als parent_run_id in task_submitted.
+    /// Preceding run ID; recorded as parent_run_id in task_submitted.
     #[arg(long = "follows", value_name = "RUN")]
     pub folgt_auf: Option<String>,
 
-    /// Folgt nur dann, wenn der Vorgänger noch das Ende seines Zweigs ist.
+    /// Follow only if the predecessor is still the tip of its branch.
     #[arg(long = "continue-conversation", hide = true, requires = "folgt_auf")]
     pub unterhaltung_fortsetzen: bool,
 
-    /// Liest den Prompt von stdin statt nach `--` (für lange Aufträge und Skripte).
+    /// Read the prompt from stdin instead of after `--` (for long prompts and scripts).
     #[arg(long = "prompt-stdin", conflicts_with = "prompt")]
     pub prompt_stdin: bool,
 
-    /// Antwort als Strom holen (nur deepseek/kimi/local und Anbieter der Registry): on (auch ohne Wert), off oder auto. Auto folgt dem Anbieter (deepseek, kimi und Registry-Einträge mit dialect.stream: an; local und eigene Einträge: aus) und `KALNOR_STREAM=0|1`.
+    /// Stream responses (deepseek/kimi/local and registry providers): on (also bare flag), off, or auto. Auto follows provider default and `KALNOR_STREAM=0|1`.
     #[arg(
         long,
         value_name = "MODE",
@@ -726,90 +726,90 @@ pub struct RunArgs {
     )]
     pub stream: Option<String>,
 
-    /// Intern (Auftragsketten): Deskriptor mit der Nonce einer Schrittfreigabe; nur 0 (stdin).
+    /// Internal (task chains): file descriptor carrying a step grant nonce; only 0 (stdin).
     #[arg(long = "step-grant-fd", hide = true, value_name = "FD")]
     pub step_grant_fd: Option<u32>,
 
-    /// Hängt eine PNG-, JPEG-, WebP- oder GIF-Datei an (wiederholbar).
+    /// Attach a PNG, JPEG, WebP, or GIF image file (repeatable).
     #[arg(long = "image", value_name = "DATEI", conflicts_with_all = ["bild_anhaenge", "step_grant_fd"])]
     pub bild_dateien: Vec<PathBuf>,
 
-    /// Intern (Arbeitsfläche): Kennung eines hochgeladenen Bildanhangs (32 Hex-Zeichen).
+    /// Internal (web workspace): identifier of an uploaded image attachment (32 hex chars).
     #[arg(long = "image-attachment", hide = true, value_name = "ID")]
     pub bild_anhaenge: Vec<String>,
 
-    /// Der Prompt, nach `--`.
+    /// The prompt, after `--`.
     #[arg(value_name = "PROMPT", last = true)]
     pub prompt: Vec<String>,
 }
 
-/// Argumente von `kalnor approve`.
+/// Arguments for `kalnor approve`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct ApproveArgs {
-    /// Lauf-ID.
+    /// Run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Freigabe-ID aus dem Ereignis approval_requested (apr_...).
+    /// Approval ID from the approval_requested event (apr_...).
     #[arg(value_name = "APPROVAL")]
     pub approval: String,
 
-    /// Aufruf erlauben.
+    /// Allow the call.
     #[arg(long, conflicts_with = "deny", required_unless_present = "deny")]
     pub allow: bool,
 
-    /// Aufruf ablehnen.
+    /// Deny the call.
     #[arg(long)]
     pub deny: bool,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor mcp-proxy`.
+/// Arguments for `kalnor mcp-proxy`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct McpProxyArgs {
-    /// Unix-Socket des Brokers (vom Lauf angelegt).
+    /// Broker Unix socket path (created by the run).
     #[arg(long, value_name = "PATH")]
     pub socket: PathBuf,
 }
 
-/// Argumente von `kalnor chat`.
+/// Arguments for `kalnor chat`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct ChatArgs {
-    /// Backend: claude (Standard), codex, agy, local oder ein Anbieter der Registry (siehe `provider list`).
+    /// Backend: claude (default), codex, agy, local, or a registry provider (see `provider list`).
     #[arg(long, hide_possible_values = true, value_parser = backend_werte(), value_name = "BACKEND")]
     pub backend: Option<String>,
 
-    /// Modell; ohne Angabe das Standardmodell des Backends.
+    /// Model; defaults to the backend's default model.
     #[arg(long = "model", value_name = "MODEL")]
     pub modell: Option<String>,
 
-    /// Zugriffsstufe der Werkzeuge: none, read (Standard), write oder exec.
+    /// Tool access level: none, read (default), write, or exec.
     #[arg(long = "access", hide_possible_values = true, value_parser = ["none", "read", "write", "exec"], value_name = "ACCESS")]
     pub zugriff: Option<String>,
 
-    /// Reasoning-Aufwand für das gewählte Modell; off verwendet den Standard.
+    /// Reasoning effort for the selected model; off uses the default.
     #[arg(long, visible_alias = "effort", hide_possible_values = true, value_parser = ["low", "medium", "high", "xhigh", "max", "off"], value_name = "LEVEL")]
     pub reasoning: Option<String>,
 
-    /// Arbeitsordner; Standard ist der aktuelle Ordner.
+    /// Working directory; defaults to the current directory.
     #[arg(long, value_name = "DIR")]
     pub cwd: Option<PathBuf>,
 
-    /// Setzt die Unterhaltung mit dieser Lauf-ID fort.
+    /// Resume the conversation with this run ID.
     #[arg(long, value_name = "RUN", conflicts_with = "weiter")]
     pub resume: Option<String>,
 
-    /// Setzt die letzte Unterhaltung im Arbeitsordner fort.
+    /// Resume the latest conversation in the working directory.
     #[arg(long = "continue")]
     pub weiter: bool,
 
-    /// Antwort während der Erzeugung anzeigen: always (auch ohne Terminal, und local streamt dann), auto (Standard: nur mit Terminal; Anbieter nach Voreinstellung) oder never.
+    /// Display reply while streaming: always (even without TTY), auto (default: TTY only; provider default), or never.
     #[arg(
         long,
         value_name = "MODE",
@@ -822,734 +822,734 @@ pub struct ChatArgs {
     pub stream: Option<String>,
 }
 
-/// Argumente von `kalnor status`.
+/// Arguments for `kalnor status`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct StatusArgs {
-    /// Lauf-ID; ohne Angabe werden alle Läufe gelistet.
+    /// Run ID; if omitted, lists all runs.
     #[arg(value_name = "RUN")]
     pub run: Option<String>,
 }
 
-/// Argumente von `kalnor events`.
+/// Arguments for `kalnor events`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct EventsArgs {
-    /// Lauf-ID.
+    /// Run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Ereignisse als JSON-Zeilen ausgeben.
+    /// Output events as JSON Lines.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor search`.
+/// Arguments for `kalnor search`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct SearchArgs {
-    /// Suchanfrage (Volltextsuche über Aufträge, Antworten, Werkzeuge und Fehler).
+    /// Search query (full-text search over prompts, replies, tools, and errors).
     #[arg(value_name = "QUERY")]
     pub query: String,
 
-    /// Maximale Trefferzahl (1..=200, Standard 20).
+    /// Maximum number of matches (1..=200, default 20).
     #[arg(long, default_value_t = 20, value_name = "N")]
     pub limit: usize,
 
-    /// Optional auf ein Backend einschränken (z. B. claude, codex, agy, deepseek, kimi, local, chain).
+    /// Optionally restrict to a backend (e.g. claude, codex, agy, deepseek, kimi, local, chain).
     #[arg(long, value_name = "BACKEND")]
     pub backend: Option<String>,
 
-    /// Optional auf einen Projekt-/Ordnerpfad (Teilstring) einschränken.
+    /// Optionally restrict to a project/folder path substring.
     #[arg(long = "project", value_name = "PATH")]
     pub projekt: Option<String>,
 
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor kill`.
+/// Arguments for `kalnor kill`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct KillArgs {
-    /// Lauf-ID.
+    /// Run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 }
 
-/// Argumente von `kalnor recover`.
+/// Arguments for `kalnor recover`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct RecoverArgs {
-    /// Warten, bis keine Überlebenden mehr da sind.
+    /// Wait until no surviving processes remain.
     #[arg(long = "wait")]
     pub warten: bool,
 
-    /// Nur diesen Lauf aufräumen.
+    /// Clean up only this run.
     #[arg(long, value_name = "RUN")]
     pub run: Option<String>,
 }
 
-/// Argumente von `kalnor resolve`.
+/// Arguments for `kalnor resolve`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct ResolveArgs {
-    /// Lauf-ID.
+    /// Run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Zielzustand: cancelled-by-operator, tombstoned oder superseded.
+    /// Target state: cancelled-by-operator, tombstoned, or superseded.
     #[arg(hide_possible_values = true, value_parser = ["cancelled-by-operator", "tombstoned", "superseded"], value_name = "STATE")]
     pub zustand: String,
 
-    /// Begründung, nicht leer.
+    /// Non-empty reason.
     #[arg(long = "reason", value_name = "TEXT")]
     pub grund: String,
 }
 
-/// Argumente von `kalnor report`.
+/// Arguments for `kalnor report`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct ReportArgs {
-    /// Schlüsselt den Verbrauch je Backend und Modell auf (Kurzform von `--by model`).
+    /// Break down usage by backend and model (shorthand for `--by model`).
     #[arg(long, conflicts_with_all = ["von", "bis", "by"])]
     pub by_model: bool,
 
-    /// Gruppierung: je System (Backend), je Modell oder je Monat.
+    /// Grouping: by system (backend), by model, or by month.
     #[arg(long, value_parser = ["system", "model", "month"], conflicts_with_all = ["von", "bis"])]
     pub by: Option<String>,
 
-    /// Zeitraum (UTC; Woche ab Montag).
+    /// Time period (UTC; week starts Monday).
     #[arg(long, value_parser = ["today", "week", "month", "all"], conflicts_with_all = ["von", "bis"])]
     pub period: Option<String>,
-    /// Nur diesen Lauf berichten.
+    /// Report only this run.
     #[arg(long, value_name = "RUN")]
     pub run: Option<String>,
 
-    /// Herkunft des Verbrauchs: Kalnor-Ledger, externe Sitzungen (Claude Code, Codex) oder beides.
+    /// Usage origin: Kalnor ledger, external sessions (Claude Code, Codex), or both.
     #[arg(long, value_parser = ["all", "kalnor", "external"], conflicts_with_all = ["von", "bis"])]
     pub origin: Option<String>,
 
-    /// Untere Zeitgrenze (RFC 3339, UTC).
+    /// Lower timestamp bound (RFC 3339, UTC).
     #[arg(long = "from", value_name = "TS")]
     pub von: Option<String>,
 
-    /// Obere Zeitgrenze (RFC 3339, UTC).
+    /// Upper timestamp bound (RFC 3339, UTC).
     #[arg(long = "to", value_name = "TS")]
     pub bis: Option<String>,
 
-    /// Bericht als JSON ausgeben.
+    /// Output report as JSON.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor quota`.
+/// Arguments for `kalnor quota`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct QuotaArgs {
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
-    /// Fragt die Quellen trotz Zwischenspeicher erneut ab.
+    /// Re-query sources bypassing the cache.
     #[arg(long)]
     pub refresh: bool,
 }
 
-/// Argumente von `kalnor provider`.
+/// Arguments for `kalnor provider`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct ProviderArgs {
-    /// Auszuführender Provider-Unterbefehl.
+    /// Provider subcommand to execute.
     #[command(subcommand)]
     pub befehl: ProviderBefehl,
 }
 
-/// Aktionen von `kalnor provider`.
+/// Actions for `kalnor provider`.
 #[derive(Debug, Subcommand)]
 pub enum ProviderBefehl {
-    /// Listet die Anbieter der Registry (eingebettet und aus providers.v1.json) mit Host, Schlüssel und Hinweisen.
+    /// List registry providers (built-in and from providers.v1.json) with host, key, and notes.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     List(ProviderListArgs),
-    /// Zeigt einen Anbieter mit Dialekt, Fehlercodes, Wiederholung und Modellen.
+    /// Show a provider with dialect, error codes, retries, and models.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Show(ProviderShowArgs),
-    /// Prüft Registry, Router-Politik und Preise (offline, ohne Schreiben); Exitcode 2 bei einem Fehler.
+    /// Validate registry, router policy, and pricing (offline, read-only); exit code 2 on error.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Check(ProviderCheckArgs),
 }
 
-/// Argumente von `kalnor provider list`.
+/// Arguments for `kalnor provider list`.
 #[derive(Debug, Args)]
 pub struct ProviderListArgs {
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/providers`).
+    /// Machine-readable JSON output (matches `GET /api/providers`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor provider show`.
+/// Arguments for `kalnor provider show`.
 #[derive(Debug, Args)]
 pub struct ProviderShowArgs {
-    /// Kennung des Anbieters.
+    /// Provider identifier.
     #[arg(value_name = "ID")]
     pub id: String,
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/providers/{id}`).
+    /// Machine-readable JSON output (matches `GET /api/providers/{id}`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor provider check`.
+/// Arguments for `kalnor provider check`.
 #[derive(Debug, Args)]
 pub struct ProviderCheckArgs {
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/providers/check`).
+    /// Machine-readable JSON output (matches `GET /api/providers/check`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings`.
+/// Arguments for `kalnor settings`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct SettingsArgs {
-    /// Auszuführender Einstellungs-Unterbefehl.
+    /// Settings subcommand to execute.
     #[command(subcommand)]
     pub befehl: Option<SettingsBefehl>,
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/settings`).
+    /// Machine-readable JSON output (matches `GET /api/settings`).
     #[arg(long)]
     pub json: bool,
-    /// Versionsabfragen der Programme erneut ausführen (statt des 60-Sekunden-Zwischenspeichers).
+    /// Re-run program version checks (bypassing the 60-second cache).
     #[arg(long)]
     pub refresh: bool,
 }
 
-/// Aktionen von `kalnor settings`.
+/// Actions for `kalnor settings`.
 #[derive(Debug, Subcommand)]
 pub enum SettingsBefehl {
-    /// Zeigt, wie man ein Backend einrichtet (Schritte, Befehle, Datenschutz).
+    /// Show how to configure a backend (steps, commands, privacy).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Help(SettingsHelpArgs),
-    /// Prüft den Schlüssel eines API-Anbieters oder die Verbindung zu codex (fragt genau ein Backend ab).
+    /// Check an API provider key or codex connectivity (queries exactly one backend).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Check(SettingsCheckArgs),
-    /// Trägt erkannte lokale Server in die Serverliste ein (Vorschau, dann Bestätigung).
+    /// Add detected local servers to the server list (preview, then confirm).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Adopt(SettingsPlanArgs),
-    /// Übernimmt einen abgelegten Plan (Vorschau, dann Bestätigung).
+    /// Apply a saved plan (preview, then confirm).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Apply(SettingsApplyArgs),
-    /// Zeigt den Verlauf der Änderungen an der Serverliste; `history show` die Felder einer Änderung.
+    /// Show server list change history; `history show` displays fields of a change.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     History(SettingsHistoryArgs),
-    /// Nimmt eine Änderung zurück (ohne Angabe die letzte), mit Vorschau und Bestätigung.
+    /// Undo a change (defaults to latest), with preview and confirmation.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Undo(SettingsUndoArgs),
-    /// Zeigt GPUs, VRAM-Belegung, RAM, CPU, freien Platz und das VRAM-Budget für Modelle (nur lesend).
+    /// Show GPUs, VRAM usage, RAM, CPU, free disk space, and model VRAM budget (read-only).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Hardware(SettingsHardwareArgs),
-    /// Schlägt für einen verwalteten llama.cpp-Server bessere Werte vor (Vorschau, dann Bestätigung).
+    /// Suggest better parameters for a managed llama.cpp server (preview, then confirm).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Optimize(SettingsOptimizeArgs),
 }
 
-/// Argumente von `kalnor settings optimize`.
+/// Arguments for `kalnor settings optimize`.
 #[derive(Debug, Args)]
 pub struct SettingsOptimizeArgs {
-    /// Name des verwalteten Servers (siehe `local status`).
+    /// Name of the managed server (see `local status`).
     #[arg(long, value_name = "NAME")]
     pub server: String,
-    /// Ziel: speed (Tempo, 16384 Kontext), balanced (Standard, 32768) oder context (größter Kontext, der passt).
+    /// Target: speed (16384 context), balanced (default, 32768), or context (largest fitting context).
     #[arg(long, value_name = "ZIEL", default_value = "balanced", value_parser = ["speed", "balanced", "context"])]
     pub target: String,
-    /// Ohne Rückfrage übernehmen (nötig ohne Terminal, außer mit --json).
+    /// Apply without prompting (required non-interactively except with --json).
     #[arg(long)]
     pub yes: bool,
-    /// Nur den Plan ausgeben (Form von `POST /api/settings/plans`), nichts schreiben.
+    /// Print the plan only (matches `POST /api/settings/plans`) without writing.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings hardware`.
+/// Arguments for `kalnor settings hardware`.
 #[derive(Debug, Args)]
 pub struct SettingsHardwareArgs {
-    /// NVIDIA-GPU, für die das Budget gilt (Standard 0).
+    /// NVIDIA GPU index for budget calculation (default 0).
     #[arg(long, value_name = "N", default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=15))]
     pub gpu: u32,
-    /// Zwischenspeicher umgehen (der Aufruf im Terminal liest immer frisch).
+    /// Bypass cache (interactive terminal calls always read fresh).
     #[arg(long)]
     pub refresh: bool,
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/settings/hardware`).
+    /// Machine-readable JSON output (matches `GET /api/settings/hardware`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings adopt`.
+/// Arguments for `kalnor settings adopt`.
 #[derive(Debug, Args)]
 pub struct SettingsPlanArgs {
-    /// Ohne Rückfrage übernehmen (nötig ohne Terminal, außer mit --json).
+    /// Apply without prompting (required non-interactively except with --json).
     #[arg(long)]
     pub yes: bool,
-    /// Nur den Plan ausgeben (Form von `POST /api/settings/plans`), nichts schreiben.
+    /// Print the plan only (matches `POST /api/settings/plans`) without writing.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings apply`.
+/// Arguments for `kalnor settings apply`.
 #[derive(Debug, Args)]
 pub struct SettingsApplyArgs {
-    /// Kennung des Plans (`p-` und 12 Hex-Zeichen).
+    /// Plan ID (`p-` followed by 12 hex characters).
     #[arg(value_name = "PLAN_ID")]
     pub plan_id: String,
-    /// Bindet die Übernahme an den angezeigten Plan-Hash (`plan_sha256`).
+    /// Bind apply to the displayed plan hash (`plan_sha256`).
     #[arg(long, value_name = "HASH")]
     pub sha256: Option<String>,
-    /// Ohne Rückfrage übernehmen (nötig ohne Terminal).
+    /// Apply without prompting (required non-interactively).
     #[arg(long)]
     pub yes: bool,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings history`.
+/// Arguments for `kalnor settings history`.
 #[derive(Debug, Args)]
 pub struct SettingsHistoryArgs {
-    /// Optionaler Unterbefehl für den Änderungsverlauf.
+    /// Optional subcommand for change history.
     #[command(subcommand)]
     pub befehl: Option<SettingsHistoryBefehl>,
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/settings/history`).
+    /// Machine-readable JSON output (matches `GET /api/settings/history`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Aktionen von `kalnor settings history`.
+/// Actions for `kalnor settings history`.
 #[derive(Debug, Subcommand)]
 pub enum SettingsHistoryBefehl {
-    /// Zeigt die Felder vorher und nachher einer Änderung.
+    /// Show before/after fields of a change.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Show(SettingsHistoryShowArgs),
 }
 
-/// Argumente von `kalnor settings history show`.
+/// Arguments for `kalnor settings history show`.
 #[derive(Debug, Args)]
 pub struct SettingsHistoryShowArgs {
-    /// Kennung der Änderung (`c-` und Ziffern).
+    /// Change ID (`c-` followed by digits).
     #[arg(value_name = "CHANGE_ID")]
     pub change_id: String,
-    /// Maschinenlesbare Ausgabe (Form von `GET /api/settings/history/{change_id}`).
+    /// Machine-readable JSON output (matches `GET /api/settings/history/{change_id}`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings undo`.
+/// Arguments for `kalnor settings undo`.
 #[derive(Debug, Args)]
 pub struct SettingsUndoArgs {
-    /// Kennung der Änderung; ohne Angabe die letzte.
+    /// Change ID; defaults to the latest change.
     #[arg(value_name = "CHANGE_ID")]
     pub change_id: Option<String>,
-    /// Ohne Rückfrage übernehmen (nötig ohne Terminal, außer mit --json).
+    /// Apply without prompting (required non-interactively except with --json).
     #[arg(long)]
     pub yes: bool,
-    /// Nur den Plan ausgeben, nichts schreiben.
+    /// Print the plan only without writing.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings help`.
+/// Arguments for `kalnor settings help`.
 #[derive(Debug, Args)]
 pub struct SettingsHelpArgs {
-    /// Backend: claude, codex, agy, local oder ein Anbieter der Registry (siehe `provider list`).
+    /// Backend: claude, codex, agy, local, or a registry provider (see `provider list`).
     #[arg(value_name = "BACKEND")]
     pub backend: String,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor settings check`.
+/// Arguments for `kalnor settings check`.
 #[derive(Debug, Args)]
 pub struct SettingsCheckArgs {
-    /// Backend: codex oder ein API-Anbieter mit Guthabenabfrage (deepseek, kimi).
+    /// Backend: codex or an API provider with balance check (deepseek, kimi).
     #[arg(value_name = "BACKEND")]
     pub backend: String,
-    /// Maschinenlesbare Ausgabe (Form der Antwort von `POST /api/settings/backends/{backend}/check`).
+    /// Machine-readable JSON output (matches `POST /api/settings/backends/{backend}/check`).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage`.
+/// Arguments for `kalnor usage`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct UsageArgs {
-    /// Auszuführender Verbrauchs-Unterbefehl.
+    /// Usage subcommand to execute.
     #[command(subcommand)]
     pub befehl: UsageBefehl,
 }
 
-/// Aktionen von `kalnor usage`.
+/// Actions for `kalnor usage`.
 #[derive(Debug, Subcommand)]
 pub enum UsageBefehl {
-    /// Prueft eine Archivdatei ohne Zugriff auf den Verbrauchsindex.
+    /// Validate an archive file without touching the usage index.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Check(UsageImportArgs),
-    /// Importiert eine Archivdatei (format_version 2) in den Verbrauchsindex; ersetzt die Zeilen derselben Maschine.
+    /// Import an archive file (format_version 2) into the usage index; replaces rows for the same machine.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Import(UsageImportArgs),
-    /// Listet die importierten Maschinen mit Zeitraum, Zeilen und Importzeit.
+    /// List imported machines with period, row count, and import timestamp.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Archive(UsageArchiveArgs),
-    /// Entfernt die Archivzeilen einer Maschine (nur mit --yes).
+    /// Remove archive rows for a machine (requires --yes).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Forget(UsageForgetArgs),
-    /// Synchronisiert lokale Verbrauchsdaten mit einem optionalen Sync-Ordner oder Git-Repo.
+    /// Sync local usage data with an optional sync folder or Git repo.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Sync(UsageSyncArgs),
-    /// Übernimmt historische Usage-Events aus einer (Backup-)ledger.sqlite ins Verbrauchsarchiv.
+    /// Import historical usage events from a (backup) ledger.sqlite into the usage archive.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     ImportLedger(UsageImportLedgerArgs),
 }
 
-/// Argumente von `kalnor usage import`.
+/// Arguments for `kalnor usage import`.
 #[derive(Debug, Args)]
 pub struct UsageImportArgs {
-    /// Archivdatei (JSON, höchstens 64 MiB).
+    /// Archive file (JSON, max 64 MiB).
     #[arg(value_name = "FILE")]
     pub datei: PathBuf,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage archive`.
+/// Arguments for `kalnor usage archive`.
 #[derive(Debug, Args)]
 pub struct UsageArchiveArgs {
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage forget`.
+/// Arguments for `kalnor usage forget`.
 #[derive(Debug, Args)]
 pub struct UsageForgetArgs {
-    /// Name der Maschine, wie in `usage archive`.
+    /// Machine name as shown in `usage archive`.
     #[arg(value_name = "MACHINE")]
     pub maschine: String,
-    /// Bestätigt das Entfernen.
+    /// Confirm removal.
     #[arg(long)]
     pub yes: bool,
 }
 
-/// Argumente von `kalnor usage sync`.
+/// Arguments for `kalnor usage sync`.
 #[derive(Debug, Args)]
 pub struct UsageSyncArgs {
-    /// Abweichender Pfad zum Sync-Ordner/Repo (überschreibt `sources.json:usage_sync.path`).
+    /// Alternate path to sync folder/repo (overrides `sources.json:usage_sync.path`).
     #[arg(long, value_name = "DIR")]
     pub path: Option<PathBuf>,
-    /// Abweichende Maschinenkennung (überschreibt `sources.json:usage_sync.machine_id`).
+    /// Alternate machine ID (overrides `sources.json:usage_sync.machine_id`).
     #[arg(long, value_name = "ID")]
     pub machine: Option<String>,
-    /// Zusätzliche historische `ledger.sqlite` mit in den Sync exportieren.
+    /// Also export a historical `ledger.sqlite` into the sync.
     #[arg(long, value_name = "FILE")]
     pub from_ledger: Option<PathBuf>,
-    /// Git-Pull/-Commit/-Push auch bei `git_sync: true` überspringen.
+    /// Skip git pull/commit/push even when `git_sync: true`.
     #[arg(long)]
     pub no_git: bool,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor usage import-ledger`.
+/// Arguments for `kalnor usage import-ledger`.
 #[derive(Debug, Args)]
 pub struct UsageImportLedgerArgs {
-    /// Pfad zur historischen `ledger.sqlite`.
+    /// Path to the historical `ledger.sqlite`.
     #[arg(value_name = "FILE")]
     pub datei: PathBuf,
-    /// Maschinenname im Verbrauchsarchiv (Standard: `<maschine>-historie`).
+    /// Machine name in the usage archive (default: `<machine>-history`).
     #[arg(long, value_name = "ID")]
     pub machine: Option<String>,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor local`.
+/// Arguments for `kalnor local`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct LocalArgs {
-    /// Auszuführender Unterbefehl für lokale Server.
+    /// Local server subcommand to execute.
     #[command(subcommand)]
     pub befehl: LocalBefehl,
 }
 
-/// Aktionen von `kalnor local`.
+/// Actions for `kalnor local`.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Subcommand)]
 pub enum LocalBefehl {
-    /// Listet die Server mit Art, Adresse, Erreichbarkeit, Modellen und geladenem Modell.
+    /// List servers with kind, address, reachability, models, and loaded model.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     List(LocalListArgs),
-    /// Trägt einen Server in local-servers.json ein (nur Loopback).
+    /// Add a server to local-servers.json (loopback only).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Add(LocalAddArgs),
-    /// Entfernt einen Server aus local-servers.json.
+    /// Remove a server from local-servers.json.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Remove(LocalRemoveArgs),
-    /// Startet einen verwalteten llama.cpp-Server (wartet bis /health ok meldet).
+    /// Start a managed llama.cpp server (waits until /health returns ok).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Start(crate::llama::befehl::LocalStartArgs),
-    /// Hält einen verwalteten llama.cpp-Server an.
+    /// Stop a managed llama.cpp server.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Stop(crate::llama::befehl::LocalStopArgs),
-    /// Zeigt den Zustand verwalteter llama.cpp-Server.
+    /// Show status of managed llama.cpp servers.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Status(crate::llama::befehl::LocalStatusArgs),
-    /// Misst Prompt- und Generierungsgeschwindigkeit lokaler Server (Ollama und verwaltete) im Vergleich.
+    /// Benchmark prompt and generation throughput across local servers (Ollama and managed).
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Bench(crate::llama::befehl::LocalBenchArgs),
-    /// Schlägt gpu_layers, cpu_moe und ctx für ein Modell vor (schreibt nichts).
+    /// Suggest gpu_layers, cpu_moe, and ctx for a model (read-only).
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Suggest(crate::llama::befehl::LocalSuggestArgs),
 }
 
-/// Argumente von `kalnor local list`.
+/// Arguments for `kalnor local list`.
 #[derive(Debug, Args)]
 pub struct LocalListArgs {
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor local add`.
+/// Arguments for `kalnor local add`.
 #[derive(Debug, Args)]
 pub struct LocalAddArgs {
-    /// Name des Servers (a-z, 0-9, - und _); dient als Modellpräfix.
+    /// Server name (a-z, 0-9, - and _); used as model prefix.
     #[arg(value_name = "NAME")]
     pub name: String,
-    /// Art: ollama, strata, lmstudio, llamacpp oder openai.
+    /// Server kind: ollama, strata, lmstudio, llamacpp, or openai.
     #[arg(long, hide_possible_values = true, value_parser = ["ollama", "strata", "lmstudio", "llamacpp", "openai"], value_name = "KIND", required_unless_present = "model")]
     pub kind: Option<String>,
-    /// Adresse des Servers (nur Loopback), z. B. http://127.0.0.1:8090; bei --model optional (freier Port ab 8091).
+    /// Server URL (loopback only), e.g. http://127.0.0.1:8090; optional with --model (free port starting at 8091).
     #[arg(long, value_name = "URL", required_unless_present = "model")]
     pub url: Option<String>,
-    /// Einen vorhandenen Server mit gleichem Namen ersetzen (sonst Fehler).
+    /// Replace an existing server with the same name (errors otherwise).
     #[arg(long)]
     pub replace: bool,
-    /// Fehlt die Serverliste, die Vorschau ohne Rückfrage übernehmen (nötig ohne Terminal).
+    /// If server list is missing, apply preview without prompting (required non-interactively).
     #[arg(long)]
     pub yes: bool,
-    /// Optionen für einen verwalteten lokalen Server.
+    /// Options for a managed local server.
     #[command(flatten)]
     pub verwaltet: crate::llama::befehl::VerwaltetArgs,
 }
 
-/// Argumente von `kalnor local remove`.
+/// Arguments for `kalnor local remove`.
 #[derive(Debug, Args)]
 pub struct LocalRemoveArgs {
-    /// Name des Servers.
+    /// Server name.
     #[arg(value_name = "NAME")]
     pub name: String,
 }
 
-/// Argumente von `kalnor changes`.
+/// Arguments for `kalnor changes`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct AenderungenArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Maschinenlesbare Ausgabe (Form der Web-Route).
+    /// Machine-readable JSON output (matches web route).
     #[arg(long)]
     pub json: bool,
 
-    /// Zeigt nur den Diff eines relativen Pfads.
+    /// Show only the diff for a relative path.
     #[arg(long, value_name = "PATH")]
     pub diff: Option<PathBuf>,
 }
 
-/// Argumente von `kalnor apply`.
+/// Arguments for `kalnor apply`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct UebernehmenArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Unbestätigte Konflikte überschreiben.
+    /// Overwrite unconfirmed conflicts.
     #[arg(long = "force-conflicts")]
     pub trotz_konflikt: bool,
 
-    /// Nur den zuvor angesehenen Stand übernehmen (SHA-256).
+    /// Apply only the previously inspected state (SHA-256).
     #[arg(long = "state", value_name = "HASH")]
     pub stand: Option<String>,
 
-    /// Nur bestimmte relative Dateipfade vollständig übernehmen (mehrfach nutzbar).
+    /// Apply only the specified relative file paths in full (repeatable).
     #[arg(long = "file", value_name = "PATH")]
     pub dateien: Vec<String>,
 
-    /// Nur bestimmte Text-Hunks übernehmen (`<pfad>:<index>`, 0-basiert, mehrfach nutzbar).
+    /// Apply only the specified text hunks (`<path>:<index>`, 0-based, repeatable).
     #[arg(long = "hunk", value_name = "PATH:INDEX")]
     pub hunks: Vec<String>,
 
-    /// Die letzte Übernahme zurücknehmen (nur unveränderte Dateien).
+    /// Undo the last apply (unmodified files only).
     #[arg(
         long = "undo",
         conflicts_with_all = ["trotz_konflikt", "stand", "dateien", "hunks"]
     )]
     pub rueckgaengig: bool,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor discard`.
+/// Arguments for `kalnor discard`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct VerwerfenArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Das letzte Verwerfen zurücknehmen (solange keine neuen Änderungen entstanden sind).
+    /// Undo the last discard (as long as no new changes exist).
     #[arg(long = "undo")]
     pub rueckgaengig: bool,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor worktree`.
+/// Arguments for `kalnor worktree`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct WorktreeArgs {
-    /// Auszuführender Worktree-Unterbefehl.
+    /// Worktree subcommand to execute.
     #[command(subcommand)]
     pub befehl: WorktreeBefehl,
 }
 
-/// Unterbefehle von `kalnor worktree`.
+/// Subcommands for `kalnor worktree`.
 #[derive(Debug, Subcommand)]
 pub enum WorktreeBefehl {
-    /// Zeigt Branch, Commits und offene Änderungen des Git-Worktrees.
+    /// Show branch, commits, and pending changes of the Git worktree.
     #[command(name = "status", disable_help_flag = true, help_template = HILFE_BLATT)]
     Status(WorktreeStatusArgs),
-    /// Übernimmt den Aufgaben-Branch ins Basis-Repository.
+    /// Merge the task branch into the base repository.
     #[command(name = "merge", disable_help_flag = true, help_template = HILFE_BLATT)]
     Merge(WorktreeMergeArgs),
-    /// Verwirft Git-Worktree und Aufgaben-Branch.
+    /// Discard the Git worktree and task branch.
     #[command(name = "discard", disable_help_flag = true, help_template = HILFE_BLATT)]
     Discard(WorktreeDiscardArgs),
 }
 
-/// Argumente von `kalnor worktree status`.
+/// Arguments for `kalnor worktree status`.
 #[derive(Debug, Args)]
 pub struct WorktreeStatusArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor worktree merge`.
+/// Arguments for `kalnor worktree merge`.
 #[derive(Debug, Args)]
 pub struct WorktreeMergeArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Nicht committete Änderungen im Worktree vor dem Merge automatisch committen.
+    /// Automatically commit uncommitted worktree changes before merging.
     #[arg(long = "commit-dirty")]
     pub commit_dirty: bool,
 
-    /// Worktree und Aufgaben-Branch nach erfolgreichem Merge behalten.
+    /// Keep the worktree and task branch after a successful merge.
     #[arg(long = "keep")]
     pub behalten: bool,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor worktree discard`.
+/// Arguments for `kalnor worktree discard`.
 #[derive(Debug, Args)]
 pub struct WorktreeDiscardArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor files`.
+/// Arguments for `kalnor files`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct FilesArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Maschinenlesbare Ausgabe (Form der Web-Route).
+    /// Machine-readable JSON output (matches web route).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor export`.
+/// Arguments for `kalnor export`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct ExportArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 
-    /// Schreibt eine einzelne Ergebnisdatei (Pfad wie in `files`, höchstens 50 MiB) nach --to.
+    /// Write a single output file (path as in `files`, max 50 MiB) to --to.
     #[arg(long, value_name = "PATH", requires = "to")]
     pub file: Option<String>,
 
-    /// Zieldatei zu --file.
+    /// Destination file for --file.
     #[arg(long, value_name = "FILE", requires = "file")]
     pub to: Option<PathBuf>,
 
-    /// Schreibt alle Ergebnisdateien als ZIP (ohne Kompression, höchstens 200 MiB).
+    /// Write all output files as a ZIP archive (uncompressed, max 200 MiB).
     #[arg(long, value_name = "OUT.zip")]
     pub zip: Option<PathBuf>,
 
-    /// Schreibt die Antwort des Laufs als Markdown.
+    /// Write the run's reply as Markdown.
     #[arg(long, value_name = "OUT.md")]
     pub answer: Option<PathBuf>,
 
-    /// Schreibt die Codeblöcke der Antwort als Dateien in diesen Ordner.
+    /// Write code blocks from the reply as files into this directory.
     #[arg(long = "code-blocks", value_name = "DIR")]
     pub code_blocks: Option<PathBuf>,
 }
 
-/// Argumente von `kalnor open`.
+/// Arguments for `kalnor open`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_BLATT, disable_help_flag = true)]
 pub struct OpenArgs {
-    /// Lauf-ID der Unterhaltung.
+    /// Conversation run ID.
     #[arg(value_name = "RUN")]
     pub run: String,
 }
 
-/// Argumente von `kalnor selftest`.
+/// Arguments for `kalnor selftest`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct SelbsttestArgs {
-    /// Nutzt den Fake-Runner statt eines echten claude- oder codex-Aufrufs.
+    /// Use the fake runner instead of calling real claude or codex.
     #[arg(long = "offline")]
     pub ohne_live: bool,
 
-    /// Backend: claude (Standard), codex, agy, local oder ein Anbieter der Registry (siehe `provider list`).
+    /// Backend: claude (default), codex, agy, local, or a registry provider (see `provider list`).
     #[arg(long, hide_possible_values = true, value_parser = backend_werte(), value_name = "BACKEND")]
     pub backend: Option<String>,
 
-    /// Markdown-Protokoll; Standard im Selbsttest-Datenordner.
+    /// Markdown log path; defaults to the selftest data directory.
     #[arg(long = "log", value_name = "FILE")]
     pub protokoll: Option<PathBuf>,
 }
@@ -1558,308 +1558,308 @@ pub use crate::backup_args::BackupArgs;
 
 pub use crate::wissen_args::{WissenArgs, WissenBefehl};
 
-/// Argumente fuer `kalnor hook`.
+/// Arguments for `kalnor hook`.
 #[derive(Debug, Args)]
 #[command(
     help_template = HILFE_OPTIONEN,
     disable_help_flag = true,
-    subcommand_help_heading = "Unterbefehle",
-    subcommand_value_name = "BEFEHL"
+    subcommand_help_heading = "Subcommands",
+    subcommand_value_name = "COMMAND"
 )]
 pub struct HookArgs {
-    /// Konkreter Hook-Unterbefehl.
+    /// Hook subcommand to execute.
     #[command(subcommand)]
     pub befehl: HookBefehl,
 }
 
-/// Unterbefehle fuer `kalnor hook`.
+/// Subcommands for `kalnor hook`.
 #[derive(Debug, Subcommand)]
 pub enum HookBefehl {
-    /// Gibt kompakten SessionStart-Kontext (Notizzahl, INDEX, Profil) auf stdout aus.
+    /// Print compact SessionStart context (note count, INDEX, profile) to stdout.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     SessionStart,
-    /// Blockiert `git add` auf `.env` oder Secrets (Exit 2).
+    /// Block `git add` on `.env` or secrets (exit 2).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     SecretsGuard,
-    /// Blockiert direkte Mutationen in `archiv/`/`archive/` ausser `git mv` (Exit 2).
+    /// Block direct mutations in `archiv/`/`archive/` except `git mv` (exit 2).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     ArchiveGuard,
-    /// Sichert Sitzungsende-Wissen im Hintergrund oder per `--worker`.
+    /// Flush session-end knowledge in the background or via `--worker`.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Flush(HookFlushArgs),
-    /// Uebersetzt Antigravity-Hook-Payloads (`SessionStart`, `PreToolUse`, `Stop`).
+    /// Translate Antigravity hook payloads (`SessionStart`, `PreToolUse`, `Stop`).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     AgyAdapter,
 }
 
-/// Argumente fuer `kalnor hook flush`.
+/// Arguments for `kalnor hook flush`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct HookFlushArgs {
-    /// Interner Worker-Modus für abgekoppelte Ausführung.
+    /// Internal worker mode for detached execution.
     #[arg(long, hide = true)]
     pub worker: bool,
-    /// Interne Worker-Argumente.
+    /// Internal worker arguments.
     #[arg(hide = true, allow_hyphen_values = true)]
     pub worker_args: Vec<String>,
 }
 
-/// Argumente fuer `kalnor env`.
+/// Arguments for `kalnor env`.
 #[derive(Debug, Args)]
 #[command(
     help_template = HILFE_OPTIONEN,
     disable_help_flag = true,
-    subcommand_help_heading = "Unterbefehle",
-    subcommand_value_name = "BEFEHL"
+    subcommand_help_heading = "Subcommands",
+    subcommand_value_name = "COMMAND"
 )]
 pub struct EnvArgs {
-    /// Konkreter Umgebungs-Unterbefehl.
+    /// Environment subcommand to execute.
     #[command(subcommand)]
     pub befehl: EnvBefehl,
 }
 
-/// Unterbefehle fuer `kalnor env`.
+/// Subcommands for `kalnor env`.
 #[derive(Debug, Subcommand)]
 pub enum EnvBefehl {
-    /// Lokaler stdio-Vermittler fuer den Home-Assistant-Webhook.
+    /// Local stdio relay for the Home Assistant webhook.
     #[command(hide = true)]
     McpWebhook,
-    /// Synchronisiert MCP-Server aus `environment.json` idempotent (add-only).
+    /// Synchronize MCP servers from `environment.json` idempotently (add-only).
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Sync(EnvSyncArgs),
-    /// Verteilt `AGENTS.md` atomar als echte Datei in die Agenten-Konfigurationen.
+    /// Distribute `AGENTS.md` atomically as a regular file into agent configurations.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Rules(EnvRulesArgs),
-    /// Verlinkt Skills (`skills-extern`, `skills`, `skills-claude`) in die Agenten-Ordner.
+    /// Link skills (`skills-extern`, `skills`, `skills-claude`) into agent directories.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Skills(EnvDirArgs),
-    /// Registriert native `kalnor hook`-Handler und Claude-Baseline idempotent.
+    /// Register native `kalnor hook` handlers and Claude baseline idempotently.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Hooks(EnvHooksArgs),
-    /// Prueft Profil, Regeln, Hooks, Skills, Git-Zugriff, Resolver und Inventar.
+    /// Check profile, rules, hooks, skills, Git access, resolver, and inventory.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Check(EnvCheckArgs),
-    /// Erfasst den Zustand dieser Maschine unter `KALNOR_DATA/inventory/`.
+    /// Record this machine's state under `KALNOR_DATA/inventory/`.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Inventory(EnvInventoryArgs),
-    /// Konfiguriert Git-Identitaeten (`includeIf`, SSH-Alias) oder prueft den Remote-Zugriff.
+    /// Configure Git identities (`includeIf`, SSH alias) or verify remote access.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     GitIdentity(EnvGitIdentityArgs),
-    /// Richtet diese Maschine vollstaendig ein (`desktop` oder `server`).
+    /// Fully set up this machine (`desktop` or `server`).
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Bootstrap(EnvBootstrapArgs),
 }
 
-/// Gemeinsame `--env-dir`-Option fuer `kalnor env`.
+/// Shared `--env-dir` option for `kalnor env`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvDirArgs {
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env sync`.
+/// Arguments for `kalnor env sync`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvSyncArgs {
-    /// Nur anzeigen, was angelegt wuerde.
+    /// Show only what would be created or updated.
     #[arg(long)]
     pub dry_run: bool,
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env rules`.
+/// Arguments for `kalnor env rules`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvRulesArgs {
-    /// Fehlende Ordner anlegen und fremde Dateien einmalig nach `*.pre-aios` sichern.
+    /// Create missing directories and back up foreign files once to `*.pre-aios`.
     #[arg(long)]
     pub bootstrap: bool,
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env hooks`.
+/// Arguments for `kalnor env hooks`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvHooksArgs {
-    /// Abweichender Pfad zum `kalnor`-Binary fuer Hook-Befehle.
+    /// Alternate path to the `kalnor` binary for hook commands.
     #[arg(long, value_name = "PATH")]
     pub binary: Option<PathBuf>,
-    /// Beschraenkt Codex-Schreibpfade auf freigegebene Scopes in diesem Wissens-Repo.
+    /// Restrict Codex write paths to allowed scopes in this knowledge repo.
     #[arg(long, value_name = "DIR")]
     pub wissen_repo: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env check`.
+/// Arguments for `kalnor env check`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvCheckArgs {
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env inventory`.
+/// Arguments for `kalnor env inventory`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvInventoryArgs {
-    /// Ergebnis nur ausgeben, nicht unter `KALNOR_DATA/inventory/` schreiben.
+    /// Print result only without writing under `KALNOR_DATA/inventory/`.
     #[arg(long = "print")]
     pub print_only: bool,
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env git-identity`.
+/// Arguments for `kalnor env git-identity`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvGitIdentityArgs {
-    /// Nur Remote-Zugriff (`git ls-remote`) pruefen, nichts aendern.
+    /// Check remote access (`git ls-remote`) only without modifying anything.
     #[arg(long)]
     pub check: bool,
-    /// Zu pruefendes Git-Repository (Standard: Repo von `--env-dir`).
+    /// Git repository to check (default: repository containing `--env-dir`).
     #[arg(long, value_name = "DIR")]
     pub repo: Option<PathBuf>,
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor env bootstrap`.
+/// Arguments for `kalnor env bootstrap`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct EnvBootstrapArgs {
-    /// Maschinenprofil (`desktop` oder `server`, Standard: `desktop`).
+    /// Machine profile (`desktop` or `server`, default: `desktop`).
     #[arg(value_name = "PROFILE")]
     pub profil: Option<String>,
-    /// Abweichender Pfad zum `env/`- oder `ai/`-Ordner.
+    /// Alternate path to the `env/` or `ai/` directory.
     #[arg(long, value_name = "DIR")]
     pub env_dir: Option<PathBuf>,
 }
 
-/// Argumente fuer `kalnor ui-check`.
+/// Arguments for `kalnor ui-check`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct UiCheckArgs {
-    /// Wurzelordner des Projekts (Standard: `.`).
+    /// Project root directory (default: `.`).
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub root: PathBuf,
-    /// Pfad zu `.kalnor/ui-profile.json` (Standard: `<root>/.kalnor/ui-profile.json`).
+    /// Path to `.kalnor/ui-profile.json` (default: `<root>/.kalnor/ui-profile.json`).
     #[arg(long, value_name = "FILE")]
     pub profile: Option<PathBuf>,
-    /// Fallback-Preset ohne Profil-Datei (`tool-dense`, `business-clean`, `game-diegetic`).
+    /// Fallback preset when no profile file exists (`tool-dense`, `business-clean`, `game-diegetic`).
     #[arg(long, value_name = "PRESET")]
     pub preset: Option<String>,
-    /// Loopback-URL fuer das Headless-Browser-Audit (`http://127.0.0.1:...`).
+    /// Loopback URL for headless browser audit (`http://127.0.0.1:...`).
     #[arg(long, value_name = "URL")]
     pub url: Option<String>,
-    /// Zielordner fuer Routen-Screenshots (`<route>_<viewport>.png`).
+    /// Output directory for route screenshots (`<route>_<viewport>.png`).
     #[arg(long, value_name = "DIR")]
     pub screenshots: Option<PathBuf>,
-    /// Zieldatei fuer die extrahierten sichtbaren UI-Texte (Copy-Review).
+    /// Output file for extracted visible UI copy (copy review).
     #[arg(long, value_name = "FILE")]
     pub copy_dump: Option<PathBuf>,
-    /// Nur statische Stile und UI-Texte pruefen, keinen Headless-Browser starten.
+    /// Check static styles and UI copy only without launching a headless browser.
     #[arg(long)]
     pub no_browser: bool,
-    /// Führt für Flutter (`flutter test --no-pub`) oder WPF (`dotnet test --nologo`) die native Testsuite aus.
+    /// Run the native test suite for Flutter (`flutter test --no-pub`) or WPF (`dotnet test --nologo`).
     #[arg(long)]
     pub native_test: bool,
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor standards`.
+/// Arguments for `kalnor standards`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct StandardsArgs {
-    /// Auszuführender Standards-Unterbefehl.
+    /// Standards subcommand to execute.
     #[command(subcommand)]
     pub befehl: StandardsBefehl,
 }
 
-/// Unterbefehle von `kalnor standards`.
+/// Subcommands for `kalnor standards`.
 #[derive(Debug, Subcommand)]
 pub enum StandardsBefehl {
-    /// Zeigt die effektiven Entwicklungsstandards (Global + Projekt-Override) und die aktive Regel-Vorschau.
+    /// Show effective development standards (global + project override) and active rule preview.
     Show(StandardsShowArgs),
-    /// Erklärt jeden einstellbaren Standard samt Optionen und Beispielen auf Deutsch.
+    /// Explain each configurable standard with options and examples.
     Help(StandardsHelpArgs),
-    /// Prüft Commits, Versionsdateien, Changelog, Branches und ADRs deterministisch gegen aktive Standards.
+    /// Deterministically check commits, version files, changelog, branches, and ADRs against active standards.
     Check(StandardsCheckArgs),
 }
 
-/// Argumente fuer `kalnor standards show`.
+/// Arguments for `kalnor standards show`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct StandardsShowArgs {
-    /// Projektordner fuer optionale `.kalnor/standards.json` (Standard: `.`).
+    /// Project directory for optional `.kalnor/standards.json` (default: `.`).
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub cwd: PathBuf,
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor standards help`.
+/// Arguments for `kalnor standards help`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct StandardsHelpArgs {
-    /// Maschinenlesbare JSON-Ausgabe (vollständiger Hilfekatalog).
+    /// Machine-readable JSON output (full help catalog).
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor standards check`.
+/// Arguments for `kalnor standards check`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OPTIONEN, disable_help_flag = true)]
 pub struct StandardsCheckArgs {
-    /// Wurzelordner des Projekts (Standard: `.`).
+    /// Project root directory (default: `.`).
     #[arg(long, value_name = "DIR", default_value = ".")]
     pub root: PathBuf,
-    /// Zahl der letzten Nicht-Merge-Commits für `commit_style` (Standard: 5).
+    /// Number of recent non-merge commits to check for `commit_style` (default: 5).
     #[arg(long, value_name = "N", default_value_t = 5)]
     pub commits: usize,
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor schedule`.
+/// Arguments for `kalnor schedule`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct ScheduleArgs {
-    /// Auszuführender Zeitplan-Unterbefehl.
+    /// Schedule subcommand to execute.
     #[command(subcommand)]
     pub befehl: ScheduleBefehl,
 }
 
-/// Unterbefehle von `kalnor schedule`.
+/// Subcommands for `kalnor schedule`.
 #[derive(Debug, Subcommand)]
 pub enum ScheduleBefehl {
-    /// Listet alle konfigurierten geplanten Jobs.
+    /// List all configured scheduled jobs.
     #[command(name = "list", disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     List(ScheduleListArgs),
-    /// Legt einen neuen geplanten Job mit harten Sicherheitsgrenzen an.
+    /// Add a new scheduled job with strict safety limits.
     #[command(name = "add", disable_help_flag = true, help_template = HILFE_BLATT)]
     Add(ScheduleAddArgs),
-    /// Entfernt einen geplanten Job anhand seiner ID.
+    /// Remove a scheduled job by ID.
     #[command(name = "remove", disable_help_flag = true, help_template = HILFE_BLATT)]
     Remove(ScheduleRemoveArgs),
-    /// Prüft fällige Jobs (mit Lockfile) und führt sie über `kalnor run` aus.
+    /// Check due jobs (with lockfile) and run them via `kalnor run`.
     #[command(name = "run-due", disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     RunDue(ScheduleRunDueArgs),
-    /// Gibt gehärtete systemd User-Units aus oder installiert sie mit `--install`.
+    /// Print hardened systemd user units or install them with `--install`.
     #[command(
         name = "systemd-unit",
         disable_help_flag = true,
@@ -1868,34 +1868,34 @@ pub enum ScheduleBefehl {
     SystemdUnit(ScheduleSystemdUnitArgs),
 }
 
-/// Argumente fuer `kalnor schedule list`.
+/// Arguments for `kalnor schedule list`.
 #[derive(Debug, Args)]
 pub struct ScheduleListArgs {
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor schedule add`.
+/// Arguments for `kalnor schedule add`.
 #[derive(Debug, Args)]
 pub struct ScheduleAddArgs {
-    /// Eindeutige Job-ID (Slug: Kleinbuchstaben, Ziffern, `-`, `_`; 1..=64 Zeichen).
+    /// Unique job ID (slug: lowercase letters, digits, `-`, `_`; 1..=64 chars).
     #[arg(long, value_name = "SLUG")]
     pub id: String,
 
-    /// Menschenlesbarer Name des Jobs (1..=120 Zeichen).
+    /// Human-readable job name (1..=120 chars).
     #[arg(long, value_name = "NAME")]
     pub name: String,
 
-    /// Absoluter Pfad zum Arbeitsverzeichnis (geschützte Ordner werden abgelehnt).
+    /// Absolute path to working directory (protected folders are rejected).
     #[arg(long, value_name = "DIR")]
     pub cwd: PathBuf,
 
-    /// Ausführungsintervall in Minuten (5..=43200 = 30 Tage).
+    /// Run interval in minutes (5..=43200 = 30 days).
     #[arg(long, value_name = "MINUTES")]
     pub interval: u64,
 
-    /// Zugriffsstufe: none, read (Standard), write oder exec.
+    /// Access level: none, read (default), write, or exec.
     #[arg(
         long = "access",
         hide_possible_values = true,
@@ -1904,187 +1904,239 @@ pub struct ScheduleAddArgs {
     )]
     pub access: Option<String>,
 
-    /// Optionales Backend (z. B. claude, codex, agy, deepseek, kimi, local).
+    /// Optional backend (e.g. claude, codex, agy, deepseek, kimi, local).
     #[arg(long, hide_possible_values = true, value_parser = backend_werte(), value_name = "BACKEND")]
     pub backend: Option<String>,
 
-    /// Optionales Modell (max. 128 Zeichen).
+    /// Optional model (max 128 chars).
     #[arg(long, value_name = "MODEL")]
     pub model: Option<String>,
 
-    /// API-Gegenwert in USD (max. 6 Nachkommastellen, Standard 1.00).
-    /// Prüft vorab die Schätzung und danach gemeldeten Verbrauch.
-    /// Verzögerte Meldungen und laufende Anfragen können das Budget überschreiten.
+    /// API equivalent budget in USD (up to 6 fractional digits, default 1.00).
+    /// Checks the estimate beforehand and reported usage afterward.
+    /// Delayed reports and in-flight requests may exceed the budget.
     #[arg(long = "budget-equiv-usd", value_name = "USD")]
     pub budget_equiv_usd: Option<String>,
 
-    /// Job zunächst deaktiviert anlegen (`enabled: false`).
+    /// Create the job initially disabled (`enabled: false`).
     #[arg(long)]
     pub disabled: bool,
 
-    /// Auftragstext direkt als Option (geheimnisgefiltert).
+    /// Prompt text as a flag (secret-filtered).
     #[arg(long = "prompt", value_name = "TEXT", conflicts_with_all = ["prompt_stdin", "prompt"])]
     pub prompt_opt: Option<String>,
 
-    /// Liest den Auftragstext von stdin statt über `--prompt` oder `--`.
+    /// Read prompt text from stdin instead of `--prompt` or `--`.
     #[arg(long = "prompt-stdin", conflicts_with = "prompt")]
     pub prompt_stdin: bool,
 
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 
-    /// Auftragstext nach `--`.
+    /// Prompt text after `--`.
     #[arg(value_name = "PROMPT", last = true)]
     pub prompt: Vec<String>,
 }
 
-/// Argumente fuer `kalnor schedule remove`.
+/// Arguments for `kalnor schedule remove`.
 #[derive(Debug, Args)]
 pub struct ScheduleRemoveArgs {
-    /// ID des zu entfernenden Jobs.
+    /// ID of the job to remove.
     #[arg(value_name = "ID")]
     pub id: String,
 
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor schedule run-due`.
+/// Arguments for `kalnor schedule run-due`.
 #[derive(Debug, Args)]
 pub struct ScheduleRunDueArgs {
-    /// Listet nur fällige Jobs ohne Start und ohne Zustandsänderung.
+    /// List due jobs only without starting them or modifying state.
     #[arg(long = "dry-run")]
     pub dry_run: bool,
 
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor schedule systemd-unit`.
+/// Arguments for `kalnor schedule systemd-unit`.
 #[derive(Debug, Args)]
 pub struct ScheduleSystemdUnitArgs {
-    /// Schreibt Service- und Timer-Unit nach `$XDG_CONFIG_HOME/systemd/user/` (ohne `systemctl` aufzurufen).
+    /// Write service and timer units to `$XDG_CONFIG_HOME/systemd/user/` (without calling `systemctl`).
     #[arg(long)]
     pub install: bool,
 
-    /// Prüfintervall des systemd-Timers in Minuten (5..=43200, Standard 5).
+    /// systemd timer check interval in minutes (5..=43200, default 5).
     #[arg(long = "timer-minutes", default_value_t = 5, value_name = "MINUTES")]
     pub timer_minutes: u64,
 
-    /// Maschinenlesbare JSON-Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente fuer `kalnor tasks`.
+/// Arguments for `kalnor tasks`.
 #[derive(Debug, Args)]
 #[command(help_template = HILFE_OBEN, disable_help_flag = true)]
 pub struct TasksArgs {
-    /// Projektverzeichnis fuer `.kalnor/tasks/` (Standard: aktuelles Arbeitsverzeichnis).
+    /// Project directory for `.kalnor/tasks/` (default: current working directory).
     #[arg(long, global = true, value_name = "DIR")]
     pub cwd: Option<PathBuf>,
 
-    /// Maschinenlesbare JSON-Ausgabe fuer Agents und Skripte.
+    /// Machine-readable JSON output for agents and scripts.
     #[arg(long, global = true)]
     pub json: bool,
 
-    /// Auszuführender Aufgaben-Unterbefehl.
+    /// Tasks subcommand to execute.
     #[command(subcommand)]
     pub befehl: TasksBefehl,
 }
 
-/// Unterbefehle von `kalnor tasks`.
+/// Subcommands for `kalnor tasks`.
 #[derive(Debug, Subcommand)]
 pub enum TasksBefehl {
-    /// Initialisiert `.kalnor/tasks/` im Arbeitsverzeichnis.
+    /// Initialize `.kalnor/tasks/` in the working directory.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Init,
-    /// Legt einen neuen Task mit merge-konfliktfreier Hash-ID (`at-<6hex>`) an.
+    /// Add a new task with a merge-friendly hash ID (`at-<6hex>`).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Add(TasksAddArgs),
-    /// Listet deterministisch alle `open`-Tasks, deren Abhängigkeiten alle `done` sind.
+    /// Deterministically list all `open` tasks whose dependencies are all `done`.
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     Ready,
-    /// Übernimmt einen offenen Task atomar (Konflikt bei Doppel-Claim -> Exit 1).
+    /// Atomically claim an open task (conflict on double claim -> exit 1).
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Claim(TasksClaimArgs),
-    /// Markiert einen Task als `done`.
+    /// Mark a task as `done`.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Done(TasksDoneArgs),
-    /// Listet Tasks (optional nach Status oder Owner gefiltert).
+    /// List tasks (optionally filtered by status or owner).
     #[command(disable_help_flag = true, help_template = HILFE_OPTIONEN)]
     List(TasksListArgs),
-    /// Zeigt Metadaten und Markdown-Body eines einzelnen Tasks.
+    /// Show metadata and Markdown body of a single task.
     #[command(disable_help_flag = true, help_template = HILFE_BLATT)]
     Show(TasksShowArgs),
 }
 
-/// Argumente fuer `kalnor tasks add`.
+/// Arguments for `kalnor tasks add`.
 #[derive(Debug, Args)]
 pub struct TasksAddArgs {
-    /// Kurzer Task-Titel.
+    /// Short task title.
     #[arg(value_name = "TITLE")]
     pub title: String,
-    /// Optionaler Markdown-Body.
+    /// Optional Markdown body.
     #[arg(long, value_name = "TEXT")]
     pub body: Option<String>,
-    /// Abhängige Task-IDs (`at-<6hex>`, wiederholbar oder kommagetrennt).
+    /// Dependency task IDs (`at-<6hex>`, repeatable or comma-separated).
     #[arg(long = "depends-on", value_name = "ID", value_delimiter = ',')]
     pub depends_on: Vec<String>,
-    /// Priorität 0..=9 (0 = höchste, Standard 2).
+    /// Priority 0..=9 (0 = highest, default 2).
     #[arg(long, value_name = "N")]
     pub priority: Option<u8>,
-    /// Optionaler Owner.
+    /// Optional owner.
     #[arg(long, value_name = "OWNER")]
     pub owner: Option<String>,
-    /// Erlaubte relative Schreibpfade (wiederholbar oder kommagetrennt).
+    /// Allowed relative write paths (repeatable or comma-separated).
     #[arg(long = "write-path", value_name = "PATH", value_delimiter = ',')]
     pub write_path: Vec<String>,
-    /// Anfangsstatus: open (Standard), in_progress, done oder blocked.
+    /// Initial status: open (default), in_progress, done, or blocked.
     #[arg(long, hide_possible_values = true, value_parser = ["open", "in_progress", "done", "blocked"], value_name = "STATUS")]
     pub status: Option<String>,
 }
 
-/// Argumente fuer `kalnor tasks claim`.
+/// Arguments for `kalnor tasks claim`.
 #[derive(Debug, Args)]
 pub struct TasksClaimArgs {
-    /// Task-ID (`at-<6hex>`).
+    /// Task ID (`at-<6hex>`).
     #[arg(value_name = "ID")]
     pub id: String,
-    /// Owner/Agent-Name (Standard: `$USER` oder `agent`).
+    /// Owner/agent name (default: `$USER` or `agent`).
     #[arg(long, value_name = "OWNER")]
     pub owner: Option<String>,
 }
 
-/// Argumente fuer `kalnor tasks done`.
+/// Arguments for `kalnor tasks done`.
 #[derive(Debug, Args)]
 pub struct TasksDoneArgs {
-    /// Task-ID (`at-<6hex>`).
+    /// Task ID (`at-<6hex>`).
     #[arg(value_name = "ID")]
     pub id: String,
-    /// Optionale Abschlussnotiz für den Markdown-Body.
+    /// Optional completion note for the Markdown body.
     #[arg(long, value_name = "TEXT")]
     pub note: Option<String>,
 }
 
-/// Argumente fuer `kalnor tasks list`.
+/// Arguments for `kalnor tasks list`.
 #[derive(Debug, Args)]
 pub struct TasksListArgs {
-    /// Filtert nach Status (`open`, `in_progress`, `done`, `blocked`).
+    /// Filter by status (`open`, `in_progress`, `done`, `blocked`).
     #[arg(long, hide_possible_values = true, value_parser = ["open", "in_progress", "done", "blocked"], value_name = "STATUS")]
     pub status: Option<String>,
-    /// Filtert nach Owner.
+    /// Filter by owner.
     #[arg(long, value_name = "OWNER")]
     pub owner: Option<String>,
 }
 
-/// Argumente fuer `kalnor tasks show`.
+/// Arguments for `kalnor tasks show`.
 #[derive(Debug, Args)]
 pub struct TasksShowArgs {
-    /// Task-ID (`at-<6hex>`).
+    /// Task ID (`at-<6hex>`).
     #[arg(value_name = "ID")]
     pub id: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Cli;
+    use clap::CommandFactory;
+
+    fn pruefe_befehl_rekursiv(cmd: &mut clap::Command, pfad: &str, verboten: &[&str]) {
+        let hilfe = cmd.render_long_help().to_string();
+        assert!(
+            !hilfe
+                .chars()
+                .any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'Ä' | 'Ö' | 'Ü' | 'ß')),
+            "German umlaut in CLI --help for `{pfad}`:\n{hilfe}"
+        );
+        for wort in verboten {
+            assert!(
+                !hilfe.contains(wort),
+                "German word {wort:?} in CLI --help for `{pfad}`:\n{hilfe}"
+            );
+        }
+        for sub in cmd.get_subcommands_mut() {
+            let name = sub.get_name().to_owned();
+            if name == "help" {
+                continue;
+            }
+            let naechster = format!("{pfad} {name}");
+            pruefe_befehl_rekursiv(sub, &naechster, verboten);
+        }
+    }
+
+    #[test]
+    fn alle_cli_hilfen_sind_englisch_ohne_umlaute() {
+        let verboten = [
+            "Verteilt ",
+            "Verlinkt ",
+            "Registriert ",
+            "Konfiguriert ",
+            "Richtet ",
+            "Argumente fuer",
+            "Unterbefehle fuer",
+            "Abweichender Pfad",
+            "Fehlende Ordner",
+            "nicht gefunden",
+            "Optionen:",
+            "Befehle:",
+            "Verwendung:",
+            "Unterbefehle:",
+        ];
+        let mut root = Cli::command();
+        pruefe_befehl_rekursiv(&mut root, "kalnor", &verboten);
+    }
 }

@@ -18,122 +18,122 @@ use crate::einstellungen::passung::KvTyp;
 use crate::fehler::Fehler;
 use crate::lokal::{self, Server};
 
-/// Argumente von `kalnor local start`.
+/// Arguments for `kalnor local start`.
 #[derive(Debug, Args)]
 pub struct LocalStartArgs {
-    /// Name des verwalteten Servers.
+    /// Name of the managed server.
     #[arg(value_name = "NAME")]
     pub name: String,
-    /// Hält einen anderen verwalteten Server auf derselben GPU an.
+    /// Stop another managed server running on the same GPU.
     #[arg(long)]
     pub replace: bool,
 }
 
-/// Argumente von `kalnor local stop`.
+/// Arguments for `kalnor local stop`.
 #[derive(Debug, Args)]
 pub struct LocalStopArgs {
-    /// Name des verwalteten Servers.
+    /// Name of the managed server.
     #[arg(value_name = "NAME")]
     pub name: String,
 }
 
-/// Argumente von `kalnor local status`.
+/// Arguments for `kalnor local status`.
 #[derive(Debug, Args)]
 pub struct LocalStatusArgs {
-    /// Name des verwalteten Servers; ohne Angabe alle.
+    /// Name of the managed server; omit to show all.
     #[arg(value_name = "NAME")]
     pub name: Option<String>,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor local bench`.
+/// Arguments for `kalnor local bench`.
 #[derive(Debug, Args)]
 pub struct LocalBenchArgs {
-    /// Server, kommagetrennt; Standard: Ollama und alle verwalteten Server.
-    #[arg(long, value_name = "NAMEN")]
+    /// Servers, comma-separated; default: Ollama and all managed servers.
+    #[arg(long, value_name = "NAMES")]
     pub servers: Option<String>,
-    /// Modell, z. B. qwen3:8b (bei Ollama der Name, bei verwalteten Servern der passende Eintrag).
+    /// Model, e.g. qwen3:8b (Ollama name or matching managed server entry).
     #[arg(long, value_name = "ID")]
     pub model: String,
-    /// Länge des Prompts in Tokens (ungefähr).
+    /// Approximate prompt length in tokens.
     #[arg(long, value_name = "N", default_value_t = 1000)]
     pub prompt_tokens: u32,
-    /// Zu erzeugende Tokens je Lauf.
+    /// Tokens to generate per run.
     #[arg(long, value_name = "N", default_value_t = 128)]
     pub gen_tokens: u32,
-    /// Anzahl der Läufe je Server.
+    /// Number of runs per server.
     #[arg(long, value_name = "N", default_value_t = 3)]
     pub runs: u32,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Argumente von `kalnor local suggest`.
+/// Arguments for `kalnor local suggest`.
 #[derive(Debug, Args)]
 pub struct LocalSuggestArgs {
-    /// Modell: ollama:NAME:TAG, NAME:TAG oder absoluter Pfad zu einer .gguf-Datei.
+    /// Model: ollama:NAME:TAG, NAME:TAG, or absolute path to a .gguf file.
     #[arg(long, value_name = "ID")]
     pub model: String,
-    /// Cache-Typ für K und V (f16 oder q8_0), beeinflusst den Platzbedarf des Kontexts.
-    #[arg(long, value_name = "TYP", default_value = "q8_0", value_parser = ["f16", "q8_0"])]
+    /// KV cache type (f16 or q8_0); affects context memory usage.
+    #[arg(long, value_name = "TYPE", default_value = "q8_0", value_parser = ["f16", "q8_0"])]
     pub cache_type: String,
-    /// GPU-Index.
+    /// GPU index.
     #[arg(long, value_name = "N", default_value_t = 0)]
     pub gpu: u32,
-    /// Zielkontext in Tokens (256 bis 4194304); ohne Angabe der größte Kontext, der ganz in den VRAM passt.
+    /// Target context in tokens (256 to 4194304); omit for largest context fitting in VRAM.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(256..=4_194_304))]
     pub ctx: Option<u32>,
-    /// Maschinenlesbare Ausgabe.
+    /// Machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
 }
 
-/// Optionen von `local add` fuer einen verwalteten llama.cpp-Server.
+/// Managed llama.cpp server options for `local add`.
 #[derive(Debug, Args, Default)]
 pub struct VerwaltetArgs {
-    /// Verwalteter llama.cpp-Server: ollama:NAME:TAG oder absoluter Pfad zu einer .gguf-Datei.
-    #[arg(long, value_name = "MODELL")]
+    /// Managed llama.cpp server: ollama:NAME:TAG or absolute path to a .gguf file.
+    #[arg(long, value_name = "MODEL")]
     pub model: Option<String>,
-    /// Modellname, den der Server meldet (Standard: der Servername).
+    /// Model name reported by the server (default: server name).
     #[arg(long, value_name = "NAME", requires = "model")]
     pub alias: Option<String>,
-    /// Kontextlänge in Tokens (Standard 32768).
+    /// Context length in tokens (default 32768).
     #[arg(long, value_name = "N", requires = "model")]
     pub ctx: Option<u32>,
-    /// Schichten auf der GPU: Zahl oder auto.
+    /// Layers offloaded to GPU: number or auto.
     #[arg(long, value_name = "N|auto", requires = "model")]
     pub gpu_layers: Option<String>,
-    /// MoE-Experten der ersten N Schichten im RAM (--n-cpu-moe).
+    /// MoE experts for the first N layers kept in RAM (--n-cpu-moe).
     #[arg(long, value_name = "N", requires = "model")]
     pub cpu_moe: Option<u32>,
-    /// Flash Attention: on oder off (Standard on).
+    /// Flash Attention: on or off (default on).
     #[arg(long, value_name = "on|off", value_parser = ["on", "off"], requires = "model")]
     pub flash_attn: Option<String>,
-    /// Cache-Typ für K (z. B. q8_0).
-    #[arg(long, value_name = "TYP", requires = "model")]
+    /// Cache type for K (e.g. q8_0).
+    #[arg(long, value_name = "TYPE", requires = "model")]
     pub cache_type_k: Option<String>,
-    /// Cache-Typ für V (z. B. q8_0).
-    #[arg(long, value_name = "TYP", requires = "model")]
+    /// Cache type for V (e.g. q8_0).
+    #[arg(long, value_name = "TYPE", requires = "model")]
     pub cache_type_v: Option<String>,
-    /// CPU-Threads.
+    /// CPU threads.
     #[arg(long, value_name = "N", requires = "model")]
     pub threads: Option<u32>,
-    /// Entwurfsmodell für spekulatives Decoding (ollama:NAME:TAG oder Pfad).
-    #[arg(long, value_name = "MODELL", requires = "model")]
+    /// Draft model for speculative decoding (ollama:NAME:TAG or path).
+    #[arg(long, value_name = "MODEL", requires = "model")]
     pub draft_model: Option<String>,
-    /// Entwurfstokens je Schritt (Standard 16).
+    /// Draft tokens per step (default 16).
     #[arg(long, value_name = "N", requires = "model")]
     pub draft_max: Option<u32>,
-    /// Minuten ohne Anfrage bis zum Anhalten, 0 = nie (Standard 15).
+    /// Idle minutes before stopping, 0 = never (default 15).
     #[arg(long, value_name = "MIN", requires = "model")]
     pub idle_stop_min: Option<u32>,
-    /// GPU-Index (Standard 0).
+    /// GPU index (default 0).
     #[arg(long, value_name = "N", requires = "model")]
     pub gpu: Option<u32>,
-    /// Zusätzliche llama-server-Option aus der Erlaubtliste (wiederholbar, Wert als eigenes --extra-arg).
+    /// Additional allowlisted llama-server option (repeatable; value as separate --extra-arg).
     #[arg(
         long = "extra-arg",
         value_name = "ARG",
