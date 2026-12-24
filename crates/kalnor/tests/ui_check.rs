@@ -472,6 +472,12 @@ fn grosse_seite_ohne_pipe_deadlock_und_raumnutzung_sowie_fliesstextbreite_geprue
 }
 
 fn starte_web_ui_server() -> (String, Arc<AtomicBool>, thread::JoinHandle<()>) {
+    starte_web_ui_server_mit_inbox(false)
+}
+
+fn starte_web_ui_server_mit_inbox(
+    mit_inbox: bool,
+) -> (String, Arc<AtomicBool>, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let _ = listener.set_nonblocking(true);
@@ -602,6 +608,16 @@ fn starte_web_ui_server() -> (String, Arc<AtomicBool>, thread::JoinHandle<()>) {
                             "application/json",
                             br#"{"folders":[]}"#.to_vec(),
                         ),
+                        "/api/inbox" if mit_inbox => (
+                            "200 OK",
+                            "application/json",
+                            br#"{"count":2,"items":[{"kind":"waiting_input","run_id":"run_00000000000000000000000000000001","title":"Beispiellauf","project":"demo-app","detail":"Select deployment target","updated_at":"2026-12-03T18:01:00Z"},{"kind":"pending_apply","run_id":"run_00000000000000000000000000000001","title":"Beispiellauf Diff","project":"demo-app","detail":"2 files modified","updated_at":"2026-12-03T18:02:00Z"}]}"#.to_vec(),
+                        ),
+                        "/api/runs/run_00000000000000000000000000000001/changes" if mit_inbox => (
+                            "200 OK",
+                            "application/json",
+                            br#"{"state_hash":"h1","entries":[{"path":"src/cache.rs","kind":"modified","type":"file","size":128,"conflict":false,"blocked":false,"ignored":false}]}"#.to_vec(),
+                        ),
                         p if p.starts_with("/api/") => {
                             ("200 OK", "application/json", b"{}".to_vec())
                         }
@@ -726,7 +742,7 @@ fn kalnor_web_ui_mobil_390x844_besteht_live_cdp_audit() {
         return;
     }
 
-    let (base_url, stop, handle) = starte_web_ui_server();
+    let (base_url, stop, handle) = starte_web_ui_server_mit_inbox(true);
     let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -833,7 +849,7 @@ fn kalnor_web_ui_mobil_390x844_besteht_live_cdp_audit() {
                 .find(|p| p.is_file())
         })
         .expect("Chrome binary");
-    let probe_js = r#"
+    let probe_js = r##"
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -887,10 +903,16 @@ try {
     return r.result.value;
   };
 
-  await send("Page.navigate", { url: baseUrl + "/" }, sessionId);
+  await send("Page.navigate", { url: baseUrl + "/#/" }, sessionId);
   await new Promise((r) => setTimeout(r, 900));
 
-  const homeCheck = await evalJs(`(() => {
+  const clickAt = async (x, y) => {
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId);
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId);
+    await new Promise((r) => setTimeout(r, 150));
+  };
+
+  const homeCheck = await evalJs(`(async () => {
     const legacy = document.getElementById("mobil-nav");
     const rail = document.getElementById("rail");
     const rr = rail.getBoundingClientRect();
@@ -906,42 +928,93 @@ try {
     });
     const hiddenIds = ["wissen-knopf", "kosten-knopf"];
     const hiddenStates = hiddenIds.map((id) => ({ id, display: getComputedStyle(document.getElementById(id)).display }));
+    // Unread badge must be populated automatically from /api/inbox (no manual DOM mutation).
     const badge = document.getElementById("mobil-nav-inbox-n");
-    badge.textContent = "3";
-    badge.hidden = false;
     const br = badge.getBoundingClientRect();
     const inboxRect = document.getElementById("mobil-nav-inbox").getBoundingClientRect();
+    // Switch Home (#/) -> Chats -> Home (#/) to confirm #rail-start exits Chats even when hash is unchanged.
     document.getElementById("rail-gespraeche").click();
+    await new Promise((r) => setTimeout(r, 100));
     const fabRect = document.getElementById("fab").getBoundingClientRect();
     const appModeAfterList = document.getElementById("app").dataset.mobil;
+    document.getElementById("rail-start").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const appModeAfterHomeFromList = document.getElementById("app").dataset.mobil;
     document.getElementById("menue-knopf").click();
+    await new Promise((r) => setTimeout(r, 80));
     const mw = getComputedStyle(document.getElementById("menue-wissen")).display;
     const mk = getComputedStyle(document.getElementById("menue-kosten")).display;
     const menueRect = document.getElementById("menue").getBoundingClientRect();
+    // Opening Knowledge via mobile menu must NOT mark Changes (#mobil-nav-diff) as active.
+    document.getElementById("menue-wissen").click();
+    await new Promise((r) => setTimeout(r, 150));
+    const diffActiveOnWissen = document.getElementById("mobil-nav-diff").classList.contains("aktiv");
+    const diffAriaOnWissen = document.getElementById("mobil-nav-diff").ariaPressed;
+    document.getElementById("rail-start").click();
+    await new Promise((r) => setTimeout(r, 120));
     return {
       legacyExists: Boolean(legacy),
       scrollWidth: document.documentElement.scrollWidth,
       rail: { top: rr.top, bottom: rr.bottom, left: rr.left, right: rr.right, height: rr.height },
       btns,
       hiddenStates,
+      badgeText: badge.textContent,
+      badgeHidden: badge.hidden,
       badgeInsideInbox: br.width > 0 && br.height > 0 && br.left >= inboxRect.left - 2 && br.right <= inboxRect.right + 2 && br.top >= inboxRect.top - 2 && br.bottom <= inboxRect.bottom + 2,
+      inboxCenter: { x: inboxRect.x + inboxRect.width / 2, y: inboxRect.y + inboxRect.height / 2 },
       appModeAfterList,
+      appModeAfterHomeFromList,
       fabBottom: fabRect.bottom,
       menueWissenDisplay: mw,
       menueKostenDisplay: mk,
-      menueFits: menueRect.left >= 0 && menueRect.right <= 390.5 && menueRect.bottom <= rr.top + 1
+      menueFits: menueRect.left >= 0 && menueRect.right <= 390.5 && menueRect.bottom <= rr.top + 1,
+      diffActiveOnWissen,
+      diffAriaOnWissen
     };
   })()`);
 
-  await send("Page.navigate", { url: baseUrl + "/#/lauf/run_00000000000000000000000000000001" }, sessionId);
-  await new Promise((r) => setTimeout(r, 700));
+  // Real pointer clicks on #mobil-nav-inbox: open popover -> verify bounds & items -> toggle closed -> reopen & tap pending_apply item.
+  await clickAt(homeCheck.inboxCenter.x, homeCheck.inboxCenter.y);
+  const inboxOpenCheck = await evalJs(`(() => {
+    const m = document.getElementById("braucht-menue");
+    const r = m.getBoundingClientRect();
+    const rr = document.getElementById("rail").getBoundingClientRect();
+    return {
+      open: m.matches(":popover-open"),
+      itemCount: m.querySelectorAll(".inbox-zeile").length,
+      fits: r.left >= 0 && r.right <= 390.5 && r.top >= 0 && r.bottom <= rr.top + 1,
+      scrollWidth: document.documentElement.scrollWidth
+    };
+  })()`);
+  await clickAt(homeCheck.inboxCenter.x, homeCheck.inboxCenter.y);
+  const inboxClosedCheck = await evalJs(`(() => document.getElementById("braucht-menue").matches(":popover-open"))()`);
+  await clickAt(homeCheck.inboxCenter.x, homeCheck.inboxCenter.y);
+  const inboxNavCheck = await evalJs(`(async () => {
+    const item = document.querySelector("#braucht-menue .inbox-art-pending_apply");
+    item.click();
+    await new Promise((r) => setTimeout(r, 250));
+    return {
+      popoverOpen: document.getElementById("braucht-menue").matches(":popover-open"),
+      hash: location.hash,
+      mobilMode: document.getElementById("app").dataset.mobil,
+      diffActive: document.getElementById("mobil-nav-diff").classList.contains("aktiv"),
+      scrollWidth: document.documentElement.scrollWidth
+    };
+  })()`);
+
   const detailCheck = await evalJs(`(async () => {
+    // Tapping Changes again toggles back to Chat (haupt).
     document.getElementById("mobil-nav-diff").click();
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 150));
+    const modeDiffToggleBack = document.getElementById("app").dataset.mobil;
+    const diffActiveAfterToggle = document.getElementById("mobil-nav-diff").classList.contains("aktiv");
+    // Tapping Changes opens Changes again.
+    document.getElementById("mobil-nav-diff").click();
+    await new Promise((r) => setTimeout(r, 150));
     const modeDiff = document.getElementById("app").dataset.mobil;
     const swDiff = document.documentElement.scrollWidth;
     document.getElementById("mobil-nav-status").click();
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 150));
     const modeStatus = document.getElementById("app").dataset.mobil;
     const swStatus = document.documentElement.scrollWidth;
     document.getElementById("einstellungen-knopf").click();
@@ -952,16 +1025,38 @@ try {
     await new Promise((r) => setTimeout(r, 180));
     const homeVisible = !document.getElementById("ansicht-start").hidden;
     const swHome = document.documentElement.scrollWidth;
-    return { modeDiff, swDiff, modeStatus, swStatus, settingsVisible, swSettings, homeVisible, swHome };
+    return {
+      modeDiffToggleBack, diffActiveAfterToggle,
+      modeDiff, swDiff, modeStatus, swStatus,
+      settingsVisible, swSettings, homeVisible, swHome
+    };
   })()`);
 
-  console.log(JSON.stringify({ homeCheck, detailCheck }));
+  // Verify desktop 1440x900 hides mobile-only controls and shows desktop rail controls.
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440, height: 900, deviceScaleFactor: 1, mobile: false
+  }, sessionId);
+  await new Promise((r) => setTimeout(r, 120));
+  const desktopCheck = await evalJs(`(() => {
+    const show = (id) => getComputedStyle(document.getElementById(id)).display;
+    return {
+      inbox: show("mobil-nav-inbox"),
+      diff: show("mobil-nav-diff"),
+      status: show("mobil-nav-status"),
+      menueWissen: show("menue-wissen"),
+      menueKosten: show("menue-kosten"),
+      wissen: show("wissen-knopf"),
+      kosten: show("kosten-knopf")
+    };
+  })()`);
+
+  console.log(JSON.stringify({ homeCheck, inboxOpenCheck, inboxClosedCheck, inboxNavCheck, detailCheck, desktopCheck }));
 } finally {
   ws.close();
   chrome.kill("SIGKILL");
   fs.rmSync(userDataDir, { recursive: true, force: true });
 }
-"#;
+"##;
     let probe_script = test_root.join("mobile_probe.mjs");
     std::fs::write(&probe_script, probe_js).unwrap();
     let probe_out = std::process::Command::new("/usr/bin/node")
@@ -1036,10 +1131,19 @@ try {
         );
     }
     assert_eq!(
+        h["badgeText"], "2",
+        "unread badge not populated from /api/inbox: {h}"
+    );
+    assert_eq!(h["badgeHidden"], false, "unread badge stayed hidden: {h}");
+    assert_eq!(
         h["badgeInsideInbox"], true,
         "unread badge out of inbox bounds: {h}"
     );
     assert_eq!(h["appModeAfterList"], "liste");
+    assert_eq!(
+        h["appModeAfterHomeFromList"], "haupt",
+        "Home button did not exit Chats list when hash was already #/: {h}"
+    );
     assert!(
         h["fabBottom"].as_f64().unwrap() <= rail_top + 0.5,
         "FAB overlaps bottom bar: fabBottom={} railTop={rail_top}",
@@ -1057,8 +1161,46 @@ try {
         h["menueFits"], true,
         "Menu popover overflows on mobile: {h}"
     );
+    assert_eq!(
+        h["diffActiveOnWissen"], false,
+        "Changes button falsely active while Knowledge is open: {h}"
+    );
+    assert_eq!(h["diffAriaOnWissen"], "false");
+
+    let io = &probe["inboxOpenCheck"];
+    assert_eq!(io["open"], true, "Inbox popover did not open: {io}");
+    assert_eq!(io["itemCount"], 2, "Inbox items missing: {io}");
+    assert_eq!(
+        io["fits"], true,
+        "Inbox popover overflows or overlaps rail: {io}"
+    );
+    assert!(io["scrollWidth"].as_f64().unwrap() <= 390.5);
+    assert_eq!(
+        probe["inboxClosedCheck"], false,
+        "Second tap on mobile Inbox button failed to close popover"
+    );
+
+    let inav = &probe["inboxNavCheck"];
+    assert_eq!(
+        inav["popoverOpen"], false,
+        "Inbox popover stayed open after item tap: {inav}"
+    );
+    assert_eq!(
+        inav["mobilMode"], "arbeit",
+        "pending_apply inbox tap did not open Changes: {inav}"
+    );
+    assert_eq!(
+        inav["diffActive"], true,
+        "Changes button not active after pending_apply tap: {inav}"
+    );
+    assert!(inav["scrollWidth"].as_f64().unwrap() <= 390.5);
 
     let d = &probe["detailCheck"];
+    assert_eq!(
+        d["modeDiffToggleBack"], "haupt",
+        "Second tap on Changes did not toggle back to Chat: {d}"
+    );
+    assert_eq!(d["diffActiveAfterToggle"], false);
     assert_eq!(d["modeDiff"], "arbeit");
     assert!(d["swDiff"].as_f64().unwrap() <= 390.5);
     assert_eq!(d["modeStatus"], "details");
@@ -1070,6 +1212,22 @@ try {
     assert!(d["swSettings"].as_f64().unwrap() <= 390.5);
     assert_eq!(d["homeVisible"], true, "Home view did not open: {d}");
     assert!(d["swHome"].as_f64().unwrap() <= 390.5);
+
+    let desk = &probe["desktopCheck"];
+    for k in ["inbox", "diff", "status", "menueWissen", "menueKosten"] {
+        assert_eq!(
+            desk[k], "none",
+            "mobile-only control `{k}` visible on desktop: {desk}"
+        );
+    }
+    assert_ne!(
+        desk["wissen"], "none",
+        "Knowledge button hidden on desktop: {desk}"
+    );
+    assert_ne!(
+        desk["kosten"], "none",
+        "Costs button hidden on desktop: {desk}"
+    );
 }
 
 #[test]

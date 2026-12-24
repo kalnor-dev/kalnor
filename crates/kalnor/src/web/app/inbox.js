@@ -40,11 +40,14 @@ export function inboxTargetTab(kind) {
 
 export function createInboxController(bridge) {
   let latestCount = 0;
+  let prevCount = 0;
   let latestItems = [];
   let inFlight = false;
-  let lastSig = "";
+  let lastSig = null;
 
   function render() {
+    const hadItems = prevCount > 0;
+    prevCount = latestCount;
     const btn = byId("braucht-knopf");
     const countEl = byId("braucht-n");
     const listEl = byId("braucht-liste");
@@ -74,6 +77,10 @@ export function createInboxController(bridge) {
     clear(listEl);
 
     const groups = groupInboxItems(latestItems);
+    if (groups.length === 0) {
+      const empty = el("li", "braucht-leer", tr("inbox.empty", "Nothing waiting for you right now."));
+      listEl.appendChild(empty);
+    }
     groups.forEach((group) => {
       const heading = el("li", "inbox-gruppe-kopf");
       heading.role = "presentation";
@@ -114,7 +121,7 @@ export function createInboxController(bridge) {
       });
     });
 
-    if (latestCount === 0 && menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
+    if (hadItems && latestCount === 0 && menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
       menu.hidePopover();
     }
   }
@@ -144,6 +151,13 @@ export function createInboxController(bridge) {
       refresh();
     });
   }
+  const mobileTrigger = byId("mobil-nav-inbox");
+  if (mobileTrigger) {
+    mobileTrigger.addEventListener("click", () => {
+      refresh();
+    });
+  }
+  render();
 
   return {
     refresh,

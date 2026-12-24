@@ -492,7 +492,13 @@ pub fn datei_handler(
                 return resp;
             }
             if jetzt_ms() >= ablauf_ms {
-                let _ = entscheiden(&daten, &run_id, &eid, "decline", None, "timeout");
+                if matches!(
+                    entscheiden(&daten, &run_id, &eid, "decline", None, "timeout"),
+                    Err(ElicitationFehler::SchonEntschieden)
+                ) && let Some(resp) = antwort_lesen(&daten, &run_id, &eid)
+                {
+                    return resp;
+                }
                 return ElicitationResponse::decline();
             }
             std::thread::sleep(Duration::from_millis(100));

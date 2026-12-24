@@ -191,10 +191,10 @@ fn sammle_arbeitskopie_diff(
     if trimmed.is_empty() {
         None
     } else {
-        Some(kalnor_security::filtern(&kuerzen_zeichen(
-            trimmed,
-            MAX_RUBBER_DUCK_DIFF_CHARS,
-        )))
+        // Filter secrets BEFORE truncating so a secret spanning the truncation boundary
+        // cannot be sliced into an unrecognized partial prefix.
+        let gefiltert = kalnor_security::filtern(trimmed);
+        Some(kuerzen_zeichen(&gefiltert, MAX_RUBBER_DUCK_DIFF_CHARS))
     }
 }
 

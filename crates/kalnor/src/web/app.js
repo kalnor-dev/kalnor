@@ -1808,6 +1808,11 @@ function aktualisiereBraucht() {
   const knopf = $("braucht-knopf");
   knopf.hidden = liste.length === 0;
   $("braucht-n").textContent = String(liste.length);
+  const mobilBadge = $("mobil-nav-inbox-n");
+  if (mobilBadge) {
+    mobilBadge.textContent = String(liste.length);
+    mobilBadge.hidden = liste.length === 0;
+  }
   document.title = fensterTitel(liste.length, Math.max(0, laufendeAnzahl() - liste.length));
   const sig = liste.map((e) => e.id + ":" + eintragTitel(e) + ":" + relativ(e.letzter.started_at)).join("|");
   if ($("braucht-liste").dataset.sig === sig) {
@@ -3160,13 +3165,13 @@ function railAktivAktualisieren() {
   const mobil = layoutMobil();
   const mobilModus = mobil ? $("app").dataset.mobil : "";
   const mobilListe = mobilModus === "liste";
+  const mobilDiffAktiv = mobilModus === "arbeit" && S.ansicht === "detail" && D.reiter === "aenderungen";
   if ($("rail-start")) $("rail-start").classList.toggle("aktiv", S.ansicht === "start" && !S.wissenStart && !S.terminalStart && !mobilListe);
-  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen && mobilModus !== "arbeit" && mobilModus !== "details") || mobilListe);
+  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen && !mobilDiffAktiv && mobilModus !== "details") || mobilListe);
   const mDiff = $("mobil-nav-diff");
   if (mDiff) {
-    const aktiv = mobilModus === "arbeit";
-    mDiff.classList.toggle("aktiv", aktiv);
-    mDiff.ariaPressed = aktiv ? "true" : "false";
+    mDiff.classList.toggle("aktiv", mobilDiffAktiv);
+    mDiff.ariaPressed = mobilDiffAktiv ? "true" : "false";
   }
   const mStatus = $("mobil-nav-status");
   if (mStatus) {
@@ -28930,7 +28935,16 @@ function cockpitInstallieren() {
   ladeRemoteStatus();
 
   // Mobile bottom quick-navigation controls (consolidated inside #rail)
-  const mInbox = $("mobil-nav-inbox");
+  const rStart = $("rail-start");
+  if (rStart) {
+    rStart.addEventListener("click", (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      geheZu("#/");
+    });
+  }
   const mDiff = $("mobil-nav-diff");
   const mStatus = $("mobil-nav-status");
   const mWissen = $("menue-wissen");
@@ -28953,21 +28967,16 @@ function cockpitInstallieren() {
       if ($("kosten-knopf")) $("kosten-knopf").click();
     });
   }
-  if (mInbox) {
-    mInbox.addEventListener("click", () => {
-      const btn = $("braucht-knopf");
-      if (btn && !btn.hidden) {
-        btn.click();
-      } else {
-        geheZu("#/");
-      }
-    });
-  }
   if (mDiff) {
     mDiff.addEventListener("click", () => {
       if (D.id) {
         const appEl = $("app");
         if (layoutMobil() && appEl) {
+          if (appEl.dataset.mobil === "arbeit" && D.reiter === "aenderungen") {
+            appEl.dataset.mobil = "haupt";
+            geheZu(verlaufHash());
+            return;
+          }
           appEl.dataset.mobil = "arbeit";
           layoutAnwenden();
         } else {
@@ -28975,7 +28984,7 @@ function cockpitInstallieren() {
         }
         geheZu(reiterHash("aenderungen"));
       } else {
-        geheZu("#/");
+        toast(tr("mobile.diff_need_run", "Open a conversation first to view changes."));
       }
     });
   }

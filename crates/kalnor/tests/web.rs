@@ -21868,12 +21868,14 @@ fn rubber_duck_enthaelt_gefilterten_arbeitskopie_diff_e2e() {
         "pub fn ttl_seconds() -> u64 { 60 }\n",
     )
     .expect("orig cache.rs");
+    fs::write(cwd.join("src/z_boundary.rs"), "// baseline\n").expect("orig z_boundary.rs");
 
     let run_id = RunId::parse("run_cccccccccccccccccccccccccccccccc").unwrap();
     let ak = arbeitskopie_run_anlegen(&daten, &cwd, &run_id);
     fs::create_dir_all(ak.oben().join("src")).expect("oben src");
     let synthetic_ghp = "ghp_1234567890abcdef1234567890abcdef1234";
     let synthetic_bearer = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9_synthetic_test_token";
+    let boundary_ghp = "ghp_999988887777666655554444333322221111";
     fs::write(
         ak.oben().join("src/cache.rs"),
         format!(
@@ -21883,6 +21885,21 @@ fn rubber_duck_enthaelt_gefilterten_arbeitskopie_diff_e2e() {
         ),
     )
     .expect("modified cache.rs in working copy");
+    // Place a secret straddling the 6,000-char diff truncation boundary to prove
+    // secret redaction runs BEFORE truncation (no partial secret prefix leak).
+    let mut boundary_src = String::new();
+    for idx in 0..38 {
+        boundary_src.push_str(&format!(
+            "pub const PAD_{idx:02}: &str = \"{}\";\n",
+            "x".repeat(120)
+        ));
+    }
+    boundary_src.push_str(&format!(
+        "pub const EDGE_SECRET: &str = \"{} {boundary_ghp}\";\n",
+        "y".repeat(25)
+    ));
+    fs::write(ak.oben().join("src/z_boundary.rs"), boundary_src)
+        .expect("modified z_boundary.rs in working copy");
 
     let fake_bin = fakeclaude_bin();
     let mut server = server_starten(
@@ -21959,6 +21976,10 @@ fn rubber_duck_enthaelt_gefilterten_arbeitskopie_diff_e2e() {
     assert!(
         !raw_prompt.contains(synthetic_bearer),
         "raw Bearer token leaked into reviewer prompt: {raw_prompt}"
+    );
+    assert!(
+        !raw_prompt.contains("ghp_99998888"),
+        "boundary-crossing GitHub token prefix leaked into reviewer prompt: {raw_prompt}"
     );
     assert!(
         raw_prompt.contains("[geschwärzt:"),
@@ -22049,7 +22070,10 @@ fn mcp_elicitation_vollstaendiger_e2e_rundlauf_ueber_web_api() {
         serde_json::json!({
             "ergebnis": ergebnis_pfad,
             "strom": strom,
-            "aufrufe": [{"name": "fakemcp__lesen", "arguments": {"probe": true}}],
+            "aufrufe": [
+                {"name": "fakemcp__lesen", "arguments": {"probe": "accept"}},
+                {"name": "fakemcp__lesen", "arguments": {"probe": "decline"}}
+            ],
             "zusatz": []
         })
         .to_string(),
@@ -22153,7 +22177,43 @@ fn mcp_elicitation_vollstaendiger_e2e_rundlauf_ueber_web_api() {
     assert_eq!(ok_body["elicitation_id"], elc_id);
     assert_eq!(ok_body["action"], "accept");
 
-    // The blocked MCP tool call must now unblock and complete the run cleanly.
+    // Second live MCP tool call triggers a fresh elicitation; submit `decline` via Web API.
+    let deadline2 = Instant::now() + Duration::from_secs(20);
+    let elc2 = loop {
+        let liste = json_antwort(get_cookie(
+            &server,
+            &cookie,
+            &format!("/api/runs/{run_id}/elicitations"),
+        ));
+        if let Some(next) = liste["elicitations"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|it| it["elicitation_id"] != elc_id))
+            .cloned()
+        {
+            break next;
+        }
+        assert!(
+            Instant::now() < deadline2,
+            "timed out waiting for second fakemcp elicitation/create on /api/runs/{run_id}/elicitations"
+        );
+        thread::sleep(Duration::from_millis(50));
+    };
+    let elc2_id = elc2["elicitation_id"]
+        .as_str()
+        .expect("second elicitation_id")
+        .to_owned();
+    let (st_dec, dec_body) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{run_id}/elicitations/{elc2_id}"),
+        serde_json::json!({
+            "action": "decline"
+        }),
+    );
+    assert_eq!(st_dec, 200, "elicitation decline response={dec_body}");
+    assert_eq!(dec_body["action"], "decline");
+
+    // The blocked MCP tool calls must now unblock and complete the run cleanly.
     let endzustand = warte_auf_zustand(
         &server,
         &cookie,
@@ -22191,9 +22251,15 @@ fn mcp_elicitation_vollstaendiger_e2e_rundlauf_ueber_web_api() {
     let tool_res = &erg["ergebnisse"][0];
     assert_eq!(
         tool_res["result"]["content"][0]["text"], "elicited:accept:staging",
-        "unexpected fakemcp result: {tool_res}"
+        "unexpected fakemcp accept result: {tool_res}"
     );
     assert_eq!(tool_res["result"]["isError"], false);
+    let tool_res2 = &erg["ergebnisse"][1];
+    assert_eq!(
+        tool_res2["result"]["content"][0]["text"], "elicited:decline:none",
+        "unexpected fakemcp decline result: {tool_res2}"
+    );
+    assert_eq!(tool_res2["result"]["isError"], false);
 
     // No pending elicitations remain after completion.
     let after = json_antwort(get_cookie(

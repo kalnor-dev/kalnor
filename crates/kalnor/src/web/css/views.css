@@ -276,6 +276,12 @@
   font-size: var(--text-xs);
 }
 
+.braucht-leer {
+  padding: 12px 14px;
+  color: var(--text_3);
+  font-size: var(--text-sm);
+}
+
 .liste-bereich {
   flex: 1;
   min-height: 0;
@@ -397,6 +403,10 @@
 @media (pointer: coarse), (max-width: 719.98px) {
   .d-arbeitsraum-zeile {
     flex-wrap: wrap;
+  }
+
+  .zaehler.nur-desktop {
+    display: none;
   }
 
   .menue.braucht-menue {
