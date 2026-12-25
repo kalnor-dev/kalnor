@@ -27,6 +27,7 @@ pub(super) fn ausfuehren(mut befehl: Command, frist: Duration) -> std::io::Resul
         .env_clear()
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -85,7 +86,14 @@ impl Git {
         befehl
             .arg("-C")
             .arg(&self.wurzel)
-            .args(["-c", "core.fsmonitor=false", "-c", "core.quotepath=off"])
+            .args([
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.quotepath=off",
+            ])
             .args(args);
         ausfuehren(befehl, FRIST)
     }

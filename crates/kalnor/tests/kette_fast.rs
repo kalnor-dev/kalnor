@@ -254,7 +254,7 @@ fn fast_profil_validiert_flags_und_pruefungen() {
     });
     assert_eq!(ohne_checks.status.code(), Some(2), "{}", text(&ohne_checks));
     assert!(
-        String::from_utf8_lossy(&ohne_checks.stderr).contains("Prüfbefehl"),
+        String::from_utf8_lossy(&ohne_checks.stderr).contains("check command"),
         "{}",
         text(&ohne_checks)
     );

@@ -768,13 +768,13 @@ impl Werkzeugsatz {
         };
         // Vor dem Dekodieren: base64 ist rund ein Drittel laenger als die Rohdaten.
         if base64.len() > BILD_MAX_BYTES / 3 * 4 + 8 {
-            return Err("groesser als 5 MiB".to_owned());
+            return Err("larger than 5 MiB".to_owned());
         }
         let Ok(daten) = base64::engine::general_purpose::STANDARD.decode(base64) else {
             return Err("Data is not valid base64".to_owned());
         };
         if daten.len() > BILD_MAX_BYTES {
-            return Err("groesser als 5 MiB".to_owned());
+            return Err("larger than 5 MiB".to_owned());
         }
         if bilder::mime_aus_inhalt(&daten) != Some(mime) {
             return Err("Content does not match media type".to_owned());
