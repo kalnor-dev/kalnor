@@ -16432,12 +16432,13 @@ fn wissen_stufe_c_und_b_reste_ui_und_csp() {
     assert!(wsp.contains("--rand_bedienelement") && wsp.contains("--flaeche"));
 
     // Stufe C + Stufe B-Reste im Client, ohne CSP-Verstoesse
+    assert!(!js.contains("whether A or B is right"));
     for muster in [
         "Mitgeben",
         "Nicht mitgeben",
         "Review",
-        "Check against the current state whether A or B is right.",
-        "Check this note against the current state.",
+        "Review the open conflict in the attached note",
+        "Check the attached note",
         "/api/knowledge/discard-batch",
         "/api/knowledge/later",
         "mitgegeben: ",

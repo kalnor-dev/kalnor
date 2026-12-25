@@ -34,6 +34,8 @@ export function createCockpit(bridge) {
   });
   const seasonal = createSeasonalController({
     getMode: bridge.getSeasonalEffect,
+    onHide: bridge.hideSeasonalEffect,
+    t: bridge.t,
   });
 
   return {

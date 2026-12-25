@@ -373,11 +373,22 @@ pub(super) fn erste_ueberschrift(text: &str) -> Option<String> {
 }
 
 fn hat_widerspruch(text: &str) -> bool {
-    text.lines().any(|z| {
-        z.trim_start()
-            .strip_prefix('>')
-            .is_some_and(|r| r.trim_start().starts_with("KONFLIKT"))
-    })
+    let mut im_codeblock = false;
+    for zeile in text.lines() {
+        let getrimmt = zeile.trim_start();
+        if getrimmt.starts_with("```") || getrimmt.starts_with("~~~") {
+            im_codeblock = !im_codeblock;
+            continue;
+        }
+        if !im_codeblock
+            && getrimmt
+                .strip_prefix('>')
+                .is_some_and(|r| r.trim_start().starts_with("KONFLIKT"))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn notiz_bauen(scope: usize, teile: &[&str], inhalt: Option<Vec<u8>>, heute: &str) -> Notiz {
@@ -926,5 +937,15 @@ mod tests {
         let w = wurzeln_mit(Some(&konfig), &pfade).unwrap();
         assert!(w.lesbar.is_empty());
         assert!(w.schreiben.is_empty());
+    }
+
+    #[test]
+    fn hat_widerspruch_ignoriert_codebloecke() {
+        assert!(!hat_widerspruch(
+            "Beispiel:\n```\n> KONFLIKT (2026-07-31):\n> A sagt X.\n```\n"
+        ));
+        assert!(!hat_widerspruch("~~~\n> KONFLIKT: test\n~~~\n"));
+        assert!(hat_widerspruch("Text\n> KONFLIKT: real conflict\n"));
+        assert!(hat_widerspruch("  > KONFLIKT (2026-12-25): indented\n"));
     }
 }

@@ -123,6 +123,11 @@ const verlaufBreite = (e, platz) =>
   assert.strictEqual(layoutVerteilen(z1920, 1864, 1920, true, vor).liste.modus, "offen");
   // Ohne Arbeitsbereich ebenfalls.
   assert.strictEqual(layoutVerteilen(layoutStandard(1440), 1384, 1440, false, vor).liste.modus, "offen");
+  // Schmale Desktop-Fenster ohne Arbeitsbereich: Liste weicht, damit sie das Eingabefeld nie verdeckt.
+  const zs = layoutStandard(760);
+  zs.zonen.arbeit = false;
+  assert.strictEqual(layoutVerteilen(zs, 760 - RAIL_BREITE, 760, false).liste.modus, "weicht");
+  assert.strictEqual(layoutVerteilen(zs, 760 - RAIL_BREITE, 760, false, vor).liste.modus, "ueber");
   // Breite begrenzt auf den Platz.
   const zb = layoutStandard(720);
   zb.zonen.arbeit = true;
@@ -167,7 +172,7 @@ for (let fenster = 720; fenster <= 2560; fenster += 40) {
             assert.strictEqual(e.arbeit.modus, "ueber");
           }
           if (e.liste.modus === "ueber") {
-            assert.ok(vor && vor.liste || !arbeit, `Liste ueber nur vorgeholt oder ohne Arbeitsbereich: ${info}`);
+            assert.ok(vor && vor.liste, `Liste ueber nur vorgeholt: ${info}`);
           }
           for (const zone of ["liste", "details", "arbeit"]) {
             const max = layoutGriffMax(zone, e, platz, fenster);

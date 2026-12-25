@@ -940,8 +940,8 @@
   "app.s_a8ae1e6c77": " confirmed",
   "app.s_cbed321ded": "Undone: ",
   "app.s_803131a71f": "Changed in the meantime. Nothing was overwritten; reloading the note.",
-  "app.s_851ec3c7f2": "Check against the current state whether A or B is right.",
-  "app.s_189b176139": "Check this note against the current state.",
+  "app.s_851ec3c7f2": "Review the open conflict in the attached note “{title}” ({id}) against the current state, explain which statement is accurate, and propose a concrete resolution.",
+  "app.s_189b176139": "Check the attached note “{title}” ({id}) against the current state and report what is still accurate or needs updating.",
   "app.s_2019ffd29d": "Confirm",
   "app.s_64d3a0c67e": "Change scope",
   "app.s_6e64ba5a70": "Review",
@@ -2190,5 +2190,6 @@
   "html.new_run.max_budget_usd": "Per-run budget in USD (optional)",
   "html.new_run.budget_invalid": "Amount in USD > 0, up to 4 decimals (e.g. 2.50)",
   "composer.extra_fallback": "Backup ",
-  "composer.extra_budget": "Budget $"
+  "composer.extra_budget": "Budget $",
+  "settings.seasonal.hide": "Hide event"
 }

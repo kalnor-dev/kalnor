@@ -1441,6 +1441,49 @@ html[data-seasonal-active="new_year"] .saison-canvas {
   display: none;
 }
 
+.saison-steuerung {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 2px);
+  height: 30px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-end;
+  padding: 0 8px 6px;
+  z-index: 4;
+  pointer-events: auto;
+}
+
+.saison-steuerung[hidden] {
+  display: none;
+}
+
+.saison-verstecken {
+  appearance: none;
+  background: var(--flaeche_erhoeht);
+  color: var(--text_stark);
+  border: 1px solid var(--rand_bedienelement);
+  border-radius: var(--radius-klein, 6px);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  padding: 3px 8px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.saison-steuerung:hover .saison-verstecken,
+.saison-steuerung:focus-within .saison-verstecken {
+  opacity: 1;
+}
+
+.saison-verstecken:hover,
+.saison-verstecken:focus-visible {
+  background: var(--flaeche_aktiv, var(--flaeche_erhoeht));
+  border-color: var(--akzent);
+}
+
 /* ---------- Diff Line Click Selection Bar ---------- */
 .diff-zeilen-leiste {
   display: flex;
