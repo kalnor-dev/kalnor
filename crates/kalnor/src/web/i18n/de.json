@@ -2136,8 +2136,8 @@
   "side_chat.need_conversation_rd": "Bitte zuerst ein Gespräch öffnen, um /rubber-duck zu starten.",
   "side_chat.quote_to_prompt": "In Folgeauftrag übernehmen",
   "side_chat.rd_auto_backend": "Automatisch (unabhängiges Zweitmodell)",
-  "side_chat.rd_btn": "/rubber-duck",
-  "side_chat.rd_btn_title": "Unabhängiges Zweitmodell-Review (/rubber-duck)",
+  "side_chat.rd_btn": "2. Meinung",
+  "side_chat.rd_btn_title": "Unabhängige 2. Meinung von einem anderen Modell (/rubber-duck) — prüft Plan oder Diff auf blinde Flecken und Randfälle",
   "side_chat.rd_empty": "Noch kein unabhängiges Review. Starte /rubber-duck für eine zweite Meinung zu Plan oder Diff.",
   "side_chat.rd_failed": "Unabhängiges Review konnte nicht gestartet werden.",
   "side_chat.rd_focus_placeholder": "Optionaler Review-Fokus (z. B. Sicherheit, Randfälle) …",
@@ -2191,5 +2191,12 @@
   "html.new_run.budget_invalid": "Betrag in USD > 0, höchstens 4 Nachkommastellen, etwa 2,50",
   "composer.extra_fallback": "Ausweichmodell ",
   "composer.extra_budget": "Budget $",
-  "settings.seasonal.hide": "Event ausblenden"
+  "settings.seasonal.hide": "Event ausblenden",
+  "review.ask_ai": "Mit KI prüfen",
+  "review.why_now": "Warum jetzt",
+  "review.of": " von ",
+  "review.all": "alle",
+  "review.all_projects_dative": "allen Projekten",
+  "review.reviewed_summary": " durchgesehen: ",
+  "review.more_prefix": "Weitere "
 }

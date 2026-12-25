@@ -686,11 +686,12 @@
   min-width: 0;
 }
 
-/* Rückgängig-Hinweiszeile: 10 s, bleibt bei Tastaturfokus stehen */
+/* Rückgängig-Hinweiszeile: 10 s, bleibt bei Tastaturfokus stehen; oben zentriert, verdeckt keine Aktionsleisten */
 .hinweis {
   position: absolute;
   left: 50%;
-  bottom: 16px;
+  top: 56px;
+  bottom: auto;
   z-index: var(--z-toast);
   display: flex;
   align-items: center;
