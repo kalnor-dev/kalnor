@@ -15131,17 +15131,32 @@ function wissenSchreibbar() {
 /* ----- Rückgängig ----- */
 
 function wissenMerke(text, commitOderListe, nach) {
-  const key = Array.isArray(commitOderListe) ? commitOderListe.join(",") : commitOderListe;
-  W.undo.push({ key: key, commit: commitOderListe, text: text, nach: nach || null });
+  const gueltig = (Array.isArray(commitOderListe) ? commitOderListe : [commitOderListe]).filter(
+    (c) => typeof c === "string" && c.trim().length > 0
+  );
+  if (!gueltig.length) {
+    toast(text);
+    return;
+  }
+  const wert = Array.isArray(commitOderListe) ? gueltig : gueltig[0];
+  const key = gueltig.join(",");
+  W.undo.push({ key: key, commit: wert, text: text, nach: nach || null });
   while (W.undo.length > WISSEN_UNDO_MAX) {
     W.undo.shift();
   }
-  hinweisZeigen(text, () => wissenRueckgaengig(commitOderListe));
+  hinweisZeigen(text, () => wissenRueckgaengig(wert));
 }
 
 async function wissenRueckgaengig(commitOderListe) {
-  const liste = Array.isArray(commitOderListe) ? commitOderListe.slice().reverse() : [commitOderListe];
-  const key = Array.isArray(commitOderListe) ? commitOderListe.join(",") : commitOderListe;
+  const liste = (Array.isArray(commitOderListe) ? commitOderListe.slice().reverse() : [commitOderListe]).filter(
+    (c) => typeof c === "string" && c.trim().length > 0
+  );
+  if (!liste.length) {
+    return false;
+  }
+  const key = (Array.isArray(commitOderListe) ? commitOderListe : [commitOderListe])
+    .filter((c) => typeof c === "string" && c.trim().length > 0)
+    .join(",");
   const eintrag = W.undo.find((e) => e.key === key);
   try {
     for (let i = 0; i < liste.length; i += 1) {
@@ -15195,17 +15210,18 @@ function wissenFehlerText(fehler) {
   return fehler.message || tr("app.p2_1c47a9734b", "Failed");
 }
 
-function wissenPruefenLassen(n, istWiderspruch) {
+function wissenPruefenLassen(n, istWiderspruch, konfliktHinweis) {
   if (!n || !n.id) {
     return;
   }
   const ziel = aktiverNotizComposer();
   notizHinzufuegen(ziel, n);
   const titel = n.title || n.name || n.id;
+  const zusatz = konfliktHinweis ? " (" + konfliktHinweis + ")" : "";
   const vorlage = istWiderspruch
     ? tr("app.s_851ec3c7f2", "Review the open conflict in the attached note “{title}” ({id}) against the current state, explain which statement is accurate, and propose a concrete resolution.")
     : tr("app.s_189b176139", "Check the attached note “{title}” ({id}) against the current state and report what is still accurate or needs updating.");
-  const text = vorlage.replace("{title}", titel).replace("{id}", n.id);
+  const text = vorlage.replace("{title}", titel).replace("{id}", n.id + zusatz);
   if (ziel === "f") {
     const z = folgeZ();
     z.text = text;
@@ -15457,7 +15473,7 @@ function wissenWidersprucheLeiste(n, index, d, nach, fehlerKnoten) {
     box.append(feld, zeile);
     feld.focus();
   });
-  wissenKnopf(knoepfe, tr("app.s_6e64ba5a70", "Review"), "ghost", () => wissenPruefenLassen(n, true));
+  wissenKnopf(knoepfe, tr("app.s_6e64ba5a70", "Review"), "ghost", () => wissenPruefenLassen(n, true, d.date || ""));
   box.appendChild(knoepfe);
   return box;
 }
@@ -16121,13 +16137,17 @@ async function dsEntscheiden(art) {
     if (art === "bestaetigen") {
       const a = await post("/api/knowledge/confirm", { id: n.id, sha256: n.sha256, review: true });
       DS.zaehl.b += 1;
-      wissenMerke(tr("app.s_ca6c12a7e3", "Confirmed"), a.commit, nachUndo);
+      if (a.unchanged || !a.commit) {
+        toast(tr("app.s_b7bb095f7d", "Already confirmed"));
+      } else {
+        wissenMerke(tr("app.s_ca6c12a7e3", "Confirmed"), a.commit, nachUndo);
+      }
       dsWeiter({ art: tr("app.s_8bfd377d9b", "✓ confirmed"), titel: n.title });
     } else if (art === "verwerfen") {
       const a = await post("/api/knowledge/discard", { id: n.id, sha256: n.sha256, review: true });
       DS.zaehl.v += 1;
       wissenMerke(tr("app.p2_54730c6647", "Discarded"), a.commit, nachUndo);
-      dsWeiter({ art: "verworfen", titel: n.title });
+      dsWeiter({ art: tr("app.p2_54730c6647", "Discarded"), titel: n.title });
     } else {
       const a = await post("/api/knowledge/later", { id: n.id, review: true });
       DS.zaehl.s += 1;
@@ -16183,7 +16203,7 @@ function dsNotizBauen(ziel) {
   const n = DS.notiz;
   const e = dsEintrag();
   const warum = el("p", "ds-warum");
-  warum.appendChild(el("span", "w-feld-name", "Warum jetzt"));
+  warum.appendChild(el("span", "w-feld-name", tr("review.why_now", "Why now")));
   warum.appendChild(textKnoten(" " + (e ? e.why : "")));
   ziel.appendChild(warum);
   const t = el("h3", "w-titel", n.title);
@@ -16215,6 +16235,7 @@ function dsNotizBauen(ziel) {
     wissenBearbeiten(n);
   });
   wissenKnopf(leiste, tr("app.s_a1ec84cf04", "Later"), "", () => dsEntscheiden("spaeter"));
+  wissenKnopf(leiste, tr("review.ask_ai", "Check with AI"), "ghost", () => wissenPruefenLassen(n, Boolean(n.conflict)));
   wissenKnopf(leiste, tr("html.common.discard", "Discard"), "ghost", () => dsEntscheiden("verwerfen"));
   ziel.appendChild(leiste);
 }
@@ -16225,8 +16246,8 @@ function renderDurchsicht() {
   }
   const gesamt = DS.ids.length;
   const umfang = DS.projekt ? DS.projekt : tr("app.p2_b0d606c235", "all projects");
-  $("ds-titel").textContent = "Durchsicht " + umfang;
-  $("ds-zaehler").textContent = gesamt && DS.pos < gesamt ? DS.pos + 1 + " von " + gesamt : "";
+  $("ds-titel").textContent = tr("review.title", "Review") + " " + umfang;
+  $("ds-zaehler").textContent = gesamt && DS.pos < gesamt ? DS.pos + 1 + tr("review.of", " of ") + gesamt : "";
   const portion = DS.daten ? DS.daten.portion : 10;
   const alle = $("ds-alle");
   alle.hidden = !DS.projekt;
@@ -16255,15 +16276,15 @@ function renderDurchsicht() {
     const getan = z.b + z.s + z.v;
     const box = el("div", "ds-ende");
     if (!getan) {
-      box.appendChild(el("p", "", tr("app.s_6310f185cf", "Nothing to review in ") + (DS.projekt ? DS.projekt : "allen Projekten") + "."));
+      box.appendChild(el("p", "", tr("app.s_6310f185cf", "Nothing to review in ") + (DS.projekt ? DS.projekt : tr("review.all_projects_dative", "all projects")) + "."));
     } else {
-      box.appendChild(el("p", "", getan + " durchgesehen: " + z.b + tr("app.s_f17a74d2ba", " confirmed, ") + z.s + tr("app.s_a9efd8f703", " later, ") + z.v + tr("app.p1_5a0b0cf6fd", " discarded.")));
+      box.appendChild(el("p", "", getan + tr("review.reviewed_summary", " reviewed: ") + z.b + tr("app.s_f17a74d2ba", " confirmed, ") + z.s + tr("app.s_a9efd8f703", " later, ") + z.v + tr("app.p1_5a0b0cf6fd", " discarded.")));
     }
     const leiste = el("div", "w-aktionen");
     if (DS.daten.counts.stock + DS.daten.counts.urgent > 0 || getan) {
-      wissenKnopf(leiste, "Weitere " + (DS.daten.portion === 0 ? "alle" : DS.daten.portion), "primaer", dsLaden);
+      wissenKnopf(leiste, tr("review.more_prefix", "Next ") + (DS.daten.portion === 0 ? tr("review.all", "all") : DS.daten.portion), "primaer", dsLaden);
     }
-    wissenKnopf(leiste, "Schluss", "ghost", () => geheZu("#/"));
+    wissenKnopf(leiste, tr("html.common.done", "Done"), "ghost", () => geheZu("#/"));
     box.appendChild(leiste);
     ziel.appendChild(box);
     return;
@@ -16342,7 +16363,7 @@ function renderStartWissen() {
   if (l.stock) {
     teile.push(l.stock + tr("knowledge.banner_stock", " from stock"));
   }
-  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + tr("knowledge.banner_portion", " · Batch ") + dsPortionText(d.portion);
+  $("start-wissen-text").textContent = tr("app.p2_e8596e9d85", "all projects: ") + teile.join(" · ") + tr("knowledge.banner_portion", " · Batch ") + (d.portion === 0 ? tr("review.all", "all") : String(d.portion));
 }
 
 

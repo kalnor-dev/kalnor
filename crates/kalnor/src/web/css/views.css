@@ -2796,10 +2796,6 @@ ul.md-liste li::marker {
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   }
 
-  .toast {
-    bottom: 88px;
-  }
-
   /* Kostentabelle: Zeilen als Karten, kein Querscrollen */
   .k-tabelle,
   .k-tabelle tbody,
@@ -6358,7 +6354,10 @@ a.knopf {
 .ds-leiste {
   position: sticky;
   bottom: 0;
-  padding: 10px 0;
+  z-index: var(--z-sticky);
+  margin-top: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--rand);
   background: var(--bg);
 }
 
@@ -7905,7 +7904,7 @@ label.ein-name { cursor: pointer; }
 .wort-erklaeren {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  bottom: 88px;
   z-index: var(--z-modal);
   max-width: 380px;
   width: calc(100vw - 40px);

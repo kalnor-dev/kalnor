@@ -2136,8 +2136,8 @@
   "side_chat.need_conversation_rd": "Open a conversation first to run /rubber-duck.",
   "side_chat.quote_to_prompt": "Quote into follow-up",
   "side_chat.rd_auto_backend": "Auto (independent 2nd model)",
-  "side_chat.rd_btn": "/rubber-duck",
-  "side_chat.rd_btn_title": "Independent 2nd-model review (/rubber-duck)",
+  "side_chat.rd_btn": "2nd opinion",
+  "side_chat.rd_btn_title": "Independent 2nd opinion from another model (/rubber-duck) — reviews your plan or diff for blind spots and edge cases",
   "side_chat.rd_empty": "No independent reviews yet. Run /rubber-duck to let a second model critique the plan or diff.",
   "side_chat.rd_failed": "Could not start independent review.",
   "side_chat.rd_focus_placeholder": "Optional review focus (e.g. security, edge cases) ...",
@@ -2191,5 +2191,12 @@
   "html.new_run.budget_invalid": "Amount in USD > 0, up to 4 decimals (e.g. 2.50)",
   "composer.extra_fallback": "Backup ",
   "composer.extra_budget": "Budget $",
-  "settings.seasonal.hide": "Hide event"
+  "settings.seasonal.hide": "Hide event",
+  "review.ask_ai": "Check with AI",
+  "review.why_now": "Why now",
+  "review.of": " of ",
+  "review.all": "all",
+  "review.all_projects_dative": "all projects",
+  "review.reviewed_summary": " reviewed: ",
+  "review.more_prefix": "Next "
 }
