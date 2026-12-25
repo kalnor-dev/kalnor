@@ -7679,7 +7679,7 @@ fn browser_chip_hat_chip_bestaetigung_reiter_und_keine_zweite_mcp_logik() {
     );
     assert!(js.contains("function werkzeugBody(body) {"));
     // Sperren und Vorgabe
-    assert!(js.contains("access: N.allgemein ? \"none\" : N.access"));
+    assert!(js.contains("access: N.access"));
     assert!(js.contains("browserBestaetigungNoetig(browserEffektiv(), C.browserOk)"));
     assert!(js.contains("/* \"mit deinen Anmeldungen\" gilt nur für diesen Auftrag */"));
     // Verlauf: lesbare Zeile statt Werkzeugname, Reiter in der Adresse
@@ -12446,23 +12446,33 @@ fn start_ohne_cwd_mit_none_legt_gespraechsordner_an() {
 }
 
 #[test]
-fn start_ohne_cwd_ohne_none_ergibt_400_und_legt_nichts_an() {
+fn start_ohne_cwd_mit_standard_none_und_expliziten_stufen_erlaubt() {
     let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
     let argumente = home.join("allgemein-argumente.txt");
     let (mut server, _skript) = allgemein_server(&daten, &home, &argumente, &[]);
     let cookie = anmelden(&server);
-    for stufe in [Some("read"), Some("write"), Some("exec"), None] {
-        let mut koerper = serde_json::json!({"backend":"claude","prompt":"hallo"});
-        if let Some(stufe) = stufe {
-            koerper["access"] = serde_json::json!(stufe);
-        }
-        let mut antwort = post_json(&server, &cookie, "/api/runs", koerper);
-        assert_eq!(antwort.status().as_u16(), 400, "{stufe:?}");
-        let text = antwort.body_mut().read_to_string().expect("Koerper");
-        assert!(text.contains("cwd"), "{text}");
+    // Ohne access gilt sicherer Standard "none".
+    let antwort = post_json(
+        &server,
+        &cookie,
+        "/api/runs",
+        serde_json::json!({"backend":"claude","prompt":"hallo"}),
+    );
+    assert_eq!(antwort.status().as_u16(), 202);
+    let zeilen = argumente_zeilen(&argumente);
+    assert!(zeilen_enthalten_paar(&zeilen, "--access", "none"));
+    // Explizite hoehere Stufen sind im isolierten Gespraechsordner zulaessig.
+    for stufe in ["read", "write", "exec"] {
+        let antwort = post_json(
+            &server,
+            &cookie,
+            "/api/runs",
+            serde_json::json!({"backend":"claude","prompt":"hallo","access":stufe}),
+        );
+        assert_eq!(antwort.status().as_u16(), 202, "{stufe}");
+        let zeilen = argumente_zeilen(&argumente);
+        assert!(zeilen_enthalten_paar(&zeilen, "--access", stufe));
     }
-    assert!(!home.join("Kalnor").exists());
-    assert!(!argumente.exists());
     server.stoppen();
 }
 
@@ -12515,23 +12525,22 @@ fn allgemein_folgeauftrag_nutzt_denselben_ordner_und_bleibt_bei_none() {
     assert!(zuletzt.as_array().expect("Liste").is_empty(), "{zuletzt}");
 
     let folge = format!("/api/runs/{}/follow-up", run_id.as_str());
-    let mut antwort = post_json(
-        &server,
-        &cookie,
-        &folge,
-        serde_json::json!({"prompt":"zweiter","access":"read"}),
-    );
-    assert_eq!(antwort.status().as_u16(), 400);
-    let text = antwort.body_mut().read_to_string().expect("Koerper");
-    assert!(text.contains("no access"), "{text}");
-    for stufe in ["write", "exec"] {
+    // Explizite Stufen sind im isolierten Gespraechsordner erlaubt.
+    for stufe in ["read", "write", "exec"] {
         let antwort = post_json(
             &server,
             &cookie,
             &folge,
             serde_json::json!({"prompt":"zweiter","access":stufe}),
         );
-        assert_eq!(antwort.status().as_u16(), 400);
+        assert_eq!(antwort.status().as_u16(), 202, "{stufe}");
+        let zeilen = argumente_zeilen(&argumente);
+        assert!(zeilen_enthalten_paar(&zeilen, "--access", stufe));
+        assert!(zeilen_enthalten_paar(
+            &zeilen,
+            "--cwd",
+            &ordner.to_string_lossy()
+        ));
     }
 
     // ohne Angabe gilt none (nicht read)
@@ -16115,9 +16124,10 @@ fn gui_usability_paket_a_regressionen() {
     assert!(css.contains(".ein-reiter[aria-selected=\"true\"]"));
     assert!(css.contains(".segment-knopf[aria-selected=\"true\"]"));
 
-    // 4. Gesperrter Zugriffs-Chip gedaempft und mit Erklaerung
+    // 4. Zugriffs-Chip bleibt in jedem Workspace waehlbar (auto_knowledge verfuegbar)
     assert!(css.contains(".cchip-zugriff:disabled"));
-    assert!(js.contains("locked without a project"));
+    assert!(!js.contains("locked without a project"));
+    assert!(js.contains("auto_knowledge"));
 
     // 5. Modell-Popover mit hoeherem max-height und scrollIntoView
     assert!(css.contains("max-height: min(70dvh, 540px);"));

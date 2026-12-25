@@ -8744,7 +8744,8 @@ function zeigeKopfKette() {
   const pfadAnzeige = !unbekannt(ordner) ? ordner : "";
   if (allgemeinRaum) {
     $("d-arbeitsraum-name").textContent = ALLGEMEIN_NAME + " (Allgemein)";
-    $("d-arbeitsraum-pfad").textContent = tr("app.p1_70b6beeb11", "no file access");
+    const acc = D.letzter && D.letzter.access ? D.letzter.access : "none";
+    $("d-arbeitsraum-pfad").textContent = acc === "none" ? tr("app.p1_70b6beeb11", "no file access") : tr("ui.general_folder_hint", "isolated conversation folder");
     $("d-arbeitsraum-pfad").title = "";
     $("d-arbeitsraum-zeile").classList.remove("hat-offene");
     $("d-arbeitsraum-status").hidden = true;
@@ -9153,15 +9154,15 @@ function folgeEffektiv(r, z) {
 function folgeStufen(r) {
   const eff = folgeEffektiv(r, folgeZ());
   const b = eff.backendObj;
-  let alle = b ? stufenAlle(b) : [];
-  if (listenLauf(r.id).general === true) {
-    /* Gespräch ohne Projekt: Zugriff bleibt "Kein Zugriff" */
-    alle = alle.filter((x) => x.stufe === "none");
-  }
+  const alle = b ? stufenAlle(b) : [];
+  const istAllgemein = listenLauf(r.id).general === true;
+  const standard = istAllgemein && alle.some((x) => x.stufe === "none")
+    ? "none"
+    : (b && b.access && alle.some((x) => x.stufe === b.access.default) ? b.access.default : alle.length ? alle[0].stufe : "");
   return {
     levels: alle.filter((x) => !x.reason).map((x) => x.stufe),
     alle: alle,
-    default: b && b.access && alle.some((x) => x.stufe === b.access.default) ? b.access.default : alle.length ? alle[0].stufe : "",
+    default: standard,
     b: b
   };
 }
@@ -10247,7 +10248,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   $("folge-senden").disabled = true;
   $("folge-unterbrechen").disabled = true;
   const zeit = speicherLesen().zeit;
-  const body = { prompt: prompt, timeout_s: ZEIT_TEXTE[zeit] ? zeit : 1800 };
+  const body = { prompt: prompt, timeout_s: ZEIT_TEXTE[zeit] ? zeit : 1800, auto_knowledge: Boolean(N.autoKnowledge) };
   if (unterbrechen) {
     body.interrupt = true;
   } else if (einreihen) {
@@ -18788,6 +18789,7 @@ const N = {
   allgemein: false,
   worktree: true,
   localOnly: false,
+  autoKnowledge: true,
   laedt: false,
   sendet: false,
   vorgabe: null,
@@ -20230,9 +20232,6 @@ function renderNeuZugriff() {
   const gemerkt = N.access;
   const standard = b.access.default && stufen.indexOf(b.access.default) !== -1 ? b.access.default : stufen[0];
   N.access = stufen.indexOf(gemerkt) !== -1 ? gemerkt : standard;
-  if (N.allgemein && stufen.indexOf("none") !== -1) {
-    N.access = "none";
-  }
 
   if (alle.length === 1) {
     const t = zugriffText(stufen[0], b);
@@ -20252,7 +20251,7 @@ function renderNeuZugriff() {
       radio.name = "zugriff";
       radio.value = stufe;
       radio.checked = stufe === N.access;
-      const festNone = N.allgemein && stufe !== "none";
+      const festNone = false;
       radio.disabled = Boolean(eintrag.reason) || festNone;
       if (eintrag.reason || festNone) {
         teil.classList.add("gesperrt");
@@ -20304,12 +20303,13 @@ function aktualisiereOrdnerAnzeige() {
 const ALLGEMEIN_NAME = "Allgemein";
 const ALLGEMEIN_GRUND = tr("app.s_5e41c15000", "Conversations without a project have no file access.");
 
-/* Gespräch ohne Projekt: kein Arbeitsordner, Zugriff fest "Kein Zugriff"; der Server legt den Ordner an */
+/* Gespräch ohne Projekt: kein Arbeitsordner, Standard-Zugriff "Kein Zugriff" (jederzeit anpassbar) */
 function waehleAllgemein() {
   N.allgemein = true;
   ladeRecherche();
   N.cwd = "";
   N.cwdAnzeige = ALLGEMEIN_NAME;
+  N.access = "none";
   aktualisiereOrdnerAnzeige();
   renderNeuZugriff();
   renderNeuWerkzeuge();
@@ -20317,16 +20317,21 @@ function waehleAllgemein() {
   pruefeNeu();
 }
 
-/* Allgemein geht nur, wenn das Backend die Stufe "none" anbietet */
+/* Allgemein erlaubt alle Stufen des Backends (Standard bleibt "none") */
 function allgemeinOhneNone() {
-  return N.allgemein && Boolean(N.backend) && stufenVon(N.backend).indexOf("none") === -1;
+  return false;
 }
 
 function waehleOrdner(pfad, anzeige) {
-  if (N.allgemein) {
-    /* zurück zu einem Projekt: Stufe wieder aus dem Standard des Backends */
+  const warAllgemein = N.allgemein;
+  if (warAllgemein) {
     N.allgemein = false;
-    N.access = "";
+  }
+  if (warAllgemein || N.access === "none" || !N.access) {
+    const projekt = (typeof V !== "undefined" && Array.isArray(V.projekte))
+      ? V.projekte.find((p) => p && p.folder === pfad)
+      : null;
+    N.access = (projekt && projekt.default_access) ? projekt.default_access : "read";
     renderNeuZugriff();
     renderNeuWerkzeuge();
   }
@@ -20474,18 +20479,17 @@ function neuBody(prompt) {
     prompt: prompt,
     timeout_s: parseInt($("neu-zeit").value, 10) || 1800
   };
-  /* Allgemein: ohne cwd, Zugriff fest none (der Server legt den Gesprächsordner an) */
+  /* Allgemein: ohne cwd, Standard none (explizit anpassbar) */
   if (!N.allgemein) {
     body.cwd = N.cwd;
   }
   if (N.model) {
     body.model = N.model;
   }
-  if (N.allgemein) {
-    body.access = "none";
-  } else if (N.access) {
+  if (N.access) {
     body.access = N.access;
   }
+  body.auto_knowledge = Boolean(N.autoKnowledge);
   if (!$("neu-reasoning-box").hidden && $("neu-reasoning").value) {
     body.effort = $("neu-reasoning").value;
   }
@@ -20711,7 +20715,7 @@ function composerBlock(prompt) {
   if (anhang) {
     return { feld: "anhang", text: anhang };
   }
-  if (hatBildAnhang("c") && N.backend && N.backend.backend === "agy" && (N.allgemein || N.access === "none")) {
+  if (hatBildAnhang("c") && N.backend && N.backend.backend === "agy" && N.access === "none") {
     return { feld: "anhang", text: tr("app.s_0b4490b2e7", "Image attachments with agy require at least Read access.") };
   }
   if (hatBildAnhang("c") && !modellVisionOk(N.backend, N.model)) {
@@ -20727,7 +20731,7 @@ function composerBlock(prompt) {
 function browserZustand() {
   return browserOptionen({
     hatWerkzeuge: Boolean(N.backend) && hatWerkzeuge(N.backend.backend),
-    access: N.allgemein ? "none" : N.access,
+    access: N.access,
     katalog: N.katalog,
     katalogFehler: N.katalogFehler,
     extern: Boolean(N.backend) && N.backend.class === "external",
@@ -20943,8 +20947,8 @@ function composerAktualisieren() {
   const stufe = N.access;
   const z = stufe && N.backend ? zugriffText(stufe, N.backend) : null;
   $("c-zugriff-text").textContent = z ? z.kurz : tr("html.common.access", "Access");
-  /* Allgemein: Zugriff fest, der Chip zeigt nur das Wort */
-  $("c-zugriff").disabled = !z || N.allgemein;
+  /* Allgemein und Projekte: Zugriff jederzeit anpassbar */
+  $("c-zugriff").disabled = !z;
   const voll = stufe === "exec";
   $("c-zugriff").classList.toggle("voll", voll);
   $("c-zugriff-ikone").hidden = false;
@@ -20970,9 +20974,7 @@ function composerAktualisieren() {
   }
   $("c-zugriff").title = !z
     ? tr("html.common.access", "Access")
-    : N.allgemein
-      ? tr("app.p2_88506a873d", "Access: ") + z.name + tr("app.s_9c2ead1b95", " (locked without a project)")
-      : tr("app.p2_88506a873d", "Access: ") + z.name;
+    : tr("app.p2_88506a873d", "Access: ") + z.name;
   const wtChip = $("c-worktree");
   if (wtChip) {
     const zeigeWt = worktreeMoeglich();
@@ -21019,7 +21021,7 @@ function composerAktualisieren() {
     }
   }
   $("c-mehr-text").textContent = extras.length ? "Weitere Optionen · " + extras.join(", ") : "Weitere Optionen";
-  const agyOhneLesen = hatBildAnhang("c") && istAgy && (N.allgemein || N.access === "none");
+  const agyOhneLesen = hatBildAnhang("c") && istAgy && N.access === "none";
   const visionFehler = agyOhneLesen
     ? tr("app.s_0b4490b2e7", "Image attachments with agy require at least Read access.")
     : hatBildAnhang("c") && !modellVisionOk(N.backend, N.model)
@@ -21387,9 +21389,9 @@ function composerFuelle(name) {
       const t = zugriffText(eintrag.stufe, N.backend);
       composerOption(g, {
         titel: t.name,
-        text: eintrag.reason ? tr("app.s_f1ef8ad0d9", "Unavailable: ") + eintrag.reason : N.allgemein && eintrag.stufe !== "none" ? tr("app.s_f1ef8ad0d9", "Unavailable: ") + ALLGEMEIN_GRUND : t.text,
+        text: eintrag.reason ? tr("app.s_f1ef8ad0d9", "Unavailable: ") + eintrag.reason : t.text,
         gewaehlt: eintrag.stufe === N.access,
-        gesperrt: Boolean(eintrag.reason) || (N.allgemein && eintrag.stufe !== "none"),
+        gesperrt: Boolean(eintrag.reason),
         warn: eintrag.stufe === "exec",
         beiWahl: () => {
           N.access = eintrag.stufe;
@@ -21402,6 +21404,16 @@ function composerFuelle(name) {
       });
     });
     const gx = composerGruppe(pop, tr("composer.safety_extras_group", "Safety & extra tools"));
+    composerOption(gx, {
+      titel: tr("composer.auto_knowledge_title", "Auto-search knowledge base"),
+      text: tr("composer.auto_knowledge_desc", "Automatically includes matching notes from your knowledge base"),
+      gewaehlt: Boolean(N.autoKnowledge),
+      beiWahl: () => {
+        N.autoKnowledge = !N.autoKnowledge;
+        composerAktualisieren();
+        composerFuelle("zugriff");
+      }
+    });
     if (worktreeMoeglich()) {
       composerOption(gx, {
         titel: tr("composer.safe_copy_title", "Safe copy (separate branch)"),
@@ -21857,6 +21869,16 @@ function folgePopFuelle(name) {
           folgePopZu(true);
         }
       });
+    });
+    const gx = composerGruppe(pop, tr("composer.safety_extras_group", "Safety & extra tools"));
+    composerOption(gx, {
+      titel: tr("composer.auto_knowledge_title", "Auto-search knowledge base"),
+      text: tr("composer.auto_knowledge_desc", "Automatically includes matching notes from your knowledge base"),
+      gewaehlt: Boolean(N.autoKnowledge),
+      beiWahl: () => {
+        N.autoKnowledge = !N.autoKnowledge;
+        folgePopFuelle("zugriff");
+      }
     });
   }
 }

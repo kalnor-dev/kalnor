@@ -37,40 +37,21 @@ async fn start_lauf_cwd_aufloesen(
         .cwd
         .clone()
         .or_else(|| projekt_kontext.as_ref().and_then(|p| p.folder.clone()));
-    // Ohne cwd: Gespraech ohne Projekt, nur mit Zugriff none. Der Ordner wird erst
-    // angelegt, wenn alles andere geprueft ist.
+    // Ohne cwd: Gespraech ohne Projekt (Standard-Zugriff `none`, bei expliziter Wahl auch
+    // `read`/`write`/`exec` im isolierten Gespraechsordner unter `~/Kalnor/Allgemein/`).
     match cwd_roh.as_deref() {
-        None => {
-            let zugriff_eff = formular.zugriff.as_deref().or_else(|| {
-                projekt_kontext
-                    .as_ref()
-                    .and_then(|p| p.default_access.as_deref())
-            });
-            if zugriff_eff != Some("none") {
-                audit_abgewiesen(
-                    zustand,
-                    StatusCode::BAD_REQUEST,
-                    "cwd is required unless access is none",
-                    pfad,
-                );
-                return Err(json_fehler(
-                    StatusCode::BAD_REQUEST,
-                    "Invalid input: cwd missing; without a workspace folder (General) only access none is allowed",
-                ));
+        None => match allgemein::wurzel(home, &zustand.daten) {
+            Ok(wurzel) => Ok((PathBuf::new(), Some(wurzel))),
+            Err(grund) => {
+                audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
+                let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
+                    MELDUNG_ALLGEMEIN_GESCHUETZT
+                } else {
+                    MELDUNG_ALLGEMEIN_UNGUELTIG
+                };
+                Err(json_fehler(StatusCode::BAD_REQUEST, meldung))
             }
-            match allgemein::wurzel(home, &zustand.daten) {
-                Ok(wurzel) => Ok((PathBuf::new(), Some(wurzel))),
-                Err(grund) => {
-                    audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
-                    let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
-                        MELDUNG_ALLGEMEIN_GESCHUETZT
-                    } else {
-                        MELDUNG_ALLGEMEIN_UNGUELTIG
-                    };
-                    Err(json_fehler(StatusCode::BAD_REQUEST, meldung))
-                }
-            }
-        }
+        },
         Some(wert) => match pruefe_cwd(wert, home, &zustand.daten) {
             Ok(cwd) => {
                 if projekt_kontext.is_none() {
@@ -341,6 +322,42 @@ async fn start_lauf_optionen_pruefen(
     })
 }
 
+#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+fn start_lauf_recherche_pruefen(
+    zustand: &AppState,
+    pfad: &str,
+    formular: &StartFormular,
+    backend: Backend,
+    zugriff: &str,
+    ist_allgemein: bool,
+    werkzeug_wahl: &werkzeuge::WerkzeugWahl,
+) -> Result<(), Response> {
+    if zugriff != "none" {
+        audit_abgewiesen(
+            zustand,
+            StatusCode::BAD_REQUEST,
+            "research_browser requires access none",
+            pfad,
+        );
+        return Err(json_fehler(
+            StatusCode::BAD_REQUEST,
+            "Invalid input: research_browser requires access none",
+        ));
+    }
+    if let Err((status, grund, meldung)) = recherche_start_pruefen(
+        ist_allgemein,
+        backend,
+        !werkzeug_wahl.ist_leer(),
+        !formular.attachments.is_empty()
+            || !formular.notes.is_empty()
+            || !formular.withheld_notes.is_empty(),
+    ) {
+        audit_abgewiesen(zustand, status, grund, pfad);
+        return Err(json_fehler(status, meldung));
+    }
+    Ok(())
+}
+
 #[allow(clippy::result_large_err)]
 async fn start_lauf_werkzeuge_pruefen(
     zustand: &AppState,
@@ -409,17 +426,15 @@ async fn start_lauf_werkzeuge_pruefen(
         ));
     }
     if formular.research_browser {
-        if let Err((status, grund, meldung)) = recherche_start_pruefen(
-            ist_allgemein,
+        start_lauf_recherche_pruefen(
+            zustand,
+            pfad,
+            formular,
             backend,
-            !werkzeug_wahl.ist_leer(),
-            !formular.attachments.is_empty()
-                || !formular.notes.is_empty()
-                || !formular.withheld_notes.is_empty(),
-        ) {
-            audit_abgewiesen(zustand, status, grund, pfad);
-            return Err(json_fehler(status, meldung));
-        }
+            zugriff,
+            ist_allgemein,
+            &werkzeug_wahl,
+        )?;
         werkzeug_wahl.recherche = true;
     }
     if zugriff == "none" && !werkzeug_wahl.recherche && !werkzeug_wahl.ist_leer() {
@@ -507,6 +522,7 @@ fn start_lauf_modell_und_zugriff(
     formular: &mut StartFormular,
     explizites_backend: Option<Backend>,
     projekt_kontext: Option<&verwaltung::Projekt>,
+    ist_allgemein: bool,
 ) -> Result<(Backend, &'static str, String), Response> {
     let backend = match explizites_backend {
         Some(backend) => backend,
@@ -565,7 +581,7 @@ fn start_lauf_modell_und_zugriff(
         .zugriff
         .as_deref()
         .or_else(|| projekt_kontext.and_then(|p| p.default_access.as_deref()))
-        .unwrap_or("read")
+        .unwrap_or(if ist_allgemein { "none" } else { "read" })
         .to_owned();
     if !modelle::zugriff_erlaubt(backend, &zugriff) {
         audit_abgewiesen(
@@ -662,6 +678,7 @@ async fn start_lauf_prompt_abschliessen(
     ref_conversations: Vec<String>,
     backend: Backend,
     klasse: &'static str,
+    auto_knowledge: bool,
 ) -> Result<(String, bool), Response> {
     let mut hat_refs = false;
     if !ref_conversations.is_empty() {
@@ -708,6 +725,7 @@ async fn start_lauf_prompt_abschliessen(
         backend,
         klasse,
         gesamt_zeichen,
+        auto_knowledge,
     )
     .await?;
     Ok((prompt, hat_notizen || hat_projekt_kontext || hat_refs))
@@ -791,6 +809,7 @@ async fn start_lauf_plan_bauen(
         &mut formular,
         explizites_backend,
         projekt_kontext.as_ref(),
+        allgemein_wurzel.is_some(),
     )?;
     let (verfuegbare_modelle, modell_zum_pruefen) =
         start_lauf_modell_liste_pruefen(zustand, pfad, backend, formular.modell.as_deref()).await?;
@@ -831,6 +850,7 @@ async fn start_lauf_plan_bauen(
         formular.ref_conversations,
         backend,
         klasse,
+        formular.auto_knowledge && !werkzeug_wahl.recherche,
     )
     .await?;
     let (cwd, ist_allgemein) = finalize_start_cwd(zustand, pfad, cwd, allgemein_wurzel, &home)?;
@@ -993,6 +1013,7 @@ async fn folge_einreihen(
         formular.notes.clone(),
         formular.withheld_notes.clone(),
         formular.ref_conversations.clone(),
+        formular.auto_knowledge,
         pfad,
     )
     .await
@@ -1421,6 +1442,7 @@ pub(super) async fn fork_lauf(
         formular.notes,
         formular.withheld_notes,
         formular.ref_conversations,
+        formular.auto_knowledge,
         &pfad,
     )
     .await
@@ -1570,6 +1592,7 @@ pub(super) async fn folge_vorbereiten_mit_option(
         formular.notes.clone(),
         formular.withheld_notes.clone(),
         formular.ref_conversations.clone(),
+        formular.auto_knowledge,
         pfad,
     )
     .await?;
@@ -1681,6 +1704,7 @@ async fn lauf_vor_folge_stoppen(
         formular.notes.clone(),
         formular.withheld_notes.clone(),
         formular.ref_conversations.clone(),
+        formular.auto_knowledge,
         pfad,
     )
     .await?;
@@ -1794,6 +1818,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
     notizen_ids: Vec<String>,
     zurueck_ids: Vec<String>,
     ref_conversations: Vec<String>,
+    auto_knowledge: bool,
     pfad: &str,
 ) -> Result<(), Response> {
     let vision_ok = if anhaenge_ids.is_empty() {
@@ -1863,6 +1888,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
         plan.backend,
         plan.klasse,
         gesamt_zeichen,
+        auto_knowledge && !plan.werkzeuge.recherche && !ist_compact_auftrag(&plan.prompt),
     )
     .await?;
     plan.prompt_stdin =
@@ -2698,24 +2724,12 @@ fn folge_zugriff_pruefen<'a>(
     ziel_backend: Backend,
     pfad: &str,
 ) -> Result<&'a str, Response> {
-    // Gespraeche ohne Projekt bleiben bei none (Standard des Folgeauftrags dort).
+    // Gespraeche ohne Projekt haben Standard `none`, erlauben aber explizite Wahl (`read`/`write`/`exec`).
     let zugriff =
         formular
             .zugriff
             .as_deref()
             .unwrap_or(if vorgabe.allgemein { "none" } else { "read" });
-    if vorgabe.allgemein && zugriff != "none" {
-        audit_abgewiesen(
-            zustand,
-            StatusCode::BAD_REQUEST,
-            "access above none for conversation without project",
-            pfad,
-        );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: access - a general conversation without a project stays at no access. Start a new run with a working directory for file access.",
-        ));
-    }
     if !modelle::zugriff_erlaubt(ziel_backend, zugriff) {
         audit_abgewiesen(
             zustand,

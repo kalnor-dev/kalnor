@@ -199,15 +199,39 @@ pub(super) async fn notizen_fuer_auftrag(
     backend: Backend,
     klasse: &'static str,
     bestehende_zeichen: usize,
+    auto_knowledge: bool,
 ) -> Result<(String, bool), Response> {
-    if notes.is_empty() && withheld_notes.is_empty() {
+    let mut auto_ids = Vec::new();
+    if auto_knowledge && notes.len() < 10 {
+        let prompt_suche = prompt.clone();
+        let mut ausschl = notes.clone();
+        ausschl.extend(withheld_notes.iter().cloned());
+        if let Ok(gefunden) = tokio::task::spawn_blocking(move || {
+            wissen::auto_kontext_notizen(&prompt_suche, klasse, &ausschl)
+        })
+        .await
+        {
+            for id in gefunden {
+                if notes.len() + auto_ids.len() >= 10 {
+                    break;
+                }
+                auto_ids.push(id);
+            }
+        }
+    }
+    if notes.is_empty() && withheld_notes.is_empty() && auto_ids.is_empty() {
         return Ok((prompt, false));
     }
+    let mit_auto = !auto_ids.is_empty();
+    let mut gesamt_notes = notes.clone();
+    gesamt_notes.extend(auto_ids);
+    let prompt_auto = prompt.clone();
+    let withheld_auto = withheld_notes.clone();
     let ergebnis = tokio::task::spawn_blocking(move || {
         wissen::notiz_anhaenge::vorbereiten_notizen(
-            &prompt,
-            &notes,
-            &withheld_notes,
+            &prompt_auto,
+            &gesamt_notes,
+            &withheld_auto,
             backend,
             klasse,
             bestehende_zeichen,
@@ -216,6 +240,33 @@ pub(super) async fn notizen_fuer_auftrag(
     .await;
     match ergebnis {
         Ok(Ok(vorbereitet)) => Ok((vorbereitet.prompt, true)),
+        Ok(Err(_)) if mit_auto => {
+            // Auto-attached notes must never break a user's prompt (e.g. due to size budget).
+            if notes.is_empty() && withheld_notes.is_empty() {
+                return Ok((prompt, false));
+            }
+            let fallback = tokio::task::spawn_blocking(move || {
+                wissen::notiz_anhaenge::vorbereiten_notizen(
+                    &prompt,
+                    &notes,
+                    &withheld_notes,
+                    backend,
+                    klasse,
+                    bestehende_zeichen,
+                )
+            })
+            .await;
+            match fallback {
+                Ok(Ok(vorbereitet)) => Ok((vorbereitet.prompt, true)),
+                Ok(Err(fehler)) => {
+                    Err(wissen::notiz_anhaenge::fehlerantwort(zustand, pfad, fehler))
+                }
+                Err(_) => Err(json_fehler(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    MELDUNG_SERVERFEHLER,
+                )),
+            }
+        }
         Ok(Err(fehler)) => Err(wissen::notiz_anhaenge::fehlerantwort(zustand, pfad, fehler)),
         Err(_) => Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
