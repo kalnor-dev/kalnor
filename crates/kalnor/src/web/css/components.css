@@ -1444,13 +1444,14 @@ html[data-seasonal-active="new_year"] .saison-canvas {
 .saison-steuerung {
   position: absolute;
   left: 0;
-  right: 0;
-  bottom: calc(100% - 2px);
-  height: 30px;
+  right: auto;
+  width: 156px;
+  bottom: calc(100% + 6px);
+  height: 28px;
   display: flex;
   justify-content: flex-start;
   align-items: flex-end;
-  padding: 0 8px 6px;
+  padding: 0 8px 2px;
   z-index: 4;
   pointer-events: auto;
 }

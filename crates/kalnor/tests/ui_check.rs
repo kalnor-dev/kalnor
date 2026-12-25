@@ -787,7 +787,11 @@ try {
     btn.click();
     await new Promise((r) => setTimeout(r, 120));
     const afterOpen = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
-    return { initial, afterClose, afterOpen };
+    const griff = document.getElementById("griff-start-eingabe");
+    const gr = griff.getBoundingClientRect();
+    const hit = document.elementFromPoint(gr.left + gr.width / 2, gr.top + gr.height / 2);
+    const griffHit = Boolean(hit && hit.id === "griff-start-eingabe");
+    return { initial, afterClose, afterOpen, griffHit, griffHitTag: hit ? (hit.id || hit.className || hit.tagName) : "none" };
   })()`);
   console.log(JSON.stringify(state));
 } finally {
@@ -820,6 +824,7 @@ try {
     assert_eq!(state["afterOpen"]["closed"], false, "state={state}");
     assert_eq!(state["afterOpen"]["aria"], "true", "state={state}");
     assert_eq!(state["afterOpen"]["aktiv"], true, "state={state}");
+    assert_eq!(state["griffHit"], true, "state={state}");
 
     stop.store(true, Ordering::Relaxed);
     let _ = handle.join();
