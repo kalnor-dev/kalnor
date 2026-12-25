@@ -257,6 +257,7 @@ mod tests {
             modell: Some("mein\x1b[2Jmodell".to_owned()),
             zugriff: "read".to_owned(),
             reasoning: Some("high".to_owned()),
+            service_tier: None,
             cwd: ordner,
             mcp: vec![],
             mcp_write: vec![],

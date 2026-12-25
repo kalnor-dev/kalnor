@@ -650,12 +650,18 @@ impl AgyMapper {
             }
             let err_text = res
                 .get("error")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty());
-            if let Some(t) = err_text {
+                .and_then(formatiere_tool_error)
+                .or_else(|| {
+                    res.get("error_message")
+                        .or_else(|| res.get("message"))
+                        .and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                });
+            if let Some(ref t) = err_text {
                 self.fehlertext = Some(kuerzen(t, FEHLERTEXT_MAX));
             }
-            if ist_rate_limit(grund, err_text) {
+            if ist_rate_limit(grund, err_text.as_deref()) {
                 self.limit_erreicht = true;
                 let resets_at = res
                     .get("resets_at")
@@ -1225,6 +1231,29 @@ mod tests {
             Wert::Bekannt(text) => assert!(
                 text.contains("context window exceeded"),
                 "detail sollte stderr enthalten: {text}"
+            ),
+            Wert::Unbekannt => panic!("detail erwartet"),
+        }
+    }
+
+    #[test]
+    fn strukturierter_result_fehler_wird_erfasst_und_klassifiziert() {
+        let mut mapper = AgyMapper::neu(
+            Wert::Bekannt("claude-opus-5-5-high".into()),
+            Wert::Unbekannt,
+        );
+        let res = r#"{"event":"result","result":{"status":"ERROR","finished_reason":"error","error":{"type":"overloaded","message":"model capacity exceeded (503)"}}}"#;
+        assert!(mapper.zeile(res).is_empty());
+        let (beendet, _) = mapper.abschluss(&abschluss_mit(Beendigung::ExitCode(3)));
+        assert_eq!(beendet.status, LaufEndStatus::Error);
+        assert_eq!(
+            beendet.failure.as_ref().map(|f| f.class),
+            Some(FehlerKlasse::Overloaded)
+        );
+        match &beendet.detail {
+            Wert::Bekannt(text) => assert!(
+                text.contains("overloaded: model capacity exceeded (503)"),
+                "detail sollte strukturierten Fehler enthalten: {text}"
             ),
             Wert::Unbekannt => panic!("detail erwartet"),
         }

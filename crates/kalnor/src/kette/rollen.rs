@@ -56,7 +56,7 @@ impl Rolle {
             return Err(format!("invalid model in {text:?}"));
         }
         if let Some(e) = effort {
-            crate::effort::pruefen(backend, e).map_err(|f| f.to_string())?;
+            crate::effort::pruefen_modell(backend, modell, e).map_err(|f| f.to_string())?;
         }
         Ok(Rolle {
             backend,

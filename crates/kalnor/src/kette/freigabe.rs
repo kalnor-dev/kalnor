@@ -201,7 +201,7 @@ impl FreigabeInhalt {
         if let Some(effort) = &self.effort {
             let backend = crate::backend::Backend::parsen(Some(&self.backend))
                 .map_err(|f| FreigabeFehler::Ungueltig(f.to_string()))?;
-            crate::effort::pruefen(backend, effort)
+            crate::effort::pruefen_modell(backend, self.model.as_deref(), effort)
                 .map_err(|f| FreigabeFehler::Ungueltig(f.to_string()))?;
         }
         rolle_zugriff_pruefen(&self.role, &self.access)?;

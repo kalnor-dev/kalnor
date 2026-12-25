@@ -53,7 +53,10 @@ pub fn stufen_fuer(backend: Backend) -> &'static [&'static str] {
 #[must_use]
 pub fn stufen_fuer_modell(backend: Backend, modell: Option<&str>) -> Vec<&'static str> {
     match backend {
-        Backend::Claude | Backend::Agy => STUFEN.to_vec(),
+        Backend::Claude => STUFEN.to_vec(),
+        Backend::Agy => modell
+            .and_then(crate::agy::stufen_fuer_modell_standard)
+            .unwrap_or_else(|| STUFEN.to_vec()),
         Backend::Codex => vec!["low", "medium", "high", "xhigh"],
         Backend::Lokal => vec!["low", "medium", "high"],
         // `openai_chat`-Anbieter: der Adapter sendet kein `reasoning_effort`, `models[].reasoning`
@@ -236,6 +239,27 @@ mod tests {
                 .unwrap_err()
                 .to_string()
                 .contains("invalid effort")
+        );
+    }
+
+    #[test]
+    fn agy_stufen_richten_sich_nach_gruppiertem_modell() {
+        assert_eq!(
+            stufen_fuer_modell(Backend::Agy, Some("claude-opus-5-5")),
+            vec!["low", "medium", "high"]
+        );
+        assert!(pruefen_modell(Backend::Agy, Some("claude-opus-5-5"), "high").is_ok());
+        assert!(pruefen_modell(Backend::Agy, Some("claude-opus-5-5"), "max").is_err());
+        assert!(pruefen_modell(Backend::Agy, Some("claude-opus-5-5-high"), "xhigh").is_err());
+        assert_eq!(
+            stufen_fuer_modell(Backend::Agy, Some("gpt-oss-120b")),
+            vec!["medium"]
+        );
+        assert!(pruefen_modell(Backend::Agy, Some("gpt-oss-120b"), "medium").is_ok());
+        assert!(pruefen_modell(Backend::Agy, Some("gpt-oss-120b"), "high").is_err());
+        assert_eq!(
+            stufen_fuer_modell(Backend::Agy, Some("gemini-pro-orchestrator-neon")),
+            STUFEN.to_vec()
         );
     }
 

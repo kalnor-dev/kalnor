@@ -11371,22 +11371,27 @@ function werkzeugZiel(eingabe) {
 /* Rohdetails des Endes lesbar machen: "runden:2" -> "2 Runden", "abbruch" entfällt, Unbekanntes bleibt */
 function uebersetzeEnde(detail) {
   const teile = [];
+  const intern = /^(redundant_lines|result_lines|stderr_lines|stderr_bytes|nachlauf_ms):\d+$/;
   detail
     .trim()
-    .split(/[\s,;]+/)
+    .split(";")
+    .map((s) => s.trim())
     .filter(Boolean)
-    .forEach((teil) => {
-      const runden = /^runden:(\d+)$/.exec(teil);
+    .forEach((segment) => {
+      if (intern.test(segment) || /^abbruch(:.*)?$/.test(segment)) {
+        return;
+      }
+      const runden = /^runden:(\d+)$/.exec(segment);
       if (runden) {
         const n = parseInt(runden[1], 10);
         teile.push(n + (n === 1 ? " Runde" : " Runden"));
-      } else if (/^llama:[a-z_]+$/.test(teil)) {
+      } else if (/^llama:[a-z_]+$/.test(segment)) {
         // Autostart des lokalen Servers gescheitert: feste Kategorie, nie Freitext
-        const kategorie = teil.slice(6);
+        const kategorie = segment.slice(6);
         const normKey = LLAMA_KATEGORIEN_ALT[kategorie] || (Object.prototype.hasOwnProperty.call(LLAMA_KATEGORIEN, kategorie) ? kategorie : "unknown");
         teile.push(tr("llama.prefix", "Local server: ") + tr("llama." + normKey, LLAMA_KATEGORIEN[normKey]));
-      } else if (!/^abbruch(:.*)?$/.test(teil)) {
-        teile.push(teil);
+      } else {
+        teile.push(segment);
       }
     });
   return teile.join(" · ");
@@ -18543,6 +18548,8 @@ const N = {
   backend: null,
   model: "",
   serviceTier: "",
+  fallbackModel: "",
+  maxBudgetUsd: "",
   access: "",
   cwd: "",
   cwdAnzeige: "",
@@ -19889,6 +19896,63 @@ function renderNeuModell() {
   zeigeModellInfo();
 }
 
+function neuBudgetText() {
+  const feld = $("neu-max-budget");
+  return feld ? feld.value.trim().replace(",", ".") : "";
+}
+
+function neuBudgetGueltig() {
+  if (!N.backend || N.backend.backend !== "claude") return true;
+  const text = neuBudgetText();
+  if (!text) return true;
+  return /^[0-9]+(\.[0-9]{1,4})?$/.test(text) && /[1-9]/.test(text);
+}
+
+function renderNeuTierUndClaude() {
+  const backendName = N.backend ? N.backend.backend : "";
+  const tierOptionen = serviceTierOptionen(backendName);
+  const tierBox = $("neu-tier-box");
+  const tierFeld = $("neu-tier");
+  if (tierBox && tierFeld) {
+    leeren(tierFeld);
+    tierBox.hidden = !tierOptionen.length;
+    if (tierOptionen.length) {
+      tierFeld.appendChild(new Option(serviceTierText(""), ""));
+      tierOptionen.forEach((tier) => tierFeld.appendChild(new Option(serviceTierText(tier), tier)));
+      if (tierOptionen.indexOf(N.serviceTier) === -1) {
+        N.serviceTier = "";
+      }
+      tierFeld.value = N.serviceTier;
+    } else {
+      N.serviceTier = "";
+    }
+  }
+  const claudeBox = $("neu-claude-box");
+  const fbFeld = $("neu-fallback-model");
+  const budgetFeld = $("neu-max-budget");
+  if (claudeBox && fbFeld && budgetFeld) {
+    const istClaude = backendName === "claude";
+    claudeBox.hidden = !istClaude;
+    if (istClaude) {
+      const modelle = modelleVon(N.backend);
+      leeren(fbFeld);
+      fbFeld.appendChild(new Option(tr("html.new_run.no_fallback_model", "No backup model"), ""));
+      modelle.forEach((m) => fbFeld.appendChild(new Option(m.name || m.id, m.id)));
+      if (N.fallbackModel && !modelle.some((m) => m.id === N.fallbackModel)) {
+        N.fallbackModel = "";
+      }
+      fbFeld.value = N.fallbackModel;
+      budgetFeld.value = N.maxBudgetUsd;
+    } else {
+      N.fallbackModel = "";
+      N.maxBudgetUsd = "";
+      budgetFeld.value = "";
+      const fehler = claudeBox.querySelector('[data-fehler="budget"]');
+      if (fehler) fehler.textContent = "";
+    }
+  }
+}
+
 function renderNeuEffort() {
   const modelle = modelleVon(N.backend);
   const m = modelle.find((x) => x.id === N.model);
@@ -19901,6 +19965,7 @@ function renderNeuEffort() {
   stufen.forEach((s) => feld.appendChild(new Option(EFFORT_TEXT[s], s)));
   feld.value = stufen.indexOf(alt) !== -1 ? alt : "";
   box.hidden = stufen.length === 0;
+  renderNeuTierUndClaude();
 }
 
 function zeigeModellInfo() {
@@ -20137,8 +20202,17 @@ function pruefeNeu() {
     }
   }
 
+  const claudeBox = $("neu-claude-box");
+  const budgetOk = neuBudgetGueltig();
+  if (claudeBox) {
+    const fehler = claudeBox.querySelector('[data-fehler="budget"]');
+    if (fehler) {
+      fehler.textContent = budgetOk ? "" : tr("html.new_run.budget_invalid", "Amount in USD > 0, up to 4 decimals (e.g. 2.50)");
+    }
+  }
+
   const bereit =
-    Boolean(N.backend) && N.backend.startable !== false && !quotaLeer(N.backend.backend) && (Boolean(N.cwd) || N.allgemein) && !allgemeinOhneNone() && !grund && prompt.trim().length > 0 && !N.sendet && mcpRisikoOk() && notizLage.blockiert.length === 0;
+    Boolean(N.backend) && N.backend.startable !== false && !quotaLeer(N.backend.backend) && (Boolean(N.cwd) || N.allgemein) && !allgemeinOhneNone() && !grund && prompt.trim().length > 0 && !N.sendet && mcpRisikoOk() && budgetOk && notizLage.blockiert.length === 0;
   $("neu-start").disabled = !bereit;
   return bereit;
 }
@@ -20191,6 +20265,15 @@ function neuBody(prompt) {
   const startTiers = serviceTierOptionen(N.backend.backend);
   if (N.serviceTier && startTiers.indexOf(N.serviceTier) !== -1) {
     body.service_tier = N.serviceTier;
+  }
+  if (N.backend.backend === "claude") {
+    if (N.fallbackModel) {
+      body.fallback_model = N.fallbackModel;
+    }
+    const budget = neuBudgetText();
+    if (budget && neuBudgetGueltig()) {
+      body.max_budget_usd = budget;
+    }
   }
   if (C.notizen.length) {
     body.notes = C.notizen.map((n) => n.id);
@@ -20613,6 +20696,9 @@ function composerAktualisieren() {
       $("c-tier-text").textContent = tr("composer.service_tier_label", "Speed tier") + " " + serviceTierText(N.serviceTier);
     }
   }
+  if ($("neu-tier") && tierOptionen.length) {
+    $("neu-tier").value = N.serviceTier;
+  }
   const stufe = N.access;
   const z = stufe && N.backend ? zugriffText(stufe, N.backend) : null;
   $("c-zugriff-text").textContent = z ? z.kurz : tr("html.common.access", "Access");
@@ -20664,6 +20750,15 @@ function composerAktualisieren() {
   const mcp = N.katalog && N.access !== "none" ? mcpGewaehlt().length : 0;
   if (mcp) {
     extras.push(mcp + (mcp === 1 ? " MCP-Server" : " MCP-Server"));
+  }
+  if (N.backend && N.backend.backend === "claude") {
+    if (N.fallbackModel) {
+      extras.push(tr("composer.extra_fallback", "Backup ") + modellName(N.fallbackModel));
+    }
+    const budget = neuBudgetText();
+    if (budget && neuBudgetGueltig()) {
+      extras.push(tr("composer.extra_budget", "Budget $") + budget);
+    }
   }
   $("c-mehr-text").textContent = extras.length ? "Weitere Optionen · " + extras.join(", ") : "Weitere Optionen";
   const agyOhneLesen = hatBildAnhang("c") && istAgy && (N.allgemein || N.access === "none");
@@ -27983,6 +28078,24 @@ function installieren() {
     zeigeModellInfo();
     pruefeNeu();
   });
+  if ($("neu-tier")) {
+    $("neu-tier").addEventListener("change", (ereignis) => {
+      N.serviceTier = ereignis.target.value;
+      pruefeNeu();
+    });
+  }
+  if ($("neu-fallback-model")) {
+    $("neu-fallback-model").addEventListener("change", (ereignis) => {
+      N.fallbackModel = ereignis.target.value;
+      pruefeNeu();
+    });
+  }
+  if ($("neu-max-budget")) {
+    $("neu-max-budget").addEventListener("input", (ereignis) => {
+      N.maxBudgetUsd = ereignis.target.value;
+      pruefeNeu();
+    });
+  }
   $("neu-zeit").addEventListener("change", pruefeNeu);
   $("neu-prompt").addEventListener("input", pruefeNeu);
   sendeTasteVerdrahten($("neu-prompt"), sendeNeu);

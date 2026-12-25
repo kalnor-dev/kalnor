@@ -473,21 +473,9 @@ pub(super) fn agy_modell_aufloesen(
     if let Some(eintrag) = modelle
         .iter()
         .find(|m| m.id == id && !m.agy_varianten.is_empty())
+        && let Some(slug) = crate::agy::variante_aufloesen(&eintrag.agy_varianten, effort)
     {
-        if let Some(gewuenscht) = effort
-            && let Some((_, slug)) = eintrag.agy_varianten.iter().find(|(s, _)| s == gewuenscht)
-        {
-            return Some(slug.clone());
-        }
-        if let Some((_, slug)) = eintrag
-            .agy_varianten
-            .iter()
-            .find(|(s, _)| s == "medium")
-            .or_else(|| eintrag.agy_varianten.iter().find(|(s, _)| s == "high"))
-            .or_else(|| eintrag.agy_varianten.first())
-        {
-            return Some(slug.clone());
-        }
+        return Some(slug);
     }
     Some(id.to_owned())
 }

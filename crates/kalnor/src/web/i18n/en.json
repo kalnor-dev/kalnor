@@ -2184,5 +2184,11 @@
   "time.yesterday": "yesterday",
   "time.days_ago": "{n} days ago",
   "knowledge.banner_stock": " from stock",
-  "knowledge.banner_portion": " · Batch "
+  "knowledge.banner_portion": " · Batch ",
+  "html.new_run.fallback_model": "Backup model (optional)",
+  "html.new_run.no_fallback_model": "No backup model",
+  "html.new_run.max_budget_usd": "Per-run budget in USD (optional)",
+  "html.new_run.budget_invalid": "Amount in USD > 0, up to 4 decimals (e.g. 2.50)",
+  "composer.extra_fallback": "Backup ",
+  "composer.extra_budget": "Budget $"
 }

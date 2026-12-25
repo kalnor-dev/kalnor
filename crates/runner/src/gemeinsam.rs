@@ -226,9 +226,11 @@ pub(crate) fn bereinige_fehlertext(raw: &str, max_bytes: usize) -> String {
     kollabiert[..ende].to_owned()
 }
 
-/// Merkt sich einen bereinigten `stderr`-Auszug (max. 300 Bytes) fuer `run_finished.detail`.
+/// Stores a sanitized `stderr` excerpt (max. 400 bytes) for `run_finished.detail`.
+/// Earlier lines (usually the root cause) are preserved; later lines are appended
+/// until the budget is exhausted.
 pub(crate) fn merke_stderr_auszug(ziel: &mut Option<String>, text: &str) {
-    const MAX_STDERR_AUSZUG_BYTES: usize = 300;
+    const MAX_STDERR_AUSZUG_BYTES: usize = 400;
     let sauber = bereinige_fehlertext(text, MAX_STDERR_AUSZUG_BYTES);
     if sauber.is_empty() {
         return;
@@ -236,11 +238,18 @@ pub(crate) fn merke_stderr_auszug(ziel: &mut Option<String>, text: &str) {
     match ziel {
         None => *ziel = Some(sauber),
         Some(alt) => {
+            if alt.len() >= MAX_STDERR_AUSZUG_BYTES {
+                return;
+            }
             let kombiniert = format!("{alt} | {sauber}");
             if kombiniert.len() <= MAX_STDERR_AUSZUG_BYTES {
                 *alt = kombiniert;
             } else {
-                *alt = sauber;
+                let mut ende = MAX_STDERR_AUSZUG_BYTES;
+                while ende > 0 && !kombiniert.is_char_boundary(ende) {
+                    ende -= 1;
+                }
+                *alt = kombiniert[..ende].trim_end().to_owned();
             }
         }
     }
@@ -266,10 +275,13 @@ pub(crate) fn klassifiziere_fehlertext(text: &str) -> Option<kalnor_protocol::Fe
     }
     if enthaelt(&[
         "unauthorized",
+        "unauthenticated",
         "not logged in",
         "authentication",
         "invalid api key",
         "login required",
+        "token expired",
+        "permission denied",
         "401",
         "403",
         "forbidden",
@@ -305,10 +317,15 @@ pub(crate) fn klassifiziere_fehlertext(text: &str) -> Option<kalnor_protocol::Fe
     }
     if enthaelt(&[
         "overloaded",
+        "over capacity",
+        "model capacity",
         "503",
         "529",
         "unavailable",
         "connection reset",
+        "stream closed",
+        "internal error",
+        "500",
         "timed out",
         "timeout",
         "bad gateway",
@@ -324,6 +341,9 @@ pub(crate) fn klassifiziere_fehlertext(text: &str) -> Option<kalnor_protocol::Fe
         "unsupported model",
         "invalid argument",
         "invalid_request",
+        "unknown flag",
+        "invalid flag",
+        "flag provided but not defined",
         "400",
     ]) {
         return Some(FehlerKlasse::InvalidRequest);
@@ -1269,5 +1289,18 @@ mod tests {
             super::klassifiziere_fehlertext("unknown model: foo-bar"),
             Some(kalnor_protocol::FehlerKlasse::InvalidRequest)
         );
+        let mut auszug = None;
+        super::merke_stderr_auszug(
+            &mut auszug,
+            "Error: API call failed (429 RESOURCE_EXHAUSTED): quota exceeded for claude-opus-5-5-high",
+        );
+        super::merke_stderr_auszug(&mut auszug, &"x".repeat(380));
+        super::merke_stderr_auszug(&mut auszug, "see log file for details");
+        let gemerkt = auszug.unwrap();
+        assert!(
+            gemerkt.starts_with("Error: API call failed (429 RESOURCE_EXHAUSTED)"),
+            "{gemerkt}"
+        );
+        assert!(gemerkt.len() <= 400, "len={}", gemerkt.len());
     }
 }

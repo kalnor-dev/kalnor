@@ -56,6 +56,8 @@ pub struct Einstellungen {
     pub zugriff: String,
     /// Reasoning-Aufwand für Folgeaufträge; leer bedeutet Backend-Standard.
     pub reasoning: Option<String>,
+    /// Optional service tier (`fast` for claude/codex, `flex` for codex).
+    pub service_tier: Option<String>,
     /// Arbeitsverzeichnis der Unterhaltung.
     pub cwd: PathBuf,
     /// MCP-Server fuer die naechsten Auftraege (`/mcp`); leer: keine.
@@ -290,6 +292,7 @@ pub fn chat(args: ChatArgs) -> Result<i32, Fehler> {
         modell: args.modell.clone(),
         zugriff: args.zugriff.clone().unwrap_or_else(|| "read".to_owned()),
         reasoning: args.reasoning.clone().filter(|stufe| stufe != "off"),
+        service_tier: args.service_tier.clone(),
         cwd,
         mcp: Vec::new(),
         mcp_write: Vec::new(),
@@ -387,7 +390,24 @@ fn pruefe_einstellungen(einst: &Einstellungen) -> Result<(), Fehler> {
     if let Some(stufe) = &einst.reasoning {
         einst.effort_pruefen(stufe)?;
     }
+    if let Some(tier) = einst.service_tier.as_deref() {
+        pruefe_service_tier(einst.backend, tier)?;
+    }
     Ok(())
+}
+
+fn pruefe_service_tier(backend: Backend, tier: &str) -> Result<(), Fehler> {
+    match (backend, tier) {
+        (Backend::Codex, "fast" | "flex") | (Backend::Claude, "fast") => Ok(()),
+        (Backend::Claude, "flex") => Err(Fehler::Bedienung(
+            "chat: --service-tier flex is only valid for --backend codex (claude only supports fast)"
+                .to_owned(),
+        )),
+        _ => Err(Fehler::Bedienung(format!(
+            "chat: --service-tier {tier} is not supported by {}",
+            backend.name()
+        ))),
+    }
 }
 
 impl Einstellungen {
@@ -1016,6 +1036,7 @@ impl Sitzung {
             modell: stand.modell,
             zugriff: self.zugriff_vorgegeben.clone().unwrap_or(stand.zugriff),
             reasoning: stand.reasoning,
+            service_tier: None,
             cwd: stand.cwd,
             mcp: stand.mcp,
             mcp_write: stand.mcp_write,
@@ -1453,6 +1474,16 @@ impl Sitzung {
             self.anzeige
                 .hinweis("Reasoning level does not apply to the selected model.");
         }
+        if self
+            .einst
+            .service_tier
+            .as_deref()
+            .is_some_and(|tier| pruefe_service_tier(self.einst.backend, tier).is_err())
+        {
+            self.einst.service_tier = None;
+            self.anzeige
+                .hinweis("Speed tier (service_tier) cleared for the selected backend.");
+        }
         self.anzeige.hinweis(&format!(
             "Backend {} | Model {}",
             self.einst.backend.name(),
@@ -1833,6 +1864,7 @@ mod tests {
             modell: None,
             zugriff: "read".to_owned(),
             reasoning: None,
+            service_tier: None,
             cwd: PathBuf::from("/tmp"),
             mcp: Vec::new(),
             mcp_write: Vec::new(),
@@ -1852,6 +1884,15 @@ mod tests {
         e.backend = Backend::Codex;
         e.reasoning = Some("max".to_owned());
         assert!(pruefe_einstellungen(&e).is_err());
+    }
+
+    #[test]
+    fn service_tier_pruefung_erlaubt_nur_gueltige_kombinationen() {
+        assert!(pruefe_service_tier(Backend::Claude, "fast").is_ok());
+        assert!(pruefe_service_tier(Backend::Codex, "fast").is_ok());
+        assert!(pruefe_service_tier(Backend::Codex, "flex").is_ok());
+        assert!(pruefe_service_tier(Backend::Claude, "flex").is_err());
+        assert!(pruefe_service_tier(Backend::Agy, "fast").is_err());
     }
 
     #[test]
