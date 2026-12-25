@@ -1627,7 +1627,75 @@ function gruppiereNachProjekt(eintraege, verw) {
 }
 
 function listeAnsichtNormal(wert) {
-  return wert === "zuletzt" ? "zuletzt" : "projekte";
+  return wert === "projekte" || wert === "zuletzt" || wert === "status" ? wert : "status";
+}
+
+function listeSortNormal(wert) {
+  return wert === "erstellt" || wert === "titel" || wert === "zuletzt" ? wert : "zuletzt";
+}
+
+function eintragZeit(e) {
+  const l = e && e.letzter ? e.letzter : {};
+  return String(l.started_at || (e && e.root && e.root.started_at) || "");
+}
+
+function eintragErstellt(e) {
+  const r = e && e.root ? e.root : {};
+  return String(r.started_at || eintragZeit(e));
+}
+
+function sortiereEintraege(eintraege, sort) {
+  const modus = listeSortNormal(sort);
+  const kopie = eintraege.slice();
+  if (modus === "titel") {
+    kopie.sort((a, b) => String(eintragTitel(a) || "").localeCompare(String(eintragTitel(b) || "")));
+  } else if (modus === "erstellt") {
+    kopie.sort((a, b) => eintragErstellt(b).localeCompare(eintragErstellt(a)));
+  } else {
+    kopie.sort((a, b) => eintragZeit(b).localeCompare(eintragZeit(a)));
+  }
+  return kopie;
+}
+
+function istStatusGruppe(schluessel) {
+  return typeof schluessel === "string" && schluessel.indexOf("__status_") === 0;
+}
+
+/* Status-Gruppen in Handlungsreihenfolge: Wartet auf dich -> Läuft -> Fertig.
+   Leere Gruppen werden ausgeblendet, damit die Liste ruhig bleibt. */
+function gruppiereNachStatus(eintraege) {
+  const wartet = [];
+  const laeuft = [];
+  const fertig = [];
+  eintraege.forEach((e) => {
+    const st = e && e.letzter ? String(e.letzter.state || "") : "";
+    if (st === "waiting_input" || st === "failed" || st === "error") {
+      wartet.push(e);
+    } else if (st === "running" || st === "starting" || st === "queued" || st === "stopping") {
+      laeuft.push(e);
+    } else {
+      fertig.push(e);
+    }
+  });
+  const gruppen = [];
+  if (wartet.length) {
+    const t = tr("sidebar.status_waiting", "Waiting for you");
+    gruppen.push({ schluessel: "__status_wartet", name: t, voll: t, anzeige: t, allgemein: false, projekt: null, eintraege: wartet });
+  }
+  if (laeuft.length) {
+    const t = tr("sidebar.status_running", "Running");
+    gruppen.push({ schluessel: "__status_laeuft", name: t, voll: t, anzeige: t, allgemein: false, projekt: null, eintraege: laeuft });
+  }
+  if (fertig.length) {
+    const t = tr("sidebar.status_done", "Done");
+    gruppen.push({ schluessel: "__status_fertig", name: t, voll: t, anzeige: t, allgemein: false, projekt: null, eintraege: fertig });
+  }
+  return gruppen;
+}
+
+function listeSortSetzen(sort) {
+  speicherSchreiben({ listeSort: listeSortNormal(sort) });
+  renderListe();
 }
 
 function listeZuNormal(wert) {
@@ -1779,14 +1847,14 @@ function gruppeKnoten(g, zu) {
   li.querySelector(".gruppe-knopf").ariaExpanded = offen ? "true" : "false";
   li.querySelector(".gruppe-knopf").title = g.voll;
   li.querySelector(".gruppe-liste").hidden = !offen;
-  const symbol = g.schluessel === "__pin" ? "pin" : g.projekt ? g.projekt.icon : g.allgemein ? "message" : "folder";
+  const symbol = g.schluessel === "__pin" ? "pin" : g.schluessel === "__status_wartet" ? "alert" : g.schluessel === "__status_laeuft" ? "s-run" : g.schluessel === "__status_fertig" ? "s-ok" : g.projekt ? g.projekt.icon : g.allgemein ? "message" : "folder";
   const slot = feld(li, "symbol");
   if (slot.dataset.symbol !== symbol) {
     slot.dataset.symbol = symbol;
     setzeIkone(slot, symbol);
   }
   const neuKnopf = li.querySelector(".gruppe-neu");
-  neuKnopf.hidden = g.schluessel === "__pin" || (Boolean(g.projekt) && !g.projekt.folder);
+  neuKnopf.hidden = g.schluessel === "__pin" || istStatusGruppe(g.schluessel) || (Boolean(g.projekt) && !g.projekt.folder);
   neuKnopf.title = g.allgemein ? tr("app.s_477503629c", "New conversation without project (General)") : tr("app.s_c0cc97cf91", "New conversation in “") + g.name + "“";
   li.querySelector(".gruppe-mehr").hidden = !gruppeHatMenue(g);
   setzeText(li, "name", g.anzeige);
@@ -1794,9 +1862,9 @@ function gruppeKnoten(g, zu) {
   return li;
 }
 
-/* Menü für Projekte und Ordner ohne Projekt; „Angeheftet“ und „Allgemein“ haben keines */
+/* Menü für Projekte und Ordner ohne Projekt; „Angeheftet“, Status-Gruppen und „Allgemein“ haben keines */
 function gruppeHatMenue(g) {
-  return !!g.projekt || (!g.allgemein && g.schluessel !== "__pin");
+  return !!g.projekt || (!g.allgemein && g.schluessel !== "__pin" && !istStatusGruppe(g.schluessel));
 }
 
 /* Gespräche, die auf den Menschen warten (waiting_input: offene Freigabe oder Rückfrage) */
@@ -1888,9 +1956,18 @@ function renderListe() {
   const aktiveZeile = S.ansicht === "detail" ? listenEintragId(D.branch || S.auswahl) : null;
   A.sichtbare = [];
   const ansicht = listeAnsichtNormal(speicherLesen().listeAnsicht);
+  const sort = listeSortNormal(speicherLesen().listeSort);
   document.querySelectorAll("[data-liste-ansicht]").forEach((k) => {
     k.ariaPressed = k.dataset.listeAnsicht === ansicht && !M.modus ? "true" : "false";
   });
+  document.querySelectorAll("[data-liste-sort]").forEach((k) => {
+    k.ariaPressed = k.dataset.listeSort === sort ? "true" : "false";
+  });
+  const archivSchalter = $("liste-archiv-schalter");
+  if (archivSchalter) {
+    archivSchalter.ariaPressed = M.modus === "archiv" ? "true" : "false";
+  }
+  listeFilterPunktAktualisieren();
   const knotenFuer = (e, mitOrdner) => {
     vorhanden.add(e.id);
     A.sichtbare.push(e.id);
@@ -1998,10 +2075,43 @@ function renderListe() {
           gruppenKnoten.delete(k);
         }
       });
-      const knoten = frei.map((e) => knotenFuer(e, true));
+      const knoten = sortiereEintraege(frei, sort).map((e) => knotenFuer(e, true));
+      ordneKinder(liste, pinGruppe ? [pinKnoten()].concat(knoten) : knoten);
+    } else if (ansicht === "status") {
+      const sortiert = sortiereEintraege(frei, sort);
+      const gruppen = gruppiereNachStatus(sortiert);
+      const aktiv = new Set(gruppen.map((g) => g.schluessel).concat(pinGruppe ? ["__pin"] : []));
+      Array.from(gruppenKnoten.keys()).forEach((k) => {
+        if (!aktiv.has(k)) {
+          gruppenKnoten.delete(k);
+          gruppenDaten.delete(k);
+        }
+      });
+      const DONE_LIMIT = 6;
+      const knoten = gruppen.map((g) => {
+        const gli = gruppeKnoten(g, zu);
+        const listeEl = gli.querySelector(".gruppe-liste");
+        const kuerzenFertig = g.schluessel === "__status_fertig" && !gefiltert && !S.fertigAlle && g.eintraege.length > DONE_LIMIT;
+        const zeige = kuerzenFertig ? g.eintraege.slice(0, DONE_LIMIT) : g.eintraege;
+        const kinder = zeige.map((e) => knotenFuer(e, true));
+        if (kuerzenFertig) {
+          const rest = g.eintraege.length - DONE_LIMIT;
+          const mehrLi = el("li", "liste-mehr-li");
+          const mehrKnopf = el("button", "liste-mehr-knopf", tr("sidebar.show_more_prefix", "Show ") + rest + tr("sidebar.show_more_suffix", " more"));
+          mehrKnopf.type = "button";
+          mehrKnopf.addEventListener("click", () => {
+            S.fertigAlle = true;
+            renderListe();
+          });
+          mehrLi.appendChild(mehrKnopf);
+          kinder.push(mehrLi);
+        }
+        ordneKinder(listeEl, kinder);
+        return gli;
+      });
       ordneKinder(liste, pinGruppe ? [pinKnoten()].concat(knoten) : knoten);
     } else {
-      const gruppen = gruppiereNachProjekt(frei, V).filter((g) => !(gefiltert && g.eintraege.length === 0));
+      const gruppen = gruppiereNachProjekt(sortiereEintraege(frei, sort), V).filter((g) => !(gefiltert && g.eintraege.length === 0));
       const aktiv = new Set(gruppen.map((g) => g.schluessel).concat(pinGruppe ? ["__pin"] : []));
       Array.from(gruppenKnoten.keys()).forEach((k) => {
         if (!aktiv.has(k)) {
@@ -2011,7 +2121,7 @@ function renderListe() {
       });
       const knoten = gruppen.map((g) => {
         const gli = gruppeKnoten(g, zu);
-        ordneKinder(gli.querySelector(".gruppe-liste"), g.eintraege.map((e) => knotenFuer(e, false)));
+        ordneKinder(gli.querySelector(".gruppe-liste"), sortiereEintraege(g.eintraege, sort).map((e) => knotenFuer(e, false)));
         return gli;
       });
       ordneKinder(liste, pinGruppe ? [pinKnoten()].concat(knoten) : knoten);
@@ -9092,7 +9202,7 @@ function aktualisiereWarteschlange() {
   liste.forEach((e, idx) => {
     const li = el("li", "folge-queue-eintrag");
     const inhalt = el("div", "folge-queue-inhalt");
-    inhalt.appendChild(el("div", "folge-queue-prompt", (idx + 1) + ". " + String(e.prompt_preview || (e.attachments_count ? "Anhang ohne Text" : ""))));
+    inhalt.appendChild(el("div", "folge-queue-prompt", (idx + 1) + ". " + String(e.prompt_preview || (e.attachments_count ? tr("queue.attachment_no_text", "Attachment without text") : ""))));
     const metaTeile = [];
     if (!unbekannt(e.backend)) {
       metaTeile.push(backendName(e.backend));
@@ -9111,7 +9221,7 @@ function aktualisiereWarteschlange() {
       metaTitel = zt.text || "";
     }
     if (e.notes_count > 0) {
-      metaTeile.push(e.notes_count === 1 ? "1 Notiz" : e.notes_count + " Notizen");
+      metaTeile.push(e.notes_count === 1 ? tr("queue.one_note", "1 note") : e.notes_count + tr("queue.notes_suffix", " notes"));
     }
     if (e.attachments_count > 0) {
       metaTeile.push(e.attachments_count === 1 ? "1 Anhang" : e.attachments_count + tr("app.s_fc7828d2f8", " attachments"));
@@ -9123,7 +9233,24 @@ function aktualisiereWarteschlange() {
     }
     li.appendChild(inhalt);
     const aktionen = el("div", "folge-queue-aktionen");
-    const knopf = (aktion, text, label, tun) => {
+    const knopfIcon = (aktion, symbol, label, tun) => {
+      const k = el("button", "knopf icon ghost klein-knopf folge-queue-" + aktion);
+      k.type = "button";
+      k.dataset.eintrag = String(e.id);
+      k.dataset.aktion = aktion;
+      k.ariaLabel = tr("app.p1_a16c0aaa14", "Queued prompt ") + (idx + 1) + " " + label;
+      k.title = label;
+      k.disabled = WARTESCHLANGE.aendert;
+      if (typeof document !== "undefined" && document.querySelector && document.querySelector("#i-" + symbol)) {
+        setzeIkone(k, symbol);
+      } else {
+        k.textContent = label;
+      }
+      k.addEventListener("click", tun);
+      aktionen.appendChild(k);
+      return k;
+    };
+    const knopfText = (aktion, text, label, tun) => {
       const k = el("button", "knopf ghost klein-knopf folge-queue-" + aktion, text);
       k.type = "button";
       k.dataset.eintrag = String(e.id);
@@ -9135,30 +9262,15 @@ function aktualisiereWarteschlange() {
       aktionen.appendChild(k);
       return k;
     };
-    knopf("bearbeiten", tr("settings.config.mcp_edit", "Edit"), "bearbeiten", () => bearbeiteWarteschlangenEintrag(e.id));
     if (liste.length > 1) {
-      const hoch = knopf("hoch", "↑", "nach oben verschieben", () => verschiebeWarteschlangenEintrag(e.id, -1));
+      const hoch = knopfText("hoch", "↑", tr("queue.move_up", "Move up"), () => verschiebeWarteschlangenEintrag(e.id, -1));
       hoch.disabled = WARTESCHLANGE.aendert || idx === 0;
-      const runter = knopf("runter", "↓", "nach unten verschieben", () => verschiebeWarteschlangenEintrag(e.id, 1));
+      const runter = knopfText("runter", "↓", tr("queue.move_down", "Move down"), () => verschiebeWarteschlangenEintrag(e.id, 1));
       runter.disabled = WARTESCHLANGE.aendert || idx === liste.length - 1;
     }
-    const sofort = el("button", "knopf ghost klein-knopf folge-queue-sofort", "Sofort");
-    sofort.type = "button";
-    sofort.dataset.eintrag = String(e.id);
-    sofort.dataset.aktion = "sofort";
-    sofort.disabled = WARTESCHLANGE.aendert;
-    sofort.title = tr("app.p1_a9dad6cf1f", "Interrupt running model and start this prompt immediately");
-    sofort.ariaLabel = tr("app.p1_a16c0aaa14", "Queued prompt ") + (idx + 1) + tr("app.p1_2e617a180f", " start immediately");
-    sofort.addEventListener("click", () => starteWarteschlangenEintragSofort(e.id));
-    aktionen.appendChild(sofort);
-    const weg = el("button", "knopf ghost klein-knopf folge-queue-weg", tr("archive.remove", "Remove"));
-    weg.type = "button";
-    weg.dataset.eintrag = String(e.id);
-    weg.dataset.aktion = "weg";
-    weg.disabled = WARTESCHLANGE.aendert;
-    weg.ariaLabel = tr("app.p1_a16c0aaa14", "Queued prompt ") + (idx + 1) + tr("app.p1_8b86f1224b", " remove");
-    weg.addEventListener("click", () => loescheWarteschlangenEintrag(e.id));
-    aktionen.appendChild(weg);
+    knopfIcon("sofort", "arrow-right", tr("app.p1_a9dad6cf1f", "Interrupt running model and start this prompt immediately"), () => starteWarteschlangenEintragSofort(e.id));
+    knopfIcon("bearbeiten", "pen", tr("queue.edit", "Edit"), () => bearbeiteWarteschlangenEintrag(e.id));
+    knopfIcon("weg", "x", tr("queue.remove", "Remove"), () => loescheWarteschlangenEintrag(e.id));
     li.appendChild(aktionen);
     ul.appendChild(li);
   });
@@ -9592,6 +9704,7 @@ function aktualisiereFolge() {
     }
     zeigeFolgeWarnung();
   }
+  folgePillsAktualisieren();
 }
 
 function setzeFolgeFehler(z, key, text) {
@@ -20402,7 +20515,11 @@ async function sendeNeu() {
    bleiben im Dialog ("Weitere Optionen"). */
 
 const C = { sendet: false, offen: "", fuellt: false, anh: [], notizen: [], zurueckgehalten: [], browserOk: false, recherche: false, desktopApp: "", desktopOkFuer: "" };
-const C_CHIPS = { projekt: "c-projekt", backend: "c-backend", effort: "c-effort", tier: "c-tier", zugriff: "c-zugriff", browser: "c-browser", desktop: "c-desktop" };
+const C_CHIPS = { plus: "c-plus-knopf", projekt: "c-projekt", backend: "c-backend", effort: "c-effort", tier: "c-tier", zugriff: "c-zugriff", browser: "c-browser", desktop: "c-desktop" };
+
+function composerAutoHoehe() {
+  /* Auto-sizing handled cleanly by CSS `field-sizing: content`. */
+}
 
 /* Einstieg in die Startansicht: Zustand laden, Chips zeichnen, ggf. Fokus ins Feld */
 function composerStart() {
@@ -20698,7 +20815,18 @@ function composerAktualisieren() {
   aktualisiereKopfArbeitsraum();
   let backendText = tr("composer.loading_backends", "Loading backends …");
   if (N.backends) {
-    backendText = N.backend ? backendName(N.backend.backend) + " · " + modellLabel() : tr("app.p2_78db54c748", "No backend startable");
+    if (N.backend) {
+      backendText = backendName(N.backend.backend) + " · " + modellLabel();
+      const effortWert = !$("neu-reasoning-box").hidden ? $("neu-reasoning").value : "";
+      if (effortWert) {
+        backendText += " · " + (EFFORT_TEXT[effortWert] || effortWert);
+      }
+      if (N.serviceTier) {
+        backendText += " · " + serviceTierText(N.serviceTier);
+      }
+    } else {
+      backendText = tr("app.p2_78db54c748", "No backend startable");
+    }
   }
   $("c-backend-text").textContent = backendText;
   const effort = !$("neu-reasoning-box").hidden;
@@ -20736,9 +20864,26 @@ function composerAktualisieren() {
   $("c-zugriff").disabled = !z || N.allgemein;
   const voll = stufe === "exec";
   $("c-zugriff").classList.toggle("voll", voll);
-  $("c-zugriff-ikone").hidden = !voll;
-  if (voll && !$("c-zugriff-ikone").firstChild) {
-    setzeIkone($("c-zugriff-ikone"), "alert");
+  $("c-zugriff-ikone").hidden = false;
+  const gewuenscht = voll ? "alert" : "shield";
+  if ($("c-zugriff-ikone").dataset.ikone !== gewuenscht) {
+    $("c-zugriff-ikone").dataset.ikone = gewuenscht;
+    setzeIkone($("c-zugriff-ikone"), gewuenscht);
+  }
+  const badgeBox = $("c-zugriff-badges");
+  if (badgeBox) {
+    leeren(badgeBox);
+    const activeIcons = [];
+    if (localOnlyMoeglich() && N.localOnly) activeIcons.push({ icon: "lock", title: tr("composer.private_local_title", "Private — stays on this PC") });
+    if (browserEffektiv() !== "aus") activeIcons.push({ icon: "eye", title: tr("composer.browser_opt_title", "Browser access") });
+    if (desktopEffektiv() !== "aus") activeIcons.push({ icon: "terminal", title: tr("composer.desktop_opt_title", "Desktop control") });
+    activeIcons.forEach((item) => {
+      const span = el("span", "cchip-badge-ikone");
+      span.title = item.title;
+      setzeIkone(span, item.icon);
+      badgeBox.appendChild(span);
+    });
+    badgeBox.hidden = activeIcons.length === 0;
   }
   $("c-zugriff").title = !z
     ? tr("html.common.access", "Access")
@@ -20868,7 +21013,41 @@ function composerFuelle(name) {
   const pop = $("c-pop-" + name);
   C.fuellt = true;
   leeren(pop);
-  if (name === "projekt") {
+  if (name === "plus") {
+    const g = composerGruppe(pop, tr("composer.add_menu_title", "Add files, notes, or actions"));
+    composerOption(g, {
+      titel: tr("composer.add_file_title", "Attach file or image"),
+      text: tr("composer.add_file_desc", "PDF, text, log, or screenshot"),
+      beiWahl: () => {
+        composerPopoverZu(false);
+        $("c-anhang").click();
+      }
+    });
+    composerOption(g, {
+      titel: tr("composer.add_note_title", "Add note (@)"),
+      text: tr("composer.add_note_desc", "Share context from your Knowledge base"),
+      beiWahl: () => {
+        composerPopoverZu(false);
+        $("c-notiz-knopf").click();
+      }
+    });
+    composerOption(g, {
+      titel: tr("composer.add_cmd_title", "Commands & quick actions (/)"),
+      text: tr("composer.add_cmd_desc", "Templates, skills, and shortcuts"),
+      beiWahl: () => {
+        composerPopoverZu(false);
+        $("c-befehl-knopf").click();
+      }
+    });
+    const ordnerName = N.allgemein ? ALLGEMEIN_NAME : (N.cwd ? projektNameFuerPfad(N.cwd, N.cwdAnzeige).name : tr("app.s_25d4e96403", "Choose folder"));
+    composerOption(g, {
+      titel: tr("composer.add_folder_title", "Working folder"),
+      text: tr("composer.add_folder_desc", "Current: ") + ordnerName,
+      beiWahl: () => {
+        composerPopoverAuf("projekt");
+      }
+    });
+  } else if (name === "projekt") {
     const projektOrdner = new Set();
     const festeProjekte = (V && Array.isArray(V.projekte) ? V.projekte : []).filter((p) => Boolean(p.folder));
     if (festeProjekte.length) {
@@ -20985,6 +21164,65 @@ function composerFuelle(name) {
         gm.appendChild(el("p", "cpop-leer", tr("app.s_0b7e144bf1", "No model list is available for this backend. The CLI default applies.")));
       }
     }
+    if (!$("neu-reasoning-box").hidden) {
+      const ge = composerGruppe(pop, tr("composer.thinking_group", "Thinking style"));
+      const m = modelleVon(N.backend).find((x) => x.id === N.model);
+      const aktuell = $("neu-reasoning").value;
+      [""].concat(effortStufen(N.backend, m)).forEach((stufe) => {
+        composerOption(ge, {
+          titel: stufe ? EFFORT_TEXT[stufe] : effortStandardText(m),
+          gewaehlt: stufe === aktuell,
+          beiWahl: () => {
+            $("neu-reasoning").value = stufe;
+            pruefeNeu();
+            composerPopoverZu(true);
+          }
+        });
+      });
+    }
+    const tiers = serviceTierOptionen(N.backend ? N.backend.backend : "");
+    if (tiers.length) {
+      const gt = composerGruppe(pop, tr("composer.speed_group", "Response speed"));
+      const aktuellTier = tiers.indexOf(N.serviceTier) !== -1 ? N.serviceTier : "";
+      [""].concat(tiers).forEach((tier) => {
+        composerOption(gt, {
+          titel: serviceTierText(tier),
+          gewaehlt: tier === aktuellTier,
+          beiWahl: () => {
+            N.serviceTier = tier;
+            composerAktualisieren();
+            composerPopoverZu(true);
+          }
+        });
+      });
+    }
+    if (N.backend && N.backend.backend === "agy" && $("c-agent")) {
+      const ga = composerGruppe(pop, tr("composer.profile_group", "Agent profile (optional)"));
+      const inp = el("input", "eingabe cpop-agent-input");
+      inp.type = "text";
+      inp.maxLength = 64;
+      inp.placeholder = tr("composer.agy_agent_placeholder", "agy profile (default)");
+      inp.value = $("c-agent").value || "";
+      inp.addEventListener("input", () => {
+        $("c-agent").value = inp.value;
+      });
+      ga.appendChild(inp);
+      const listEl = $("agy-agents-liste");
+      if (listEl && listEl.options) {
+        Array.from(listEl.options).forEach((opt) => {
+          if (!opt.value) return;
+          composerOption(ga, {
+            titel: opt.value,
+            gewaehlt: inp.value === opt.value,
+            beiWahl: () => {
+              inp.value = opt.value;
+              $("c-agent").value = opt.value;
+              composerPopoverZu(true);
+            }
+          });
+        });
+      }
+    }
   } else if (name === "effort") {
     const g = composerGruppe(pop, "Denktiefe");
     const m = modelleVon(N.backend).find((x) => x.id === N.model);
@@ -21061,7 +21299,7 @@ function composerFuelle(name) {
       });
     });
   } else if (name === "zugriff") {
-    const g = composerGruppe(pop, tr("html.common.access", "Access"));
+    const g = composerGruppe(pop, tr("composer.safety_do_group", "What may the AI do?"));
     stufenAlle(N.backend).forEach((eintrag) => {
       const t = zugriffText(eintrag.stufe, N.backend);
       composerOption(g, {
@@ -21079,6 +21317,52 @@ function composerFuelle(name) {
           composerPopoverZu(true);
         }
       });
+    });
+    const gx = composerGruppe(pop, tr("composer.safety_extras_group", "Safety & extra tools"));
+    if (worktreeMoeglich()) {
+      composerOption(gx, {
+        titel: tr("composer.safe_copy_title", "Safe copy (separate branch)"),
+        text: tr("composer.safe_copy_desc", "Keeps your original files untouched until you approve"),
+        gewaehlt: Boolean(N.worktree),
+        beiWahl: () => {
+          N.worktree = !N.worktree;
+          composerAktualisieren();
+          composerFuelle("zugriff");
+        }
+      });
+    }
+    if (localOnlyMoeglich()) {
+      composerOption(gx, {
+        titel: tr("composer.private_local_title", "Private — stays on this PC"),
+        text: tr("composer.private_local_desc", "Never switches to online providers"),
+        gewaehlt: Boolean(N.localOnly),
+        beiWahl: () => {
+          N.localOnly = !N.localOnly;
+          if ($("neu-local-only")) $("neu-local-only").checked = N.localOnly;
+          composerAktualisieren();
+          pruefeNeu();
+          composerFuelle("zugriff");
+        }
+      });
+    }
+    const bz = browserZustand();
+    composerOption(gx, {
+      titel: tr("composer.browser_opt_title", "Browser access"),
+      text: (browserEffektiv() === "aus" ? tr("composer.off_label", "Off") : tr("composer.on_label", "On")) + (bz.grund ? " · " + bz.grund : ""),
+      gewaehlt: browserEffektiv() !== "aus",
+      beiWahl: () => composerPopoverAuf("browser")
+    });
+    const dz = desktopZustand();
+    composerOption(gx, {
+      titel: tr("composer.desktop_opt_title", "Desktop control"),
+      text: (desktopEffektiv() === "aus" ? tr("composer.off_label", "Off") : tr("composer.on_label", "On")) + (dz.grund ? " · " + dz.grund : ""),
+      gewaehlt: desktopEffektiv() !== "aus",
+      beiWahl: () => composerPopoverAuf("desktop")
+    });
+    composerOption(gx, {
+      titel: tr("composer.more_settings_title", "More run settings…"),
+      text: tr("composer.more_settings_desc", "Time limit, tools, chains, backup model"),
+      beiWahl: () => composerMehr()
     });
   }
   C.fuellt = false;
@@ -21189,8 +21473,14 @@ function composerVerdrahten() {
   });
   $("c-prompt").addEventListener("input", () => {
     composerFehlerLeeren();
+    composerAutoHoehe($("c-prompt"));
     composerAktualisieren();
   });
+  if ($("folge-prompt")) {
+    $("folge-prompt").addEventListener("input", () => composerAutoHoehe($("folge-prompt")));
+  }
+  folgePillsVerdrahten();
+  listeFilterVerdrahten();
   sendeTasteVerdrahten($("c-prompt"), composerSenden);
   $("composer").addEventListener("submit", (ereignis) => {
     ereignis.preventDefault();
@@ -21239,6 +21529,286 @@ function composerVerdrahten() {
     desktopFrageZu();
     composerSenden();
   });
+}
+
+function listeFilterPunktAktualisieren() {
+  const punkt = $("liste-filter-punkt");
+  if (!punkt) return;
+  const sort = listeSortNormal(speicherLesen().listeSort);
+  const aktiv = S.filter.state !== "alle" || S.filter.backend !== "" || M.modus === "archiv" || sort !== "zuletzt";
+  punkt.hidden = !aktiv;
+}
+
+function listeFilterVerdrahten() {
+  const knopf = $("liste-filter-knopf");
+  const pop = $("liste-filter-pop");
+  if (!knopf || !pop) return;
+  const zu = (fokus) => {
+    if (pop.hidden) return;
+    pop.hidden = true;
+    knopf.ariaExpanded = "false";
+    if (fokus) knopf.focus();
+  };
+  knopf.addEventListener("click", (ereignis) => {
+    ereignis.stopPropagation();
+    const oeffnen = pop.hidden;
+    pop.hidden = !oeffnen;
+    knopf.ariaExpanded = oeffnen ? "true" : "false";
+  });
+  document.querySelectorAll("[data-liste-sort]").forEach((k) => {
+    k.addEventListener("click", () => listeSortSetzen(k.dataset.listeSort));
+  });
+  const archiv = $("liste-archiv-schalter");
+  if (archiv) {
+    archiv.addEventListener("click", () => {
+      modusOeffnen(M.modus === "archiv" ? "" : "archiv", "");
+      zu(false);
+    });
+  }
+  document.addEventListener("pointerdown", (ereignis) => {
+    if (!pop.hidden && !ereignis.target.closest(".liste-filter-wrap")) {
+      zu(false);
+    }
+  });
+  pop.addEventListener("keydown", (ereignis) => {
+    if (ereignis.key === "Escape") {
+      ereignis.preventDefault();
+      ereignis.stopPropagation();
+      zu(true);
+    }
+  });
+}
+
+let FOLGE_POP_OFFEN = "";
+
+function folgePopZu(fokus) {
+  if (!FOLGE_POP_OFFEN) return;
+  const name = FOLGE_POP_OFFEN;
+  FOLGE_POP_OFFEN = "";
+  const pop = $("folge-pop-" + name);
+  const knopf = $("folge-" + name + "-knopf");
+  if (pop) {
+    pop.hidden = true;
+    leeren(pop);
+  }
+  if (knopf) {
+    knopf.ariaExpanded = "false";
+    if (fokus) knopf.focus();
+  }
+}
+
+function folgePillsAktualisieren() {
+  const bSel = $("folge-backend");
+  const mSel = $("folge-modell");
+  const eSel = $("folge-effort");
+  const tSel = $("folge-tier");
+  const zSel = $("folge-zugriff");
+  const mk = $("folge-modell-knopf");
+  const mt = $("folge-modell-knopf-text");
+  if (mk && mt && bSel && mSel) {
+    const bLabel = bSel.selectedOptions && bSel.selectedOptions[0] ? bSel.selectedOptions[0].textContent : "";
+    const mLabel = mSel.selectedOptions && mSel.selectedOptions[0] ? mSel.selectedOptions[0].textContent : "";
+    let text = [bLabel, mLabel].filter(Boolean).join(" · ") || tr("html.common.model", "Model");
+    if (eSel && !eSel.hidden && eSel.value) {
+      text += " · " + (EFFORT_TEXT[eSel.value] || eSel.value);
+    }
+    if (tSel && !tSel.hidden && tSel.value) {
+      text += " · " + serviceTierText(tSel.value);
+    }
+    mt.textContent = text;
+    mk.disabled = bSel.disabled && mSel.disabled;
+  }
+  const zk = $("folge-zugriff-knopf");
+  const zt = $("folge-zugriff-knopf-text");
+  const zi = $("folge-zugriff-ikone");
+  if (zk && zt && zSel) {
+    zk.hidden = zSel.hidden;
+    zk.disabled = zSel.disabled;
+    if (!zSel.hidden) {
+      const opt = zSel.selectedOptions && zSel.selectedOptions[0] ? zSel.selectedOptions[0].textContent : "";
+      zt.textContent = opt || tr("html.common.access", "Access");
+      const voll = zSel.value === "exec";
+      zk.classList.toggle("voll", voll);
+      if (zi) {
+        const sym = voll ? "alert" : "shield";
+        if (zi.dataset.ikone !== sym) {
+          zi.dataset.ikone = sym;
+          setzeIkone(zi, sym);
+        }
+      }
+    }
+  }
+}
+
+function folgePopFuelle(name) {
+  const pop = $("folge-pop-" + name);
+  if (!pop) return;
+  leeren(pop);
+  if (name === "plus") {
+    const g = composerGruppe(pop, tr("composer.add_menu_title", "Add files, notes, or actions"));
+    composerOption(g, {
+      titel: tr("composer.add_file_title", "Attach file or image"),
+      text: tr("composer.add_file_desc", "PDF, text, log, or screenshot"),
+      gesperrt: Boolean($("folge-anhang") && $("folge-anhang").disabled),
+      beiWahl: () => {
+        folgePopZu(false);
+        if ($("folge-anhang")) $("folge-anhang").click();
+      }
+    });
+    composerOption(g, {
+      titel: tr("composer.add_note_title", "Add note (@)"),
+      text: tr("composer.add_note_desc", "Share context from your Knowledge base"),
+      gesperrt: Boolean($("folge-notiz-knopf") && $("folge-notiz-knopf").disabled),
+      beiWahl: () => {
+        folgePopZu(false);
+        if ($("folge-notiz-knopf")) $("folge-notiz-knopf").click();
+      }
+    });
+    composerOption(g, {
+      titel: tr("composer.add_cmd_title", "Commands & quick actions (/)"),
+      text: tr("composer.add_cmd_desc", "Templates, skills, and shortcuts"),
+      gesperrt: Boolean($("folge-befehl-knopf") && $("folge-befehl-knopf").disabled),
+      beiWahl: () => {
+        folgePopZu(false);
+        if ($("folge-befehl-knopf")) $("folge-befehl-knopf").click();
+      }
+    });
+    if ($("folge-btw-knopf")) {
+      composerOption(g, {
+        titel: tr("composer.add_side_chat_title", "Side question (/btw)"),
+        text: tr("composer.add_side_chat_desc", "Ask briefly without changing this conversation"),
+        beiWahl: () => {
+          folgePopZu(false);
+          $("folge-btw-knopf").click();
+        }
+      });
+    }
+    if ($("folge-rd-knopf")) {
+      composerOption(g, {
+        titel: tr("composer.add_second_opinion_title", "Get a 2nd opinion"),
+        text: tr("composer.add_second_opinion_desc", "Let another AI model check your plan or result"),
+        beiWahl: () => {
+          folgePopZu(false);
+          $("folge-rd-knopf").click();
+        }
+      });
+    }
+    const raum = $("folge-arbeitsraum");
+    if (raum && !raum.hidden) {
+      composerOption(g, {
+        titel: tr("composer.add_switch_folder_title", "New conversation in another folder"),
+        text: tr("composer.add_switch_folder_desc", "Current folder: ") + ($("folge-arbeitsraum-text") ? $("folge-arbeitsraum-text").textContent : ""),
+        beiWahl: () => {
+          folgePopZu(false);
+          raum.click();
+        }
+      });
+    }
+  } else if (name === "modell") {
+    const syncSelect = (sel, gruppeTitel, schliessen) => {
+      if (!sel || sel.hidden || !sel.options.length) return;
+      const g = composerGruppe(pop, gruppeTitel);
+      Array.from(sel.options).forEach((o) => {
+        composerOption(g, {
+          titel: o.textContent,
+          gewaehlt: o.value === sel.value,
+          gesperrt: o.disabled,
+          beiWahl: () => {
+            sel.value = o.value;
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            if (schliessen) {
+              folgePopZu(true);
+            } else {
+              folgePopFuelle("modell");
+            }
+          }
+        });
+      });
+    };
+    syncSelect($("folge-backend"), "Backend", false);
+    syncSelect($("folge-modell"), tr("html.common.model", "Model"), true);
+    syncSelect($("folge-effort"), tr("composer.thinking_group", "Thinking style"), true);
+    syncSelect($("folge-tier"), tr("composer.speed_group", "Response speed"), true);
+    if ($("folge-agent") && !$("folge-agent").hidden) {
+      const ga = composerGruppe(pop, tr("composer.profile_group", "Agent profile (optional)"));
+      const inp = el("input", "eingabe cpop-agent-input");
+      inp.type = "text";
+      inp.maxLength = 64;
+      inp.placeholder = tr("composer.agy_agent_placeholder", "agy profile (default)");
+      inp.value = $("folge-agent").value || "";
+      inp.addEventListener("input", () => {
+        $("folge-agent").value = inp.value;
+        $("folge-agent").dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      ga.appendChild(inp);
+      const listEl = $("agy-agents-liste");
+      if (listEl && listEl.options) {
+        Array.from(listEl.options).forEach((opt) => {
+          if (!opt.value) return;
+          composerOption(ga, {
+            titel: opt.value,
+            gewaehlt: inp.value === opt.value,
+            beiWahl: () => {
+              inp.value = opt.value;
+              $("folge-agent").value = opt.value;
+              $("folge-agent").dispatchEvent(new Event("input", { bubbles: true }));
+              folgePopZu(true);
+            }
+          });
+        });
+      }
+    }
+  } else if (name === "zugriff") {
+    const sel = $("folge-zugriff");
+    if (!sel || sel.hidden) return;
+    const g = composerGruppe(pop, tr("composer.safety_do_group", "What may the AI do?"));
+    Array.from(sel.options).forEach((o) => {
+      composerOption(g, {
+        titel: o.textContent,
+        gewaehlt: o.value === sel.value,
+        gesperrt: o.disabled,
+        warn: o.value === "exec",
+        beiWahl: () => {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event("change", { bubbles: true }));
+          folgePopZu(true);
+        }
+      });
+    });
+  }
+}
+
+function folgePillsVerdrahten() {
+  ["plus", "modell", "zugriff"].forEach((name) => {
+    const knopf = $("folge-" + name + "-knopf");
+    const pop = $("folge-pop-" + name);
+    if (!knopf || !pop) return;
+    knopf.addEventListener("click", (ereignis) => {
+      ereignis.stopPropagation();
+      if (FOLGE_POP_OFFEN === name) {
+        folgePopZu(true);
+        return;
+      }
+      folgePopZu(false);
+      FOLGE_POP_OFFEN = name;
+      folgePopFuelle(name);
+      pop.hidden = false;
+      knopf.ariaExpanded = "true";
+    });
+    pop.addEventListener("keydown", (ereignis) => {
+      if (ereignis.key === "Escape") {
+        ereignis.preventDefault();
+        ereignis.stopPropagation();
+        folgePopZu(true);
+      }
+    });
+  });
+  document.addEventListener("pointerdown", (ereignis) => {
+    if (FOLGE_POP_OFFEN && !ereignis.target.closest("#folge-form .cwrap")) {
+      folgePopZu(false);
+    }
+  });
+  folgePillsAktualisieren();
 }
 
 /* Dialog mit Ketten, Zeitlimit und Werkzeugen; der getippte Auftrag zieht mit */
