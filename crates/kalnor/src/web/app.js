@@ -20620,16 +20620,11 @@ function composerStart() {
     }
   });
   ladeNeuKatalog();
-  /* Vorbelegung, solange noch nichts gewählt ist: zuletzt benutzter Ordner; war das letzte
-     Gespräch ohne Projekt oder gibt es keinen Ordner, gilt Allgemein */
+  /* Vorbelegung, solange noch nichts gewählt ist: immer Allgemein (ohne Ordner),
+     damit neue Gespräche nicht still in einem alten Repo landen. */
   ladeNeuZuletzt().then(() => {
     if (!N.cwd && !N.allgemein) {
-      const juengster = Array.isArray(S.laeufe) && S.laeufe.length ? S.laeufe[0] : null;
-      if (Array.isArray(S.recent) && S.recent.length && !(juengster && juengster.general)) {
-        waehleOrdner(S.recent[0].path, S.recent[0].display);
-      } else {
-        waehleAllgemein();
-      }
+      waehleAllgemein();
     }
     composerAktualisieren();
     if (S.fokusProjekt) {
@@ -20651,13 +20646,13 @@ function neuerAuftrag(vorgabe) {
   if (S.sitzungEnde) {
     return;
   }
-  if (vorgabe && vorgabe.allgemein) {
-    N.cwd = "";
-    waehleAllgemein();
-  } else if (vorgabe && vorgabe.cwd) {
+  if (vorgabe && vorgabe.cwd) {
     N.allgemein = false;
     N.cwd = vorgabe.cwd;
     N.cwdAnzeige = vorgabe.display || vorgabe.cwd;
+  } else {
+    N.cwd = "";
+    waehleAllgemein();
   }
   N.vorgabe = vorgabe && vorgabe.backend ? { backend: vorgabe.backend, model: vorgabe.model || "", access: vorgabe.access || "" } : null;
   S.fokusComposer = true;
@@ -25065,7 +25060,8 @@ const laufZustandVorher = new Map();
 const gemeldeteMitteilungen = new Set();
 
 function mitteilungSenden(l, titel, text) {
-  if (!document.hidden || speicherLesen().mitteilungen !== true) {
+  const imHintergrund = document.hidden || (typeof document.hasFocus === "function" && !document.hasFocus());
+  if (!imHintergrund || speicherLesen().mitteilungen !== true) {
     return;
   }
   if (typeof Notification !== "function" || Notification.permission !== "granted") {
@@ -25079,6 +25075,7 @@ function mitteilungSenden(l, titel, text) {
   try {
     const n = new Notification("Kalnor: " + titel, { body: text, tag: "kalnor-" + l.run_id });
     n.onclick = () => {
+      window.dispatchEvent(new CustomEvent("kalnor:focus-window"));
       window.focus();
       geheZuLauf(l.run_id);
       n.close();
@@ -28075,9 +28072,9 @@ function mitteilungEinstellungAktualisieren() {
   if (Notification.permission === "denied") {
     info.textContent = tr("app.p2_995398554c", "Blocked in browser - please allow it in site settings.");
   } else if (aktiv) {
-    info.textContent = tr("app.s_2d8b302281", "Active for background tabs.");
+    info.textContent = tr("app.s_2d8b302281", "Active when Kalnor is in the background.");
   } else {
-    info.textContent = "Aus.";
+    info.textContent = tr("settings.notifications.off", "Off.");
   }
 }
 

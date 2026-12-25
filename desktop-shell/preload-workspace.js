@@ -3,15 +3,21 @@
 const { ipcRenderer } = require("electron");
 
 /* The isolated preload arms one microphone request before the normal page
-   click handler runs. Scripted clicks and stopping a recording never arm it. */
-window.addEventListener("click", event => {
+   click or Push-to-Talk pointerdown handler runs. Scripted events and stopping
+   a recording never arm it. */
+function armDictation(event) {
   const button = event.target?.closest?.("button[data-sprache-feld]");
   if (event.isTrusted && navigator.userActivation.isActive && button && !button.disabled &&
       button.getAttribute("aria-pressed") !== "true" &&
       ["c-prompt", "folge-prompt", "neu-prompt"].includes(button.dataset.spracheFeld)) {
     ipcRenderer.sendSync("workspace:diktat-klick");
   }
+}
+window.addEventListener("click", armDictation, true);
+window.addEventListener("pointerdown", event => {
+  if (event.button === 0) armDictation(event);
 }, true);
+window.addEventListener("kalnor:focus-window", () => ipcRenderer.send("workspace:focus-window"));
 
 /** Convert only opaque computed sRGB colors; package values remain data across IPC. */
 function appearanceColor(value) {

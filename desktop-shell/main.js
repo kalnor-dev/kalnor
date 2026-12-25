@@ -924,12 +924,9 @@ async function browserMaterial(action, point) {
   if (contents.getURL() !== url || activeTabId !== tab.id || image.isEmpty()) return null;
   return image.toPNG();
 }
-/** Only the authenticated top-level workspace may use a dictation gesture.
- * Preview documents and browser tabs can share a host or session. The actual
- * WebContents, its main frame, and the workspace root must all agree. */
-function diktatDokument(wc, url) {
-  if (!kalnorConnected || loginMode || !wc || wc !== kalnorView?.webContents || wc.isDestroyed() ||
-      !mainWindow?.isVisible() || mainWindow.isMinimized()) return false;
+/** Authenticated top-level Kalnor workspace root (allowed even when minimized/tray). */
+function arbeitsflaecheDokument(wc, url) {
+  if (!kalnorConnected || loginMode || !wc || wc !== kalnorView?.webContents || wc.isDestroyed()) return false;
   try {
     const root = new URL(url);
     const actual = new URL(wc.mainFrame.url);
@@ -940,16 +937,41 @@ function diktatDokument(wc, url) {
   }
 }
 
+/** Only the authenticated top-level workspace may use a dictation gesture.
+ * Preview documents and browser tabs can share a host or session. The actual
+ * WebContents, its main frame, and the workspace root must all agree. */
+function diktatDokument(wc, url) {
+  return arbeitsflaecheDokument(wc, url) && Boolean(mainWindow?.isVisible() && !mainWindow.isMinimized());
+}
+
 /** Install request AND check handlers for every shell partition. Chromium may
  * issue checks separately from the acquisition request. Only an audio request
- * can consume a fresh dictation click; an OS consent dialog may take longer. */
+ * can consume a fresh dictation click; an OS consent dialog may take longer.
+ * Desktop notifications are restricted strictly to the authenticated workspace. */
 function medienrechte(ses) {
   const normal = (wc, permission) => Boolean(wc && (permission === "clipboard-sanitized-write" || permission === "fullscreen"));
+  const benachrichtigungErlaubt = (wc, origin, details) =>
+    Boolean(details?.isMainFrame !== false && origin === kalnorOrigin &&
+      arbeitsflaecheDokument(wc, details?.requestingUrl || wc?.mainFrame?.url || ""));
   const erlaubt = (wc, details) => Boolean(details?.isMainFrame && diktatDokument(wc, details.requestingUrl) &&
     diktatKlick?.frame === wc.mainFrame && Date.now() <= diktatKlick.bis);
-  ses.setPermissionCheckHandler((wc, permission, origin, details) =>
-    permission === "media" ? details?.mediaType === "audio" && origin === kalnorOrigin && erlaubt(wc, details) : normal(wc, permission));
+  ses.setPermissionCheckHandler((wc, permission, origin, details) => {
+    if (permission === "notifications") return benachrichtigungErlaubt(wc, origin, details);
+    if (permission === "media") return details?.mediaType === "audio" && origin === kalnorOrigin && erlaubt(wc, details);
+    return normal(wc, permission);
+  });
   ses.setPermissionRequestHandler((wc, permission, antwort, details) => {
+    if (permission === "notifications") {
+      let origin = kalnorOrigin;
+      if (details?.requestingUrl) {
+        try {
+          origin = new URL(details.requestingUrl).origin;
+        } catch {
+          return antwort(false);
+        }
+      }
+      return antwort(benachrichtigungErlaubt(wc, origin, details));
+    }
     if (permission !== "media") return antwort(normal(wc, permission));
     const frame = erlaubt(wc, details) ? diktatKlick.frame : null;
     if (wc === kalnorView?.webContents) diktatKlick = null;
@@ -969,6 +991,14 @@ function registerIpc() {
       diktatKlick = { frame, bis: Date.now() + 5000 };
     }
     event.returnValue = null;
+  });
+  ipcMain.on("workspace:focus-window", event => {
+    const frame = event.senderFrame;
+    if (!frame || event.sender.mainFrame !== frame || !arbeitsflaecheDokument(event.sender, frame.url) ||
+        !mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
   });
   ipcMain.on("workspace:appearance-changed", receiveWorkspaceAppearance);
   ipcMain.on("workspace:lang-changed", (event, rawLang) => {

@@ -38,7 +38,7 @@ function boundaryProbe() {
     kalnorConnected: true, loginMode: "", mainWindow: { isVisible: () => true, isMinimized: () => false },
     workspaceAppearance: null, broadcastState: () => broadcasts++ });
   vm.runInContext(main.slice(main.indexOf("function normalizeWorkspaceAppearance("), main.indexOf("function getInlineBrowserJsonPath()")) +
-    main.slice(main.indexOf("function diktatDokument("), main.indexOf("/** Install request AND check handlers")), context);
+    main.slice(main.indexOf("function arbeitsflaecheDokument("), main.indexOf("/** Install request AND check handlers")), context);
   return { context, wc, event: { sender: wc, senderFrame: wc.mainFrame }, broadcasts: () => broadcasts };
 }
 
