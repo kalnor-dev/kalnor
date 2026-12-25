@@ -79,6 +79,7 @@
   <symbol id="i-agent" viewBox="0 0 24 24"><path d="M6 7 Q6 5 8 5 H16 Q18 5 18 7 V18 Q18 20 16 20 H8 Q6 20 6 18 Z"/><path d="M12 2 V5 M3 10 V15 M21 10 V15"/><path d="M9 10 V11 M15 10 V11 M9 16 H15"/></symbol>
   <symbol id="i-send-msg" viewBox="0 0 24 24"><path d="M2 4 L22 12 L2 20 L6 12 Z"/><path d="M6 12 H22"/></symbol>
   <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M3 12 H21"/><path d="M14 5 L21 12 L14 19"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6 H20"/><path d="M4 12 H20"/><path d="M4 18 H20"/><path d="M8 4 V8"/><path d="M16 10 V14"/><path d="M10 16 V20"/></symbol>
   <symbol id="t-open" viewBox="0 0 24 24"><path d="M4 4 H20 V20 H4 Z"/><path d="M8 8 H16 M8 12 H16 M8 16 H12"/></symbol>
   <symbol id="t-run" viewBox="0 0 24 24"><path d="M12 2 A10 10 0 1 1 12 22 A10 10 0 1 1 12 2 Z"/><path d="M10 7 L17 12 L10 17 Z"/></symbol>
   <symbol id="t-done" viewBox="0 0 24 24"><path d="M3 13 L9 19 L21 5"/></symbol>
@@ -299,19 +300,45 @@
             <input id="suche" type="search" placeholder="Search conversations" data-i18n-placeholder="sidebar.search_placeholder" autocomplete="off" spellcheck="false" aria-keyshortcuts="/">
             <kbd class="suche-kbd" aria-hidden="true">/</kbd>
           </label>
-        </div>
-        <div class="chips" role="group" aria-label="Filter by state" data-i18n-aria-label="html.sidebar.filter_state">
-          <button class="chip" type="button" data-z="alle" aria-pressed="true"><span data-i18n="sidebar.filter_all">All</span> <span class="anzahl"></span></button>
-          <button class="chip" type="button" data-z="laufend" aria-pressed="false"><span data-i18n="sidebar.filter_running">Running</span> <span class="anzahl"></span></button>
-          <button class="chip" type="button" data-z="fertig" aria-pressed="false"><span data-i18n="sidebar.filter_done">Done</span> <span class="anzahl"></span></button>
-          <button class="chip" type="button" data-z="fehler" aria-pressed="false"><span data-i18n="sidebar.filter_error">Error</span> <span class="anzahl"></span></button>
-          <button class="chip" type="button" data-z="abgebrochen" aria-pressed="false"><span data-i18n="sidebar.filter_canceled">Canceled</span> <span class="anzahl"></span></button>
-        </div>
-        <div id="backend-chips" class="chips chips-backend" role="group" aria-label="Filter by backend" hidden data-i18n-aria-label="html.sidebar.filter_backend"></div>
-        <div class="liste-ansicht" role="group" aria-label="List view" data-i18n-aria-label="html.sidebar.list_view">
-          <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="projekte" aria-pressed="true" data-i18n="palette.group.projects">Projects</button>
-          <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="zuletzt" aria-pressed="false" data-i18n="start.recent">Recent</button>
-          <button id="liste-auswahl-knopf" class="liste-ansicht-knopf" type="button" aria-pressed="false" title="Select multiple conversations (also Ctrl+click or Shift+click)" data-i18n-title="ui.select_multiple_title" data-i18n="ui.select">Select</button>
+          <div class="liste-filter-wrap">
+            <button id="liste-filter-knopf" class="knopf icon ghost liste-filter-knopf" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="liste-filter-pop" title="Group, sort &amp; filter conversations" data-i18n-title="sidebar.filter_menu_title" aria-label="Group, sort &amp; filter conversations" data-i18n-aria-label="sidebar.filter_menu_title">
+              <svg class="ico" aria-hidden="true"><use href="#i-sliders"></use></svg>
+              <span id="liste-filter-punkt" class="filter-punkt" hidden></span>
+            </button>
+            <div id="liste-filter-pop" class="liste-filter-pop" role="dialog" aria-label="List display options" data-i18n-aria-label="sidebar.filter_menu_title" hidden>
+              <div class="lf-abschnitt">
+                <p class="lf-titel" data-i18n="sidebar.group_by">Group by</p>
+                <div class="liste-ansicht" role="group" aria-label="List view" data-i18n-aria-label="html.sidebar.list_view">
+                  <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="status" aria-pressed="true" data-i18n="sidebar.group_status">Status</button>
+                  <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="projekte" aria-pressed="false" data-i18n="palette.group.projects">Projects</button>
+                  <button class="liste-ansicht-knopf" type="button" data-liste-ansicht="zuletzt" aria-pressed="false" data-i18n="start.recent">Recent</button>
+                </div>
+              </div>
+              <div class="lf-abschnitt">
+                <p class="lf-titel" data-i18n="sidebar.sort_by">Sort by</p>
+                <div class="liste-sort" role="group" aria-label="Sort by" data-i18n-aria-label="sidebar.sort_by">
+                  <button class="liste-ansicht-knopf" type="button" data-liste-sort="zuletzt" aria-pressed="true" data-i18n="sidebar.sort_updated">Last updated</button>
+                  <button class="liste-ansicht-knopf" type="button" data-liste-sort="erstellt" aria-pressed="false" data-i18n="sidebar.sort_created">Created</button>
+                  <button class="liste-ansicht-knopf" type="button" data-liste-sort="titel" aria-pressed="false" data-i18n="sidebar.sort_title">Title</button>
+                </div>
+              </div>
+              <div class="lf-abschnitt">
+                <p class="lf-titel" data-i18n="sidebar.filter_only">Show only</p>
+                <div class="chips" role="group" aria-label="Filter by state" data-i18n-aria-label="html.sidebar.filter_state">
+                  <button class="chip" type="button" data-z="alle" aria-pressed="true"><span data-i18n="sidebar.filter_all">All</span> <span class="anzahl"></span></button>
+                  <button class="chip" type="button" data-z="laufend" aria-pressed="false"><span data-i18n="sidebar.filter_running">Running</span> <span class="anzahl"></span></button>
+                  <button class="chip" type="button" data-z="fertig" aria-pressed="false"><span data-i18n="sidebar.filter_done">Done</span> <span class="anzahl"></span></button>
+                  <button class="chip" type="button" data-z="fehler" aria-pressed="false"><span data-i18n="sidebar.filter_error">Error</span> <span class="anzahl"></span></button>
+                  <button class="chip" type="button" data-z="abgebrochen" aria-pressed="false"><span data-i18n="sidebar.filter_canceled">Canceled</span> <span class="anzahl"></span></button>
+                </div>
+                <div id="backend-chips" class="chips chips-backend" role="group" aria-label="Filter by backend" hidden data-i18n-aria-label="html.sidebar.filter_backend"></div>
+              </div>
+              <div class="lf-aktionen">
+                <button id="liste-archiv-schalter" class="liste-ansicht-knopf lf-schalter" type="button" aria-pressed="false" data-i18n="sidebar.archived_only">Archived only</button>
+                <button id="liste-auswahl-knopf" class="liste-ansicht-knopf lf-schalter" type="button" aria-pressed="false" title="Select multiple conversations (also Ctrl+click or Shift+click)" data-i18n-title="ui.select_multiple_title" data-i18n="ui.select">Select</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="bereiche" id="bereiche-liste" data-bereich-zone="liste">
@@ -393,87 +420,95 @@
               <div id="c-pop-notiz" class="cpop cpop-notiz" role="listbox" aria-label="Attach note" hidden data-i18n-aria-label="html.composer.attach_note"></div>
               <div id="c-pop-befehl" class="cpop cpop-befehl" role="listbox" aria-label="Commands and skills" hidden data-i18n-aria-label="html.composer.commands_skills"></div>
               <label class="sr-only" for="c-prompt" data-i18n="palette.badge.prompt">Prompt</label>
-              <textarea id="c-prompt" class="composer-feld" rows="2" placeholder="Enter a prompt" spellcheck="true" data-i18n-placeholder="html.composer.prompt_placeholder"></textarea>
+              <textarea id="c-prompt" class="composer-feld" rows="1" placeholder="Ask anything — @ for notes, / for actions" spellcheck="true" data-i18n-placeholder="composer.smart_placeholder"></textarea>
               <p data-sprache-status="c-prompt" class="feld-info sprache-status" role="status" hidden></p>
               <ul id="c-anhaenge" class="anhang-liste" aria-label="Attachments" data-i18n-aria-label="ui.attachments_aria" hidden></ul>
               <ul id="c-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
               <ul id="c-kontext-refs" class="anhang-liste kontext-ref-liste" aria-label="Referenced conversations" data-i18n-aria-label="side_chat.refs_aria" hidden></ul>
               <div class="composer-fuss" role="group" aria-label="Prompt options" data-i18n-aria-label="html.composer.prompt_options">
                 <div class="composer-chips">
-                <button data-sprache-feld="c-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
-                  <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
-                  <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
-                </button>
+                <span class="cwrap">
+                  <button id="c-plus-knopf" class="cchip cchip-ikone cchip-plus" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="c-pop-plus" title="Add files, notes, or actions" data-i18n-title="composer.add_menu_title" aria-label="Add files, notes, or actions" data-i18n-aria-label="composer.add_menu_title">
+                    <svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg>
+                  </button>
+                  <div id="c-pop-plus" class="cpop cpop-plus" role="menu" aria-label="Add files, notes, or actions" data-i18n-aria-label="composer.add_menu_title" hidden></div>
+                </span>
                 <button data-sprache-abbruch="c-prompt" class="knopf ghost klein-knopf" type="button" hidden data-i18n="settings.desktop.cancel">Cancel</button>
-                <button id="c-anhang" class="cchip cchip-ikone" type="button" title="Attach file or image (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" data-i18n-title="ui.attach_file_title" aria-label="Attach file" data-i18n-aria-label="ui.attach_file_aria">
+                <button id="c-anhang" class="cchip cchip-ikone composer-versteckt" type="button" title="Attach file or image (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" data-i18n-title="ui.attach_file_title" aria-label="Attach file" data-i18n-aria-label="ui.attach_file_aria">
                   <svg class="ico" aria-hidden="true"><use href="#i-paperclip"></use></svg>
                 </button>
                 <input id="c-datei" type="file" multiple accept=".pdf,.txt,.md,.markdown,.csv,.json,.log,.png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" hidden>
-                <button id="c-notiz-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Attach note" aria-label="Attach note" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-notiz" data-i18n-title="html.composer.attach_note" data-i18n-aria-label="html.composer.attach_note">@</button>
-                <button id="c-befehl-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Commands and skills (/)" aria-label="Show commands" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-befehl" data-i18n-title="html.composer.commands_skills_slash" data-i18n-aria-label="html.composer.show_commands">/</button>
-                <span class="cwrap">
-                  <button id="c-projekt" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-projekt">
+                <button id="c-notiz-knopf" class="cchip cchip-ikone cchip-notiz composer-versteckt" type="button" title="Attach note" aria-label="Attach note" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-notiz" data-i18n-title="html.composer.attach_note" data-i18n-aria-label="html.composer.attach_note">@</button>
+                <button id="c-befehl-knopf" class="cchip cchip-ikone cchip-notiz composer-versteckt" type="button" title="Commands and skills (/)" aria-label="Show commands" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-befehl" data-i18n-title="html.composer.commands_skills_slash" data-i18n-aria-label="html.composer.show_commands">/</button>
+                <span class="cwrap cwrap-anker">
+                  <button id="c-projekt" class="cchip composer-versteckt" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-projekt">
                     <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
                     <span id="c-projekt-text" class="cchip-text" data-i18n="ui.choose_folder">Choose folder</span>
                   </button>
                   <div id="c-pop-projekt" class="cpop" role="listbox" aria-label="Working folder" hidden data-i18n-aria-label="html.composer.working_folder"></div>
                 </span>
                 <span class="cwrap">
-                  <button id="c-backend" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-backend" title="Backend and model" data-i18n-title="html.composer.backend_model">
+                  <button id="c-backend" class="cchip cchip-modell" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-backend" title="Choose AI model and thinking style" data-i18n-title="composer.model_pill_title">
                     <span id="c-backend-text" class="cchip-text" data-i18n="ui.choose_backend">Choose backend</span>
+                    <svg class="ico ico-klein" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
                   </button>
                   <div id="c-pop-backend" class="cpop cpop-backend" role="listbox" aria-label="Backend and model" hidden data-i18n-aria-label="html.composer.backend_model"></div>
                 </span>
-                <span class="cwrap">
-                  <button id="c-effort" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-effort" title="Reasoning depth" data-i18n-title="ui.reasoning_depth" hidden>
+                <span class="cwrap cwrap-anker">
+                  <button id="c-effort" class="cchip composer-versteckt" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-effort" title="Reasoning depth" data-i18n-title="ui.reasoning_depth" hidden>
                     <span id="c-effort-text" class="cchip-text" data-i18n="ui.reasoning_depth">Reasoning depth</span>
                   </button>
                   <div id="c-pop-effort" class="cpop" role="listbox" aria-label="Reasoning depth" data-i18n-aria-label="ui.reasoning_depth" hidden></div>
                 </span>
-                <span class="cwrap">
-                  <button id="c-tier" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-tier" title="Speed tier" data-i18n-title="composer.service_tier_label" hidden>
+                <span class="cwrap cwrap-anker">
+                  <button id="c-tier" class="cchip composer-versteckt" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-tier" title="Speed tier" data-i18n-title="composer.service_tier_label" hidden>
                     <span id="c-tier-text" class="cchip-text" data-i18n="composer.service_tier_label">Speed tier</span>
                   </button>
                   <div id="c-pop-tier" class="cpop" role="listbox" aria-label="Speed tier" data-i18n-aria-label="composer.service_tier_label" hidden></div>
                 </span>
-                <input id="c-agent" class="eingabe c-agent" type="text" list="agy-agents-liste" placeholder="agy profile (default)" data-i18n-placeholder="composer.agy_agent_placeholder" title="Optional Antigravity agent profile (agy --agent). Leave empty for the default agent." data-i18n-title="composer.agy_agent_title" aria-label="Antigravity agent profile (optional)" data-i18n-aria-label="composer.agy_agent_aria" maxlength="64" hidden>
+                <input id="c-agent" class="eingabe c-agent composer-versteckt" type="text" list="agy-agents-liste" placeholder="agy profile (default)" data-i18n-placeholder="composer.agy_agent_placeholder" title="Optional Antigravity agent profile (agy --agent). Leave empty for the default agent." data-i18n-title="composer.agy_agent_title" aria-label="Antigravity agent profile (optional)" data-i18n-aria-label="composer.agy_agent_aria" maxlength="64" hidden>
                 <datalist id="agy-agents-liste"></datalist>
-                <span class="cwrap">
-                  <button id="c-zugriff" class="cchip cchip-zugriff" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-zugriff" title="Access" data-i18n-title="html.common.access">
-                    <span id="c-zugriff-ikone" class="ikone-slot" hidden></span>
-                    <span id="c-zugriff-text" class="cchip-text" data-i18n="html.common.access">Access</span>
-                  </button>
-                  <div id="c-pop-zugriff" class="cpop" role="listbox" aria-label="Access" hidden data-i18n-aria-label="html.common.access"></div>
-                </span>
-                <button id="c-worktree" class="cchip" type="button" aria-pressed="true" hidden title="Isolate changes in a separate Git branch (worktree)" data-i18n-title="ui.worktree_isolate_title">
+                <button id="c-worktree" class="cchip composer-versteckt" type="button" aria-pressed="true" hidden title="Isolate changes in a separate Git branch (worktree)" data-i18n-title="ui.worktree_isolate_title">
                   <svg class="ico" aria-hidden="true"><use href="#i-git"></use></svg>
                   <span id="c-worktree-text" class="cchip-text" data-i18n="html.composer.git_worktree">Git branch (worktree)</span>
                 </button>
-                <button id="c-local-only" class="cchip" type="button" aria-pressed="false" hidden title="Optional server-side lock: prevents this conversation from ever switching to an online backend." data-i18n-title="composer.local_only_chip_title">
+                <button id="c-local-only" class="cchip composer-versteckt" type="button" aria-pressed="false" hidden title="Optional server-side lock: prevents this conversation from ever switching to an online backend." data-i18n-title="composer.local_only_chip_title">
                   <svg class="ico" aria-hidden="true"><use href="#i-lock"></use></svg>
                   <span id="c-local-only-text" class="cchip-text" data-i18n="composer.local_only_chip">Local only</span>
                 </button>
-                <span class="cwrap">
-                  <button id="c-browser" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-browser" aria-disabled="true" title="Browser for this run" data-i18n-title="ui.browser_for_run_title">
+                <span class="cwrap cwrap-anker">
+                  <button id="c-browser" class="cchip composer-versteckt" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-browser" aria-disabled="true" title="Browser for this run" data-i18n-title="ui.browser_for_run_title">
                     <span id="c-browser-text" class="cchip-text" data-i18n="html.composer.browser_off">Browser off</span>
                   </button>
                   <div id="c-pop-browser" class="cpop" role="listbox" aria-label="Browser" hidden></div>
                 </span>
-                <span class="cwrap">
-                  <button id="c-desktop" class="cchip" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-desktop" aria-disabled="true" title="Desktop for this run" data-i18n-title="ui.desktop_for_run_title">
+                <span class="cwrap cwrap-anker">
+                  <button id="c-desktop" class="cchip composer-versteckt" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-desktop" aria-disabled="true" title="Desktop for this run" data-i18n-title="ui.desktop_for_run_title">
                     <span id="c-desktop-text" class="cchip-text" data-i18n="html.composer.desktop_off">Desktop off</span>
                   </button>
                   <div id="c-pop-desktop" class="cpop" role="listbox" aria-label="Desktop" hidden></div>
                 </span>
-                <button id="c-mehr" class="cchip" type="button" title="Timeout, tools, and chains" data-i18n-title="html.composer.more_options_title">
+                <button id="c-mehr" class="cchip composer-versteckt" type="button" title="Timeout, tools, and chains" data-i18n-title="html.composer.more_options_title">
                   <span id="c-mehr-text" class="cchip-text" data-i18n="html.composer.more_options">More options</span>
                 </button>
                 </div>
                 <div class="composer-aktionen">
                 <span id="c-hinweis" class="composer-hinweis"></span>
-                <button id="c-senden" class="knopf primaer composer-senden" type="submit" disabled>
+                <span class="cwrap">
+                  <button id="c-zugriff" class="cchip cchip-zugriff" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-zugriff" title="Safety &amp; permissions" data-i18n-title="composer.safety_pill_title">
+                    <span id="c-zugriff-ikone" class="ikone-slot"><svg class="ico" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+                    <span id="c-zugriff-text" class="cchip-text" data-i18n="html.common.access">Access</span>
+                    <span id="c-zugriff-badges" class="cchip-badges" hidden></span>
+                  </button>
+                  <div id="c-pop-zugriff" class="cpop cpop-rechts" role="listbox" aria-label="Safety &amp; permissions" hidden data-i18n-aria-label="composer.safety_pill_title"></div>
+                </span>
+                <button data-sprache-feld="c-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
+                  <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
+                  <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
+                </button>
+                <button id="c-senden" class="knopf primaer composer-senden composer-kreis" type="submit" disabled title="Send (Enter)" data-i18n-title="composer.send_title" aria-label="Send" data-i18n-aria-label="html.common.send">
                   <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
-                  <span class="knopf-text" data-i18n="html.common.send">Send</span>
+                  <span class="knopf-text sr-only" data-i18n="html.common.send">Send</span>
                 </button>
                 </div>
               </div>
@@ -765,52 +800,72 @@
               <div id="folge-pop-notiz" class="cpop cpop-notiz" role="listbox" aria-label="Attach note" hidden data-i18n-aria-label="html.composer.attach_note"></div>
               <div id="folge-pop-befehl" class="cpop cpop-befehl" role="listbox" aria-label="Commands and skills" hidden data-i18n-aria-label="html.composer.commands_skills"></div>
               <label class="sr-only" for="folge-prompt" data-i18n="html.composer.followup">Follow-up prompt</label>
-              <textarea id="folge-prompt" class="composer-feld" rows="2" placeholder="Enter a follow-up prompt" spellcheck="true" data-i18n-placeholder="html.composer.followup_placeholder"></textarea>
+              <textarea id="folge-prompt" class="composer-feld" rows="1" placeholder="Write a follow-up — @ for notes, / for actions" spellcheck="true" data-i18n-placeholder="composer.smart_followup_placeholder"></textarea>
               <p data-sprache-status="folge-prompt" class="feld-info sprache-status" role="status" hidden></p>
               <ul id="folge-anhaenge" class="anhang-liste" aria-label="Attachments" data-i18n-aria-label="ui.attachments_aria" hidden></ul>
               <ul id="folge-notizen" class="anhang-liste notiz-liste" aria-label="Attached notes" data-i18n-aria-label="ui.attached_notes_aria" hidden></ul>
               <ul id="folge-kontext-refs" class="anhang-liste kontext-ref-liste" aria-label="Referenced conversations" data-i18n-aria-label="side_chat.refs_aria" hidden></ul>
               <div class="composer-fuss">
                 <div class="composer-chips">
-                <button data-sprache-feld="folge-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
-                  <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
-                  <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
-                </button>
+                <span class="cwrap">
+                  <button id="folge-plus-knopf" class="cchip cchip-ikone cchip-plus" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="folge-pop-plus" title="Add files, notes, or actions" data-i18n-title="composer.add_menu_title" aria-label="Add files, notes, or actions" data-i18n-aria-label="composer.add_menu_title">
+                    <svg class="ico" aria-hidden="true"><use href="#i-plus"></use></svg>
+                  </button>
+                  <div id="folge-pop-plus" class="cpop cpop-plus" role="menu" aria-label="Add files, notes, or actions" data-i18n-aria-label="composer.add_menu_title" hidden></div>
+                </span>
+                <span class="cwrap">
+                  <button id="folge-modell-knopf" class="cchip cchip-modell" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-modell" title="Choose AI model and thinking style" data-i18n-title="composer.model_pill_title">
+                    <span id="folge-modell-knopf-text" class="cchip-text" data-i18n="html.common.model">Model</span>
+                    <svg class="ico ico-klein" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+                  </button>
+                  <div id="folge-pop-modell" class="cpop cpop-backend" role="listbox" aria-label="Model" data-i18n-aria-label="html.common.model" hidden></div>
+                </span>
                 <button data-sprache-abbruch="folge-prompt" class="knopf ghost klein-knopf" type="button" hidden data-i18n="settings.desktop.cancel">Cancel</button>
-                <button id="folge-anhang" class="cchip cchip-ikone" type="button" title="Attach file or image (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" data-i18n-title="ui.attach_file_title" aria-label="Attach file" data-i18n-aria-label="ui.attach_file_aria">
+                <button id="folge-anhang" class="cchip cchip-ikone composer-versteckt" type="button" title="Attach file or image (PDF, txt, md, csv, json, log, PNG, JPEG, WebP, GIF)" data-i18n-title="ui.attach_file_title" aria-label="Attach file" data-i18n-aria-label="ui.attach_file_aria">
                   <svg class="ico" aria-hidden="true"><use href="#i-paperclip"></use></svg>
                 </button>
                 <input id="folge-datei" type="file" multiple accept=".pdf,.txt,.md,.markdown,.csv,.json,.log,.png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif" hidden>
-                <button id="folge-notiz-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Attach note" aria-label="Attach note" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-notiz" data-i18n-title="html.composer.attach_note" data-i18n-aria-label="html.composer.attach_note">@</button>
-                <button id="folge-befehl-knopf" class="cchip cchip-ikone cchip-notiz" type="button" title="Commands and skills (/)" aria-label="Show commands" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-befehl" data-i18n-title="html.composer.commands_skills_slash" data-i18n-aria-label="html.composer.show_commands">/</button>
-                <button id="folge-btw-knopf" class="cchip" type="button" title="Parallel side chat (/btw)" data-i18n-title="side_chat.btw_btn_title"><span class="cchip-text" data-i18n="side_chat.btw_btn">/btw</span></button>
-                <button id="folge-rd-knopf" class="cchip" type="button" title="Independent 2nd opinion from another model (/rubber-duck) — reviews your plan or diff for blind spots and edge cases" data-i18n-title="side_chat.rd_btn_title"><span class="cchip-text" data-i18n="side_chat.rd_btn">2nd opinion</span></button>
-                <button id="folge-arbeitsraum" class="cchip folge-arbeitsraum" type="button" title="Workspace folder of this conversation — click to start a new conversation in another folder" data-i18n-title="ui.workspace_folder_switch_title" hidden>
+                <button id="folge-notiz-knopf" class="cchip cchip-ikone cchip-notiz composer-versteckt" type="button" title="Attach note" aria-label="Attach note" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-notiz" data-i18n-title="html.composer.attach_note" data-i18n-aria-label="html.composer.attach_note">@</button>
+                <button id="folge-befehl-knopf" class="cchip cchip-ikone cchip-notiz composer-versteckt" type="button" title="Commands and skills (/)" aria-label="Show commands" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-befehl" data-i18n-title="html.composer.commands_skills_slash" data-i18n-aria-label="html.composer.show_commands">/</button>
+                <button id="folge-btw-knopf" class="cchip composer-versteckt" type="button" title="Parallel side chat (/btw)" data-i18n-title="side_chat.btw_btn_title"><span class="cchip-text" data-i18n="side_chat.btw_btn">/btw</span></button>
+                <button id="folge-rd-knopf" class="cchip composer-versteckt" type="button" title="Independent 2nd opinion from another model (/rubber-duck) — reviews your plan or diff for blind spots and edge cases" data-i18n-title="side_chat.rd_btn_title"><span class="cchip-text" data-i18n="side_chat.rd_btn">2nd opinion</span></button>
+                <button id="folge-arbeitsraum" class="cchip folge-arbeitsraum composer-versteckt" type="button" title="Workspace folder of this conversation — click to start a new conversation in another folder" data-i18n-title="ui.workspace_folder_switch_title" hidden>
                   <svg class="ico" aria-hidden="true"><use href="#i-folder"></use></svg>
                   <span id="folge-arbeitsraum-text" class="cchip-text"></span>
                 </button>
                 <label class="sr-only" for="folge-backend" data-i18n="html.common.backend">Backend</label>
-                <select id="folge-backend" class="eingabe" aria-label="Backend" data-i18n-aria-label="html.common.backend"></select>
+                <select id="folge-backend" class="eingabe composer-versteckt" aria-label="Backend" data-i18n-aria-label="html.common.backend"></select>
                 <label class="sr-only" for="folge-modell" data-i18n="html.common.model">Model</label>
-                <select id="folge-modell" class="eingabe" aria-label="Model" data-i18n-aria-label="html.common.model"></select>
+                <select id="folge-modell" class="eingabe composer-versteckt" aria-label="Model" data-i18n-aria-label="html.common.model"></select>
                 <label class="sr-only" for="folge-effort" data-i18n="ui.reasoning_depth">Reasoning depth</label>
-                <select id="folge-effort" class="eingabe" aria-label="Reasoning depth" data-i18n-aria-label="ui.reasoning_depth" hidden></select>
+                <select id="folge-effort" class="eingabe composer-versteckt" aria-label="Reasoning depth" data-i18n-aria-label="ui.reasoning_depth" hidden></select>
                 <label class="sr-only" for="folge-tier" data-i18n="composer.service_tier_label">Speed tier</label>
-                <select id="folge-tier" class="eingabe" aria-label="Speed tier" data-i18n-aria-label="composer.service_tier_label" hidden></select>
+                <select id="folge-tier" class="eingabe composer-versteckt" aria-label="Speed tier" data-i18n-aria-label="composer.service_tier_label" hidden></select>
                 <label class="sr-only" for="folge-agent" data-i18n="composer.agy_agent_aria">Antigravity agent profile (optional)</label>
-                <input id="folge-agent" class="eingabe folge-agent" type="text" list="agy-agents-liste" placeholder="agy profile (default)" data-i18n-placeholder="composer.agy_agent_placeholder" title="Optional Antigravity agent profile (agy --agent). Leave empty for the default agent." data-i18n-title="composer.agy_agent_title" aria-label="Antigravity agent profile (optional)" data-i18n-aria-label="composer.agy_agent_aria" maxlength="64" hidden>
+                <input id="folge-agent" class="eingabe folge-agent composer-versteckt" type="text" list="agy-agents-liste" placeholder="agy profile (default)" data-i18n-placeholder="composer.agy_agent_placeholder" title="Optional Antigravity agent profile (agy --agent). Leave empty for the default agent." data-i18n-title="composer.agy_agent_title" aria-label="Antigravity agent profile (optional)" data-i18n-aria-label="composer.agy_agent_aria" maxlength="64" hidden>
                 <label class="sr-only" for="folge-zugriff" data-i18n="html.common.access">Access</label>
-                <select id="folge-zugriff" class="eingabe" hidden></select>
+                <select id="folge-zugriff" class="eingabe composer-versteckt" hidden></select>
                 </div>
                 <div class="composer-aktionen">
                 <span id="folge-hinweis" class="composer-hinweis"></span>
-                <button id="folge-unterbrechen" class="knopf gefahr composer-stopp" type="button" hidden>
-                  <svg class="ico" aria-hidden="true"><use href="#i-stop"></use></svg>
-                  <span class="knopf-text" data-i18n="html.common.stop">Stop</span>
+                <span class="cwrap">
+                  <button id="folge-zugriff-knopf" class="cchip cchip-zugriff" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="folge-pop-zugriff" title="Safety &amp; permissions" data-i18n-title="composer.safety_pill_title" hidden>
+                    <span id="folge-zugriff-ikone" class="ikone-slot"><svg class="ico" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+                    <span id="folge-zugriff-knopf-text" class="cchip-text" data-i18n="html.common.access">Access</span>
+                  </button>
+                  <div id="folge-pop-zugriff" class="cpop cpop-rechts" role="listbox" aria-label="Safety &amp; permissions" data-i18n-aria-label="composer.safety_pill_title" hidden></div>
+                </span>
+                <button data-sprache-feld="folge-prompt" class="cchip cchip-ikone sprache-knopf" type="button" aria-label="Start voice input" title="Start voice input" aria-pressed="false" hidden data-i18n-title="speech.start_label" data-i18n-aria-label="speech.start_label">
+                  <svg class="ico sprache-mikro" aria-hidden="true"><use href="#i-mikrofon"></use></svg>
+                  <svg class="ico sprache-stop" aria-hidden="true"><use href="#i-aufnahme-stop"></use></svg>
                 </button>
-                <button id="folge-senden" class="knopf primaer composer-senden" type="submit" disabled>
+                <button id="folge-unterbrechen" class="knopf gefahr composer-stopp composer-kreis" type="button" hidden title="Stop" data-i18n-title="html.common.stop" aria-label="Stop" data-i18n-aria-label="html.common.stop">
+                  <svg class="ico" aria-hidden="true"><use href="#i-stop"></use></svg>
+                  <span class="knopf-text sr-only" data-i18n="html.common.stop">Stop</span>
+                </button>
+                <button id="folge-senden" class="knopf primaer composer-senden composer-kreis" type="submit" disabled title="Send (Enter)" data-i18n-title="composer.send_title" aria-label="Send" data-i18n-aria-label="html.common.send">
                   <svg class="ico" aria-hidden="true"><use href="#i-up"></use></svg>
-                  <span class="knopf-text" data-i18n="html.common.send">Send</span>
+                  <span class="knopf-text sr-only" data-i18n="html.common.send">Send</span>
                 </button>
                 </div>
               </div>

@@ -49,10 +49,30 @@ assert.strictEqual(projektVon({}).allgemein, true, "kaputter Eintrag stürzt nic
 
 // ---------- gemerkte Werte ----------
 assert.strictEqual(listeAnsichtNormal("zuletzt"), "zuletzt");
-assert.strictEqual(listeAnsichtNormal("quatsch"), "projekte");
-assert.strictEqual(listeAnsichtNormal(undefined), "projekte");
+assert.strictEqual(listeAnsichtNormal("projekte"), "projekte");
+assert.strictEqual(listeAnsichtNormal("quatsch"), "status");
+assert.strictEqual(listeAnsichtNormal(undefined), "status");
+assert.strictEqual(listeSortNormal("erstellt"), "erstellt");
+assert.strictEqual(listeSortNormal("titel"), "titel");
+assert.strictEqual(listeSortNormal("quatsch"), "zuletzt");
 assert.deepStrictEqual(listeZuNormal(["a", 3, null, "b"]), ["a", "b"]);
 assert.deepStrictEqual(listeZuNormal("x"), []);
+
+// ---------- Status-Gruppierung: Wartet -> Läuft -> Fertig ----------
+{
+  const gemischt = [
+    e("done1", "~/a", "2026-11-22T12:00:00Z", { state: "succeeded" }),
+    e("run1", "~/a", "2026-11-22T11:00:00Z", { state: "running" }),
+    e("wait1", "~/a", "2026-11-22T10:00:00Z", { state: "waiting_input" }),
+    e("err1", "~/a", "2026-11-22T09:00:00Z", { state: "failed" })
+  ];
+  const sg = gruppiereNachStatus(gemischt);
+  assert.deepStrictEqual(sg.map((g) => g.schluessel), ["__status_wartet", "__status_laeuft", "__status_fertig"]);
+  assert.deepStrictEqual(sg[0].eintraege.map((x) => x.id), ["wait1", "err1"]);
+  assert.deepStrictEqual(sg[1].eintraege.map((x) => x.id), ["run1"]);
+  assert.deepStrictEqual(sg[2].eintraege.map((x) => x.id), ["done1"]);
+  assert.deepStrictEqual(gruppiereNachStatus([]), []);
+}
 
 // ---------- Fenstertitel ----------
 assert.strictEqual(fensterTitel(0, 0), "Kalnor");
