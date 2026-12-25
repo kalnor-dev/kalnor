@@ -1,22 +1,8 @@
 name: macOS
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - .github/workflows/macos.yml
-      - crates/security/**
-      - crates/protocol/**
-      - crates/sandbox/**
-      - crates/workcopy/**
-      - crates/mcp/**
-      - crates/desktop/**
-      - crates/ledger/**
-      - crates/lifecycle/**
-      - crates/runner/**
-      - crates/provider/**
+  # Not a required PR check; peak-hour push triggers hit macos-latest arm64
+  # runner capacity timeouts (0 steps run after 15 min queue).
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:
@@ -31,6 +17,7 @@ jobs:
   rust-macos:
     name: macOS tests (portable core & Seatbelt)
     runs-on: macos-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -39,6 +26,8 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy (10 portable library crates, no unwrap/expect/panic)
         run: >-
           cargo clippy

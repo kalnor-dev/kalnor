@@ -16,6 +16,7 @@ jobs:
   rust:
     name: Rust fmt, clippy & tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -24,6 +25,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install system build dependencies (PipeWire / bindgen)
         run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-dev libclang-dev pkg-config
       - name: Prepare bwrap sandbox environment
@@ -68,6 +71,7 @@ jobs:
   rust-windows:
     name: Windows tests (portable core & AppContainer)
     runs-on: windows-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -76,6 +80,8 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Clippy (10 portable library crates, no unwrap/expect/panic)
         run: >-
           cargo clippy
@@ -104,6 +110,7 @@ jobs:
   sandbox:
     name: Sandbox & end-to-end tests (bwrap, cgroup v2)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     # Requires unprivileged user namespaces and a delegated cgroup v2 subtree.
@@ -112,6 +119,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install bubblewrap
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - name: Prepare bwrap sandbox environment
@@ -133,6 +142,7 @@ jobs:
   security:
     name: RustSec Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -146,6 +156,7 @@ jobs:
   desktop-shell:
     name: Desktop Shell Audit & Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
