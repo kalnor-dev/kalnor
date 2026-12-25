@@ -6764,8 +6764,8 @@ fn fenstergeruest_strukturregeln() {
         !reiter.contains("tab-verlauf"),
         "der Verlauf ist kein Reiter mehr"
     );
-    assert_eq!(reiter.matches("role=\"tab\"").count(), 8);
-    assert_eq!(reiter.matches("aria-controls=\"panel-").count(), 8);
+    assert_eq!(reiter.matches("role=\"tab\"").count(), 7);
+    assert_eq!(reiter.matches("aria-controls=\"panel-").count(), 7);
     let tasten = js
         .split("function reiterTasten(ereignis) {")
         .nth(1)
@@ -7435,7 +7435,7 @@ fn desktop_reiter_hat_liste_stopp_und_zustimmung_je_auftrag() {
     let panel = html
         .split("<div id=\"panel-desktop\"")
         .nth(1)
-        .and_then(|t| t.split("<div id=\"panel-wissen\"").next())
+        .and_then(|t| t.split("<div id=\"panel-ergebnisse\"").next())
         .expect("Panel Desktop");
     assert!(
         !panel.contains("<img") && !panel.contains("data:") && !panel.contains("<iframe"),
@@ -13802,8 +13802,8 @@ fn wissen_client_nutzt_nur_sichere_bausteine() {
         assert!(abschnitt.contains(knopf), "{knopf}");
     }
     assert!(!abschnitt.contains("{ ids"), "Bestaetigen nie mit Liste");
-    let panel = &html
-        [html.find("id=\"panel-wissen\"").unwrap()..html.find("id=\"panel-ergebnisse\"").unwrap()];
+    let panel = &html[html.find("id=\"panel-wissen\"").unwrap()
+        ..html.find("id=\"ansicht-durchsicht\"").unwrap()];
     assert!(!panel.contains("<script") && !panel.contains(" on"));
 }
 

@@ -779,19 +779,73 @@ try {
   };
   const state = await evalJs(`(async () => {
     const app = document.getElementById("app");
-    const btn = document.getElementById("rail-gespraeche");
-    const initial = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
-    btn.click();
+    const listBtn = document.getElementById("zone-liste-knopf");
+    const railAktive = () => Array.from(document.querySelectorAll("#rail .rail-knopf.aktiv")).map((el) => el.id);
+    const ort = () => (document.getElementById("kopf-ort")?.textContent || "").trim();
+    const initial = {
+      closed: app.classList.contains("z-liste-zu"),
+      aria: listBtn.ariaPressed,
+      activeRail: railAktive(),
+      ort: ort(),
+      detailsHiddenOnStart: document.getElementById("zone-details-knopf").hidden,
+      arbeitHiddenOnStart: document.getElementById("zone-arbeit-knopf").hidden
+    };
+    listBtn.click();
     await new Promise((r) => setTimeout(r, 120));
-    const afterClose = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
-    btn.click();
+    const afterClose = { closed: app.classList.contains("z-liste-zu"), aria: listBtn.ariaPressed };
+    listBtn.click();
     await new Promise((r) => setTimeout(r, 120));
-    const afterOpen = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
+    const afterOpen = { closed: app.classList.contains("z-liste-zu"), aria: listBtn.ariaPressed };
+
+    // Knowledge opens as a full-page view, never toggles back to Home on second click.
+    document.getElementById("wissen-knopf").click();
+    await new Promise((r) => setTimeout(r, 150));
+    const wissenState = {
+      hidden: document.getElementById("ansicht-wissen").hidden,
+      activeRail: railAktive(),
+      ort: ort()
+    };
+    document.getElementById("wissen-knopf").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const wissenAfterSecondClick = !document.getElementById("ansicht-wissen").hidden;
+
+    // Review shares the same Knowledge rail highlight.
+    const reviewTab = document.querySelector('#ansicht-wissen [data-wissen-ansicht="durchsicht"]');
+    reviewTab.click();
+    await new Promise((r) => setTimeout(r, 150));
+    const durchsichtState = {
+      hidden: document.getElementById("ansicht-durchsicht").hidden,
+      activeRail: railAktive(),
+      ort: ort()
+    };
+
+    // Costs and Settings never toggle back to Home on second click.
+    document.getElementById("kosten-knopf").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const kostenRail = railAktive();
+    document.getElementById("kosten-knopf").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const kostenStayed = !document.getElementById("ansicht-kosten").hidden;
+
+    document.getElementById("einstellungen-knopf").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const einRail = railAktive();
+    document.getElementById("einstellungen-knopf").click();
+    await new Promise((r) => setTimeout(r, 120));
+    const einStayed = !document.getElementById("ansicht-einstellungen").hidden;
+
+    document.getElementById("rail-start").click();
+    await new Promise((r) => setTimeout(r, 120));
     const griff = document.getElementById("griff-start-eingabe");
     const gr = griff.getBoundingClientRect();
     const hit = document.elementFromPoint(gr.left + gr.width / 2, gr.top + gr.height / 2);
     const griffHit = Boolean(hit && hit.id === "griff-start-eingabe");
-    return { initial, afterClose, afterOpen, griffHit, griffHitTag: hit ? (hit.id || hit.className || hit.tagName) : "none" };
+    return {
+      initial, afterClose, afterOpen,
+      wissenState, wissenAfterSecondClick, durchsichtState,
+      kostenRail, kostenStayed, einRail, einStayed,
+      griffHit, griffHitTag: hit ? (hit.id || hit.className || hit.tagName) : "none"
+    };
   })()`);
   console.log(JSON.stringify(state));
 } finally {
@@ -818,12 +872,52 @@ try {
         serde_json::from_slice(&probe_out.stdout).expect("desktop rail probe JSON");
     assert_eq!(state["initial"]["closed"], false, "state={state}");
     assert_eq!(state["initial"]["aria"], "true", "state={state}");
+    assert_eq!(
+        state["initial"]["activeRail"],
+        serde_json::json!(["rail-start"]),
+        "state={state}"
+    );
+    assert_eq!(
+        state["initial"]["detailsHiddenOnStart"], true,
+        "state={state}"
+    );
+    assert_eq!(
+        state["initial"]["arbeitHiddenOnStart"], true,
+        "state={state}"
+    );
+    assert!(
+        !state["initial"]["ort"].as_str().unwrap_or("").is_empty(),
+        "state={state}"
+    );
     assert_eq!(state["afterClose"]["closed"], true, "state={state}");
     assert_eq!(state["afterClose"]["aria"], "false", "state={state}");
-    assert_eq!(state["afterClose"]["aktiv"], false, "state={state}");
     assert_eq!(state["afterOpen"]["closed"], false, "state={state}");
     assert_eq!(state["afterOpen"]["aria"], "true", "state={state}");
-    assert_eq!(state["afterOpen"]["aktiv"], true, "state={state}");
+    assert_eq!(state["wissenState"]["hidden"], false, "state={state}");
+    assert_eq!(
+        state["wissenState"]["activeRail"],
+        serde_json::json!(["wissen-knopf"]),
+        "state={state}"
+    );
+    assert_eq!(state["wissenAfterSecondClick"], true, "state={state}");
+    assert_eq!(state["durchsichtState"]["hidden"], false, "state={state}");
+    assert_eq!(
+        state["durchsichtState"]["activeRail"],
+        serde_json::json!(["wissen-knopf"]),
+        "state={state}"
+    );
+    assert_eq!(
+        state["kostenRail"],
+        serde_json::json!(["kosten-knopf"]),
+        "state={state}"
+    );
+    assert_eq!(state["kostenStayed"], true, "state={state}");
+    assert_eq!(
+        state["einRail"],
+        serde_json::json!(["einstellungen-knopf"]),
+        "state={state}"
+    );
+    assert_eq!(state["einStayed"], true, "state={state}");
     assert_eq!(state["griffHit"], true, "state={state}");
 
     stop.store(true, Ordering::Relaxed);

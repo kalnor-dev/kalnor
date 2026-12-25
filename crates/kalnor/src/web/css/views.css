@@ -5838,6 +5838,28 @@ a.knopf {
 
 /* ---------- Wissen (Reiter im Arbeitsbereich) ---------- */
 
+.wissen-ansicht {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.wissen-ansicht[hidden] {
+  display: none;
+}
+
+.wissen-ansicht-titel-zeile {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.wissen-ansicht .panel-wissen {
+  max-width: none;
+  padding: 0;
+}
+
 .panel-wissen {
   display: flex;
   flex-direction: column;

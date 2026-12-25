@@ -150,11 +150,32 @@ kbd {
   color: var(--text);
 }
 
-.rail-knopf[aria-pressed="true"],
 .rail-knopf.aktiv {
-  background: var(--signal_flaeche_leicht);
-  border-color: color-mix(in srgb, var(--signal) 48%, var(--rand));
-  color: var(--signal);
+  background: color-mix(in srgb, var(--akzent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--akzent) 42%, var(--rand));
+  color: var(--text);
+}
+
+.rail-knopf.aktiv::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: var(--radius-s);
+  background: var(--akzent);
+}
+
+.kopf-ort {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text);
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
 }
 
 .rail-text {
@@ -291,6 +312,15 @@ kbd {
     min-width: 44px;
     max-width: 64px;
     min-height: 48px;
+  }
+
+  .rail-knopf.aktiv::before {
+    left: 10px;
+    right: 10px;
+    top: 0;
+    bottom: auto;
+    width: auto;
+    height: 3px;
   }
 
   .rail-knopf.nur-mobil,

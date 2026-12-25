@@ -1,7 +1,6 @@
 // Ausfuehrbarer Test des Fenstergeruests (app.js, Abschnitt „P1c: Fenstergerüst“ bis
-// „Fenstergerüst: DOM“): Standard nach Fensterbreite, Verdraengung bei Platzmangel (mit Arbeitsbereich:
-// erst weicht die Liste, dann wird der Arbeitsbereich schmaler bis 360 px, dann klappen die Details
-// zur Leiste, erst dann ist der Arbeitsbereich Ueberlagerung), der Verlauf faellt nie unter 520 px,
+// „Fenstergerüst: DOM“): Standard nach Fensterbreite, ruhige Verdraengung ohne doppelte
+// Ueberlagerungen (mit Arbeitsbereich: Verlauf >= 520 px > Arbeitsbereich > Liste > Details),
 // Tastatur am Griff, Lesen und Zuruecksetzen des gespeicherten Zustands.
 // Der Rust-Test setzt den Originalcode aus app.js vor dieses Skript.
 const assert = require("assert");
@@ -57,7 +56,7 @@ const verlaufBreite = (e, platz) =>
   assert.strictEqual(layoutVerteilen(zd, 1144, 1200, false).details.modus, "offen");
 }
 
-// ---------- Verdrängung mit Arbeitsbereich: Liste weicht, Arbeit bis 360, Details zur Leiste, Überlagerung ----------
+// ---------- Verdrängung mit Arbeitsbereich: erst Details zu, dann Liste/Arbeit schmaler, dann Liste weicht, erst zuletzt Overlay ----------
 {
   const arbeitZ = (fenster, auto) => {
     const z = layoutStandard(fenster);
@@ -74,50 +73,47 @@ const verlaufBreite = (e, platz) =>
   assert.deepStrictEqual([p.e.liste.modus, p.e.liste.breite, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.e.details.breite, p.v],
     ["offen", 340, "inline", 560, "offen", 320, 644], "1920: alles nebeneinander");
   p = probe(1720);
-  assert.deepStrictEqual([p.e.liste.modus, p.e.liste.breite, p.e.arbeit.breite, p.e.details.breite], ["offen", 264, 560, 320], "1720: Liste verschmälert");
+  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.details.modus, p.v],
+    ["offen", "inline", "zu", 764], "1720: Details weichen zuerst sauber aus, Liste bleibt offen");
   p = probe(1440);
-  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.e.details.breite, p.v],
-    ["weicht", "inline", 544, "offen", 320, 520], "1440: Liste weicht");
+  assert.deepStrictEqual([p.e.liste.modus, p.e.liste.breite, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.v],
+    ["offen", 304, "inline", 560, "zu", 520], "1440: Liste + Arbeitsbereich inline, Details zu");
   p = probe(1280);
-  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.breite, p.e.details.modus, p.e.details.breite, p.v], ["weicht", 384, "offen", 320, 520]);
+  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.details.modus, p.v],
+    ["offen", "inline", "zu", 520], "1280: Liste + Arbeitsbereich inline");
   p = probe(1200);
-  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.e.details.breite, p.v],
-    ["weicht", "inline", 560, "leiste", 40, 544], "1200 (autoDetails): Details-Leiste");
-  p = probe(1200, false);
-  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.e.details.breite],
-    ["weicht", "inline", 560, "leiste", 40], "ausdrücklich geöffnete Details: Leiste vor Überlagerung");
+  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.details.modus, p.v],
+    ["offen", "inline", "zu", 520], "1200: Liste + Arbeitsbereich inline");
   p = probe(1100);
-  assert.deepStrictEqual([p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.v], ["inline", 484, "leiste", 520]);
+  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.v],
+    ["weicht", "inline", 524, "zu", 520], "1100: erst hier weicht die Liste");
   p = probe(976);
-  assert.deepStrictEqual([p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.v], ["inline", 360, "leiste", 520]);
-  for (const fenster of [975, 900, 800, 720]) {
+  assert.deepStrictEqual([p.e.liste.modus, p.e.arbeit.modus, p.e.arbeit.breite, p.e.details.modus, p.v],
+    ["weicht", "inline", 400, "zu", 520]);
+  for (const fenster of [920, 860, 800, 720]) {
     p = probe(fenster);
     assert.strictEqual(p.e.arbeit.modus, "ueber", `${fenster}: Arbeitsbereich Überlagerung`);
     assert.strictEqual(p.e.liste.modus, "weicht");
+    assert.strictEqual(p.e.details.modus, "zu");
     assert.ok(p.e.arbeit.breite >= 360 && p.e.arbeit.breite <= p.platz);
     assert.ok(p.v >= VERLAUF_MIN, `Verlauf ${p.v} bei ${fenster}`);
   }
-  p = probe(975, false);
-  assert.strictEqual(p.e.arbeit.modus, "ueber");
-  assert.strictEqual(p.e.details.modus, "offen", "bei Überlagerung stehen die Details wie ohne Arbeitsbereich");
-  assert.strictEqual(p.e.details.breite, 320);
   // Ohne Liste (Zone aus) bleibt sie "zu", nicht "weicht".
   const zo = arbeitZ(1440);
   zo.zonen.liste = false;
   assert.strictEqual(layoutVerteilen(zo, 1384, 1440, true).liste.modus, "zu");
 }
 
-// ---------- Vorgeholt: Liste über dem Verlauf, Details vorn ----------
+// ---------- Vorgeholt: Liste als einzelner Drawer, niemals zwei Overlays gleichzeitig, details.vorn immer false ----------
 {
-  const z = layoutStandard(1440);
+  const z = layoutStandard(1100);
   z.zonen.arbeit = true;
   const vor = { liste: true, details: false };
-  const e = layoutVerteilen(z, 1384, 1440, true, vor);
+  const e = layoutVerteilen(z, 1100 - RAIL_BREITE, 1100, true, vor);
   assert.deepStrictEqual([e.liste.modus, e.liste.breite], ["ueber", 340], "weichende Liste wird Überlagerung");
-  const ohne = layoutVerteilen(z, 1384, 1440, true);
+  const ohne = layoutVerteilen(z, 1100 - RAIL_BREITE, 1100, true);
   assert.strictEqual(ohne.liste.modus, "weicht");
-  assert.deepStrictEqual([e.arbeit.modus, e.arbeit.breite, e.details.breite], [ohne.arbeit.modus, ohne.arbeit.breite, ohne.details.breite], "Zeilenrechnung unverändert");
-  assert.strictEqual(verlaufBreite(e, 1384), 520);
+  assert.strictEqual(verlaufBreite(e, 1100 - RAIL_BREITE), 520);
   // Passt die Liste, ändert vorgeholt.liste nichts.
   const z1920 = layoutStandard(1920);
   assert.strictEqual(layoutVerteilen(z1920, 1864, 1920, true, vor).liste.modus, "offen");
@@ -128,29 +124,24 @@ const verlaufBreite = (e, platz) =>
   zs.zonen.arbeit = false;
   assert.strictEqual(layoutVerteilen(zs, 760 - RAIL_BREITE, 760, false).liste.modus, "weicht");
   assert.strictEqual(layoutVerteilen(zs, 760 - RAIL_BREITE, 760, false, vor).liste.modus, "ueber");
-  // Breite begrenzt auf den Platz.
+  // Breite begrenzt auf den Platz; bei sehr schmalem Fenster gewinnt Liste als einzelner Drawer.
   const zb = layoutStandard(720);
   zb.zonen.arbeit = true;
-  assert.ok(layoutVerteilen(zb, 664, 720, true, vor).liste.breite <= 664);
+  const eb = layoutVerteilen(zb, 664, 720, true, vor);
+  assert.ok(eb.liste.breite <= 664);
+  assert.strictEqual(eb.liste.modus, "ueber");
+  assert.strictEqual(eb.arbeit.modus, "zu", "niemals zwei Overlays gleichzeitig");
 
-  // details.vorn nur bei Arbeitsbereich "ueber" und sichtbaren Details.
+  // details.vorn ist immer false (kein z-index-Pingpong).
   const zu = layoutStandard(900);
   zu.zonen.arbeit = true;
   const vd = { liste: false, details: true };
-  const eu = layoutVerteilen(zu, 844, 900, true, vd);
-  assert.strictEqual(eu.arbeit.modus, "ueber");
-  assert.strictEqual(eu.details.vorn, true);
-  assert.strictEqual(layoutVerteilen(zu, 844, 900, true).details.vorn, false, "ohne vorgeholt nie vorn");
-  assert.strictEqual(layoutVerteilen(z, 1384, 1440, true, vd).details.vorn, false, "Arbeitsbereich inline: nie vorn");
-  assert.strictEqual(layoutVerteilen(layoutStandard(900), 844, 900, false, vd).details.vorn, false, "ohne Arbeitsbereich nie vorn");
-  const zx = layoutStandard(900);
-  zx.zonen.arbeit = true;
-  zx.zonen.details = false;
-  const ex = layoutVerteilen(zx, 844, 900, true, vd);
-  assert.deepStrictEqual([ex.details.modus, ex.details.vorn], ["zu", false], "unsichtbare Details nie vorn");
+  assert.strictEqual(layoutVerteilen(zu, 844, 900, true, vd).details.vorn, false);
+  assert.strictEqual(layoutVerteilen(z, 1044, 1100, true, vd).details.vorn, false);
+  assert.strictEqual(layoutVerteilen(layoutStandard(900), 844, 900, false, vd).details.vorn, false);
 }
 
-// ---------- Harte Grenze: der Verlauf behält immer mindestens 520 px ----------
+// ---------- Harte Grenze: der Verlauf behält immer mindestens 520 px, nie zwei Overlays ----------
 for (let fenster = 720; fenster <= 2560; fenster += 40) {
   for (const arbeit of [false, true]) {
     for (const autoDetails of [false, true]) {
@@ -168,11 +159,10 @@ for (let fenster = 720; fenster <= 2560; fenster += 40) {
           if (e.arbeit.modus === "inline") {
             assert.ok(e.arbeit.breite >= ZONEN.arbeit.min, `inline-Arbeitsbereich ${e.arbeit.breite} bei ${info}`);
           }
-          if (e.details.vorn) {
-            assert.strictEqual(e.arbeit.modus, "ueber");
-          }
+          assert.strictEqual(e.details.vorn, false, `details.vorn muss immer false sein: ${info}`);
           if (e.liste.modus === "ueber") {
             assert.ok(vor && vor.liste, `Liste ueber nur vorgeholt: ${info}`);
+            assert.notStrictEqual(e.arbeit.modus, "ueber", `nie zwei Overlays gleichzeitig: ${info}`);
           }
           for (const zone of ["liste", "details", "arbeit"]) {
             const max = layoutGriffMax(zone, e, platz, fenster);
@@ -193,16 +183,19 @@ for (let fenster = 720; fenster <= 2560; fenster += 40) {
   assert.strictEqual(layoutGriffMax("details", e1920Ohne, 1864, 1920), 640, "Details bis 640 wie Liste");
   const eng = layoutVerteilen(layoutStandard(1100), 1044, 1100, true);
   assert.ok(layoutGriffMax("liste", eng, 1044, 1100) <= 1044 - 40 - 520);
-  // "weicht" zählt als 0 Breite: der Arbeitsbereich darf bei 1440 bis 544 wachsen (1384 - 320 - 520).
+  // Bei 1440 mit Arbeitsbereich bleibt Liste offen (304) und Details zu (0).
   const za = layoutStandard(1440);
   za.zonen.arbeit = true;
   const ea = layoutVerteilen(za, 1384, 1440, true);
-  assert.strictEqual(ea.liste.modus, "weicht");
-  assert.strictEqual(layoutGriffMax("arbeit", ea, 1384, 1440), 544);
-  assert.strictEqual(layoutGriffMax("details", ea, 1384, 1440), 320, "1384 - 544 - 520");
-  // Vorgeholte Liste: wie "ueber", begrenzt auf den Platz.
-  const ev = layoutVerteilen(za, 1384, 1440, true, { liste: true, details: false });
-  assert.strictEqual(layoutGriffMax("liste", ev, 1384, 1440), 640);
+  assert.strictEqual(ea.liste.modus, "offen");
+  assert.strictEqual(ea.details.modus, "zu");
+  assert.strictEqual(layoutGriffMax("arbeit", ea, 1384, 1440), 560, "1384 - 304 - 520");
+  // Vorgeholte Liste bei 1100: wie "ueber", begrenzt auf den Platz.
+  const za1100 = layoutStandard(1100);
+  za1100.zonen.arbeit = true;
+  const ev = layoutVerteilen(za1100, 1044, 1100, true, { liste: true, details: false });
+  assert.strictEqual(ev.liste.modus, "ueber");
+  assert.strictEqual(layoutGriffMax("liste", ev, 1044, 1100), 640);
 }
 
 // ---------- Tastatur am Griff ----------
