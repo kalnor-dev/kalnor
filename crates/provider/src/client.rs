@@ -1554,8 +1554,22 @@ mod strom_tests {
             sende(&daten(&json!({"content":"lo"})));
             sende(&ende_rahmen("stop"));
             sende(&usage_rahmen());
-            sende(b"data: [DONE]\n\n");
-            verbindung.write_all(b"0\r\n\r\n").expect("ende");
+            let abschluss = b"data: [DONE]\n\n";
+            let mut rest = format!("{:x}\r\n", abschluss.len()).into_bytes();
+            rest.extend_from_slice(abschluss);
+            rest.extend_from_slice(b"\r\n0\r\n\r\n");
+            if let Err(e) = verbindung
+                .write_all(&rest)
+                .and_then(|()| verbindung.flush())
+            {
+                assert!(
+                    matches!(
+                        e.kind(),
+                        std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+                    ),
+                    "ende: {e}"
+                );
+            }
         });
         let client = HttpClient::neu(Duration::from_secs(5), Duration::from_secs(5));
         let mut profil = AnbieterProfil::lokal("m".to_owned());
