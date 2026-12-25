@@ -2097,7 +2097,7 @@ function renderListe() {
         if (kuerzenFertig) {
           const rest = g.eintraege.length - DONE_LIMIT;
           const mehrLi = el("li", "liste-mehr-li");
-          const mehrKnopf = el("button", "liste-mehr-knopf", tr("sidebar.show_more_prefix", "Show ") + rest + tr("sidebar.show_more_suffix", " more"));
+          const mehrKnopf = el("button", "liste-mehr-knopf", tr("sidebar.show_more", "Show {count} more", { count: rest }));
           mehrKnopf.type = "button";
           mehrKnopf.addEventListener("click", () => {
             S.fertigAlle = true;
