@@ -59,12 +59,36 @@ fn agy_ungueltiges_json_und_ungueltige_schreibpfade_sperren_mit_exit_null() {
             assert_eq!(aufruf(event.to_string().as_bytes())["decision"], "deny");
         }
     }
-    let event = json!({
+    // Missing/relative session cwd without args.Cwd must deny.
+    let event_rel_cwd = json!({
+        "hookEventName": "PreToolUse",
+        "cwd": "relativ",
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "DO_NOT_ECHO"}}
+    });
+    assert_eq!(
+        aufruf(event_rel_cwd.to_string().as_bytes())["decision"],
+        "deny"
+    );
+    // Explicit invalid args.Cwd must deny even when session cwd is valid.
+    let event_bad_arg_cwd = json!({
+        "hookEventName": "PreToolUse",
+        "cwd": "/synthetisch",
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "DO_NOT_ECHO", "Cwd": "relativ"}}
+    });
+    assert_eq!(
+        aufruf(event_bad_arg_cwd.to_string().as_bytes())["decision"],
+        "deny"
+    );
+    // Omitted args.Cwd with valid absolute session cwd falls back to session cwd -> ask.
+    let event_valid_cwd = json!({
         "hookEventName": "PreToolUse",
         "cwd": "/synthetisch",
         "toolCall": {"name": "run_command", "args": {"CommandLine": "DO_NOT_ECHO"}}
     });
-    assert_eq!(aufruf(event.to_string().as_bytes())["decision"], "deny");
+    assert_eq!(
+        aufruf(event_valid_cwd.to_string().as_bytes())["decision"],
+        "ask"
+    );
 }
 
 #[test]

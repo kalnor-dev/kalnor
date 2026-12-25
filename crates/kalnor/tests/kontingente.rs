@@ -547,7 +547,7 @@ fn cli_speicherfehler_leert_die_anzeige_nicht_und_meldet_den_grund() {
     }));
     let fehler = String::from_utf8_lossy(&json.stderr);
     assert!(
-        fehler.contains("Hinweis:") && fehler.contains("test-sperre"),
+        fehler.contains("Note:") && fehler.contains("test-sperre"),
         "{fehler}"
     );
     assert!(!fehler.contains(KEY) && !snapshot.to_string().contains(KEY));

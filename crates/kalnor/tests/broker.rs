@@ -1624,7 +1624,7 @@ fn gateway_reicht_ein_bild_an_claude_durch_legt_es_ab_und_das_ledger_hat_nur_den
         inhalt[0]["text"]
             .as_str()
             .unwrap()
-            .contains("Bild 1 (image/png, 300 Bytes)")
+            .contains("Image 1 (image/png, 300 bytes)")
     );
     assert_eq!(inhalt[1]["type"], "image");
     assert_eq!(inhalt[1]["mimeType"], "image/png");
@@ -1661,14 +1661,9 @@ fn gateway_reicht_ein_bild_an_claude_durch_legt_es_ab_und_das_ledger_hat_nur_den
 fn gateway_lehnt_falschen_typ_zu_grosse_und_zu_viele_bilder_mit_platzhalter_ab() {
     // Typ nicht erlaubt (gif), Inhalt passt nicht zum Typ, mehr als 5 MiB: Platzhalter, keine Datei.
     let faelle = [
-        ("image/gif", "gif", 6, "Medientyp nicht erlaubt"),
-        ("image/png", "html", 14, "Inhalt passt nicht"),
-        (
-            "image/png",
-            "png",
-            5 * 1024 * 1024 + 1,
-            "groesser als 5 MiB",
-        ),
+        ("image/gif", "gif", 6, "Media type not allowed"),
+        ("image/png", "html", 14, "does not match media type"),
+        ("image/png", "png", 5 * 1024 * 1024 + 1, "larger than 5 MiB"),
     ];
     for (i, (mime, kopf, laenge, grund)) in faelle.iter().enumerate() {
         let umg = umgebung(
@@ -1733,7 +1728,7 @@ fn gateway_nimmt_hoechstens_zwanzig_bilder_je_lauf() {
         letztes[0]["text"]
             .as_str()
             .unwrap()
-            .contains("mehr als 20 Bilder")
+            .contains("more than 20 images")
     );
     let ordner = umg.daten.join("bilder").join(run_id(&stderr).as_str());
     assert_eq!(fs::read_dir(ordner).unwrap().count(), 20);
@@ -1900,7 +1895,7 @@ fn desktop_sitzung_optionen_werden_vor_dem_start_geprueft() {
             "--desktop-minutes",
             "5",
         ],
-        "braucht --mcp desktop und --mcp-write desktop",
+        "requires --mcp desktop and --mcp-write desktop",
     );
     pruefe(
         "claude",
@@ -1915,7 +1910,7 @@ fn desktop_sitzung_optionen_werden_vor_dem_start_geprueft() {
             "--desktop-minutes",
             "5",
         ],
-        "braucht --mcp desktop und --mcp-write desktop",
+        "requires --mcp desktop and --mcp-write desktop",
     );
     // Dauer ausserhalb 1..=60 und ungueltige App-ID
     for minuten in ["0", "61"] {
@@ -1932,7 +1927,7 @@ fn desktop_sitzung_optionen_werden_vor_dem_start_geprueft() {
                 "--desktop-minutes",
                 minuten,
             ],
-            "1 bis 60",
+            "between 1 and 60",
         );
     }
     pruefe(
@@ -1948,7 +1943,7 @@ fn desktop_sitzung_optionen_werden_vor_dem_start_geprueft() {
             "--desktop-minutes",
             "5",
         ],
-        "ungültige App-ID",
+        "invalid app ID",
     );
     // Nie fuer Provider-Backends der Klasse external
     pruefe(
@@ -1963,6 +1958,6 @@ fn desktop_sitzung_optionen_werden_vor_dem_start_geprueft() {
             "--desktop-minutes",
             "5",
         ],
-        "nur mit claude und codex",
+        "only available with claude and codex",
     );
 }

@@ -222,7 +222,7 @@ fn grenzen_typ_inhalt_groesse_und_anzahl() {
     let (_, bilder) = bildergebnis(&satz, "image/png", &b64(&gross));
     assert_eq!(bilder.len(), 1);
     gross.push(0);
-    assert!(grund("image/png", &b64(&gross)).contains("groesser als 5 MiB"));
+    assert!(grund("image/png", &b64(&gross)).contains("larger than 5 MiB"));
     // Die abgelehnten haben keine Nummer verbraucht: 19 weitere gehen, das 21. nicht.
     for _ in 0..19 {
         let (_, bilder) = bildergebnis(&satz, "image/png", &b64(PNG));

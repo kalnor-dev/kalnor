@@ -1152,7 +1152,7 @@ fn op_verwerfen_batch(a: VerwerfenBatchAnfrage) -> Result<Value, Fehler> {
     let mut gesehen = BTreeSet::new();
     for item in &a.items {
         if !gesehen.insert(item.id.as_str()) {
-            return Err(Fehler::Ungueltig("Doppelte Notizkennung.".into()));
+            return Err(Fehler::Ungueltig("Duplicate note ID.".into()));
         }
     }
     let _s = sperre();
