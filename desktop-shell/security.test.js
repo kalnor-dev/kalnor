@@ -198,3 +198,18 @@ test("after-pack.cjs flips Electron fuses before macOS ad-hoc signing", () => {
   assert.ok(fuseCall < macSignGuard, "applyElectronFuses must run before macOS signing guard");
   assert.ok(fuseCall < signCall, "applyElectronFuses must run before macOS ad-hoc signing");
 });
+
+test("desktop-shell scopes notifications and focus IPC strictly to authenticated workspace and arms PTT", () => {
+  const mainSrc = fs.readFileSync(path.join(__dirname, "main.js"), "utf8");
+  const preloadSrc = fs.readFileSync(path.join(__dirname, "preload-workspace.js"), "utf8");
+  const normalLine = mainSrc.match(/const normal = .*/);
+  assert.ok(normalLine, "normal permission helper must exist");
+  assert.doesNotMatch(normalLine[0], /notifications/, "notifications must never be granted globally in normal()");
+  assert.match(mainSrc, /permission === "notifications"[\s\S]*benachrichtigungErlaubt\(/, "notifications must use workspace-scoped check");
+  assert.match(mainSrc, /arbeitsflaecheDokument\(wc,/, "benachrichtigungErlaubt must validate authenticated workspace document");
+  assert.match(mainSrc, /ipcMain\.on\("workspace:focus-window"[\s\S]*arbeitsflaecheDokument\(/, "focus-window IPC must validate authenticated workspace document");
+  assert.match(preloadSrc, /event\.isTrusted[\s\S]*workspace:diktat-klick/, "dictation arming must require trusted user event");
+  assert.match(preloadSrc, /addEventListener\("click", armDictation, true\)/, "click must arm dictation");
+  assert.match(preloadSrc, /addEventListener\("pointerdown",[\s\S]*armDictation\(/, "pointerdown must arm PTT dictation");
+  assert.match(preloadSrc, /kalnor:focus-window[\s\S]*workspace:focus-window/, "preload must forward focus-window event");
+});
