@@ -359,6 +359,9 @@
 .app[data-ansicht="start"] .zone-details,
 .app[data-ansicht="start"] #griff-details,
 .app[data-ansicht="start"] .details-leiste,
+.app[data-ansicht="wissen"] .zone-details,
+.app[data-ansicht="wissen"] #griff-details,
+.app[data-ansicht="wissen"] .details-leiste,
 .app[data-ansicht="kosten"] .zone-details,
 .app[data-ansicht="kosten"] #griff-details,
 .app[data-ansicht="kosten"] .details-leiste,
@@ -368,6 +371,17 @@
 .app[data-ansicht="durchsicht"] .zone-details,
 .app[data-ansicht="durchsicht"] #griff-details,
 .app[data-ansicht="durchsicht"] .details-leiste {
+  display: none;
+}
+
+.zone-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.zone-scrim[hidden] {
   display: none;
 }
 
@@ -406,32 +420,12 @@
   position: static;
 }
 
-/* Vorgeholte Liste liegt über der Arbeitsbereich-Überlagerung */
-.app.z-liste-ueber.z-arbeit-ueber .zone-liste {
-  z-index: 22;
-}
-
-.app.z-liste-ueber.z-arbeit-ueber #griff-liste {
-  z-index: 23;
-}
-
 .app.z-arbeit-ueber #griff-arbeit {
   position: absolute;
   top: 0;
   bottom: 0;
   right: var(--breite-arbeitsbereich);
   z-index: 21;
-}
-
-/* Details vorgeholt: über der Arbeitsbereich-Überlagerung, nie über dem Verlauf */
-.app.z-details-vorn .zone-details,
-.app.z-details-vorn .details-leiste {
-  position: relative;
-  z-index: 22;
-}
-
-.app.z-details-vorn #griff-details {
-  z-index: 23;
 }
 
 /* Griffe: schlanke 6 px Trefferfläche, Linie erst bei Hover und Fokus */

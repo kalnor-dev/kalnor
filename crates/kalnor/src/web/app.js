@@ -664,7 +664,7 @@ const S = {
   entries: [],
   wurzelVon: new Map(),
   backends: null,
-  wissenStart: false,
+  letzterLaufId: null,
   terminalStart: false,
   durchsichtProjekt: null
 };
@@ -3248,12 +3248,17 @@ function geheZuLauf(id) {
 
 function route() {
   const hash = window.location.hash;
-  S.wissenStart = hash === "#/wissen";
   S.terminalStart = hash === "#/terminal";
   const treffer = /^#\/lauf\/([A-Za-z0-9_-]{1,80})(?:\/(aenderungen|vorschau|ergebnisse|browser|desktop|swarm|terminal|wissen))?$/.exec(hash);
   if (treffer) {
-    setzeAnsicht("detail", treffer[1], treffer[2] || "verlauf");
-  } else if (hash === "#/wissen" || hash === "#/terminal") {
+    if (treffer[2] === "wissen") {
+      setzeAnsicht("wissen", null);
+    } else {
+      setzeAnsicht("detail", treffer[1], treffer[2] || "verlauf");
+    }
+  } else if (hash === "#/wissen") {
+    setzeAnsicht("wissen", null);
+  } else if (hash === "#/terminal") {
     setzeAnsicht("start", null);
   } else if (/^#\/durchsicht(?:\/[A-Za-z0-9._%-]{1,200})?$/.test(hash)) {
     const teil = hash.slice("#/durchsicht".length + 1);
@@ -3275,20 +3280,89 @@ function route() {
   }
 }
 
+function aktualisiereKopfOrt() {
+  const ort = $("kopf-ort");
+  if (!ort) {
+    return;
+  }
+  if (S.ansicht === "start") {
+    ort.textContent = tr("nav.home", "Home");
+  } else if (S.ansicht === "detail") {
+    const dt = $("d-titel");
+    const titel = dt && dt.textContent ? dt.textContent.trim() : "";
+    ort.textContent = titel || tr("nav.conversations", "Conversations");
+  } else if (S.ansicht === "wissen") {
+    ort.textContent = tr("nav.knowledge", "Knowledge");
+  } else if (S.ansicht === "durchsicht") {
+    ort.textContent = tr("nav.knowledge", "Knowledge") + " · " + tr("knowledge.tab_review", "Review");
+  } else if (S.ansicht === "kosten") {
+    ort.textContent = tr("nav.costs", "Costs & Usage");
+  } else if (S.ansicht === "einstellungen") {
+    ort.textContent = tr("nav.settings", "Settings");
+  } else {
+    ort.textContent = "";
+  }
+  ort.title = ort.textContent;
+}
+
+function wissenAnsichtUmschalterAktualisieren() {
+  const istDurchsicht = S.ansicht === "durchsicht";
+  document.querySelectorAll("[data-wissen-ansicht]").forEach((k) => {
+    const aktiv = k.dataset.wissenAnsicht === (istDurchsicht ? "durchsicht" : "bibliothek");
+    k.classList.toggle("aktiv", aktiv);
+    k.ariaSelected = aktiv ? "true" : "false";
+  });
+}
+
 function railAktivAktualisieren() {
-  const wissenOffen = (S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart;
   const mobil = layoutMobil();
   const mobilModus = mobil ? $("app").dataset.mobil : "";
   const mobilListe = mobilModus === "liste";
   const mobilDiffAktiv = mobilModus === "arbeit" && S.ansicht === "detail" && D.reiter === "aenderungen";
-  if ($("rail-start")) $("rail-start").classList.toggle("aktiv", S.ansicht === "start" && !S.wissenStart && !S.terminalStart && !mobilListe);
+  const startEl = $("rail-start");
   const gespraeche = $("rail-gespraeche");
-  if (gespraeche) {
-    const gespraecheAktiv = mobil
-      ? (S.ansicht === "detail" && !wissenOffen && !mobilDiffAktiv && mobilModus !== "details") || mobilListe
-      : Boolean(L.eff && (L.eff.liste.modus === "offen" || L.eff.liste.modus === "ueber"));
-    gespraeche.classList.toggle("aktiv", gespraecheAktiv);
-    gespraeche.ariaPressed = gespraecheAktiv ? "true" : "false";
+  const wissenEl = $("wissen-knopf");
+  const kostenEl = $("kosten-knopf");
+  const einEl = $("einstellungen-knopf");
+  const setzeNav = (el, aktiv) => {
+    if (!el) return;
+    el.classList.toggle("aktiv", Boolean(aktiv));
+    el.ariaCurrent = aktiv ? "page" : "false";
+    if (!mobil && el.tagName === "BUTTON") {
+      el.ariaPressed = "false";
+    }
+  };
+  if (mobil) {
+    if (startEl) {
+      startEl.classList.toggle("aktiv", S.ansicht === "start" && !S.terminalStart && !mobilListe);
+      startEl.ariaCurrent = S.ansicht === "start" && !S.terminalStart && !mobilListe ? "page" : "false";
+    }
+    if (gespraeche) {
+      const gespraecheAktiv = (S.ansicht === "detail" && !mobilDiffAktiv && mobilModus !== "details") || mobilListe;
+      gespraeche.classList.toggle("aktiv", gespraecheAktiv);
+      gespraeche.ariaPressed = gespraecheAktiv ? "true" : "false";
+    }
+    if (wissenEl) {
+      const wAktiv = S.ansicht === "wissen" || S.ansicht === "durchsicht";
+      wissenEl.classList.toggle("aktiv", wAktiv);
+      wissenEl.ariaPressed = wAktiv ? "true" : "false";
+    }
+    if (kostenEl) {
+      const kAktiv = S.ansicht === "kosten";
+      kostenEl.classList.toggle("aktiv", kAktiv);
+      kostenEl.ariaPressed = kAktiv ? "true" : "false";
+    }
+    if (einEl) {
+      const eAktiv = S.ansicht === "einstellungen";
+      einEl.classList.toggle("aktiv", eAktiv);
+      einEl.ariaPressed = eAktiv ? "true" : "false";
+    }
+  } else {
+    setzeNav(startEl, S.ansicht === "start");
+    setzeNav(gespraeche, S.ansicht === "detail");
+    setzeNav(wissenEl, S.ansicht === "wissen" || S.ansicht === "durchsicht");
+    setzeNav(kostenEl, S.ansicht === "kosten");
+    setzeNav(einEl, S.ansicht === "einstellungen");
   }
   const mDiff = $("mobil-nav-diff");
   if (mDiff) {
@@ -3311,20 +3385,23 @@ function setzeAnsicht(ansicht, id, reiter) {
   }
   S.ansicht = ansicht;
   S.auswahl = ansicht === "detail" ? id : null;
+  if (ansicht === "detail" && id) {
+    S.letzterLaufId = id;
+  }
   const app = $("app");
   app.dataset.ansicht = ansicht;
   app.dataset.mobil = "haupt";
   $("ansicht-start").hidden = ansicht !== "start";
   $("ansicht-detail").hidden = ansicht !== "detail";
   $("ansicht-kosten").hidden = ansicht !== "kosten";
+  if ($("ansicht-wissen")) {
+    $("ansicht-wissen").hidden = ansicht !== "wissen";
+  }
   $("ansicht-durchsicht").hidden = ansicht !== "durchsicht";
   $("ansicht-einstellungen").hidden = ansicht !== "einstellungen";
-  $("einstellungen-knopf").classList.toggle("aktiv", ansicht === "einstellungen");
-  $("einstellungen-knopf").ariaPressed = ansicht === "einstellungen" ? "true" : "false";
+  wissenAnsichtUmschalterAktualisieren();
   railAktivAktualisieren();
   $("zurueck").hidden = ansicht === "start";
-  $("kosten-knopf").classList.toggle("aktiv", ansicht === "kosten");
-  $("kosten-knopf").ariaPressed = ansicht === "kosten" ? "true" : "false";
   document.querySelectorAll("#liste .lauf").forEach((knopf) => {
     const gewaehlt = ansicht === "detail" && (knopf.dataset.id === id || S.wurzelVon.get(id) === knopf.dataset.id);
     knopf.classList.toggle("gewaehlt", gewaehlt);
@@ -3383,6 +3460,9 @@ function setzeAnsicht(ansicht, id, reiter) {
       ladeZuletzt();
       composerStart();
       ladeStartWissen(false);
+    } else if (ansicht === "wissen") {
+      wissenZeigen();
+      ladeStartWissen(false);
     } else if (ansicht === "durchsicht") {
       durchsichtOeffnen(S.durchsichtProjekt);
       $("ds-titel").focus({ preventScroll: true });
@@ -3392,14 +3472,15 @@ function setzeAnsicht(ansicht, id, reiter) {
       ladeZuletzt();
     }
     $("haupt").scrollTop = 0;
-    D.reiter = S.wissenStart ? "wissen" : S.terminalStart ? "terminal" : "verlauf";
-    if (S.wissenStart || S.terminalStart) {
+    D.reiter = S.terminalStart ? "terminal" : "verlauf";
+    if (S.terminalStart) {
       aktualisiereReiter();
       zeigeReiter();
     }
   }
   wissenKnopfAktualisieren();
   aktualisiereKopfArbeitsraum();
+  aktualisiereKopfOrt();
   layoutAnwenden();
 }
 
@@ -7909,6 +7990,7 @@ function starteDetail(id) {
   $("folge-box").hidden = true;
   $("d-id-text").textContent = id;
   $("d-titel").textContent = tr("app.s_495c78247c", "Conversation ") + id;
+  aktualisiereKopfOrt();
   zeigeKopfLeer();
   $("d-zustand").replaceChildren(vorlage("t-skel-detail"));
   $("haupt").scrollTop = 0;
@@ -8644,6 +8726,7 @@ function zeigeKopfKette() {
   }
   const eigenerTitel = metaVon(V, listenEintragId(D.branch || D.id)).title;
   $("d-titel").textContent = eigenerTitel || bereinigeTitel(titel) || tr("app.s_495c78247c", "Conversation ") + erst.id;
+  aktualisiereKopfOrt();
   fuelleBadge($("d-badge"), letzt.state, letzt.id);
 
   const l = listenLauf(letzt.id);
@@ -10027,7 +10110,7 @@ function fuehreLokalenSlashBefehlAus(prompt, quelle) {
       melde(msg);
     }
   } else if (cmd.aktion === "wissen") {
-    geheZu(S.ansicht === "detail" ? reiterHash("wissen") : "#/wissen");
+    geheZu("#/wissen");
   } else if (cmd.aktion === "hilfe") {
     const msg = tr("app.p1_5c99d5adb3", "Local commands (do not interrupt a run): /usage, /cost, /status, /diff, /model, /terminal, /wissen, /mcp, /clear, /glossar, /erklaere, /help - type / for the full list.");
     hinweisZeigen(msg);
@@ -13814,8 +13897,11 @@ function verlaufHash() {
 }
 
 function reiterHash(reiter) {
-  if ((reiter === "wissen" || reiter === "terminal") && S.ansicht !== "detail") {
-    return "#/" + reiter;
+  if (reiter === "wissen") {
+    return "#/wissen";
+  }
+  if (reiter === "terminal" && S.ansicht !== "detail") {
+    return "#/terminal";
   }
   return verlaufHash() + (reiter === "verlauf" ? "" : "/" + reiter);
 }
@@ -14092,7 +14178,6 @@ function zeigeReiter() {
   $("panel-desktop").hidden = r !== "desktop";
   $("panel-swarm").hidden = r !== "swarm";
   $("panel-terminal").hidden = r !== "terminal";
-  $("panel-wissen").hidden = r !== "wissen";
   document.querySelectorAll("#d-reiter .reiter-knopf").forEach((k) => {
     const aktiv = k.dataset.reiter === r;
     k.classList.toggle("aktiv", aktiv);
@@ -14115,8 +14200,6 @@ function zeigeReiter() {
     renderSwarmReiter();
   } else if (r === "terminal") {
     terminalZeigen();
-  } else if (r === "wissen") {
-    wissenZeigen();
   }
   wissenKnopfAktualisieren();
   aktualisiereUntenKnopf();
@@ -14341,10 +14424,6 @@ function wissenDatum(iso) {
 }
 
 function wissenKnopfAktualisieren() {
-  const offen = (S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart;
-  const k = $("wissen-knopf");
-  k.classList.toggle("aktiv", offen);
-  k.ariaPressed = offen ? "true" : "false";
   railAktivAktualisieren();
 }
 
@@ -14437,8 +14516,8 @@ function wissenSchritt(d) {
 }
 
 function wissenOeffneNotiz(id) {
-  if (!((S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart)) {
-    geheZu(reiterHash("wissen"));
+  if (S.ansicht !== "wissen") {
+    geheZu("#/wissen");
   }
   wissenGehe({ v: "notiz", id: id });
 }
@@ -15160,12 +15239,16 @@ function renderWissen() {
 function wissenInstallieren() {
   $("wissen-knopf").addEventListener("click", () => {
     L.vorgeholt.liste = false;
-    const offen = (S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart;
-    if (offen) {
-      geheZu(S.ansicht === "detail" ? verlaufHash() : "#/");
-    } else {
-      geheZu(reiterHash("wissen"));
-    }
+    geheZu("#/wissen");
+  });
+  document.querySelectorAll("[data-wissen-ansicht]").forEach((k) => {
+    k.addEventListener("click", () => {
+      if (k.dataset.wissenAnsicht === "durchsicht") {
+        geheZu(durchsichtHash(null));
+      } else {
+        geheZu("#/wissen");
+      }
+    });
   });
   $("w-zurueck").addEventListener("click", () => wissenSchritt(-1));
   $("w-vor").addEventListener("click", () => wissenSchritt(1));
@@ -15238,7 +15321,7 @@ function wissenKnopf(ziel, text, klasse, beiKlick) {
 }
 
 function wissenSchreibbar() {
-  return (S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart || S.ansicht === "durchsicht";
+  return S.ansicht === "wissen" || S.ansicht === "durchsicht";
 }
 
 /* ----- Rückgängig ----- */
@@ -15661,10 +15744,10 @@ function wissenUngespeichert() {
 }
 
 function wissenTabTitel() {
-  const t = $("tab-wissen");
-  const ungespeichert = wissenUngespeichert();
-  t.textContent = ungespeichert ? "Wissen · ungespeichert" : tr("nav.knowledge", "Knowledge");
-  $("arbeit-zu").title = ungespeichert ? tr("app.s_60111abdd2", "Close workspace (Knowledge: unsaved)") : tr("app.s_33e3f88168", "Close workspace");
+  const badge = $("wissen-ungespeichert");
+  if (badge) {
+    badge.hidden = !wissenUngespeichert();
+  }
 }
 
 function wissenBearbeiten(n) {
@@ -15963,8 +16046,8 @@ function wissenTitelAusText(text) {
 function wissenFesthalten(vor) {
   const v = vor || {};
   W.neu = { titel: v.titel || "", text: v.text || "", sicht: "privat", projekt: v.projekt || "", herkunft: v.herkunft || "", erweitert: false, fehler: "", gebaut: false, laeuft: false };
-  if (!((S.ansicht === "detail" && D.reiter === "wissen") || S.wissenStart)) {
-    geheZu(reiterHash("wissen"));
+  if (S.ansicht !== "wissen") {
+    geheZu("#/wissen");
   }
   wissenGehe({ v: "neu" });
   ladeWissen(false);
@@ -16428,7 +16511,7 @@ function renderDurchsicht() {
 }
 
 function durchsichtInstallieren() {
-  $("ds-schluss").addEventListener("click", () => geheZu("#/"));
+  $("ds-schluss").addEventListener("click", () => geheZu("#/wissen"));
   $("ds-alle").addEventListener("click", () => {
     DS.projekt = null;
     geheZu(durchsichtHash(null));
@@ -16455,13 +16538,18 @@ async function ladeStartWissen(erzwingen) {
 
 function renderStartWissen() {
   renderStartUebersicht();
+  const d = W.startDaten;
+  const l = d && d.configured ? d.line : null;
+  const n = l ? l.conflicts + l.changed + l.stock : 0;
+  const rBadge = $("wissen-review-badge");
+  if (rBadge) {
+    rBadge.hidden = !n;
+    rBadge.textContent = n ? String(n) : "";
+  }
   const zeile = $("start-wissen");
   if (!zeile) {
     return;
   }
-  const d = W.startDaten;
-  const l = d && d.configured ? d.line : null;
-  const n = l ? l.conflicts + l.changed + l.stock : 0;
   zeile.hidden = !n;
   if (!n) {
     return;
@@ -23640,14 +23728,11 @@ function layoutText(roh, geraet, zustand) {
   return JSON.stringify(daten);
 }
 
-/* Verteilt den Platz. `platz` ist die Breite rechts der Icon-Leiste. Ist der Arbeitsbereich nicht
-   offen, gilt die alte Kette (Details zur Leiste, Liste bis 260 px, sonst Liste Überlagerung).
-   Geht der Arbeitsbereich auf und fehlt Platz, weicht zuerst die Liste (Modus "weicht", vorher bis
-   260 px schmaler), dann wird der Arbeitsbereich schmaler bis 360 px, dann klappen die Details zur
-   Leiste, erst dann wird der Arbeitsbereich Überlagerung über den Details. `vorgeholt` ist flüchtig
-   ({ liste, details }): eine weichende Liste liegt dann als Überlagerung über dem Verlauf, und bei
-   Arbeitsbereich-Überlagerung liegen die Details vorn (details.vorn). Der Verlauf behält immer
-   mindestens 520 px; die Details schweben nie über dem Verlauf. */
+/* Verteilt den Platz ruhig und ohne doppelte Überlagerungen.
+   Priorität bei offenem Arbeitsbereich: Verlauf (>= 520 px) > Arbeitsbereich > Liste > Details.
+   Passen alle drei nicht nebeneinander, weichen zuerst die Details sauber aus (zu), sodass die
+   Liste offen bleibt und nichts übereinander schwebt. Erst wenn selbst Liste + Arbeitsbereich
+   nicht mehr passen, weicht die Liste. Niemals zwei Overlays gleichzeitig. */
 function layoutVerteilen(zustand, platz, fensterBreite, mitArbeit, vorgeholt) {
   const z = zustand;
   const vor = vorgeholt || { liste: false, details: false };
@@ -23670,53 +23755,52 @@ function layoutVerteilen(zustand, platz, fensterBreite, mitArbeit, vorgeholt) {
   const arbeitOffen = Boolean(mitArbeit && z.zonen.arbeit);
   if (arbeitOffen) {
     const wunsch = Math.max(ZONEN.arbeit.min, Math.min(z.breiten.arbeit, Math.round(fensterBreite * ZONEN.arbeit.anteil)));
-    let a = wunsch;
-    let d = details0;
+    if (liste0 + wunsch + details0 <= frei) {
+      if (liste0) {
+        e.liste = { modus: "offen", breite: liste0 };
+      }
+      e.arbeit = { modus: "inline", breite: wunsch };
+      if (details0) {
+        e.details = leiste ? { modus: "leiste", breite: DETAILS_LEISTE, vorn: false } : { modus: "offen", breite: details0, vorn: false };
+      }
+      return e;
+    }
+    /* Schritt 1: Details geben den rechten Platz sauber an den Arbeitsbereich ab (kein Überdecken). */
+    e.details = { modus: "zu", breite: z.breiten.details, vorn: false };
     let l = liste0;
-    let st = leiste;
+    let a = wunsch;
     let weicht = false;
-    if (l + a + d > frei) {
+    if (l + a > frei) {
       if (l) {
-        if (frei - a - d >= ZONEN.liste.min) {
-          l = Math.max(ZONEN.liste.min, frei - a - d);
+        const minSum = ZONEN.liste.min + ZONEN.arbeit.min;
+        if (frei >= minSum) {
+          l = Math.max(ZONEN.liste.min, Math.min(l, frei - a));
+          a = Math.max(ZONEN.arbeit.min, Math.min(a, frei - l));
         } else {
           l = 0;
           weicht = true;
         }
       }
-      if (a + d > frei - l) {
-        a = Math.max(ZONEN.arbeit.min, frei - l - d);
-      }
-      if (l + a + d > frei && d > DETAILS_LEISTE) {
-        d = DETAILS_LEISTE;
-        st = true;
-        a = Math.max(ZONEN.arbeit.min, Math.min(wunsch, frei - l - d));
-      }
     }
-    if (liste0) {
-      if (weicht) {
-        e.liste = vor.liste ? { modus: "ueber", breite: Math.min(z.breiten.liste, platz) } : { modus: "weicht", breite: z.breiten.liste };
-      } else {
-        e.liste = { modus: "offen", breite: l };
-      }
-    }
-    if (l + a + d <= frei) {
+    if (frei >= ZONEN.arbeit.min) {
+      a = Math.max(ZONEN.arbeit.min, Math.min(wunsch, frei - l));
       e.arbeit = { modus: "inline", breite: a };
-    } else {
-      e.arbeit = { modus: "ueber", breite: Math.max(ZONEN.arbeit.min, Math.min(wunsch, platz)) };
       if (liste0) {
-        e.liste = vor.liste ? { modus: "ueber", breite: Math.min(z.breiten.liste, platz) } : { modus: "weicht", breite: z.breiten.liste };
+        e.liste = weicht
+          ? (vor.liste ? { modus: "ueber", breite: Math.min(z.breiten.liste, platz) } : { modus: "weicht", breite: z.breiten.liste })
+          : { modus: "offen", breite: l };
       }
-      d = details0;
-      st = leiste;
-      if (d > frei) {
-        d = DETAILS_LEISTE;
-        st = true;
-      }
+      return e;
     }
-    if (details0) {
-      e.details = st ? { modus: "leiste", breite: DETAILS_LEISTE, vorn: false } : { modus: "offen", breite: d, vorn: false };
-      e.details.vorn = e.arbeit.modus === "ueber" && Boolean(vor.details);
+    /* Sehr schmales Fenster: höchstens ein Drawer gleichzeitig. */
+    if (liste0 && vor.liste) {
+      e.liste = { modus: "ueber", breite: Math.min(z.breiten.liste, platz) };
+      e.arbeit = { modus: "zu", breite: Math.max(ZONEN.arbeit.min, Math.min(wunsch, platz)) };
+    } else {
+      if (liste0) {
+        e.liste = { modus: "weicht", breite: z.breiten.liste };
+      }
+      e.arbeit = { modus: "ueber", breite: Math.max(ZONEN.arbeit.min, Math.min(wunsch, platz)) };
     }
     return e;
   }
@@ -23914,7 +23998,7 @@ function layoutAnwenden() {
     L.z = layoutLesen(layoutRoh(), geraet, window.innerWidth);
   }
   const z = L.z;
-  const mitArbeit = S.ansicht === "detail" || S.wissenStart || S.terminalStart;
+  const mitArbeit = S.ansicht === "detail" || S.terminalStart;
   app.classList.toggle("ist-mobil", mobil);
   app.classList.toggle("fokus", z.fokus && !mobil);
   app.classList.toggle("ohne-rail", !z.zonen.rail && !mobil);
@@ -23923,9 +24007,8 @@ function layoutAnwenden() {
   if (mobil) {
     L.eff = null;
     ["liste", "arbeit", "details"].forEach((k) => app.classList.remove("z-" + k + "-zu", "z-" + k + "-ueber"));
-    app.classList.remove("z-details-leiste", "z-liste-weicht", "z-details-vorn");
+    app.classList.remove("z-details-leiste", "z-liste-weicht");
     L.vorgeholt.liste = false;
-    L.vorgeholt.details = false;
     layoutCssSetzen({ "--hoehe-eingabe": 0, "--hoehe-unten": UNTEN_HOEHE_STANDARD });
   } else {
     L.platz = Math.max(0, window.innerWidth - (z.zonen.rail && !z.fokus ? RAIL_BREITE : 0));
@@ -23936,12 +24019,8 @@ function layoutAnwenden() {
     }
     L.eff = layoutVerteilen(z, L.platz, window.innerWidth, mitArbeit, L.vorgeholt);
     const e = L.eff;
-    if (!e.details.vorn) {
-      L.vorgeholt.details = false;
-    }
     app.classList.toggle("z-liste-zu", e.liste.modus === "zu");
     app.classList.toggle("z-liste-weicht", e.liste.modus === "weicht");
-    app.classList.toggle("z-details-vorn", e.details.vorn);
     app.classList.toggle("z-liste-ueber", e.liste.modus === "ueber");
     app.classList.toggle("z-arbeit-zu", e.arbeit.modus === "zu");
     app.classList.toggle("z-arbeit-ueber", e.arbeit.modus === "ueber");
@@ -23980,7 +24059,11 @@ function layoutAnwenden() {
     griffUnten.ariaValueText = "Unterer Dockbereich " + uJetzt + " Pixel";
   }
   docksUntenSichtbarkeit();
-  const vollflaeche = S.ansicht === "start" || S.ansicht === "kosten" || S.ansicht === "einstellungen" || S.ansicht === "durchsicht";
+  const scrim = $("zone-scrim");
+  if (scrim) {
+    scrim.hidden = mobil || !L.eff || (L.eff.liste.modus !== "ueber" && L.eff.arbeit.modus !== "ueber");
+  }
+  const vollflaeche = S.ansicht === "start" || S.ansicht === "wissen" || S.ansicht === "kosten" || S.ansicht === "einstellungen" || S.ansicht === "durchsicht";
   const offen = (k) => {
     if (k === "details" && vollflaeche) {
       return false;
@@ -23989,21 +24072,22 @@ function layoutAnwenden() {
       return app.dataset.mobil === k;
     }
     if (k === "details") {
-      return L.eff.details.vorn || (L.eff.details.modus === "offen" && !detailsVerdeckt());
+      return L.eff.details.modus === "offen";
     }
     return L.eff[k].modus !== "zu" && L.eff[k].modus !== "weicht";
   };
   document.querySelectorAll("[data-zone-knopf]").forEach((k) => {
     k.ariaPressed = offen(k.dataset.zoneKnopf) ? "true" : "false";
   });
-  const verdeckt = !mobil && detailsVerdeckt();
   const listeWeicht = !mobil && L.eff.liste.modus === "weicht";
-  $("zone-liste-knopf").title = listeWeicht ? tr("app.s_058784e14a", "List yields to workspace. Click to overlay it on the transcript") : tr("html.header.toggle_list", "Show or hide list");
+  $("zone-liste-knopf").title = listeWeicht ? tr("app.s_058784e14a", "List yields to workspace. Click to overlay it on the transcript") : tr("nav.toggle_sidebar", "Show or hide conversation sidebar");
+  $("zone-details-knopf").hidden = vollflaeche;
   $("zone-details-knopf").disabled = vollflaeche;
-  $("zone-details-knopf").title = vollflaeche ? tr("app.s_f1df51824a", "Details: only for conversations") : verdeckt ? "Details sind vom Arbeitsbereich verdeckt. Klick holt sie nach vorn" : tr("header.details_title", "Show or hide details");
-  $("zone-details-knopf").querySelector(".knopf-text").textContent = verdeckt && !vollflaeche ? "Details verdeckt" : "Details";
+  $("zone-details-knopf").title = tr("header.details_title", "Show or hide details");
+  $("zone-details-knopf").querySelector(".knopf-text").textContent = tr("header.details", "Details");
+  $("zone-arbeit-knopf").hidden = !mitArbeit;
   $("zone-arbeit-knopf").disabled = !mitArbeit;
-  $("zone-arbeit-knopf").title = mitArbeit ? "Arbeitsbereich ein- oder ausblenden" : tr("app.s_2f8b0e5eef", "Workspace: only in an open run");
+  $("zone-arbeit-knopf").title = tr("header.workspace_title", "Show or hide workspace");
   document.querySelectorAll("[data-zone-schalter]").forEach((k) => {
     k.ariaPressed = z.zonen[k.dataset.zoneSchalter] ? "true" : "false";
   });
@@ -24014,25 +24098,12 @@ function layoutAnwenden() {
   railAktivAktualisieren();
 }
 
-/* Arbeitsbereich ist Überlagerung und die Details darunter sichtbar, aber nicht vorgeholt */
-function detailsVerdeckt() {
-  return Boolean(L.eff && L.eff.arbeit.modus === "ueber" && L.eff.details.modus !== "zu" && !L.eff.details.vorn);
-}
-
 /* Weichende Liste kurz über dem Verlauf zeigen (flüchtig, zonen.liste bleibt unberührt) */
 function listeVorholen(an) {
   L.vorgeholt.liste = an;
   layoutAnwenden();
   if (!an) {
     $("zone-liste-knopf").focus();
-  }
-}
-
-/* Arbeitsbereich wieder nach vorn legen, ohne ihn zu schließen */
-function detailsZuruecklegen() {
-  if (L.vorgeholt.details) {
-    L.vorgeholt.details = false;
-    layoutAnwenden();
   }
 }
 
@@ -24058,7 +24129,7 @@ function layoutZoneOffen(zone) {
 
 /* Kopfleiste und Menü: auf dem Handy wechseln die Knöpfe die Ansicht statt Zonen zu klappen */
 function layoutZoneUmschalten(zone) {
-  if (zone === "details" && (S.ansicht === "kosten" || S.ansicht === "einstellungen" || S.ansicht === "durchsicht")) {
+  if (zone === "details" && (S.ansicht === "start" || S.ansicht === "wissen" || S.ansicht === "kosten" || S.ansicht === "einstellungen" || S.ansicht === "durchsicht")) {
     return;
   }
   const app = $("app");
@@ -24079,17 +24150,16 @@ function layoutZoneUmschalten(zone) {
     listeVorholen(!L.vorgeholt.liste);
     return;
   }
-  if (zone === "details" && detailsVerdeckt()) {
-    L.vorgeholt.details = true;
-    layoutAnwenden();
-    return;
-  }
-  if (zone === "details" && L.vorgeholt.details && L.eff && L.eff.details.vorn) {
-    detailsZuruecklegen();
-    return;
-  }
-  if (zone === "arbeit" && L.vorgeholt.details) {
-    detailsZuruecklegen();
+  if (zone === "details" && L.eff && L.eff.arbeit.modus !== "zu" && L.eff.details.modus === "zu") {
+    L.z.zonen.arbeit = false;
+    L.z.zonen.details = true;
+    L.z.autoDetails = false;
+    layoutSpeichern();
+    if (S.ansicht === "detail" && D.reiter !== "verlauf") {
+      geheZu(verlaufHash());
+    } else {
+      layoutAnwenden();
+    }
     return;
   }
   const an = !(L.eff && L.eff[zone].modus !== "zu" && (zone !== "details" || L.eff.details.modus === "offen"));
@@ -24123,7 +24193,7 @@ function arbeitSchliessen() {
   }
   if (S.ansicht === "detail" && D.reiter !== "verlauf") {
     geheZu(verlaufHash());
-  } else if (S.wissenStart || S.terminalStart) {
+  } else if (S.terminalStart) {
     geheZu("#/");
   } else {
     layoutAnwenden();
@@ -24977,10 +25047,6 @@ function layoutTasten(ereignis, tippt) {
       listeVorholen(false);
       return true;
     }
-    if (L.eff && L.eff.details.vorn) {
-      detailsZuruecklegen();
-      return true;
-    }
     if (L.eff && L.eff.arbeit.modus === "ueber") {
       arbeitSchliessen();
       return true;
@@ -25080,9 +25146,15 @@ function layoutInstallieren() {
   });
   $("fokus-zurueck").addEventListener("click", () => layoutFokus(false));
   $("arbeit-zu").addEventListener("click", arbeitSchliessen);
-  /* Klick oder Fokus im Arbeitsbereich legt ihn wieder vor die Details */
-  $("z-arbeit").addEventListener("click", detailsZuruecklegen);
-  $("z-arbeit").addEventListener("focusin", detailsZuruecklegen);
+  if ($("zone-scrim")) {
+    $("zone-scrim").addEventListener("click", () => {
+      if (L.vorgeholt.liste) {
+        listeVorholen(false);
+      } else if (L.eff && L.eff.arbeit.modus === "ueber") {
+        arbeitSchliessen();
+      }
+    });
+  }
   $("details-oeffnen").addEventListener("click", () => layoutZoneSetzen("details", true));
   $("hinweis-rueck").addEventListener("click", hinweisRueckgaengig);
   $("hinweis").addEventListener("focusin", () => {
@@ -25116,7 +25188,28 @@ function layoutInstallieren() {
       if (ziel) ziel.focus();
       return;
     }
-    layoutZoneUmschalten("liste");
+    if (S.ansicht === "detail") {
+      if (L.eff && (L.eff.liste.modus === "zu" || L.eff.liste.modus === "weicht")) {
+        layoutZoneUmschalten("liste");
+      }
+      return;
+    }
+    const gueltig = (id) => id && S.laeufe.some((e) => listenEintragId(e.branch || e.id) === listenEintragId(id) || e.id === id);
+    let zielId = gueltig(S.letzterLaufId) ? S.letzterLaufId : null;
+    if (!zielId && Array.isArray(S.laeufe) && S.laeufe.length) {
+      const erstes = S.laeufe.find((e) => e && e.id && !e.archived && !e.trashed) || S.laeufe[0];
+      zielId = erstes ? erstes.id : null;
+    }
+    if (zielId) {
+      geheZu("#/lauf/" + encodeURIComponent(zielId));
+      return;
+    }
+    if (L.eff && L.eff.liste.modus === "zu") {
+      layoutZoneSetzen("liste", true, true);
+    }
+    toast(tr("nav.no_conversations_yet", "No conversations yet — start a new one below."));
+    const feld = $("c-prompt") || $("neu-knopf");
+    if (feld) feld.focus();
   });
   if ($("start-q-neu")) $("start-q-neu").addEventListener("click", () => neuerAuftrag());
   if ($("start-q-kosten")) $("start-q-kosten").addEventListener("click", () => geheZu("#/kosten"));
@@ -28021,9 +28114,9 @@ function installieren() {
   composerVerdrahten();
   anhangVerdrahten();
   sendeHinweiseAktualisieren();
-  $("kosten-knopf").addEventListener("click", () => geheZu(S.ansicht === "kosten" ? "#/" : "#/kosten"));
+  $("kosten-knopf").addEventListener("click", () => geheZu("#/kosten"));
   $("kontingente-refresh").addEventListener("click", () => ladeKontingente(true));
-  $("einstellungen-knopf").addEventListener("click", () => geheZu(S.ansicht === "einstellungen" ? "#/" : "#/einstellungen"));
+  $("einstellungen-knopf").addEventListener("click", () => geheZu("#/einstellungen"));
   $("ein-neu-pruefen").addEventListener("click", () => ladeEinstellungen(true));
   $("einr-neu-pruefen").addEventListener("click", einrichtenErneutPruefen);
   $("plan-uebernehmen").addEventListener("click", planUebernehmen);
