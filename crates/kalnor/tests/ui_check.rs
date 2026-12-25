@@ -710,6 +710,117 @@ fn kalnor_web_ui_besteht_live_cdp_audit() {
         .args(["--url", &base_url, "--json"])
         .output()
         .unwrap();
+
+    // Verify Desktop #rail-gespraeche toggles the conversation list sidebar open/closed.
+    let chrome_bin = std::env::var_os("KALNOR_CHROME_BIN")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+        .or_else(|| {
+            ["/usr/bin/google-chrome-stable", "/usr/bin/chromium"]
+                .into_iter()
+                .map(PathBuf::from)
+                .find(|p| p.is_file())
+        })
+        .expect("Chrome binary");
+    let desktop_probe_js = r##"
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const [chromeBin, baseUrl] = process.argv.slice(2);
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "kalnor-desk-cdp-"));
+const chrome = spawn(chromeBin, [
+  "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage",
+  "--remote-debugging-port=0", `--user-data-dir=${userDataDir}`, "about:blank"
+], { stdio: ["ignore", "ignore", "pipe"] });
+
+const wsUrl = await new Promise((resolve, reject) => {
+  let buf = "";
+  const t = setTimeout(() => reject(new Error("Chrome timeout: " + buf)), 15000);
+  chrome.stderr.on("data", (c) => {
+    buf += c.toString("utf8");
+    const m = buf.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[^\s]+)/);
+    if (m) { clearTimeout(t); resolve(m[1]); }
+  });
+});
+
+const ws = new WebSocket(wsUrl);
+await new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
+let seq = 1;
+const pending = new Map();
+ws.addEventListener("message", (ev) => {
+  const m = JSON.parse(String(ev.data));
+  if (typeof m.id === "number" && pending.has(m.id)) {
+    const p = pending.get(m.id);
+    pending.delete(m.id);
+    if (m.error) p.rej(new Error(m.error.message)); else p.res(m.result);
+  }
+});
+const send = (method, params = {}, sessionId = undefined) => new Promise((res, rej) => {
+  const id = seq++;
+  pending.set(id, { res, rej });
+  ws.send(JSON.stringify(sessionId ? { id, method, params, sessionId } : { id, method, params }));
+});
+
+try {
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  await send("Page.enable", {}, sessionId);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440, height: 900, deviceScaleFactor: 1, mobile: false
+  }, sessionId);
+  await send("Page.navigate", { url: baseUrl + "/#/" }, sessionId);
+  await new Promise((r) => setTimeout(r, 900));
+  const evalJs = async (expression) => {
+    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, sessionId);
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails));
+    return r.result.value;
+  };
+  const state = await evalJs(`(async () => {
+    const app = document.getElementById("app");
+    const btn = document.getElementById("rail-gespraeche");
+    const initial = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
+    btn.click();
+    await new Promise((r) => setTimeout(r, 120));
+    const afterClose = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
+    btn.click();
+    await new Promise((r) => setTimeout(r, 120));
+    const afterOpen = { closed: app.classList.contains("z-liste-zu"), aria: btn.ariaPressed, aktiv: btn.classList.contains("aktiv") };
+    return { initial, afterClose, afterOpen };
+  })()`);
+  console.log(JSON.stringify(state));
+} finally {
+  ws.close();
+  chrome.kill("SIGTERM");
+  fs.rmSync(userDataDir, { recursive: true, force: true });
+}
+"##;
+    let probe_file = test_root.join("desktop_rail_probe.mjs");
+    std::fs::write(&probe_file, desktop_probe_js).unwrap();
+    let probe_out = std::process::Command::new("node")
+        .arg(&probe_file)
+        .arg(&chrome_bin)
+        .arg(&base_url)
+        .output()
+        .unwrap();
+    assert!(
+        probe_out.status.success(),
+        "Desktop rail probe failed:\nstdout={}\nstderr={}",
+        String::from_utf8_lossy(&probe_out.stdout),
+        String::from_utf8_lossy(&probe_out.stderr)
+    );
+    let state: serde_json::Value =
+        serde_json::from_slice(&probe_out.stdout).expect("desktop rail probe JSON");
+    assert_eq!(state["initial"]["closed"], false, "state={state}");
+    assert_eq!(state["initial"]["aria"], "true", "state={state}");
+    assert_eq!(state["afterClose"]["closed"], true, "state={state}");
+    assert_eq!(state["afterClose"]["aria"], "false", "state={state}");
+    assert_eq!(state["afterClose"]["aktiv"], false, "state={state}");
+    assert_eq!(state["afterOpen"]["closed"], false, "state={state}");
+    assert_eq!(state["afterOpen"]["aria"], "true", "state={state}");
+    assert_eq!(state["afterOpen"]["aktiv"], true, "state={state}");
+
     stop.store(true, Ordering::Relaxed);
     let _ = handle.join();
 

@@ -3172,7 +3172,14 @@ function railAktivAktualisieren() {
   const mobilListe = mobilModus === "liste";
   const mobilDiffAktiv = mobilModus === "arbeit" && S.ansicht === "detail" && D.reiter === "aenderungen";
   if ($("rail-start")) $("rail-start").classList.toggle("aktiv", S.ansicht === "start" && !S.wissenStart && !S.terminalStart && !mobilListe);
-  if ($("rail-gespraeche")) $("rail-gespraeche").classList.toggle("aktiv", (S.ansicht === "detail" && !wissenOffen && !mobilDiffAktiv && mobilModus !== "details") || mobilListe);
+  const gespraeche = $("rail-gespraeche");
+  if (gespraeche) {
+    const gespraecheAktiv = mobil
+      ? (S.ansicht === "detail" && !wissenOffen && !mobilDiffAktiv && mobilModus !== "details") || mobilListe
+      : Boolean(L.eff && (L.eff.liste.modus === "offen" || L.eff.liste.modus === "ueber"));
+    gespraeche.classList.toggle("aktiv", gespraecheAktiv);
+    gespraeche.ariaPressed = gespraecheAktiv ? "true" : "false";
+  }
   const mDiff = $("mobil-nav-diff");
   if (mDiff) {
     mDiff.classList.toggle("aktiv", mobilDiffAktiv);
@@ -24514,49 +24521,7 @@ function layoutInstallieren() {
       if (ziel) ziel.focus();
       return;
     }
-    L.vorgeholt.liste = false;
-    if (L.z.fokus) {
-      L.z.fokus = false;
-      layoutZoneSetzen("liste", true);
-    } else if (!L.z.zonen.liste) {
-      layoutZoneSetzen("liste", true);
-    }
-    if (S.wissenStart || (S.ansicht === "detail" && D.reiter === "wissen")) {
-      if (S.ansicht === "detail" && D.id) {
-        arbeitSchliessen();
-      } else {
-        L.z.zonen.arbeit = false;
-        const aktiveListe = eintraegeListe();
-        const zielId = D.id || (aktiveListe.length ? aktiveListe[0].id : "");
-        geheZu(zielId ? "#/lauf/" + encodeURIComponent(zielId) : "#/");
-      }
-      const ziel = $("liste").querySelector(".lauf.gewaehlt") || $("liste").querySelector(".lauf") || $("suche");
-      if (ziel) ziel.focus();
-      return;
-    }
-    const hash = window.location.hash;
-    const istLauf = /^#\/lauf\//.test(hash);
-    if (!istLauf) {
-      const aktiveListe = eintraegeListe();
-      const zielId = D.id || (aktiveListe.length ? aktiveListe[0].id : "");
-      if (zielId) {
-        geheZu("#/lauf/" + encodeURIComponent(zielId));
-        const ziel = $("liste").querySelector(".lauf.gewaehlt") || $("liste").querySelector(".lauf");
-        if (ziel) ziel.focus();
-        return;
-      }
-      if (hash !== "" && hash !== "#" && hash !== "#/") {
-        geheZu("#/");
-      }
-      if ($("c-prompt")) $("c-prompt").focus();
-      return;
-    }
-    if (L.eff && L.eff.liste && L.eff.liste.modus === "weicht") {
-      L.vorgeholt.liste = !L.vorgeholt.liste;
-      layoutAnwenden();
-    }
-    const ziel = $("liste").querySelector(".lauf.gewaehlt") || $("liste").querySelector(".lauf") || $("suche");
-    if (ziel) ziel.focus();
+    layoutZoneUmschalten("liste");
   });
   if ($("start-q-neu")) $("start-q-neu").addEventListener("click", () => neuerAuftrag());
   if ($("start-q-kosten")) $("start-q-kosten").addEventListener("click", () => geheZu("#/kosten"));
