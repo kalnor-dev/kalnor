@@ -940,8 +940,8 @@
   "app.s_a8ae1e6c77": " bestätigt",
   "app.s_cbed321ded": "Rückgängig gemacht: ",
   "app.s_803131a71f": "Inzwischen geändert. Nichts wurde überschrieben; die Notiz wird neu geladen.",
-  "app.s_851ec3c7f2": "Prüfe am aktuellen Stand, ob A oder B stimmt.",
-  "app.s_189b176139": "Prüfe diese Notiz am aktuellen Stand.",
+  "app.s_851ec3c7f2": "Prüfe den offenen Widerspruch in der angehängten Notiz „{title}“ ({id}) am aktuellen Stand, kläre welche Aussage stimmt und schlage eine konkrete Formulierung vor.",
+  "app.s_189b176139": "Prüfe die angehängte Notiz „{title}“ ({id}) am aktuellen Stand und nenne, was noch stimmt oder aktualisiert werden muss.",
   "app.s_2019ffd29d": "Bestätigen",
   "app.s_64d3a0c67e": "Gehört zu ändern",
   "app.s_6e64ba5a70": "Prüfen lassen",
@@ -2190,5 +2190,6 @@
   "html.new_run.max_budget_usd": "Einzellauf-Budget in USD (optional)",
   "html.new_run.budget_invalid": "Betrag in USD > 0, höchstens 4 Nachkommastellen, etwa 2,50",
   "composer.extra_fallback": "Ausweichmodell ",
-  "composer.extra_budget": "Budget $"
+  "composer.extra_budget": "Budget $",
+  "settings.seasonal.hide": "Event ausblenden"
 }

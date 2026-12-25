@@ -15201,9 +15201,11 @@ function wissenPruefenLassen(n, istWiderspruch) {
   }
   const ziel = aktiverNotizComposer();
   notizHinzufuegen(ziel, n);
-  const text = istWiderspruch
-    ? tr("app.s_851ec3c7f2", "Check against the current state whether A or B is right.")
-    : tr("app.s_189b176139", "Check this note against the current state.");
+  const titel = n.title || n.name || n.id;
+  const vorlage = istWiderspruch
+    ? tr("app.s_851ec3c7f2", "Review the open conflict in the attached note “{title}” ({id}) against the current state, explain which statement is accurate, and propose a concrete resolution.")
+    : tr("app.s_189b176139", "Check the attached note “{title}” ({id}) against the current state and report what is still accurate or needs updating.");
+  const text = vorlage.replace("{title}", titel).replace("{id}", n.id);
   if (ziel === "f") {
     const z = folgeZ();
     z.text = text;
@@ -23153,7 +23155,9 @@ function layoutVerteilen(zustand, platz, fensterBreite, mitArbeit, vorgeholt) {
     if (r.ok) {
       e.liste = { modus: "offen", breite: r.l };
     } else {
-      e.liste = { modus: "ueber", breite: Math.min(z.breiten.liste, platz) };
+      e.liste = vor.liste
+        ? { modus: "ueber", breite: Math.min(z.breiten.liste, platz) }
+        : { modus: "weicht", breite: z.breiten.liste };
       r = { l: 0, d: r.d, st: r.st, ok: r.d <= frei };
       if (!r.ok && r.d) {
         r.d = DETAILS_LEISTE;
@@ -28962,6 +28966,13 @@ function cockpitInstallieren() {
       toast(tr("app.p2_297c1ac79e", "New branch started."));
     },
     getSeasonalEffect: () => appearanceAusSpeicher().seasonal_effect,
+    hideSeasonalEffect: () => {
+      const seasonalEffect = saisonAnwenden("off");
+      const current = appearanceAusSpeicher();
+      speicherSchreiben({ theme: current.theme, paletteLight: current.palette_light, paletteDark: current.palette_dark, seasonalEffect });
+      appearanceGemeinsamSpeichern();
+    },
+    t: tr,
     onBundlesChanged: () => {
       ladeKonfigHub();
       ladeNeuKatalog();

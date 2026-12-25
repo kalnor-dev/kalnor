@@ -534,7 +534,7 @@ function drawSleigh(ctx, sleigh, isLight) {
   ctx.restore();
 }
 
-export function createSeasonalController({ getMode }) {
+export function createSeasonalController({ getMode, onHide, t }) {
   const reducedMedia =
     typeof window !== "undefined" && typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -564,9 +564,28 @@ export function createSeasonalController({ getMode }) {
       canvas.className = "saison-canvas";
       canvas.ariaHidden = "true";
       box.prepend(canvas);
+      const control = document.createElement("div");
+      control.className = "saison-steuerung";
+      control.hidden = true;
+      const hideBtn = document.createElement("button");
+      hideBtn.type = "button";
+      hideBtn.className = "saison-verstecken";
+      hideBtn.dataset.i18n = "settings.seasonal.hide";
+      hideBtn.textContent = typeof t === "function" ? t("settings.seasonal.hide", "Hide event") : "Hide event";
+      hideBtn.addEventListener("click", () => {
+        if (typeof onHide === "function") {
+          onHide();
+        } else {
+          currentMode = "off";
+          sync();
+        }
+      });
+      control.appendChild(hideBtn);
+      box.appendChild(control);
       const entry = {
         box,
         canvas,
+        control,
         ctx: canvas.getContext("2d"),
         width: 0,
         height: 76,
@@ -942,6 +961,7 @@ export function createSeasonalController({ getMode }) {
   function clearAll() {
     hosts.forEach((entry) => {
       entry.canvas.hidden = true;
+      if (entry.control) entry.control.hidden = true;
       if (entry.ctx && entry.canvas.width > 0 && entry.canvas.height > 0) {
         entry.ctx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
       }
@@ -960,6 +980,7 @@ export function createSeasonalController({ getMode }) {
       if (state.staticFrame) {
         hosts.forEach((entry) => {
           entry.canvas.hidden = false;
+          if (entry.control) entry.control.hidden = false;
           renderFrame(entry, 0, 0, state.season, true);
         });
       } else if (state.season === "off") {
@@ -972,6 +993,7 @@ export function createSeasonalController({ getMode }) {
     const timeSec = ts / 1000;
     hosts.forEach((entry) => {
       entry.canvas.hidden = false;
+      if (entry.control) entry.control.hidden = false;
       renderFrame(entry, dt, timeSec, state.season, false);
     });
     rafId = requestAnimationFrame(step);
@@ -995,6 +1017,7 @@ export function createSeasonalController({ getMode }) {
       stopLoop();
       hosts.forEach((entry) => {
         entry.canvas.hidden = false;
+        if (entry.control) entry.control.hidden = false;
         renderFrame(entry, 0, 0, state.season, true);
       });
       return;
