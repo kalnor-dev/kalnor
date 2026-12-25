@@ -687,6 +687,217 @@ fn suchen(wurzeln: &Wurzeln, anfrage: &str) -> Result<Value, WissenFehler> {
     }))
 }
 
+const AUTO_MAX_TREFFER: usize = 3;
+const AUTO_MIN_SCORE: usize = 7;
+
+const AUTO_STOPPWOERTER: &[&str] = &[
+    "aber",
+    "alle",
+    "also",
+    "auch",
+    "aus",
+    "bei",
+    "bitte",
+    "can",
+    "das",
+    "dem",
+    "den",
+    "der",
+    "des",
+    "die",
+    "dir",
+    "doch",
+    "ein",
+    "eine",
+    "einem",
+    "einen",
+    "einer",
+    "eines",
+    "find",
+    "for",
+    "from",
+    "fuer",
+    "für",
+    "gibt",
+    "habe",
+    "haben",
+    "hallo",
+    "hier",
+    "ich",
+    "ihr",
+    "ist",
+    "kann",
+    "kannst",
+    "keine",
+    "mal",
+    "mein",
+    "meine",
+    "mir",
+    "mit",
+    "nach",
+    "nicht",
+    "noch",
+    "nur",
+    "oder",
+    "please",
+    "raussuchen",
+    "schon",
+    "search",
+    "show",
+    "sich",
+    "sind",
+    "such",
+    "suche",
+    "suchen",
+    "that",
+    "the",
+    "this",
+    "ueber",
+    "über",
+    "und",
+    "uns",
+    "von",
+    "vor",
+    "war",
+    "was",
+    "wie",
+    "will",
+    "with",
+    "wo",
+    "würde",
+    "you",
+    "zeig",
+    "zeige",
+    "zeigen",
+    "zum",
+    "zur",
+];
+
+fn auto_stoppwort(w: &str) -> bool {
+    AUTO_STOPPWOERTER.contains(&w)
+}
+
+fn auto_suchwoerter(prompt: &str) -> (Vec<String>, Vec<String>) {
+    let roh: Vec<String> = prompt
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| t.chars().count() >= 3)
+        .filter(|t| !auto_stoppwort(t))
+        .map(ToOwned::to_owned)
+        .collect();
+    let mut bigrams = Vec::new();
+    for paar in roh.windows(2) {
+        let a = &paar[0];
+        let b = &paar[1];
+        bigrams.push(format!("{a} {b}"));
+        bigrams.push(format!("{a}-{b}"));
+        bigrams.push(format!("{a}{b}"));
+    }
+    let mut einzel = Vec::new();
+    for w in roh {
+        if !einzel.contains(&w) {
+            einzel.push(w);
+        }
+        if einzel.len() >= 12 {
+            break;
+        }
+    }
+    bigrams.truncate(24);
+    (einzel, bigrams)
+}
+
+fn auto_notiz_ausschliessen(n: &Notiz) -> bool {
+    if n.art != "aktuell" {
+        return true;
+    }
+    let id = n.id.to_lowercase();
+    id.contains("/archiv/")
+        || id.contains("/archive/")
+        || id.contains("/daily/")
+        || id == "index.md"
+        || id.ends_with("/index.md")
+        || id == "log.md"
+        || id.ends_with("/pflege-log.md")
+}
+
+/// Searches the configured knowledge base for up to 3 relevant, current notes matching `prompt`.
+///
+/// Enforces the hard privacy boundary (Entscheidung 1a): when `klasse == "external"`, only
+/// `public` notes (`scope == 0`) are ever returned. Fails silently to an empty list when the
+/// knowledge base is not configured or cannot be read.
+pub(super) fn auto_kontext_notizen(
+    prompt: &str,
+    klasse: &str,
+    ausschliessen: &[String],
+) -> Vec<String> {
+    let Ok(w) = wurzeln() else {
+        return Vec::new();
+    };
+    auto_kontext_notizen_in(&w, prompt, klasse, ausschliessen)
+}
+
+fn auto_kontext_notizen_in(
+    w: &Wurzeln,
+    prompt: &str,
+    klasse: &str,
+    ausschliessen: &[String],
+) -> Vec<String> {
+    let (woerter, bigrams) = auto_suchwoerter(prompt);
+    if woerter.is_empty() {
+        return Vec::new();
+    }
+    let Ok(notizen) = alle_notizen(w, true) else {
+        return Vec::new();
+    };
+    let mut treffer: Vec<(usize, usize, String)> = Vec::new();
+    let mut gelesen = 0usize;
+    for n in &notizen {
+        if klasse == "external" && n.scope != 0 {
+            continue;
+        }
+        if auto_notiz_ausschliessen(n) || ausschliessen.iter().any(|x| x == &n.id) {
+            continue;
+        }
+        gelesen = gelesen.saturating_add(n.text.len());
+        if gelesen > MAX_SUCHE_GESAMT {
+            break;
+        }
+        let kopf = format!("{} {} {}", n.titel, n.id, n.tags.join(" ")).to_lowercase();
+        let text = n.text.to_lowercase();
+        let mut score = 0usize;
+        let mut kopf_treffer = 0usize;
+        for bg in &bigrams {
+            if kopf.contains(bg.as_str()) {
+                score += 12;
+                kopf_treffer += 1;
+            } else if text.contains(bg.as_str()) {
+                score += 6;
+            }
+        }
+        for w in &woerter {
+            if kopf.contains(w.as_str()) {
+                score += 5;
+                kopf_treffer += 1;
+            } else if text.contains(w.as_str()) {
+                score += 2;
+            }
+        }
+        if score >= AUTO_MIN_SCORE {
+            treffer.push((score, kopf_treffer, n.id.clone()));
+        }
+    }
+    treffer.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.cmp(&b.2))
+    });
+    treffer
+        .into_iter()
+        .take(AUTO_MAX_TREFFER)
+        .map(|(_, _, id)| id)
+        .collect()
+}
+
 // ---------- Routen ----------
 
 fn fehler_antwort(zustand: &AppState, pfad: &str, fehler: WissenFehler) -> Response {
@@ -947,5 +1158,76 @@ mod tests {
         assert!(!hat_widerspruch("~~~\n> KONFLIKT: test\n~~~\n"));
         assert!(hat_widerspruch("Text\n> KONFLIKT: real conflict\n"));
         assert!(hat_widerspruch("  > KONFLIKT (2026-12-25): indented\n"));
+    }
+
+    #[test]
+    fn auto_kontext_notizen_respektiert_relevanz_archiv_und_datenschutz() {
+        let t = tempfile::tempdir().unwrap();
+        let pub_dir = t.path().join("public/wissen");
+        let work_dir = t.path().join("work/wissen");
+        let priv_dir = t.path().join("private/projekte");
+        let arch_dir = t.path().join("private/archiv");
+        let daily_dir = t.path().join("private/daily");
+        for d in [&pub_dir, &work_dir, &priv_dir, &arch_dir, &daily_dir] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(
+            priv_dir.join("produktnamen-titanium-hive.md"),
+            "---\ntitle: Titanium Hive Design\nstatus: draft\n---\n# Titanium Hive\n\nApp Design Richtlinien und Farbpalette fuer Titanium Hive.",
+        )
+        .unwrap();
+        std::fs::write(
+            arch_dir.join("alt-titanium-hive.md"),
+            "# Titanium Hive Archiv\nAlte App Design Richtlinien.",
+        )
+        .unwrap();
+        std::fs::write(
+            daily_dir.join("2026-12-25.md"),
+            "# Daily\nTitanium Hive Design besprochen.",
+        )
+        .unwrap();
+        std::fs::write(
+            pub_dir.join("design-basis.md"),
+            "---\ntitle: Titanium Hive Public Guide\nstatus: draft\n---\n# Titanium Hive Public Guide\n\nPublic app design overview.",
+        )
+        .unwrap();
+        std::fs::write(
+            work_dir.join("intern.md"),
+            "# Intern\nTitanium Hive internes App Design Dokument.",
+        )
+        .unwrap();
+        let w = Wurzeln {
+            lesbar: vec![
+                ("public", "oeffentlich", t.path().to_path_buf()),
+                ("work", "firma", t.path().to_path_buf()),
+                ("private", "privat", t.path().to_path_buf()),
+            ],
+            schreiben: vec![],
+            verweigert: vec![],
+            repo: t.path().to_path_buf(),
+        };
+        let prompt = "Kannst Du mir die App Design Richtlinien von titanium hive raussuchen?";
+
+        let abo = auto_kontext_notizen_in(&w, prompt, "subscription", &[]);
+        assert!(
+            abo.contains(&"private/projekte/produktnamen-titanium-hive.md".to_owned()),
+            "{abo:?}"
+        );
+        assert!(
+            !abo.iter()
+                .any(|id| id.contains("/archiv/") || id.contains("/daily/")),
+            "{abo:?}"
+        );
+
+        let extern_res = auto_kontext_notizen_in(&w, prompt, "external", &[]);
+        assert_eq!(extern_res, vec!["public/wissen/design-basis.md"]);
+
+        let ausschl = vec!["private/projekte/produktnamen-titanium-hive.md".to_owned()];
+        let ohne = auto_kontext_notizen_in(&w, prompt, "subscription", &ausschl);
+        assert!(!ohne.iter().any(|id| id == &ausschl[0]), "{ohne:?}");
+
+        assert!(
+            auto_kontext_notizen_in(&w, "Hallo, wie geht es dir?", "subscription", &[]).is_empty()
+        );
     }
 }

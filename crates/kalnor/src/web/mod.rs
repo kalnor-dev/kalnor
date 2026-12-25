@@ -1207,6 +1207,10 @@ impl AbweisungsDrossel {
     }
 }
 
+fn standard_true() -> bool {
+    true
+}
+
 /// Formular-JSON von `POST /api/runs`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1292,6 +1296,9 @@ struct StartFormular {
     /// Optional referenced conversation run IDs attached via Drag & Drop as context.
     #[serde(default)]
     ref_conversations: Vec<String>,
+    /// Automatically include matching notes from the configured knowledge base (default: true).
+    #[serde(default = "standard_true")]
+    auto_knowledge: bool,
 }
 
 /// Formular-JSON von `POST /api/runs/{id}/follow-up`.
@@ -1346,6 +1353,9 @@ struct FolgeFormular {
     /// Optional referenced conversation run IDs attached via Drag & Drop as context.
     #[serde(default)]
     ref_conversations: Vec<String>,
+    /// Automatically include matching notes from the configured knowledge base (default: true).
+    #[serde(default = "standard_true")]
+    auto_knowledge: bool,
 }
 
 /// Formular-JSON von `POST /api/runs/{id}/fork`.
@@ -1392,6 +1402,9 @@ struct ForkFormular {
     worktree: Option<bool>,
     #[serde(default)]
     ref_conversations: Vec<String>,
+    /// Automatically include matching notes from the configured knowledge base (default: true).
+    #[serde(default = "standard_true")]
+    auto_knowledge: bool,
 }
 
 impl ForkFormular {
@@ -1419,6 +1432,7 @@ impl ForkFormular {
             compact: false,
             skip_context: false,
             ref_conversations: self.ref_conversations.clone(),
+            auto_knowledge: self.auto_knowledge,
         }
     }
 }
