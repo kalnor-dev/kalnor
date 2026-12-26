@@ -181,6 +181,48 @@ pub(super) fn sitzung_aus_cookie(cookie: &str, port: u16) -> Option<&str> {
     auth::session_from_cookie(cookie, port)
 }
 
+/// Kurzer 16-Zeichen-Hex-Fingerprint der eingebetteten Web-UI-Dateien.
+///
+/// Ermoeglicht es geoeffneten Browser-Tabs und Electron-Fenstern, einen
+/// Server-Neustart nach einem Update anhand des `x-kalnor-ui`-Headers zu
+/// erkennen und die Oberflaeche sauber neu zu laden.
+fn ui_asset_tag() -> &'static HeaderValue {
+    use sha2::{Digest, Sha256};
+    static TAG: std::sync::OnceLock<HeaderValue> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        let mut hasher = Sha256::new();
+        for (name, inhalt) in [
+            ("index.html", INDEX_HTML),
+            ("app.js", APP_JS),
+            ("app.css", APP_CSS),
+        ] {
+            hasher.update(name.as_bytes());
+            hasher.update(b"\0");
+            hasher.update(inhalt.as_bytes());
+            hasher.update(b"\0");
+        }
+        for liste in [
+            assets::CSS_DATEIEN,
+            assets::APP_JS_DATEIEN,
+            assets::I18N_DATEIEN,
+        ] {
+            for (name, inhalt) in liste {
+                hasher.update(name.as_bytes());
+                hasher.update(b"\0");
+                hasher.update(inhalt.as_bytes());
+                hasher.update(b"\0");
+            }
+        }
+        let digest = hasher.finalize();
+        let mut hex = String::with_capacity(16);
+        for byte in &digest[..8] {
+            use std::fmt::Write;
+            let _ = write!(&mut hex, "{byte:02x}");
+        }
+        HeaderValue::from_str(&hex).unwrap_or_else(|_| HeaderValue::from_static("0000000000000000"))
+    })
+}
+
 pub(super) fn setze_sicherheits_header(kopf: &mut axum::http::HeaderMap) {
     kopf.insert(
         header::CONTENT_SECURITY_POLICY,
@@ -198,6 +240,10 @@ pub(super) fn setze_sicherheits_header(kopf: &mut axum::http::HeaderMap) {
     kopf.insert(
         HeaderName::from_static("cross-origin-resource-policy"),
         HeaderValue::from_static("same-origin"),
+    );
+    kopf.insert(
+        HeaderName::from_static("x-kalnor-ui"),
+        ui_asset_tag().clone(),
     );
 }
 

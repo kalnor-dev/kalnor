@@ -22282,3 +22282,33 @@ fn mcp_elicitation_vollstaendiger_e2e_rundlauf_ueber_web_api() {
 
     server.stoppen();
 }
+
+#[test]
+fn ui_asset_version_header_und_auto_reload_verdrahtet() {
+    let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
+    let mut server = server_starten(&daten, &home, &[]);
+    let cookie = anmelden(&server);
+    for pfad in ["/", "/api/runs"] {
+        let antwort = get_cookie(&server, &cookie, pfad);
+        let tag = antwort
+            .headers()
+            .get("x-kalnor-ui")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_else(|| panic!("missing x-kalnor-ui header on {pfad}"));
+        assert_eq!(
+            tag.len(),
+            16,
+            "unexpected x-kalnor-ui length on {pfad}: {tag}"
+        );
+        assert!(
+            tag.bytes().all(|b| b.is_ascii_hexdigit()),
+            "x-kalnor-ui must be hex on {pfad}: {tag}"
+        );
+    }
+    let js = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/app.js"))
+        .expect("read app.js");
+    assert!(js.contains("x-kalnor-ui"));
+    assert!(js.contains("window.location.reload()"));
+    assert!(js.contains("ui.updated_reload_hint"));
+    server.stoppen();
+}

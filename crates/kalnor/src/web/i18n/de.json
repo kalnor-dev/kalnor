@@ -2200,6 +2200,7 @@
   "composer.auto_knowledge_title": "Wissensdatenbank automatisch nutzen",
   "composer.auto_knowledge_desc": "Hängt passende Notizen aus deinem Wissen automatisch an",
   "ui.general_folder_hint": "isolierter Gesprächsordner",
+  "ui.updated_reload_hint": "Kalnor wurde aktualisiert. Lade das Fenster neu, um die neueste Oberfläche zu nutzen.",
   "settings.seasonal.hide": "Event ausblenden",
   "review.ask_ai": "Mit KI prüfen",
   "review.why_now": "Warum jetzt",

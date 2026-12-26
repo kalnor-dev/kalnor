@@ -705,6 +705,36 @@ let AKT = null;
 
 /* ---------- Netzwerk ---------- */
 
+let serverUiTag = null;
+let uiReloadHinweisGezeigt = false;
+
+function pruefeUiVersion(antwort) {
+  const uiTag = antwort && antwort.headers && typeof antwort.headers.get === "function"
+    ? antwort.headers.get("x-kalnor-ui")
+    : "";
+  if (!uiTag) return;
+  if (serverUiTag === null) {
+    serverUiTag = uiTag;
+    return;
+  }
+  if (uiTag === serverUiTag) return;
+  const startPrompt = $("c-prompt");
+  const folgePrompt = $("folge-prompt");
+  const hatEntwurf = Boolean(
+    (startPrompt && startPrompt.value && startPrompt.value.trim()) ||
+    (folgePrompt && folgePrompt.value && folgePrompt.value.trim())
+  );
+  if (!hatEntwurf) {
+    serverUiTag = uiTag;
+    window.location.reload();
+    return;
+  }
+  if (!uiReloadHinweisGezeigt) {
+    uiReloadHinweisGezeigt = true;
+    toast(tr("ui.updated_reload_hint", "Kalnor was updated. Reload the window to load the latest interface."), false, 10000);
+  }
+}
+
 async function api(pfad, optionen) {
   const o = Object.assign({ credentials: "same-origin" }, optionen || {});
   let antwort;
@@ -717,6 +747,9 @@ async function api(pfad, optionen) {
   }
   if (antwort.status === 401) {
     sitzungBeendet(false);
+  }
+  if (antwort.ok) {
+    pruefeUiVersion(antwort);
   }
   let daten = null;
   try {

@@ -51,6 +51,10 @@ fn agy_stream_input_fuehrt_mehrere_runden_ueber_stdin_kanal_aus() {
          printf '%s\\n' '{{\"event\":\"init\",\"conversation_id\":\"conv-e2e\",\"init\":{{\"cwd\":\"/repo\",\"tools\":[\"view_file\"]}}}}'\n\
          turn=0\n\
          while IFS= read -r line; do\n\
+           case \"$line\" in\n\
+             *'\"event\":\"user\"'*'\"message\":'*) ;;\n\
+             *) printf '%s\\n' '{{\"event\":\"result\",\"result\":{{\"status\":\"ERROR\",\"error\":\"stream input message is missing the \\\"event\\\" field\"}}}}'; exit 1 ;;\n\
+           esac\n\
            printf '%s\\n' \"$line\" >> \"{}\"\n\
            turn=$((turn + 1))\n\
            printf '{{\"event\":\"step_update\",\"step_update\":{{\"conversation_id\":\"conv-e2e\",\"step_index\":%d,\"state\":\"DONE\",\"step_type\":\"agent_response\",\"text_delta\":\"Antwort %d\"}}}}\\n' \"$turn\" \"$turn\"\n\
