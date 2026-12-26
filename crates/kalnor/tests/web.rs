@@ -22339,3 +22339,115 @@ fn gespraechslink_kopieren_in_menue_und_details_verdrahtet() {
         assert!(de.contains(key), "missing {key} in de.json");
     }
 }
+
+#[test]
+fn detail_kopf_und_composer_chips_laufen_nicht_ueber() {
+    let css = ALLE_CSS;
+    let html = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/index.html"))
+        .expect("read index.html");
+    assert!(css.contains(
+        ".d-leiste-zeile {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;"
+    ));
+    assert!(css.contains(
+        ".d-leiste-zeile > .d-titel,\n.d-leiste-zeile > .inline-name {\n  flex: 1 0 100%;"
+    ));
+    assert!(css.contains("z-index: calc(var(--z-sticky) - 1);"));
+    assert!(html.contains(r#"data-ico="link""#));
+
+    let chrome = ["google-chrome-stable", "google-chrome", "chromium"]
+        .into_iter()
+        .find(|name| {
+            Command::new(name)
+                .arg("--version")
+                .output()
+                .map(|a| a.status.success())
+                .unwrap_or(false)
+        });
+    let Some(chrome) = chrome else {
+        eprintln!("Chrome fehlt: Messung von Detail-Kopf und Composer-Chips uebersprungen");
+        return;
+    };
+    let verzeichnis = tempfile::tempdir().expect("Tempdir");
+    fs::write(verzeichnis.path().join("app.css"), css).expect("app.css");
+    let test_html = r#"<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>offen</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="d-leiste" id="probe-leiste" style="width:700px;max-width:none;margin:0;">
+  <div class="d-leiste-zeile">
+    <h2 id="d-titel" class="d-titel">Kannst Du mir die App Design Richtlinien von titanium hive raussuchen?</h2>
+    <span id="d-badge" class="badge">Running</span>
+    <span id="d-privacy" class="privacy-badge privacy-subscription">Online · Abo</span>
+    <button id="d-suche-knopf" class="knopf icon ghost" type="button">Q</button>
+    <button id="d-mehr" class="knopf icon ghost" type="button">...</button>
+    <button id="d-komprimieren" class="knopf ghost klein-knopf" type="button"><span class="knopf-text">Komprimieren</span></button>
+    <button id="d-export" class="knopf ghost klein-knopf" type="button"><span class="knopf-text">Export (.md)</span></button>
+    <label id="d-export-voll-wrap" class="d-export-voll"><input type="checkbox"><span>Vollständig</span></label>
+    <button id="d-abbrechen" class="knopf gefahr klein-knopf" type="button"><span class="knopf-text">Abbrechen</span></button>
+  </div>
+</div>
+<div class="composer-box" id="probe-composer" style="width:620px;margin-top:24px;">
+  <div class="composer-fuss">
+    <div class="composer-chips">
+      <span class="cwrap"><button class="cchip cchip-ikone cchip-plus" type="button">+</button></span>
+      <span class="cwrap"><button id="folge-modell-knopf" class="cchip cchip-modell" type="button"><span id="folge-modell-knopf-text" class="cchip-text">Antigravity · Orchestrator (Neon)</span></button></span>
+    </div>
+    <div class="composer-aktionen">
+      <span class="cwrap"><button id="folge-zugriff-knopf" class="cchip cchip-zugriff" type="button"><span class="ikone-slot"><svg class="ico" aria-hidden="true" width="16" height="16"></svg></span><span id="folge-zugriff-knopf-text" class="cchip-text">Lesen</span></button></span>
+      <button class="cchip cchip-ikone sprache-knopf" type="button">M</button>
+      <button class="knopf primaer composer-senden composer-kreis" type="button">S</button>
+    </div>
+  </div>
+</div>
+<script>
+  const fehler = [];
+  const leiste = document.getElementById("probe-leiste");
+  const titel = document.getElementById("d-titel");
+  const abbr = document.getElementById("d-abbrechen");
+  const lr = leiste.getBoundingClientRect();
+  const tr = titel.getBoundingClientRect();
+  const ar = abbr.getBoundingClientRect();
+  if (tr.width < 500) fehler.push("d-titel zu schmal: " + tr.width);
+  if (tr.height > 64) fehler.push("d-titel zu hoch: " + tr.height);
+  if (ar.right > lr.right + 1) fehler.push("d-abbrechen clipped: " + ar.right + " > " + lr.right);
+  if (leiste.scrollWidth > leiste.clientWidth + 1) fehler.push("d-leiste overflow: " + leiste.scrollWidth + " > " + leiste.clientWidth);
+  const zk = document.getElementById("folge-zugriff-knopf");
+  const zt = document.getElementById("folge-zugriff-knopf-text");
+  if (zt.scrollWidth > zt.clientWidth + 1) fehler.push("zugriff text truncated: " + zt.scrollWidth + " > " + zt.clientWidth);
+  if (zk.getBoundingClientRect().width < 68) fehler.push("zugriff button zu schmal: " + zk.getBoundingClientRect().width);
+  document.title = "ERGEBNIS" + JSON.stringify({ fehler, tr, ar, lr, zugriffW: zk.getBoundingClientRect().width }) + "ENDE";
+</script>
+</body>
+</html>
+"#;
+    let seite = verzeichnis.path().join("layout_probe.html");
+    fs::write(&seite, test_html).expect("Seite");
+    let profil = verzeichnis.path().join("profil");
+    let aus = Command::new(chrome)
+        .args([
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--window-size=1360,860",
+            "--virtual-time-budget=3000",
+        ])
+        .arg(format!("--user-data-dir={}", profil.display()))
+        .arg("--dump-dom")
+        .arg(format!("file://{}", seite.display()))
+        .output()
+        .expect("Chrome");
+    let dom = String::from_utf8_lossy(&aus.stdout);
+    let ergebnis = dom
+        .split("<title>ERGEBNIS")
+        .nth(1)
+        .and_then(|t| t.split("ENDE</title>").next())
+        .unwrap_or_else(|| panic!("kein Ergebnis von Chrome:\n{dom}"));
+    let wert: Value = serde_json::from_str(&ergebnis.replace("&gt;", ">").replace("&lt;", "<"))
+        .expect("Ergebnis-JSON");
+    assert_eq!(wert["fehler"], serde_json::json!([]), "{wert}");
+}
