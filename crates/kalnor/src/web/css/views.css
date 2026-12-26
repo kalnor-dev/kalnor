@@ -749,7 +749,7 @@
     max-width: 104px;
   }
 
-  .composer-fuss .cchip:not(.cchip-ikone) {
+  .composer-fuss .cchip:not(.cchip-ikone):not(.cchip-modell):not(.cchip-zugriff) {
     max-width: 104px;
     padding: 0 4px;
   }
@@ -764,7 +764,7 @@
     max-width: 72px;
   }
 
-  .composer-fuss .cchip:not(.cchip-ikone) {
+  .composer-fuss .cchip:not(.cchip-ikone):not(.cchip-modell):not(.cchip-zugriff) {
     max-width: 72px;
     padding: 0 4px;
   }
@@ -3632,14 +3632,21 @@ ul.md-liste li::marker {
   gap: 0;
   background: var(--flaeche);
   border-bottom: 1px solid var(--rand);
-  padding: 10px 24px 2px;
+  padding: 10px 24px 8px;
 }
 
 .d-leiste-zeile {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 6px;
   min-width: 0;
+}
+
+.d-leiste-zeile > .d-titel,
+.d-leiste-zeile > .inline-name {
+  flex: 1 0 100%;
 }
 
 .d-leiste-zeile .badge {
@@ -3650,7 +3657,9 @@ ul.md-liste li::marker {
   background: var(--bg);
 }
 
-.d-leiste-zeile .knopf {
+.d-leiste-zeile .knopf,
+.d-leiste-zeile .privacy-badge,
+.d-leiste-zeile .d-export-voll {
   flex: none;
 }
 
@@ -3659,7 +3668,7 @@ ul.md-liste li::marker {
   flex-direction: column;
   gap: 6px;
   padding: 8px 12px;
-  margin: 4px 0 8px;
+  margin: 8px 0 0;
   border: 1px solid var(--rand);
   border-radius: var(--radius-m);
   background: var(--flaeche_2);
@@ -6563,7 +6572,7 @@ a.knopf {
 }
 
 .d-leiste-zeile > .inline-name {
-  flex: 1;
+  flex: 1 0 100%;
   width: auto;
   margin: 0;
   font-size: var(--text-lg);
@@ -7319,7 +7328,7 @@ label.ein-name { cursor: pointer; }
 .schrittnav {
   position: sticky;
   inset-block-start: 44%;
-  z-index: var(--z-sticky);
+  z-index: calc(var(--z-sticky) - 1);
   height: 0;
   flex: none;
   max-width: 920px;
@@ -9549,6 +9558,10 @@ label.ein-name { cursor: pointer; }
   gap: 4px;
 }
 
+.composer-chips > .cwrap {
+  max-width: 100%;
+}
+
 .cchip-plus {
   width: 32px;
   height: 32px;
@@ -9566,7 +9579,8 @@ label.ein-name { cursor: pointer; }
 }
 
 .cchip-modell {
-  max-width: 240px;
+  max-width: min(340px, 100%);
+  min-width: 0;
   min-height: 30px;
   padding: 0 8px;
   gap: 4px;
@@ -9587,6 +9601,8 @@ label.ein-name { cursor: pointer; }
 }
 
 .cchip-zugriff {
+  max-width: 180px;
+  flex: none;
   min-height: 30px;
   padding: 0 8px;
   gap: 5px;
@@ -9772,14 +9788,24 @@ label.ein-name { cursor: pointer; }
 
 @container (max-width: 560px) {
   .cchip-modell {
-    max-width: 148px;
+    max-width: min(210px, 100%);
+  }
+
+  .cchip-zugriff {
+    max-width: 140px;
   }
 
   .cchip-zugriff .cchip-text {
-    max-width: 96px;
+    max-width: 105px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+@container (max-width: 420px) {
+  .cchip-modell {
+    max-width: min(148px, 100%);
   }
 }
 
