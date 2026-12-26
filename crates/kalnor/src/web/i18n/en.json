@@ -2200,6 +2200,7 @@
   "composer.auto_knowledge_title": "Auto-search knowledge base",
   "composer.auto_knowledge_desc": "Automatically includes matching notes from your knowledge base",
   "ui.general_folder_hint": "isolated conversation folder",
+  "ui.updated_reload_hint": "Kalnor was updated. Reload the window to load the latest interface.",
   "settings.seasonal.hide": "Hide event",
   "review.ask_ai": "Check with AI",
   "review.why_now": "Why now",

@@ -151,6 +151,9 @@ pub fn agy_args(profil: &AgyProfil, prompt: &str) -> Result<Vec<OsString>, AgyFe
 
 /// Baut eine einzelne NDJSON-Eingabezeile fuer `agy --input-format stream-json`.
 ///
+/// Drahtformat (geprueft gegen `agy 1.5.24`):
+/// `{"event":"user","message":{"role":"user","content":[{"type":"text","text":"..."}]}}`
+///
 /// # Errors
 ///
 /// Liefert `AgyFehler::LeererPrompt` bei leerem Prompt oder
@@ -160,7 +163,7 @@ pub fn agy_stream_eingabe_zeile(prompt: &str) -> Result<Vec<u8>, AgyFehler> {
         return Err(AgyFehler::LeererPrompt);
     }
     let zeile = serde_json::json!({
-        "type": "user",
+        "event": "user",
         "message": {
             "role": "user",
             "content": [{
@@ -374,7 +377,9 @@ mod tests {
         let ndjson = super::agy_stream_eingabe_zeile(dash_prompt).unwrap();
         assert!(ndjson.ends_with(b"\n"));
         let parsed: serde_json::Value = serde_json::from_slice(&ndjson).unwrap();
-        assert_eq!(parsed["type"], "user");
+        assert_eq!(parsed["event"], "user");
+        assert!(parsed.get("type").is_none());
+        assert_eq!(parsed["message"]["role"], "user");
         assert_eq!(parsed["message"]["content"][0]["text"], dash_prompt);
     }
 }
