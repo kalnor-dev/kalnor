@@ -22312,3 +22312,30 @@ fn ui_asset_version_header_und_auto_reload_verdrahtet() {
     assert!(js.contains("ui.updated_reload_hint"));
     server.stoppen();
 }
+
+#[test]
+fn gespraechslink_kopieren_in_menue_und_details_verdrahtet() {
+    let html = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/index.html"))
+        .expect("read index.html");
+    let js = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/app.js"))
+        .expect("read app.js");
+    let en = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/i18n/en.json"))
+        .expect("read en.json");
+    let de = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/i18n/de.json"))
+        .expect("read de.json");
+
+    assert!(html.contains(r#"id="i-link""#));
+    assert!(html.contains(r#"id="d-link""#));
+    assert!(js.contains("function gespraechLink("));
+    assert!(js.contains("async function kopiereGespraechLink("));
+    assert!(js.contains(r#"window.location.origin + "/#/lauf/" + encodeURIComponent(ziel)"#));
+    assert!(js.contains(r#"tr("conversation.copy_link", "Copy link")"#));
+    for key in [
+        "\"conversation.copy_link\"",
+        "\"conversation.copy_link_title\"",
+        "\"conversation.link_copied\"",
+    ] {
+        assert!(en.contains(key), "missing {key} in en.json");
+        assert!(de.contains(key), "missing {key} in de.json");
+    }
+}

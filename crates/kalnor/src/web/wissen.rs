@@ -842,7 +842,10 @@ fn auto_kontext_notizen_in(
     klasse: &str,
     ausschliessen: &[String],
 ) -> Vec<String> {
-    let (woerter, bigrams) = auto_suchwoerter(prompt);
+    let suchtext = prompt
+        .rsplit_once(super::KONTEXT_ANFRAGE_MARKE)
+        .map_or(prompt, |(_, neu)| neu);
+    let (woerter, bigrams) = auto_suchwoerter(suchtext);
     if woerter.is_empty() {
         return Vec::new();
     }
@@ -1228,6 +1231,21 @@ mod tests {
 
         assert!(
             auto_kontext_notizen_in(&w, "Hallo, wie geht es dir?", "subscription", &[]).is_empty()
+        );
+
+        let wrapped = format!(
+            "{}new section with agy (gemini-pro-orchestrator-neon)]\n\
+             Nutzer: Wie funktioniert athanor router antigravity?\n\
+             Assistent: athanor antigravity router details\n\n\
+             {}\n\
+             Kannst Du mir die App Design Richtlinien von titanium hive raussuchen?",
+            super::super::KONTEXT_KOPF_PRAEFIX,
+            super::super::KONTEXT_ANFRAGE_MARKE
+        );
+        let wrapped_res = auto_kontext_notizen_in(&w, &wrapped, "subscription", &[]);
+        assert!(
+            wrapped_res.contains(&"private/projekte/produktnamen-titanium-hive.md".to_owned()),
+            "{wrapped_res:?}"
         );
     }
 }

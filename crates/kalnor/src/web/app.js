@@ -2936,6 +2936,7 @@ function eintragPunkte(e) {
   if (a === "papierkorb") {
     return [
       { text: tr("header.restore", "Restore"), tun: () => verwWiederherstellen(e) },
+      { text: tr("conversation.copy_link", "Copy link"), symbol: "link", tun: () => kopiereGespraechLink(e.id) },
       { trenner: true },
       { text: tr("app.s_75e0f521dc", "Delete permanently …"), gefahr: true, deaktiviert: laeuft, tun: () => verwEndgueltigFragen(e) }
     ];
@@ -2943,6 +2944,7 @@ function eintragPunkte(e) {
   const punkte = [
     { text: tr("app.p1_83e07ed1f3", "Rename"), symbol: "pen", tun: () => verwUmbenennenStart(e) },
     { text: m.pinned ? tr("app.s_81f99552cf", "Unpin") : tr("app.p1_395ca0d9b4", "Pin"), symbol: "pin", tun: () => verwAnheften(e, !m.pinned) },
+    { text: tr("conversation.copy_link", "Copy link"), symbol: "link", tun: () => kopiereGespraechLink(e.id) },
     istUngelesen(e, V)
       ? { text: "Als gelesen markieren", tun: () => verwGelesen(e, true) }
       : { text: tr("app.p1_c4da8c0f98", "Mark as unread"), tun: () => verwGelesen(e, false) },
@@ -3277,6 +3279,29 @@ function geheZuLauf(id) {
     starteDetail(id);
   }
   geheZu("#/lauf/" + encodeURIComponent(id));
+}
+
+function gespraechLink(id) {
+  const ziel = String(id || "").trim();
+  if (!ziel) return "";
+  return window.location.origin + "/#/lauf/" + encodeURIComponent(ziel);
+}
+
+async function kopiereGespraechLink(id) {
+  const url = gespraechLink(id);
+  if (!url) return;
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    ok = true;
+  } catch (fehler) {
+    ok = kopiereNotbehelf(url);
+  }
+  if (ok) {
+    toast(tr("conversation.link_copied", "Conversation link copied"), false);
+  } else {
+    toast(tr("app.s_d5bb0cb3b2", "Could not copy"), true);
+  }
 }
 
 function route() {
@@ -28323,6 +28348,9 @@ function installieren() {
     });
   }
   $("d-id").addEventListener("click", () => kopiere(D.letzter || D.id || "", $("d-id"), $("d-id-ikone"), $("d-id-label")));
+  if ($("d-link")) {
+    $("d-link").addEventListener("click", () => kopiere(gespraechLink(D.branch || D.id || D.letzter || ""), $("d-link"), $("d-link-ikone"), $("d-link-label")));
+  }
   const swFilter = $("d-schwarm-filter");
   if (swFilter) swFilter.addEventListener("change", zeigeSchwarmPosts);
   schrittspurInstallieren();
