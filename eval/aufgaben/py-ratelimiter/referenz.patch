@@ -1,0 +1,67 @@
+diff --git a/limiter.py b/limiter.py
+index 3773381..a57bc40 100644
+--- a/limiter.py
++++ b/limiter.py
+@@ -1,15 +1,57 @@
+ import time
++from collections import deque
+ 
+ 
+ class Limiter:
++    """Sliding-Window-Log-Limiter mit mehreren Regeln je Schluessel."""
++
+     def __init__(self, regeln, uhr=time.monotonic):
+-        raise NotImplementedError
++        regeln = [(fenster, maximum) for fenster, maximum in regeln]
++        if not regeln:
++            raise ValueError("mindestens eine Regel noetig")
++        for fenster, maximum in regeln:
++            if fenster <= 0 or maximum < 1:
++                raise ValueError(f"ungueltige Regel: {(fenster, maximum)}")
++        self._regeln = regeln
++        self._uhr = uhr
++        self._max_fenster = max(fenster for fenster, _ in regeln)
++        self._log = {}
+ 
+-    def erlaube(self, schluessel):
+-        raise NotImplementedError
++    def _bereinigt(self, schluessel, jetzt):
++        eintraege = self._log.get(schluessel)
++        if eintraege is None:
++            return None
++        while eintraege and jetzt - eintraege[0] >= self._max_fenster:
++            eintraege.popleft()
++        if not eintraege:
++            del self._log[schluessel]
++            return None
++        return eintraege
++
++    def _warte(self, schluessel, jetzt):
++        eintraege = self._bereinigt(schluessel, jetzt)
++        if not eintraege:
++            return 0.0
++        warte = 0.0
++        for fenster, maximum in self._regeln:
++            aktiv = [t for t in eintraege if jetzt - t < fenster]
++            if len(aktiv) >= maximum:
++                frei_ab = aktiv[len(aktiv) - maximum] + fenster
++                warte = max(warte, frei_ab - jetzt)
++        return warte
+ 
+     def warte_sekunden(self, schluessel):
+-        raise NotImplementedError
++        return self._warte(schluessel, self._uhr())
++
++    def erlaube(self, schluessel):
++        jetzt = self._uhr()
++        if self._warte(schluessel, jetzt) > 0:
++            return False
++        self._log.setdefault(schluessel, deque()).append(jetzt)
++        return True
+ 
+     def anzahl_schluessel(self):
+-        raise NotImplementedError
++        jetzt = self._uhr()
++        for schluessel in list(self._log):
++            self._bereinigt(schluessel, jetzt)
++        return len(self._log)

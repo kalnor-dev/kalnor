@@ -1,0 +1,119 @@
+/* Kalnor Arbeitsfläche — Werkbuch 2.0: Basis, Reset, Skalierung und Icons. */
+
+@layer base {
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  height: 100%;
+  font-size: 16px;
+}
+
+html[data-skalierung="100"] { font-size: 16px; }
+html[data-skalierung="115"] { font-size: 18.4px; }
+html[data-skalierung="130"] { font-size: 20.8px; }
+html[data-skalierung="145"] { font-size: 23.2px; }
+
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--text-base);
+  line-height: 1.55;
+  overflow: hidden;
+}
+
+h1, h2, h3, h4, p, dl, dd, ul {
+  margin: 0;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+code, pre, kbd, .mono {
+  font-family: var(--mono);
+}
+
+.zahl {
+  font-variant-numeric: tabular-nums;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.versteckt {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.abstand {
+  flex: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fokus);
+  outline-offset: 2px;
+}
+
+.versteckt:focus-visible + * {
+  outline: 2px solid var(--fokus);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--signal_flaeche_leicht);
+  color: var(--text);
+}
+
+/* ---------- Icons ---------- */
+
+.ico {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#i-dots circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+.kern {
+  fill: currentColor;
+  stroke: none;
+}
+
+.status-ico {
+  width: 16px;
+  height: 16px;
+}
+
+.ikone-slot {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+}

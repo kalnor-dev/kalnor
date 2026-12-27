@@ -1,0 +1,29 @@
+{
+  "reason": "unknown field inside failure",
+  "expect_error": "extra",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 6,
+    "ts": "2026-11-14T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "error",
+      "exit_code": 1,
+      "signal": null,
+      "detail": "http:429",
+      "failure": {
+        "class": "other",
+        "provider": "deepseek",
+        "model": "deepseek-flash",
+        "http_status": "unknown",
+        "code": "unknown",
+        "retry_after_ms": "unknown",
+        "resets_at": "unknown",
+        "extra": 1
+      }
+    },
+    "prev_hash": "d10ec8233ff89c2a23ecdd28ddf721739c7fc48213a797768951f5c84a6e8712"
+  }
+}

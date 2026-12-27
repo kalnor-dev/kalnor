@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "toolchain": [
+    "~/.rustup",
+    "~/.cargo/bin",
+    "~/.cargo/registry",
+    "~/.cargo/git",
+    "~/.local/bin",
+    "~/.local/share/uv",
+    "~/.local/share/mise",
+    "~/.local/share/pnpm"
+  ]
+}

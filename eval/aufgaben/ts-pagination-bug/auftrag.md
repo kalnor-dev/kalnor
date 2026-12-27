@@ -1,0 +1,1 @@
+Die Paginierung in `src/paginate.ts` ist kaputt: Seitennummern sollen bei 1 beginnen, aber `paginate(liste, 1, 10)` liefert die zweite Seite. Außerdem sagt `seitenGesamt` bei 11 Einträgen und 10 pro Seite "1" statt 2, und `hatNaechste` stimmt dadurch auch nicht. Bitte beheben. Tests laufen mit `npm test` (Node 24, TypeScript wird direkt ausgeführt, kein Build nötig).

@@ -1,0 +1,36 @@
+name: Feature Request / Proposal
+description: Propose a new feature, architectural change, or enhancement before opening a PR.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Non-trivial features, architectural changes, new dependencies, and breaking changes should be discussed and aligned in an issue **before** opening a pull request.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What problem does this solve, or what limitation did you hit?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the minimal design or user-facing behavior you propose.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. Any workarounds or alternative designs you considered?
+    validations:
+      required: false
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & impact
+      description: Optional. Mention affected areas (CLI, Web UI, Desktop Shell, schemas, EN+DE UI strings, breaking changes).
+    validations:
+      required: false

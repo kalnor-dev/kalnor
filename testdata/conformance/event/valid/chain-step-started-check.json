@@ -1,0 +1,18 @@
+{
+  "reason": "check step has no step run and no grant",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_step_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "check",
+      "attempt": 1,
+      "step_run_id": null,
+      "grant_sha256": null
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

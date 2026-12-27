@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:billing:v0",
+  "$comment": "contract version 0.3.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "billing",
+  "description": "Billing record per request (plan 4.2). billing_mode (how it is paid) is separate from cost_basis (how trustworthy the number is); never mix their values. Costs are integer micro-USD or \"unknown\". cost_basis actual_bill requires cost_billed_micro_usd to be an integer; estimate/unknown require it to be \"unknown\". quota_window_id is null when no quota window applies (api_metered, local), a string when the window is known, or \"unknown\" when it applies but is not known. request_id/run_id link the record (addition to the plan field list).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "billing_mode": {
+      "enum": [
+        "subscription_seat",
+        "api_metered",
+        "gateway_credit",
+        "local",
+        "unknown",
+        "mixed"
+      ]
+    },
+    "cost_basis": {
+      "enum": [
+        "actual_bill",
+        "estimate",
+        "unknown"
+      ]
+    },
+    "cost_reported_micro_usd": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "cost_computed_micro_usd": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "cost_billed_micro_usd": {
+      "$ref": "#/$defs/unknown_or_uint"
+    },
+    "cost_status": {
+      "type": "string",
+      "minLength": 1
+    },
+    "price_table_version": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "quota_window_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "request_id",
+    "billing_mode",
+    "cost_basis",
+    "cost_reported_micro_usd",
+    "cost_computed_micro_usd",
+    "cost_billed_micro_usd",
+    "cost_status",
+    "price_table_version",
+    "quota_window_id"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "cost_basis": {
+            "const": "actual_bill"
+          }
+        },
+        "required": [
+          "cost_basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cost_billed_micro_usd": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cost_basis": {
+            "enum": [
+              "estimate",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "cost_basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "cost_billed_micro_usd": {
+            "const": "unknown"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "unknown_or_uint": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "unknown_or_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    }
+  }
+}

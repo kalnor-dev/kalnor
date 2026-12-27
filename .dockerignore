@@ -1,0 +1,15 @@
+.git
+.github
+.kalnor
+target
+**/target
+node_modules
+**/node_modules
+desktop-shell/*
+!desktop-shell/icon.svg
+packaging
+testdata
+docs/images
+*.env
+.env*
+secrets

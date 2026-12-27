@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Kalnor
+GenericName=AI workspace
+GenericName[de]=KI-Arbeitsfläche
+Exec=/usr/bin/kalnor web open --desktop
+Icon=kalnor
+Terminal=false
+Categories=Development;
+StartupNotify=true
+StartupWMClass=kalnor

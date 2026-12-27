@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:review:v0",
+  "$comment": "contract version 0.1.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "review",
+  "description": "Review record in a review chain (legacy native_candidate_review.py:46,295-349; chain link is a conservative addition). verdict pass requires all criteria satisfied and no findings; changes_requested requires at least one unsatisfied/uncertain criterion or a finding (semantic check in vertraege.ts). prev_review_hash is the sha256 of the canonical JSON of the previous review record of the same candidate, null for round 1 (defined absence). finding path/line are null when a finding is not tied to a file/line (defined absence, as in legacy). Independence (plan 4.1 never the implementer, plan 8 different model): reviewer_profile.profile_id != builder_profile_id AND reviewer_model != builder_model, both the REQUESTED model from the profile; \"unknown\" on either side is rejected because independence cannot be proven (semantic checks).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "review_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "candidate_commit_oid": {
+      "$ref": "#/$defs/oid"
+    },
+    "round": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "prev_review_hash": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reviewer_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "revision",
+        "sha256"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "builder_profile_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "builder_model": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "reviewer_model": {
+      "$ref": "#/$defs/unknown_or_string"
+    },
+    "verdict": {
+      "enum": [
+        "pass",
+        "changes_requested"
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "index",
+          "verdict",
+          "reason"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "verdict": {
+            "enum": [
+              "satisfied",
+              "unsatisfied",
+              "uncertain"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "path",
+          "line",
+          "message",
+          "repair_goal"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repair_goal": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "review_id",
+    "candidate_commit_oid",
+    "round",
+    "prev_review_hash",
+    "reviewer_profile",
+    "builder_profile_id",
+    "builder_model",
+    "reviewer_model",
+    "verdict",
+    "criteria",
+    "findings"
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "oid": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "profile_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profile_id",
+        "revision",
+        "sha256"
+      ],
+      "properties": {
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "unknown_or_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    }
+  }
+}

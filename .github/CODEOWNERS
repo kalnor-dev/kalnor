@@ -1,0 +1,18 @@
+# Default owner for everything in the repository.
+* @kalnor-dev/maintainers
+
+# Governance, CI, and automation
+/.github/ @kalnor-dev/maintainers
+/CONTRIBUTING.md @kalnor-dev/maintainers
+/SECURITY.md @kalnor-dev/maintainers
+/AGENTS.md @kalnor-dev/maintainers
+
+# Security-critical areas
+/crates/sandbox/ @kalnor-dev/maintainers
+/crates/security/ @kalnor-dev/maintainers
+/crates/desktop/ @kalnor-dev/maintainers
+/crates/kalnor/src/web/ @kalnor-dev/maintainers
+
+# Contracts and packaging
+/schemas/ @kalnor-dev/maintainers
+/packaging/ @kalnor-dev/maintainers

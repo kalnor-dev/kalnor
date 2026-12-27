@@ -1,0 +1,35 @@
+{
+  "reason": "evidence_only ticket without write paths",
+  "document": {
+    "schema_version": 1,
+    "title": "Vertraege v0",
+    "goal": "Vertraege als JSON Schema",
+    "assumptions": [
+      "ajv ist erlaubt"
+    ],
+    "tickets": [
+      {
+        "id": "T1",
+        "title": "Schema bauen",
+        "goal": "JSON Schema fuer Events",
+        "criteria": [
+          "Tests gruen"
+        ],
+        "priority": 2,
+        "depends_on": [],
+        "source_ref": null,
+        "evidence_requirements": [
+          {
+            "kind": "external",
+            "source_paths": []
+          }
+        ],
+        "execution": {
+          "kind": "evidence_only",
+          "write_paths": [],
+          "existing_work_item_id": "WI-201"
+        }
+      }
+    ]
+  }
+}

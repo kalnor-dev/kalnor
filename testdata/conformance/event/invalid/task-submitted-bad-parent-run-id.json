@@ -1,0 +1,17 @@
+{
+  "reason": "parent_run_id must be run_ plus 32 hex chars",
+  "expect_error": "parent_run_id",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "task_submitted",
+    "actor_id": "claude-runner",
+    "payload": {
+      "prompt": "Folgeauftrag",
+      "parent_run_id": "run-claude-0001"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

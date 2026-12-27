@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:router:v1",
+  "$comment": "Politik des Router-Kerns der Auftragsketten (docs/router-spec.md, Abschnitt Politikdatei). Das Schema prueft die Struktur; die Regeln C1 bis C7 (Stufen, Eindeutigkeit, Effort je Backend, never_auto) prueft der Code in crates/kalnor/src/kette/router.rs.",
+  "title": "router",
+  "description": "Router-Politik: Stufen, Schwellen der Aufgabenklassen, sechs Leitern (plan.small, plan.large, implement.routine, implement.hard, review.routine, review.hard), Sperrlisten, Messung und statisches Schaetzprofil.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "note": {
+      "$ref": "#/$defs/ascii_text"
+    },
+    "default_backend": {
+      "description": "Optionales Standard-Backend fuer Einzellauefe (`kalnor run`, `kalnor chat`), wenn `--backend` nicht angegeben ist.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$"
+    },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
+      "items": {
+        "$ref": "#/$defs/stufe"
+      }
+    },
+    "task_classes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "large_if_any": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repo_files": { "$ref": "#/$defs/schwelle" },
+                "repo_bytes": { "$ref": "#/$defs/schwelle" }
+              },
+              "required": ["repo_files", "repo_bytes"]
+            },
+            "when_unknown": {
+              "enum": ["small", "large"]
+            }
+          },
+          "required": ["large_if_any", "when_unknown"]
+        },
+        "work": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hard_if_any": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tickets": { "$ref": "#/$defs/schwelle" },
+                "criteria": { "$ref": "#/$defs/schwelle" },
+                "write_paths": { "$ref": "#/$defs/schwelle" }
+              },
+              "required": ["tickets", "criteria", "write_paths"]
+            },
+            "when_unknown": {
+              "enum": ["routine", "hard"]
+            }
+          },
+          "required": ["hard_if_any", "when_unknown"]
+        }
+      },
+      "required": ["plan", "work"]
+    },
+    "ladders": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "small": { "$ref": "#/$defs/leiter" },
+            "large": { "$ref": "#/$defs/leiter" }
+          },
+          "required": ["small", "large"]
+        },
+        "implement": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routine": { "$ref": "#/$defs/leiter" },
+            "hard": { "$ref": "#/$defs/leiter" }
+          },
+          "required": ["routine", "hard"]
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "routine": { "$ref": "#/$defs/leiter" },
+            "hard": { "$ref": "#/$defs/leiter" }
+          },
+          "required": ["routine", "hard"]
+        }
+      },
+      "required": ["plan", "implement", "review"]
+    },
+    "reviewer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "other_backend": { "const": true },
+        "min_builder_tier": { "const": true }
+      },
+      "required": ["other_backend", "min_builder_tier"]
+    },
+    "never_auto": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{1,31}(:[^\\s]+)?$"
+      }
+    },
+    "quota": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "block_status": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["low", "empty", "exhausted"]
+          }
+        }
+      },
+      "required": ["block_status"]
+    },
+    "failover": {
+      "description": "Optional (contract 0.21.0): Ausfallregeln der Kette. Fehlt der Abschnitt, endet die Kette bei einem Ausfall wie bisher. Eine fehlende Klasse in rules heisst fail.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_sidesteps": { "type": "integer", "minimum": 0, "maximum": 8 },
+        "max_wait_ms": { "type": "integer", "minimum": 0, "maximum": 86400000 },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "overloaded": { "$ref": "#/$defs/failover_rule" },
+            "rate_limited": { "$ref": "#/$defs/failover_rule" },
+            "quota_window": { "$ref": "#/$defs/failover_rule" },
+            "billing": { "$ref": "#/$defs/failover_rule" },
+            "auth": { "$ref": "#/$defs/failover_rule" },
+            "context_length": { "$ref": "#/$defs/failover_rule" },
+            "policy": { "$ref": "#/$defs/failover_rule" },
+            "invalid_request": { "$ref": "#/$defs/failover_rule" },
+            "other": { "$ref": "#/$defs/failover_rule" }
+          }
+        }
+      },
+      "required": ["max_sidesteps", "max_wait_ms", "rules"]
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_samples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "last_chains": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": ["min_samples", "last_chains"]
+    },
+    "static_estimate_tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "plan": { "$ref": "#/$defs/token_profil" },
+        "implement": { "$ref": "#/$defs/token_profil" },
+        "review": { "$ref": "#/$defs/token_profil" }
+      },
+      "required": ["plan", "implement", "review"]
+    }
+  },
+  "required": [
+    "version",
+    "tiers",
+    "task_classes",
+    "ladders",
+    "reviewer",
+    "never_auto",
+    "quota",
+    "measurement",
+    "static_estimate_tokens"
+  ],
+  "$defs": {
+    "failover_rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "then": {
+          "enum": [
+            "fail",
+            "sidestep",
+            "sidestep_larger_context",
+            "wait_then_sidestep",
+            "sidestep_then_wait"
+          ]
+        },
+        "cooldown_ms": { "type": "integer", "minimum": 0, "maximum": 86400000 }
+      },
+      "required": ["then"]
+    },
+    "ascii_text": {
+      "type": "string",
+      "pattern": "^[ -~]*$"
+    },
+    "stufen_zahl": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9
+    },
+    "stufe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tier": { "$ref": "#/$defs/stufen_zahl" },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        }
+      },
+      "required": ["tier", "name"]
+    },
+    "schwelle": {
+      "type": ["integer", "null"],
+      "minimum": 1
+    },
+    "leiter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start_tier": { "$ref": "#/$defs/stufen_zahl" },
+        "entries": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/eintrag"
+          }
+        }
+      },
+      "required": ["start_tier", "entries"]
+    },
+    "eintrag": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tier": { "$ref": "#/$defs/stufen_zahl" },
+        "backend": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,31}$"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[^\\s-][^\\s]*$"
+        },
+        "effort": {
+          "enum": ["low", "medium", "high", "xhigh", "max", null]
+        },
+        "auto": {
+          "type": "boolean"
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[ -~]*$"
+        }
+      },
+      "required": ["tier", "backend", "model", "effort", "auto", "rank"]
+    },
+    "token_profil": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input": { "$ref": "#/$defs/token_zahl" },
+        "cache_read": { "$ref": "#/$defs/token_zahl" },
+        "output": { "$ref": "#/$defs/token_zahl" }
+      },
+      "required": ["input", "cache_read", "output"]
+    },
+    "token_zahl": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    }
+  }
+}

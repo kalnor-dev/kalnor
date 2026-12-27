@@ -1,0 +1,34 @@
+{
+  "_note": "Synthetic OpenAI-compatible tool-call fixture modeled after Ollama 0.40.15 (qwen3:8b); token counts are placeholders.",
+  "id": "chatcmpl-570",
+  "model": "qwen3:8b",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": "",
+        "reasoning": "Ich muss die Datei lesen, um die Frage zu beantworten.",
+        "tool_calls": [
+          {
+            "id": "call_0",
+            "type": "function",
+            "function": {
+              "name": "datei_lesen",
+              "arguments": "{\"pfad\":\"README.md\"}"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1234,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens": 456,
+    "total_tokens": 1690
+  }
+}

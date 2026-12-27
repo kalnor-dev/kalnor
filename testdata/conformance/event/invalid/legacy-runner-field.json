@@ -1,0 +1,19 @@
+{
+  "reason": "runner was renamed to backend (backends are equal)",
+  "expect_error": "backend",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-08T10:00:00.000Z",
+    "type": "run_started",
+    "actor_id": "claude-runner",
+    "payload": {
+      "runner": "claude",
+      "session_id": "s",
+      "model": "m",
+      "cwd": "c"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

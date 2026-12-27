@@ -1,0 +1,18 @@
+{
+  "reason": "realistic codex-2-tool_result",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 2,
+    "ts": "2026-11-08T10:00:02.000Z",
+    "type": "tool_result",
+    "actor_id": "codex-runner",
+    "payload": {
+      "call_id": "item_0",
+      "output": "README.md\n",
+      "is_error": false,
+      "exit_code": 0
+    },
+    "prev_hash": "26da40a254c95a0b0ca28df39aa7f6785ff2d5f4b0fac1d2aa5bab9a9c753572"
+  }
+}

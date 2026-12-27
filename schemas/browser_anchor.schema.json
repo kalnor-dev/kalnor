@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Browser-Anker",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "url",
+    "selector",
+    "textFragment",
+    "context"
+  ],
+  "properties": {
+    "url": {
+      "type": "string"
+    },
+    "selector": {
+      "type": "string"
+    },
+    "textFragment": {
+      "type": "string"
+    },
+    "context": {
+      "type": "string"
+    }
+  },
+  "$id": "urn:kalnor:schema:browser_anchor:v0"
+}

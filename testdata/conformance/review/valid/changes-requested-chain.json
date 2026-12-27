@@ -1,0 +1,35 @@
+{
+  "reason": "round 2 chained to round 1, finding without file",
+  "document": {
+    "schema_version": 0,
+    "review_id": "rv-1",
+    "candidate_commit_oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "round": 2,
+    "prev_review_hash": "e20f540a1f9ed722ee9f65db568fff752be62e6596f5ed17b2abb5f70b618d5a",
+    "reviewer_profile": {
+      "profile_id": "codex-review",
+      "revision": 1,
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    "builder_profile_id": "claude-abo-impl",
+    "builder_model": "claude-sonnet-5-5",
+    "reviewer_model": "gpt-5-codex",
+    "verdict": "changes_requested",
+    "criteria": [
+      {
+        "index": 0,
+        "verdict": "unsatisfied",
+        "reason": "ok"
+      }
+    ],
+    "findings": [
+      {
+        "severity": "high",
+        "path": null,
+        "line": null,
+        "message": "Test fehlt",
+        "repair_goal": "Test ergaenzen"
+      }
+    ]
+  }
+}

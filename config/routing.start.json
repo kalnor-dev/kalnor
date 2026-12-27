@@ -1,0 +1,1980 @@
+{
+  "policy_version": "start-0.2.0",
+  "as_of": "2026-11-08",
+  "status": "abgestimmt",
+  "verified": false,
+  "purpose": "Start-Routing-Tabelle G0.3, initial abgestimmt am 2026-11-08. Rangfolge ist Startordnung; Lernen aus Abnahmen ersetzt sie.",
+  "provenance_types": [
+    "gemessen",
+    "Journal",
+    "Erfahrung",
+    "ungemessen"
+  ],
+  "rule": "Nutzung (telemetry/usage) zeigt Verbrauch, nicht Eignung; sie steht nur in nutzung_nur_info und zaehlt nie als Herkunft 'gemessen' fuer Eignung.",
+  "data_snapshot": {
+    "telemetry_db_sha256": "4af7449fd29ed4b17e81c20604595b350a1004b405721a5d148df9401d5c3446",
+    "backup": "~/kalnor-backups/2026-11-08/live"
+  },
+  "tasks": [
+    {
+      "task_type": "plan",
+      "variant": "repo_gross",
+      "description": "Plan fuer echte Repos, mehrere Tickets, strenges PlanTicket-Schema",
+      "hard_filters": [
+        "Tool-Loop/Repo-Lesezugriff",
+        "strukturierte Ausgabe (PlanTicket-Schema)",
+        "Kontext >= 200k empfohlen"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-opus-5-5",
+          "backend": "claude -p stream-json",
+          "connection": "runner",
+          "cost": "4,00 in / 20,00 out USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "skills",
+            "resume",
+            "vision",
+            "1M ctx"
+          ],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Globale Regel: starkes Modell fuer schwierige Planung, RCA, Reviews, Abnahmen",
+              "source": "~/.claude/CLAUDE.md (global)"
+            },
+            {
+              "type": "ungemessen",
+              "evidence": "Planqualitaet nie gemessen",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 4913,
+            "period": "2026-09-23..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6.1-sol",
+          "backend": "codex exec --json",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,166 USD",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "resume"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "Planqualitaet nie gemessen; Codex plante mit gpt-6-luna erfolgreich (run_b8059f98..., Journal L471-472), kein Qualitaetsmass",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 21427,
+            "period": "2026-09-30..2026-11-06",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 3,
+          "model": "claude-fable-5-1",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "10,00 / 50,00 USD je 1M (Cache-Read 0,25); Abo Claude Max 5x; teurer als Opus: nur initials Freigabe",
+          "capabilities": [
+            "tools",
+            "1M ctx"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "nur Eskalationsstufe; Plan nennt Fable nicht als Planer",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            }
+          ],
+          "status": "nur_eskalation",
+          "note": "",
+          "usage_info_only": {
+            "messages": 2333,
+            "period": "2026-09-01..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          },
+          "approval": "user"
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "qwen3:8b / qwen3-coder:30b / gpt-oss:20b (lokal)",
+          "reason": "4 dokumentierte Planfehlschlaege auf echtem Repo: qwen3:8b native_plan_response_invalid (Journal L2213); gpt-oss:20b provider_plan_schema_invalid (L2759) und repository_create_denied (L2729); qwen3-coder:30b provider_plan_schema_invalid (L2790)",
+          "provenance": "Journal"
+        },
+        {
+          "model": "deepseek-flash",
+          "reason": "Plan Sphinx9230 UNKNOWN native_plan_response_invalid (Journal L1934); gleichzeitig 51/56 Plan-Runs 'succeeded' im eigenen Repo (kalnor.db) - Run-Status, nicht Qualitaet. Vorschlag: nur plan.klein",
+          "provenance": "Journal+gemessen"
+        },
+        {
+          "model": "kimi-k2.6",
+          "reason": "Plan run_fd6408e1 provider_plan_output_invalid (Journal L1902)",
+          "provenance": "Journal"
+        }
+      ],
+      "fallback_chain": [
+        "claude-opus-5-5",
+        "gpt-6.1-sol"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Plan sagt 'Sphinx und SymPy 100 Prozent Fehlschlag' (Plan L490); Journal belegt nur Plan-/Baseline-Probleme, kein Kandidaten-Scoring (L314). Siehe KONFLIKT im Bericht.",
+      "routing_decision_template": {
+        "task_type": "plan.repo_gross",
+        "candidates_json": [
+          "claude-opus-5-5",
+          "gpt-6.1-sol",
+          "claude-fable-5-1"
+        ],
+        "filtered_out_json": [
+          "qwen3:8b / qwen3-coder:30b / gpt-oss:20b (lokal)",
+          "deepseek-flash",
+          "kimi-k2.6"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "claude-opus-5-5": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6.1-sol": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-fable-5-1": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      },
+      "blocked": {
+        "models": [
+          "deepseek-flash",
+          "kimi-k2.6",
+          "qwen3-coder:30b",
+          "gpt-oss:20b",
+          "qwen3:8b"
+        ],
+        "until": "erste echte Abnahme",
+        "exception": "Hahn-zu-Drill",
+        "provenance": [
+          {
+            "type": "Erfahrung",
+            "evidence": "Sperre bestaetigt",
+            "source": "Abstimmung 2026-11-08"
+          }
+        ]
+      }
+    },
+    {
+      "task_type": "plan",
+      "variant": "klein",
+      "description": "Plan fuer kleines Repo/Fixture, flache Code-Tickets (<= wenige Tickets)",
+      "hard_filters": [
+        "strukturierte Ausgabe",
+        "Tool-Loop"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-sonnet-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "2,00 / 10,00 USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "1M ctx"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung; Plan Festlegung 7: Sonnet setzt um, starkes Modell plant",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 7681,
+            "period": "2026-09-29..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "deepseek-flash",
+          "backend": "OpenAI-kompatible API (Provider) bzw. Codex mit DeepSeek-Integration",
+          "connection": "provider",
+          "cost": "deepseek-flash: 0,15 (Hit 0,003) in / 0,60 out USD je 1M off-peak, peak 0,30 / 1,20; API pay-as-you-go (Guthaben 36,27 USD)",
+          "capabilities": [
+            "tools",
+            "thinking",
+            "vision",
+            "1M ctx"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "kalnor.db: 51 von 56 Plan-Runs (deepseek-flash, Kalnor Kontrollzentrum, 2026-10-03..08) Status succeeded, 5 failed, 1 cancelled; Run-Status, kein Qualitaetsmass",
+              "source": "kalnor.db-Backup 2026-11-08 (ro)"
+            },
+            {
+              "type": "Journal",
+              "evidence": "Plan Rev2 3 Requests 6.457 Tokens erfolgreich (L1960 ff.); Planer begrenzt auf flache Code-Tickets (L877)",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "Datenschutzhinweis beachten: nur mit Projektfreigabe",
+          "confidentiality": "nur Klasse api-extern, Entscheidung 6"
+        },
+        {
+          "rank": 3,
+          "model": "claude-haiku-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "0,10 / 0,50 USD je 1M bis 100K Prompt (darueber 0,50 / 2,50); Abo Claude Max 5x",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "lokale Modelle",
+          "reason": "wie plan.repo_gross; ein lokaler Planlauf mit ollama_qwen3_coder_16k war auf Fixture erfolgreich (kalnor.db: plan native succeeded 1), n=1",
+          "provenance": "gemessen n=1"
+        }
+      ],
+      "fallback_chain": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "plan.klein",
+        "candidates_json": [
+          "claude-sonnet-5-5",
+          "deepseek-flash",
+          "claude-haiku-5-5"
+        ],
+        "filtered_out_json": [
+          "lokale Modelle"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "claude-sonnet-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "deepseek-flash": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-haiku-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "implement",
+      "variant": "routine",
+      "description": "klar abgegrenztes Paket, wenige Dateien, vorhandene Tests",
+      "hard_filters": [
+        "Tool-Loop/Schreibzugriff im Worktree",
+        "Test-Ausfuehrung durch Host (check)"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "gpt-6-luna",
+          "backend": "codex exec --json",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,0082 USD",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "resume"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "33/33 gemeinsame Tests, API-Gegenwert 0,00820942 USD, 44,3 s, 6 Module (n=1, Arbeitskonfiguration, kein reiner Modellbenchmark)",
+              "source": "private/projekte/kalnor-runtime-und-ki-strategie.md L137-142"
+            },
+            {
+              "type": "Journal",
+              "evidence": "H10 attempt-3: Codex gpt-6-luna baute T4 (beta.py), Check 2 Tests, Review 2/2 (L1333-1336)",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            },
+            {
+              "type": "Erfahrung",
+              "evidence": "Luna zuerst, solange Codex-Kontingent reicht",
+              "source": "Abstimmung 2026-11-08"
+            }
+          ],
+          "status": "start",
+          "note": "Kontingent: bei 80 Prozent Wochenkontingent oder Go-Limit weiter zu claude-sonnet-5-5",
+          "usage_info_only": {
+            "messages": 198682,
+            "period": "2026-09-22..2026-11-06",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "claude-sonnet-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "2,00 / 10,00 USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "skills",
+            "resume"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "33/33 plus 6 eigene Tests, API-Gegenwert 0,53239740 USD (65x Luna), 51,4 s (n=1)",
+              "source": "private/projekte/kalnor-runtime-und-ki-strategie.md L137-142"
+            },
+            {
+              "type": "Erfahrung",
+              "evidence": "Plan Festlegung 7: Sonnet setzt Standardpakete um",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 7681,
+            "period": "2026-09-29..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 3,
+          "model": "claude-haiku-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "0,10 / 0,50 USD je 1M bis 100K Prompt (darueber 0,50 / 2,50); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp"
+          ],
+          "provenance": [
+            {
+              "type": "Journal",
+              "evidence": "H10 attempt-3: Claude Haiku baute T3 (alpha.py), Check 2 Tests, Review 2/2 (L1333-1336); Alias 'haiku', Version nicht belegt",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            },
+            {
+              "type": "Erfahrung",
+              "evidence": "Haiku nur Tests und Doku",
+              "source": "Abstimmung 2026-11-08"
+            }
+          ],
+          "status": "start",
+          "note": "nur Tests und Doku"
+        },
+        {
+          "rank": 4,
+          "model": "deepseek-flash (effort low)",
+          "backend": "Provider-API",
+          "connection": "provider",
+          "cost": "deepseek-flash: 0,15 (Hit 0,003) in / 0,60 out USD je 1M off-peak, peak 0,30 / 1,20; API pay-as-you-go (Guthaben 36,27 USD)",
+          "capabilities": [
+            "tools",
+            "thinking"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "effort low: 33/33, 24,8 s, 82.212 In / 6.910 Out, 0,0165 USD; effort medium/high: kein Patch (Output-Limit mit Reasoning) (RT L146-158)",
+              "source": "private/projekte/kalnor-runtime-und-ki-strategie.md"
+            },
+            {
+              "type": "gemessen",
+              "evidence": "kalnor.db: batch-Runs deepseek-flash 41 succeeded / 14 failed / 1 cancelled (2026-10-04..11-03)",
+              "source": "kalnor.db-Backup 2026-11-08 (ro)"
+            }
+          ],
+          "status": "start",
+          "note": "Vertraulichkeit: externe API, China",
+          "confidentiality": "nur Klasse api-extern, Entscheidung 6"
+        },
+        {
+          "rank": 5,
+          "model": "qwen3-coder:30b (16k)",
+          "backend": "Ollama/Provider",
+          "connection": "local",
+          "cost": "lokal, Grenzkosten 0 (Strom nicht gemessen); host-linux RTX 4070 12 GB",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "H8 FT01/TS01 Fixtures: Kalnor Native 6/6 (Modellname in der Cohort-Zeile nicht genannt; kalnor.db fuehrt ollama_qwen3_coder_16k mit 6 native_stage + 2 native succeeded)",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md L1429"
+            },
+            {
+              "type": "Journal",
+              "evidence": "nur Fixtures; echte Repo-Aufgaben bei Qwen-30B-Plan gescheitert (L2790)",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "nur Fixtures/kleine Repos"
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "Kimi Code",
+          "reason": "0/6 im H8-Cohort (Journal L1432), K2.6-Run codex failed (kalnor.db)",
+          "provenance": "gemessen"
+        },
+        {
+          "model": "OpenCode",
+          "reason": "3/6 im H8-Cohort, Modell nicht benannt (L1433)",
+          "provenance": "gemessen"
+        }
+      ],
+      "fallback_chain": [
+        "gpt-6-luna",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Rang 1 vs 2 ist Kosten-/Kontingentfrage, nicht Qualitaet.",
+      "routing_decision_template": {
+        "task_type": "implement.routine",
+        "candidates_json": [
+          "gpt-6-luna",
+          "claude-sonnet-5-5",
+          "claude-haiku-5-5",
+          "deepseek-flash (effort low)",
+          "qwen3-coder:30b (16k)"
+        ],
+        "filtered_out_json": [
+          "Kimi Code",
+          "OpenCode"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "gpt-6-luna": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-sonnet-5-5": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-haiku-5-5": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "deepseek-flash (effort low)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "qwen3-coder:30b (16k)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "implement",
+      "variant": "schwer",
+      "description": "mehrere Module, Schema/Security/Policy, echte Repo-Aufgabe ohne enge Spezifikation",
+      "hard_filters": [
+        "Tool-Loop",
+        "grosser Kontext"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-sonnet-5-5 (effort high)",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "2,00 / 10,00 USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "skills"
+          ],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Plan Festlegung 7 / Arbeitsweise: Sonnet setzt um, Eskalation nach Gate-Fehlschlag",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            },
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung auf schweren Aufgaben",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6.1-sol",
+          "backend": "codex exec",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,166 USD",
+          "capabilities": [
+            "tools",
+            "mcp"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "33/33 auf der Benchmark-Aufgabe, 0,166 USD, 59,7 s (n=1, nicht schwer)",
+              "source": "private/projekte/kalnor-runtime-und-ki-strategie.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 21427,
+            "period": "2026-09-30..2026-11-06",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 3,
+          "model": "claude-opus-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "4,00 in / 20,00 out USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "skills"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "nur Eskalation",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 4913,
+            "period": "2026-09-23..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 4,
+          "model": "claude-fable-5-1",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "10,00 / 50,00 USD je 1M (Cache-Read 0,25); Abo Claude Max 5x; teurer als Opus: nur initials Freigabe",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "nur_eskalation",
+          "note": "nur initials Freigabe (CLAUDE.md Kosten zuerst)",
+          "approval": "user"
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "deepseek-flash, Kimi K2.6, lokale Modelle",
+          "reason": "echte Repos: 4 Planfehlschlaege, kein Kandidaten-Score (Journal L314, L2213-2790); Plan Risiko-Tabelle L490",
+          "provenance": "Journal"
+        }
+      ],
+      "fallback_chain": [
+        "claude-sonnet-5-5",
+        "claude-opus-5-5"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "implement.schwer",
+        "candidates_json": [
+          "claude-sonnet-5-5 (effort high)",
+          "gpt-6.1-sol",
+          "claude-opus-5-5",
+          "claude-fable-5-1"
+        ],
+        "filtered_out_json": [
+          "deepseek-flash, Kimi K2.6, lokale Modelle"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "claude-sonnet-5-5 (effort high)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6.1-sol": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-opus-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-fable-5-1": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      },
+      "blocked": {
+        "models": [
+          "deepseek-flash",
+          "kimi-k2.6",
+          "qwen3-coder:30b",
+          "gpt-oss:20b",
+          "qwen3:8b"
+        ],
+        "until": "erste echte Abnahme",
+        "exception": "Hahn-zu-Drill",
+        "provenance": [
+          {
+            "type": "Erfahrung",
+            "evidence": "Sperre bestaetigt",
+            "source": "Abstimmung 2026-11-08"
+          }
+        ]
+      }
+    },
+    {
+      "task_type": "check",
+      "variant": "host",
+      "description": "Tests/Lints ausfuehren, Receipt erzeugen",
+      "hard_filters": [
+        "Host-Ausfuehrung im Worktree"
+      ],
+      "routing_mode": "kein_modell",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "kein Modell (Host-Befehl)",
+          "backend": "Host/Gate-Lauf",
+          "connection": "host",
+          "cost": "0",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "Journal",
+              "evidence": "Kimi-Lifecycle: Plan 1, Batch 3, Check 0 Requests (L1920); Plan 4.2 receipt/exit_code vom Host",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Modellfreie Stufe; ein Modell wird nur zur Zusammenfassung von Fehlern gebraucht (ungemessen, Haiku-Klasse vorgeschlagen).",
+      "routing_decision_template": {
+        "task_type": "check",
+        "candidates_json": [
+          "kein Modell (Host-Befehl)"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "kein Modell (Host-Befehl)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "review",
+      "variant": "streng",
+      "description": "Review Sicherheit, Schema, Policy, Merge-Gate; nie der Umsetzer",
+      "hard_filters": [
+        "Fremdes Modell gegenueber Umsetzer (Plan L182)",
+        "strukturierte Ausgabe"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-opus-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "4,00 in / 20,00 out USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Globale Regel: starkes Modell fuer Reviews/Abnahmen",
+              "source": "~/.claude/CLAUDE.md (global)"
+            },
+            {
+              "type": "ungemessen",
+              "evidence": "Review-Qualitaet nie gemessen",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 4913,
+            "period": "2026-09-23..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6.1-sol",
+          "backend": "codex exec",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,166 USD",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "Journal",
+              "evidence": "Unabhaengige Codex-Reviews fanden Befunde (z.B. DNS-Deadline-Ueberlauf L492-496; wiederholt NO-GO, L2397); Modell je Review meist nicht benannt",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 21427,
+            "period": "2026-09-30..2026-11-06",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 3,
+          "model": "claude-fable-5-1",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "10,00 / 50,00 USD je 1M (Cache-Read 0,25); Abo Claude Max 5x; teurer als Opus: nur initials Freigabe",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "nur_eskalation",
+          "note": "",
+          "approval": "user"
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "qwen3-coder:30b als Planreviewer",
+          "reason": "Review Resultat unknown, plan_review_window_limit (Journal L2819)",
+          "provenance": "Journal"
+        }
+      ],
+      "fallback_chain": [
+        "claude-opus-5-5",
+        "gpt-6.1-sol"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Umsetzer Claude -> Reviewer Codex; Umsetzer Codex -> Reviewer Claude (Vorschlag).",
+      "routing_decision_template": {
+        "task_type": "review.streng",
+        "candidates_json": [
+          "claude-opus-5-5",
+          "gpt-6.1-sol",
+          "claude-fable-5-1"
+        ],
+        "filtered_out_json": [
+          "qwen3-coder:30b als Planreviewer"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "claude-opus-5-5": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6.1-sol": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-fable-5-1": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "review",
+      "variant": "routine",
+      "description": "Review UI, Doku, kleine Pakete",
+      "hard_filters": [
+        "Fremdes Modell gegenueber Umsetzer"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-sonnet-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "2,00 / 10,00 USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Plan Zeile 419: Reviewstufe nach Risiko, UI und Doku Sonnet oder Haiku",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 7681,
+            "period": "2026-09-29..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6-luna",
+          "backend": "codex exec",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,0082 USD",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 198682,
+            "period": "2026-09-22..2026-11-06",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 3,
+          "model": "deepseek-flash",
+          "backend": "Provider-API",
+          "connection": "provider",
+          "cost": "deepseek-flash: 0,15 (Hit 0,003) in / 0,60 out USD je 1M off-peak, peak 0,30 / 1,20; API pay-as-you-go (Guthaben 36,27 USD)",
+          "capabilities": [
+            "strukturierte Ausgabe"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "kalnor.db: 34 von 36 Review-Versuchen completed, 2 failed review_invalid_output (2026-10-04..08); Formal-Erfolg, nicht Urteilsqualitaet",
+              "source": "kalnor.db-Backup 2026-11-08 (ro)"
+            },
+            {
+              "type": "gemessen",
+              "evidence": "35 quality_reviews criteria_assessed (34 low, 1 high effort)",
+              "source": "kalnor.db-Backup 2026-11-08 (ro)"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "confidentiality": "nur Klasse api-extern, Entscheidung 6"
+        },
+        {
+          "rank": 4,
+          "model": "claude-haiku-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "0,10 / 0,50 USD je 1M bis 100K Prompt (darueber 0,50 / 2,50); Abo Claude Max 5x",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [
+        "claude-sonnet-5-5",
+        "gpt-6-luna"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "review.routine",
+        "candidates_json": [
+          "claude-sonnet-5-5",
+          "gpt-6-luna",
+          "deepseek-flash",
+          "claude-haiku-5-5"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "claude-sonnet-5-5": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6-luna": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "deepseek-flash": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-haiku-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "compact",
+      "variant": "provider",
+      "description": "Verdichtung/Summary im Provider-Pfad (Runner verdichten intern)",
+      "hard_filters": [
+        "Textmodell, deterministische Laengenkappung"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-haiku-5-5",
+          "backend": "claude -p oder API",
+          "connection": "runner",
+          "cost": "0,10 / 0,50 USD je 1M bis 100K Prompt (darueber 0,50 / 2,50); Abo Claude Max 5x",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 3111,
+            "period": "2026-10-18..2026-11-08 (telemetry)",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6-luna",
+          "backend": "codex",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,0082 USD",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 3,
+          "model": "deepseek-flash",
+          "backend": "Provider-API",
+          "connection": "provider",
+          "cost": "deepseek-flash: 0,15 (Hit 0,003) in / 0,60 out USD je 1M off-peak, peak 0,30 / 1,20; API pay-as-you-go (Guthaben 36,27 USD)",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "confidentiality": "nur Klasse api-extern, Entscheidung 6"
+        },
+        {
+          "rank": 4,
+          "model": "qwen3:14b (lokal)",
+          "backend": "Ollama",
+          "connection": "local",
+          "cost": "lokal, Grenzkosten 0 (Strom nicht gemessen); host-linux RTX 4070 12 GB",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "Auto-Summary v2 (Qwen, Groesse im Journal nicht genannt): Inhalt korrekt, aber 500 Bytes bei Cap 362 -> conversation_compaction_summary_unusable, n=1 (Journal L2757)",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "Laengen-Cap haelt das lokale Modell nicht ein"
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Fuer Claude/Codex-Runner laeuft die Verdichtung intern (Plan 4.3), kein Routing.",
+      "routing_decision_template": {
+        "task_type": "compact",
+        "candidates_json": [
+          "claude-haiku-5-5",
+          "gpt-6-luna",
+          "deepseek-flash",
+          "qwen3:14b (lokal)"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "claude-haiku-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6-luna": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "deepseek-flash": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "qwen3:14b (lokal)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "embed",
+      "variant": "-",
+      "description": "Embeddings fuer Wissensindex",
+      "hard_filters": [
+        "Embedding-Endpunkt"
+      ],
+      "routing_mode": "nicht_besetzt",
+      "candidates": [],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Plan: SQLite FTS5 + Wikilink-Graph, Embeddings erst bei Bedarf (Plan L291). Kein Embedding-Modell im Bestand belegt (Ollama-Liste ohne Embedder). ungemessen.",
+      "routing_decision_template": {
+        "task_type": "embed",
+        "candidates_json": [],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {},
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "vision",
+      "variant": "-",
+      "description": "Bild/Screenshot lesen",
+      "hard_filters": [
+        "Vision-Faehigkeit (hart)",
+        "Bild nur mit Datenfreigabe extern"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-sonnet-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "2,00 / 10,00 USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "vision"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "Vision-Faehigkeit nicht in den Quellen belegt/gemessen",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            },
+            {
+              "type": "Erfahrung",
+              "evidence": "Sonnet 5.5 zuerst",
+              "source": "Abstimmung 2026-11-08"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6-luna",
+          "backend": "codex",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,0082 USD",
+          "capabilities": [
+            "vision?"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": "Plan-Runner deaktiviert view_image (journal/inbox L178-179 'Marktbenchmark')"
+        },
+        {
+          "rank": 3,
+          "model": "deepseek-flash",
+          "backend": "Provider-API",
+          "connection": "provider",
+          "cost": "deepseek-flash: 0,15 (Hit 0,003) in / 0,60 out USD je 1M off-peak, peak 0,30 / 1,20; API pay-as-you-go (Guthaben 36,27 USD)",
+          "capabilities": [
+            "vision laut Preisseite"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "Faehigkeit laut Anbieter (RT L291-294), nie gemessen",
+              "source": "private/projekte/kalnor-runtime-und-ki-strategie.md"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "confidentiality": "nur Klasse api-extern, Entscheidung 6"
+        },
+        {
+          "rank": 4,
+          "model": "qwen2.5vl:7b (lokal)",
+          "backend": "Ollama",
+          "connection": "local",
+          "cost": "lokal, Grenzkosten 0 (Strom nicht gemessen); host-linux RTX 4070 12 GB",
+          "capabilities": [
+            "vision"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "gepullt (Journal L2383), kein Bildturn",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": "nur fuer lokale Bilder, erst nach Probe"
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "qwen2.5vl:3b-q4_K_M",
+          "reason": "UI-Bildturn semantisch FAIL: 'Rosa, Gruen, Blau' statt 'Rot, Gruen, Blau', n=1 (Journal L2383)",
+          "provenance": "gemessen"
+        }
+      ],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "vision",
+        "candidates_json": [
+          "claude-sonnet-5-5",
+          "gpt-6-luna",
+          "deepseek-flash",
+          "qwen2.5vl:7b (lokal)"
+        ],
+        "filtered_out_json": [
+          "qwen2.5vl:3b-q4_K_M"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "claude-sonnet-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6-luna": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "deepseek-flash": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "qwen2.5vl:7b (lokal)": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "grade",
+      "variant": "-",
+      "description": "Bewertung/Grader in Evals und Abnahmen",
+      "hard_filters": [
+        "Grader != bewertetes Modell"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "kein Modell (Code-Grader)",
+          "backend": "Host",
+          "connection": "host",
+          "cost": "0",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "Plan G3.1: Code-, Modell- und Menschen-Grader; Code-Grader zuerst",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 2,
+          "model": "claude-sonnet-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "2,00 / 10,00 USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 3,
+          "model": "gpt-6-luna",
+          "backend": "codex",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,0082 USD",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "Modell-Grader aus anderer Familie als der Kandidat.",
+      "routing_decision_template": {
+        "task_type": "grade",
+        "candidates_json": [
+          "kein Modell (Code-Grader)",
+          "claude-sonnet-5-5",
+          "gpt-6-luna"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "kein Modell (Code-Grader)": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-sonnet-5-5": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6-luna": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "lint",
+      "variant": "-",
+      "description": "Wissens-Lint, Format, Statische Pruefung",
+      "hard_filters": [
+        "deterministisch"
+      ],
+      "routing_mode": "kein_modell",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "kein Modell (Skript)",
+          "backend": "Host",
+          "connection": "host",
+          "cost": "0",
+          "capabilities": [],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "Plan: Index, Lint, Gueltigkeitsfenster als Skripte (Plan Wissensschicht)",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "lint",
+        "candidates_json": [
+          "kein Modell (Skript)"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "kein Modell (Skript)": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "orchestrate",
+      "variant": "-",
+      "description": "Zerlegen, Integrieren, Abnahme, Eskalation",
+      "hard_filters": [
+        "Tool-Loop",
+        "grosser Kontext",
+        "Nutzer-Freigabe fuer teurere Stufe"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "claude-opus-5-5",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "4,00 in / 20,00 out USD je 1M (Cache-Read 0,20); Abo Claude Max 5x",
+          "capabilities": [
+            "tools",
+            "mcp",
+            "skills",
+            "resume"
+          ],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Plan Festlegung 7 + Globalregel: starkes Modell plant, reviewt, integriert",
+              "source": "private/projekte/kalnor-gesamtplan-2026-11.md"
+            },
+            {
+              "type": "gemessen",
+              "evidence": "Nutzung: 4.913 Messages (usage), 1.312 Requests telemetry (API-Aequivalent 180,24 USD) - nur Nutzung",
+              "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 4913,
+            "period": "2026-09-23..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 2,
+          "model": "gpt-6.1-sol",
+          "backend": "codex app-server/exec",
+          "connection": "runner",
+          "cost": "Abo-Kontingent; Benchmark-Gegenwert ca. 0,166 USD",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "keine Messung zu Eignung fuer diese Aufgabenart",
+              "source": "-"
+            }
+          ],
+          "status": "start",
+          "note": "",
+          "usage_info_only": {
+            "messages": 21427,
+            "period": "2026-09-30..2026-11-06",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          }
+        },
+        {
+          "rank": 3,
+          "model": "claude-fable-5-1",
+          "backend": "claude -p",
+          "connection": "runner",
+          "cost": "10,00 / 50,00 USD je 1M (Cache-Read 0,25); Abo Claude Max 5x; teurer als Opus: nur initials Freigabe",
+          "capabilities": [
+            "tools"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "Nutzung: 2.333 Messages; 1.133 Requests telemetry (255,81 USD) - nur Nutzung",
+              "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)"
+            }
+          ],
+          "status": "nur_eskalation",
+          "note": "",
+          "usage_info_only": {
+            "messages": 2333,
+            "period": "2026-09-01..2026-11-08",
+            "source": "private/usage/*.json bzw. telemetry.db-Backup 2026-11-08 (ro)",
+            "note": "Nutzung, keine Eignung"
+          },
+          "approval": "user"
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [
+        "claude-opus-5-5",
+        "gpt-6.1-sol"
+      ],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "orchestrate",
+        "candidates_json": [
+          "claude-opus-5-5",
+          "gpt-6.1-sol",
+          "claude-fable-5-1"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "claude-opus-5-5": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "gpt-6.1-sol": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "claude-fable-5-1": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "image",
+      "variant": "-",
+      "description": "Bild erzeugen/bearbeiten",
+      "hard_filters": [
+        "Faehigkeit (Text im Bild, Edit, Aufloesung)",
+        "Referenzbilder aus private nie an externe Dienste (Plan 4.3)",
+        "Budget: 20 EUR/Monat Medien bis erste Messung (Entscheidung 13)"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "gpt-image-2",
+          "backend": "OpenAI-Bild-API (bzw. image_gen im Codex)",
+          "connection": "media_api",
+          "cost": "Preis in keiner Quelle; OpenAI-API-Guthaben 9,99 USD",
+          "capabilities": [
+            "Text im Bild",
+            "Edit"
+          ],
+          "provenance": [
+            {
+              "type": "Journal",
+              "evidence": "3 Systemgrafiken mit dt. Beschriftung visuell geprueft (2026-10-09); Modell-ID nicht unabhaengig bestaetigt (inbox/kalnor-systemgrafiken-2026-10-09.md)",
+              "source": "private/inbox/kalnor-systemgrafiken-2026-10-09.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 2,
+          "model": "FLUX.2 Pro (fal)",
+          "backend": "fal-API",
+          "connection": "media_api",
+          "cost": "laut KI-Beratung 3-5 ct je Bild, nicht verifiziert; fal-Guthaben 24,62 USD",
+          "capabilities": [
+            "Stil-Konsistenz?"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "nur KI-Beratungschat 2026-11-05, kein Eigenbefund und keine Nutzeraussage",
+              "source": "private/inbox/ki-setup-beratung-2026-11-05/gespraech.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 3,
+          "model": "FLUX FP8 / SDXL lokal (ComfyUI host-win)",
+          "backend": "ComfyUI",
+          "connection": "local",
+          "cost": "lokal, Grenzkosten 0 (Strom nicht gemessen); host-linux RTX 4070 12 GB",
+          "capabilities": [
+            "privat ok"
+          ],
+          "provenance": [
+            {
+              "type": "ungemessen",
+              "evidence": "Modelle vorhanden (host-win.md), kein Qualitaetsvergleich",
+              "source": "private/wissen/maschinen/host-win.md"
+            }
+          ],
+          "status": "start",
+          "note": "Flux Dev nur privat (Lizenz)"
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "image",
+        "candidates_json": [
+          "gpt-image-2",
+          "FLUX.2 Pro (fal)",
+          "FLUX FP8 / SDXL lokal (ComfyUI host-win)"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "gpt-image-2": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "FLUX.2 Pro (fal)": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "FLUX FP8 / SDXL lokal (ComfyUI host-win)": {
+            "quality": null,
+            "quality_provenance": "ungemessen",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      },
+      "budget": {
+        "eur_per_month": 20,
+        "kind": "harte Obergrenze bis zur ersten Messung",
+        "scope": "image"
+      },
+      "by_image_kind": {
+        "diagram_or_text_in_image": "gpt-image-2",
+        "asset_style_consistency": "FLUX.2 Pro (fal)",
+        "draft": "FLUX FP8 / SDXL lokal (ComfyUI host-win)"
+      },
+      "provenance_rank": [
+        {
+          "type": "Erfahrung",
+          "evidence": "Zuordnung nach Bildart bestaetigt",
+          "source": "Abstimmung 2026-11-08"
+        }
+      ]
+    },
+    {
+      "task_type": "video",
+      "variant": "-",
+      "description": "Video erzeugen (Bild-zu-Video)",
+      "hard_filters": [
+        "Datenfreigabe",
+        "Budget wie image"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "minimax/h3-max-turbo i2v (fal)",
+          "backend": "fal-API",
+          "connection": "media_api",
+          "cost": "0,04 USD/s regulaer (Aktion 0,026 bis 31.10.2026, abgelaufen)",
+          "capabilities": [
+            "i2v"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "Wichtel-Projekt 2026-10-22: 3 Clips (6+12+12 s), geschaetzt 1,284 USD; erfolgreich benutzt; kein Modellbenchmark",
+              "source": "private/wissen/desktop/videogenerierung-lokal-und-fal.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 2,
+          "model": "Wan 2.2 I2V 14B FP8 (lokal)",
+          "backend": "ComfyUI",
+          "connection": "local",
+          "cost": "lokal, Grenzkosten 0 (Strom nicht gemessen); host-linux RTX 4070 12 GB",
+          "capabilities": [
+            "i2v"
+          ],
+          "provenance": [
+            {
+              "type": "Journal",
+              "evidence": "Praxisnotiz: Figur besser erhalten, Zoom, Winken statisch; 5B driftete (einzelner Praxisvergleich)",
+              "source": "private/wissen/desktop/videogenerierung-lokal-und-fal.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "video",
+        "candidates_json": [
+          "minimax/h3-max-turbo i2v (fal)",
+          "Wan 2.2 I2V 14B FP8 (lokal)"
+        ],
+        "filtered_out_json": [],
+        "chosen": null,
+        "scores_json": {
+          "minimax/h3-max-turbo i2v (fal)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "Wan 2.2 I2V 14B FP8 (lokal)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    },
+    {
+      "task_type": "audio",
+      "variant": "-",
+      "description": "Ton, Sprache, Musik",
+      "hard_filters": [
+        "Datenfreigabe"
+      ],
+      "routing_mode": "kandidatenmenge",
+      "candidates": [
+        {
+          "rank": 1,
+          "model": "Piper + whisper.cpp (lokal)",
+          "backend": "lokale Pipeline",
+          "connection": "local",
+          "cost": "lokal, Grenzkosten 0 (Strom nicht gemessen); host-linux RTX 4070 12 GB",
+          "capabilities": [
+            "TTS",
+            "STT de"
+          ],
+          "provenance": [
+            {
+              "type": "gemessen",
+              "evidence": "einfacher Satz exakt transkribiert, schwerer nicht (n=1, Journal L80-86)",
+              "source": "private/projekte/kalnor-harness-fertigstellung-journal-2026-10.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 2,
+          "model": "lokales Foley per NumPy",
+          "backend": "Skript",
+          "connection": "host",
+          "cost": "0",
+          "capabilities": [
+            "Effekte"
+          ],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Nutzer antwortete auf die lokale Foley-Fassung mit 'ok' (keine vollstaendige akustische Abnahme)",
+              "source": "private/wissen/desktop/videogenerierung-lokal-und-fal.md"
+            }
+          ],
+          "status": "start",
+          "note": ""
+        },
+        {
+          "rank": 3,
+          "model": "fal-ai/mmaudio-v2",
+          "backend": "fal-API",
+          "connection": "media_api",
+          "cost": "0,001 USD/s",
+          "capabilities": [
+            "Video-zu-Ton"
+          ],
+          "provenance": [
+            {
+              "type": "Erfahrung",
+              "evidence": "Nutzer: keine brauchbaren Geraeusche; Fassung verworfen",
+              "source": "private/wissen/desktop/videogenerierung-lokal-und-fal.md"
+            },
+            {
+              "type": "Erfahrung",
+              "evidence": "MMAudio raus; ElevenLabs raus",
+              "source": "Abstimmung 2026-11-08"
+            }
+          ],
+          "status": "ausgeschlossen",
+          "note": ""
+        }
+      ],
+      "filtered_out_proposal": [
+        {
+          "model": "ElevenLabs",
+          "reason": "Abo vermutlich ausgelaufen, nicht bestaetigt (ki-zugaenge-bestand.md)",
+          "provenance": "Erfahrung"
+        }
+      ],
+      "fallback_chain": [],
+      "max_confidentiality": "je Projekt durch Nutzer (Entscheidung 6); ohne Setzung nur lokal/Runner nach Rueckfrage",
+      "note": "",
+      "routing_decision_template": {
+        "task_type": "audio",
+        "candidates_json": [
+          "Piper + whisper.cpp (lokal)",
+          "lokales Foley per NumPy",
+          "fal-ai/mmaudio-v2"
+        ],
+        "filtered_out_json": [
+          "ElevenLabs"
+        ],
+        "chosen": null,
+        "scores_json": {
+          "Piper + whisper.cpp (lokal)": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "lokales Foley per NumPy": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          },
+          "fal-ai/mmaudio-v2": {
+            "quality": null,
+            "quality_provenance": "teilweise",
+            "cost_marginal": null,
+            "availability": null
+          }
+        },
+        "policy_version": "start-0.1.0"
+      }
+    }
+  ],
+  "open_questions": [],
+  "user_rules": {
+    "reviewer_pairing": {
+      "claude": "gpt-6.1-sol",
+      "codex": {
+        "strict": "claude-opus-5-5",
+        "routine": "claude-sonnet-5-5"
+      },
+      "inexpensive_second_review": "deepseek-flash",
+      "invariant": "nie der Umsetzer"
+    },
+    "escalation": {
+      "claude-fable-5-1": "nie automatisch, Router fragt Nutzer"
+    },
+    "codex_quota": "Bei erschoepftem Kontingent uebernimmt claude-sonnet-5-5",
+    "codex_quota_status": "ueberholt (Projektentscheidung 2026-11-14, O4): unter der Reviewer-Regel des Routers nie erfuellbar, weil ein claude-Umsetzer einen Reviewer anderen Backends ab seiner Stufe braucht; ab Router-Modus (P4) startet die Kette dann nicht und nennt die Auswege --route fixed, feste Rollen, --class external. Siehe docs/router-spec.md, Abschnitt Entscheidungen zu den offenen Punkten",
+    "shutoff_drill": {
+      "class": "implement.routine auf eigenen Fixtures",
+      "plan_and_review": "GLM oder DeepSeek per API",
+      "implementation": "DeepSeek Flash oder lokal",
+      "without": [
+        "anthropic",
+        "openai"
+      ],
+      "result": "Abstand dokumentieren, kein Bestehenszwang"
+    }
+  }
+}

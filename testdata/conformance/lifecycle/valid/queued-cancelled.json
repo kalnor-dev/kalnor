@@ -1,0 +1,9 @@
+{
+  "reason": "abort a queued job without starting it",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "queued",
+    "to": "cancelled"
+  }
+}

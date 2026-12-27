@@ -1,0 +1,30 @@
+{
+  "reason": "usage may carry the physical provider request duration",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 5,
+    "ts": "2026-11-08T10:00:05.000Z",
+    "type": "usage",
+    "actor_id": "claude-runner",
+    "payload": {
+      "input_tokens": 12,
+      "output_tokens": 340,
+      "cache_read_tokens": 65000,
+      "cache_write_tokens": 42000,
+      "reasoning_tokens": "unknown",
+      "cost_micro_usd": 41200,
+      "models": [
+        "claude-sonnet-5-5"
+      ],
+      "provider": "anthropic",
+      "provider_request_id": "msg_1",
+      "duration_ms": 77,
+      "raw": {
+        "input_tokens": 12,
+        "output_tokens": 340
+      }
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

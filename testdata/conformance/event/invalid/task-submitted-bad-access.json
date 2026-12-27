@@ -1,0 +1,17 @@
+{
+  "reason": "access must be one of none, read, write or execute",
+  "expect_error": "enum",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-12T10:00:01.000Z",
+    "type": "task_submitted",
+    "actor_id": "cli",
+    "payload": {
+      "prompt": "x",
+      "access": "everything"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

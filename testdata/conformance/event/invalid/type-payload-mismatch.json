@@ -1,0 +1,16 @@
+{
+  "reason": "type tool_call with assistant_text payload",
+  "expect_error": "payload",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 2,
+    "ts": "2026-11-08T10:00:02.000Z",
+    "type": "tool_call",
+    "actor_id": "claude-runner",
+    "payload": {
+      "text": "x"
+    },
+    "prev_hash": "1a04c3ea9c44e498751e477dbc0f3ab8270f304a5f37c4f0f1e3d1e16d2e122e"
+  }
+}

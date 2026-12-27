@@ -1,0 +1,55 @@
+diff --git a/rotiere.sh b/rotiere.sh
+index f948257..6aad676 100644
+--- a/rotiere.sh
++++ b/rotiere.sh
+@@ -1,3 +1,48 @@
+ #!/usr/bin/env bash
+-echo "rotiere.sh: noch nicht implementiert" >&2
+-exit 1
++# Aufruf: rotiere.sh DATEI [--keep N]
++set -euo pipefail
++
++usage() {
++  echo "Aufruf: rotiere.sh DATEI [--keep N]" >&2
++  exit 2
++}
++
++keep=5
++datei=""
++while [ $# -gt 0 ]; do
++  case "$1" in
++    --keep)
++      [ $# -ge 2 ] || usage
++      keep=$2
++      shift 2
++      ;;
++    -*) usage ;;
++    *)
++      [ -z "$datei" ] || usage
++      datei=$1
++      shift
++      ;;
++  esac
++done
++[ -n "$datei" ] || usage
++[[ "$keep" =~ ^[1-9][0-9]*$ ]] || usage
++
++if [ ! -f "$datei" ]; then
++  echo "rotiere.sh: Datei nicht gefunden: $datei" >&2
++  exit 1
++fi
++
++shopt -s nullglob
++for alt in "$datei".[0-9]*; do
++  nr=${alt##*.}
++  if [[ "$nr" =~ ^[0-9]+$ ]] && [ "$nr" -gt "$keep" ]; then
++    rm -f -- "$alt"
++  fi
++done
++for ((i = keep - 1; i >= 1; i--)); do
++  if [ -e "$datei.$i" ]; then
++    mv -- "$datei.$i" "$datei.$((i + 1))"
++  fi
++done
++mv -- "$datei" "$datei.1"
++: > "$datei"

@@ -1,0 +1,39 @@
+{
+  "reason": "unknown payload field",
+  "expect_error": "extra",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "workcopy_id": "wc_dddddddddddddddddddddddddddddddd",
+      "check_set_sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "base_tree_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+      "roles": {
+        "plan": {
+          "backend": "claude",
+          "model": null,
+          "effort": null
+        },
+        "implement": {
+          "backend": "claude",
+          "model": null,
+          "effort": null
+        },
+        "review": {
+          "backend": "codex",
+          "model": null,
+          "effort": null
+        }
+      },
+      "class": "subscription",
+      "budget_micro_usd": null,
+      "max_repairs": 1,
+      "extra": 1
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

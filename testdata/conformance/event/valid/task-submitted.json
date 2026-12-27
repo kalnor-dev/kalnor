@@ -1,0 +1,15 @@
+{
+  "reason": "task_submitted stores the prompt verbatim including newline and special characters",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "task_submitted",
+    "actor_id": "claude-runner",
+    "payload": {
+      "prompt": "Erste Zeile\nZweite \"Zeile\" \u00e4\u00f6\u00fc \ud83d\ude00"
+    },
+    "prev_hash": "e7a0550eb54ccc46e17e319daf37a9b45932cf1560f5452bfb69f12a86af20b2"
+  }
+}

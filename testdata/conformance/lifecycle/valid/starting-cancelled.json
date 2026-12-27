@@ -1,0 +1,9 @@
+{
+  "reason": "abort during start",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "starting",
+    "to": "cancelled"
+  }
+}

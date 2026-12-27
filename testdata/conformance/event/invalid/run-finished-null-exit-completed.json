@@ -1,0 +1,19 @@
+{
+  "reason": "exit_code null without signal on a completed run",
+  "expect_error": "anyOf",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 6,
+    "ts": "2026-11-08T10:00:06.000Z",
+    "type": "run_finished",
+    "actor_id": "claude-runner",
+    "payload": {
+      "status": "completed",
+      "exit_code": null,
+      "signal": null,
+      "detail": "completed"
+    },
+    "prev_hash": "d10ec8233ff89c2a23ecdd28ddf721739c7fc48213a797768951f5c84a6e8712"
+  }
+}

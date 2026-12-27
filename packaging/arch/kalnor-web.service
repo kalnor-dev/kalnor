@@ -1,0 +1,13 @@
+[Unit]
+Description=Kalnor local web workspace service
+After=network.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/kalnor web serve
+Restart=on-failure
+RestartSec=2
+Slice=app.slice
+
+[Install]
+WantedBy=default.target

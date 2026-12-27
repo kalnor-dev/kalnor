@@ -1,0 +1,80 @@
+{
+  "schema_version": 0,
+  "comment": "Run lifecycle (plan 4.1, kalnor-architektur.md Run-Lifecycle). unknown is NOT terminal: it must be closed by an evidenced end state or a resolution state before a package counts as done. Never restart blindly from unknown.",
+  "initial": "queued",
+  "states": [
+    "queued",
+    "starting",
+    "running",
+    "waiting_input",
+    "waiting_plan_approval",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "unknown",
+    "cancelled-by-operator",
+    "tombstoned",
+    "superseded"
+  ],
+  "resolution_states": [
+    "cancelled-by-operator",
+    "tombstoned",
+    "superseded"
+  ],
+  "terminal": [
+    "succeeded",
+    "failed",
+    "cancelled",
+    "cancelled-by-operator",
+    "tombstoned",
+    "superseded"
+  ],
+  "transitions": {
+    "queued": [
+      "starting",
+      "cancelled"
+    ],
+    "starting": [
+      "running",
+      "failed",
+      "cancelled",
+      "unknown"
+    ],
+    "running": [
+      "waiting_input",
+      "waiting_plan_approval",
+      "succeeded",
+      "failed",
+      "cancelled",
+      "unknown"
+    ],
+    "waiting_input": [
+      "running",
+      "succeeded",
+      "failed",
+      "cancelled",
+      "unknown"
+    ],
+    "waiting_plan_approval": [
+      "running",
+      "succeeded",
+      "failed",
+      "cancelled",
+      "unknown"
+    ],
+    "unknown": [
+      "succeeded",
+      "failed",
+      "cancelled",
+      "cancelled-by-operator",
+      "tombstoned",
+      "superseded"
+    ],
+    "succeeded": [],
+    "failed": [],
+    "cancelled": [],
+    "cancelled-by-operator": [],
+    "tombstoned": [],
+    "superseded": []
+  }
+}

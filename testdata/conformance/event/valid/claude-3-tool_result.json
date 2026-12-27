@@ -1,0 +1,18 @@
+{
+  "reason": "realistic claude-3-tool_result",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 3,
+    "ts": "2026-11-08T10:00:03.000Z",
+    "type": "tool_result",
+    "actor_id": "claude-runner",
+    "payload": {
+      "call_id": "toolu_01A",
+      "output": "# repo",
+      "is_error": false,
+      "exit_code": "unknown"
+    },
+    "prev_hash": "32f84fb9404b03602234e5337a0823164dff568add401fe162ddb232aa02928c"
+  }
+}

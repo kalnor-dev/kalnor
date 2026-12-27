@@ -1,0 +1,22 @@
+{
+  "reason": "run_started records the MCP and skills selection of a provider run",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "seq": 0,
+    "ts": "2026-11-12T10:00:00.000Z",
+    "type": "run_started",
+    "actor_id": "cli",
+    "payload": {
+      "backend": "local",
+      "session_id": "sess_0123456789abcdef0123456789abcdef",
+      "model": "qwen3:8b",
+      "cwd": "/tmp/x",
+      "mcp": ["fakemcp"],
+      "mcp_write": [],
+      "allow_risk": false,
+      "skills": ["beispiel"]
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

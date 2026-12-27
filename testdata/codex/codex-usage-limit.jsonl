@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a1ca53-39c9-7810-b242-f6d77e96b853"}
+{"type":"turn.started"}
+{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro or try again at 5:53 PM."}
+{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Upgrade to Pro or try again at 5:53 PM."}}

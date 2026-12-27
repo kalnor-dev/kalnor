@@ -1,0 +1,20 @@
+{
+  "reason": "step finish with outcome and candidate",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "chain_step_finished",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "implement",
+      "attempt": 1,
+      "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "grant_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "outcome": "ok",
+      "candidate_sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

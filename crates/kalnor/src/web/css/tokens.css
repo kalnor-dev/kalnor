@@ -1,0 +1,159 @@
+/* Kalnor Arbeitsfläche — Werkbuch 2.0: Schichten, Schriften und Design-Tokens.
+   Keine externen Ressourcen, keine Inline-Stile, 100 % WCAG AA. */
+
+@layer tokens, themes, base, layout, components, views;
+
+/* Schrift: Subset von IBM Plex (OFL-1.1, Lizenz unter /schrift/OFL.txt), wegen des Reserved
+   Font Name "Plex" umbenannt in Kalnor Sans und Kalnor Mono. Nur Dateien desselben Origins. */
+@font-face {
+  font-family: "Kalnor Sans";
+  src: url("/schrift/kalnor-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Kalnor Sans";
+  src: url("/schrift/kalnor-sans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Kalnor Sans";
+  src: url("/schrift/kalnor-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Kalnor Mono";
+  src: url("/schrift/kalnor-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    /* Werkbuch 2.0 — Hell (Standard, 100 % WCAG AA) */
+    --bg: #f4f2f0;
+    --flaeche: #fcfbfa;
+    --flaeche_2: #ebe8e4;
+    --hover: #e3dfd9;
+    --rand: #d6d2cc;
+    --rand_bedienelement: #76726d;
+    --text: #1c1a18;
+    --text_2: #4e4b47;
+    --text_3: #65615c;
+    --signal: #8c1452;
+    --signal_auf: #fcfbfa;
+    --signal_flaeche_leicht: #fce3eb;
+    --fehler: #a12b12;
+    --fehler_flaeche: #fde7e1;
+    --warnung_vollzugriff: #735a08;
+    --warnung_flaeche: #f5ebd4;
+    --diff_plus: #256431;
+    --diff_plus_flaeche: #e2f1e3;
+    --diff_minus: #0b5f94;
+    --diff_minus_flaeche: #dfeefb;
+    --fokus: var(--signal);
+    --dialog: 0 1px 0 #d6d2cc, 0 8px 24px rgba(28, 26, 24, 0.14);
+    --backdrop: rgba(19, 20, 22, 0.66);
+    --preview-canvas: #ffffff;
+    --mask-opaque: #000000;
+
+    /* System-Diagrammfarben (Hell) */
+    --sys-claude: #b4531a;
+    --sys-codex: #1f7a69;
+    --sys-agy: #1d6ca8;
+    --sys-deepseek: #2f4fd0;
+    --sys-kimi: #8f3aa6;
+    --sys-local: #6a7384;
+    --sys-andere: #8a7400;
+
+    /* Semantische Werkbuch-2.0-Namen */
+    --surface-1: var(--flaeche);
+    --surface-2: var(--flaeche_2);
+    --border: var(--rand);
+    --border-strong: var(--rand_bedienelement);
+    --text-1: var(--text);
+    --accent: var(--text);
+    --danger: var(--fehler);
+    --diff-add: var(--diff_plus);
+    --diff-del: var(--diff_minus);
+
+    /* Kompatibilitaets-Aliase fuer bestehende Regeln waehrend der Strangler-Migration */
+    --flaeche-2: var(--flaeche_2);
+    --erhoeht: var(--hover);
+    --rand-stark: var(--rand_bedienelement);
+    --text-2: var(--text_2);
+    --text-3: var(--text_3);
+    --akzent: var(--text);
+    --akzent-hover: var(--text_2);
+    --akzent-auf: var(--flaeche);
+    --akzent-text: var(--text);
+    --wahl-bg: var(--text);
+    --wahl-text: var(--flaeche);
+    --wahl-rand: transparent;
+    --run: var(--diff_minus);
+    --ok: var(--text_2);
+    --err: var(--fehler);
+    --off: var(--text_3);
+    --warn: var(--warnung_vollzugriff);
+    --gefahr-voll: var(--fehler);
+    --schatten: var(--dialog);
+
+    /* Schriften */
+    --sans: "Kalnor Sans", "IBM Plex Sans", system-ui, "Segoe UI", sans-serif;
+    --mono: "Kalnor Mono", "IBM Plex Mono", "Noto Sans Mono", ui-monospace, monospace;
+
+    /* 6-stufige Typografie-Skala (nur Gewichte 400, 500, 600 — kein Faux-Bold) */
+    --text-xs: 0.75rem;
+    --text-sm: 0.8125rem;
+    --text-base: 0.875rem;
+    --text-md: 1rem;
+    --text-lg: 1.1875rem;
+    --text-xl: 1.5rem;
+
+    /* 4-px-Abstandsraster */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+
+    /* 3 Control-Hoehen (strikt innerhalb ui-check-Toleranz) */
+    --ctl-sm: 28px;
+    --ctl-md: 32px;
+    --ctl-lg: 36px;
+
+    /* 3 Radien */
+    --radius-s: 6px;
+    --radius: 10px;
+    --radius-m: 14px;
+
+    /* 5 Z-Ebenen */
+    --z-sticky: 10;
+    --z-overlay: 20;
+    --z-popover: 30;
+    --z-toast: 40;
+    --z-modal: 50;
+
+    /* Kopfleiste & Zonenbreiten (Standardwerte; der Client setzt sie per CSSOM an genau einer Stelle) */
+    --kopf-h: 2.75rem;
+    --breite-rail: 56px;
+    --breite-links: 340px;
+    --breite-arbeitsbereich: 560px;
+    --breite-details: 320px;
+    --hoehe-eingabe: 0px;
+    --hoehe-unten: 240px;
+  }
+}

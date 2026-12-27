@@ -1,0 +1,4 @@
+In `csvsum.py` können wir CSV-Dateien (Trennzeichen `;`) lesen, aber noch nichts auswerten. Ich brauche eine Auswertung nach Kategorie:
+
+1. Eine Funktion `aggregate(rows, key, value)`, die die Spalte `value` je Wert der Spalte `key` summiert. Die Beträge sind in deutscher Schreibweise ("1.234,50", "-5,00"), leere Werte zählen als 0. Zeilen mit nicht lesbarem Betrag werden übersprungen. Rückgabe ist ein Tupel `(summen, anzahl_uebersprungen)`, `summen` ist ein nach Schlüssel sortiertes dict mit `Decimal`-Werten (kein float, wir rechnen Geld).
+2. Auf der Kommandozeile: `python3 csvsum.py datei.csv --key Kategorie --value Betrag` gibt je Kategorie eine Zeile `Kategorie;Summe` aus, Summe mit Dezimalkomma, zwei Nachkommastellen, ohne Tausenderpunkt (z. B. `Essen;1234,50`). Gab es übersprungene Zeilen, steht auf stderr eine Meldung mit deren Anzahl.

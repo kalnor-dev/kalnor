@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Prueffeld fuer den Titelumbruch (P1c-Struktur). Der Rust-Test legt app.css daneben, laedt die
+     Seite in Chrome headless (--dump-dom) und liest das Ergebnis aus dem <title>. Nur Testcode,
+     wird nicht ausgeliefert. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>offen</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app" class="app" data-ansicht="detail">
+  <div class="rest">
+    <div class="rumpf">
+      <aside class="zone zone-liste spalte" id="liste-zone">
+        <ul class="liste">
+          <li class="lauf-li"><button class="lauf" type="button">
+            <span class="lauf-r1"><span class="lauf-status">Fertig</span><span class="lauf-zeit zahl">vor 2 Std.</span></span>
+            <span class="lauf-titel" data-pruef="liste-kompositum">Konfigurationsdateischemavalidierungsfehlerbehebungsmaßnahmenkatalogüberarbeitungsprotokoll</span>
+            <span class="lauf-meta" data-pruef="liste-meta">Claude · Sonnet 5.5 · ~/dev/git.example.net/beispiel-owner/beispiel-projekt-mit-langem-namen/crates/kalnor</span>
+          </button></li>
+          <li class="lauf-li"><button class="lauf" type="button">
+            <span class="lauf-titel" data-pruef="liste-pfad">crates/kalnor/src/ledger/ereignisse/routing_entscheidung_begruendung_speichern_und_anzeigen.rs</span>
+          </button></li>
+        </ul>
+      </aside>
+      <div class="mitte">
+        <main class="haupt" id="haupt">
+          <section class="ansicht detail">
+            <div class="d-leiste"><div class="d-leiste-zeile">
+              <h2 class="d-titel" data-pruef="kopf-kompositum" data-voll="ja">Konfigurationsdateischemavalidierungsfehlerbehebungsmaßnahmenkatalogüberarbeitungsprotokoll</h2>
+              <span class="badge">Fertig</span>
+            </div></div>
+            <div class="d-leiste"><div class="d-leiste-zeile">
+              <h2 class="d-titel" data-pruef="kopf-pfad" data-voll="ja">crates/kalnor/src/ledger/ereignisse/routing_entscheidung_begruendung_speichern_und_anzeigen.rs</h2>
+            </div></div>
+          </section>
+        </main>
+      </div>
+      <aside class="zone zone-details">
+        <section class="bereich"><div class="bereich-kopf"><button class="bereich-schalter" type="button">
+          <span class="bereich-titel" data-pruef="bereich" data-voll="ja">Arbeitsverzeichnisstrukturübersichtsdarstellungsvorlagenverwaltung</span>
+        </button></div></section>
+      </aside>
+    </div>
+  </div>
+</div>
+<script>
+  const ergebnis = { fehler: [], zeilen: {} };
+  document.querySelectorAll("[data-pruef]").forEach((el) => {
+    const name = el.dataset.pruef;
+    const zeile = parseFloat(getComputedStyle(el).lineHeight) || 20;
+    const zeilen = Math.round(el.getBoundingClientRect().height / zeile);
+    ergebnis.zeilen[name] = zeilen;
+    if (el.scrollWidth > el.clientWidth + 1) {
+      ergebnis.fehler.push(name + ": läuft seitlich über (" + el.scrollWidth + " > " + el.clientWidth + ")");
+    }
+    const rechts = el.getBoundingClientRect().right;
+    const eltern = el.closest(".zone, .haupt").getBoundingClientRect().right;
+    if (rechts > eltern + 1) {
+      ergebnis.fehler.push(name + ": ragt aus der Zone (" + rechts + " > " + eltern + ")");
+    }
+    if (el.dataset.voll === "ja" && el.scrollHeight > el.clientHeight + 1) {
+      ergebnis.fehler.push(name + ": abgeschnitten (Höhe " + el.scrollHeight + " > " + el.clientHeight + ")");
+    }
+    if (zeilen < 2) {
+      ergebnis.fehler.push(name + ": bricht nicht um");
+    }
+  });
+  const kompakt = document.querySelector('[data-pruef="liste-kompositum"]');
+  ergebnis.zeilen.bequemListe = ergebnis.zeilen["liste-kompositum"];
+  document.getElementById("app").classList.add("dichte-kompakt");
+  ergebnis.zeilen.kompaktListe = Math.round(kompakt.getBoundingClientRect().height / (parseFloat(getComputedStyle(kompakt).lineHeight) || 20));
+  document.title = "ERGEBNIS" + JSON.stringify(ergebnis) + "ENDE";
+  const ausgabe = document.createElement("pre");
+  ausgabe.textContent = JSON.stringify(ergebnis, null, 1);
+  document.body.prepend(ausgabe);
+</script>
+</body>
+</html>

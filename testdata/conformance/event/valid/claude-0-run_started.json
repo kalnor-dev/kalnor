@@ -1,0 +1,18 @@
+{
+  "reason": "realistic claude-0-run_started",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-08T10:00:00.000Z",
+    "type": "run_started",
+    "actor_id": "claude-runner",
+    "payload": {
+      "backend": "claude",
+      "session_id": "7f0c1c1e-2d0e-4a53-9b0e-3d1f0b8f2a11",
+      "model": "claude-sonnet-5-5",
+      "cwd": "/work/repo"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

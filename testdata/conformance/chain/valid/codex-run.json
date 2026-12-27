@@ -1,0 +1,119 @@
+{
+  "document": [
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "backend": "codex",
+        "cwd": "unknown",
+        "model": "unknown",
+        "session_id": "019a5c3e-0000-7000-8000-00000000abcd"
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 0,
+      "ts": "2026-11-08T10:00:00.000Z",
+      "type": "run_started"
+    },
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "call_id": "item_0",
+        "input": {
+          "command": "ls"
+        },
+        "name": "command_execution"
+      },
+      "prev_hash": "98b28a878054772bf963d24bbf7485e46256c66b952661ddf151c03bdd8d7916",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 1,
+      "ts": "2026-11-08T10:00:01.000Z",
+      "type": "tool_call"
+    },
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "call_id": "item_0",
+        "exit_code": 0,
+        "is_error": false,
+        "output": "README.md\n"
+      },
+      "prev_hash": "2d22b20615625c19e9ac0a3a6b67fc12f30157bde2a4cd6245d70c1c45f460e5",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 2,
+      "ts": "2026-11-08T10:00:02.000Z",
+      "type": "tool_result"
+    },
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "backend": "codex",
+        "raw_line": "{\"type\":\"item.completed\",\"item\":{\"id\":\"item_1\",\"type\":\"reasoning\",\"text\":\"...\"}}",
+        "reason": "item.completed:reasoning"
+      },
+      "prev_hash": "87f355852a0feebd7a31c17c8b817af4bd00dabf2928f4881ca01eedc319f3b6",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 3,
+      "ts": "2026-11-08T10:00:03.000Z",
+      "type": "unknown"
+    },
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "text": "Fertig."
+      },
+      "prev_hash": "961ca599ac27ae46ef4d0b374aeda782717d0b050b384628de759b539ab934e1",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 4,
+      "ts": "2026-11-08T10:00:04.000Z",
+      "type": "assistant_text"
+    },
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "cache_read_tokens": 9000,
+        "cache_write_tokens": "unknown",
+        "cost_micro_usd": "unknown",
+        "input_tokens": 3000,
+        "models": [
+          "unknown"
+        ],
+        "output_tokens": 210,
+        "provider": "openai",
+        "provider_request_id": "unknown",
+        "raw": {
+          "input_tokens": 3000,
+          "output_tokens": 210,
+          "reasoning_tokens": 120
+        },
+        "reasoning_tokens": 120
+      },
+      "prev_hash": "38c58ebe8cbf9210d807eba70e529625e8f9fd4426326024b512a3cbc4170f58",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 5,
+      "ts": "2026-11-08T10:00:05.000Z",
+      "type": "usage"
+    },
+    {
+      "actor_id": "codex-runner",
+      "payload": {
+        "detail": "unknown",
+        "exit_code": 0,
+        "signal": null,
+        "status": "completed"
+      },
+      "prev_hash": "de1263cf9b94296cc3fe0c4819beaba707e859108aca1e9902cfc6e251761458",
+      "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "schema_version": 0,
+      "seq": 6,
+      "ts": "2026-11-08T10:00:06.000Z",
+      "type": "run_finished"
+    }
+  ],
+  "reason": "codex-shaped run, codex model/cost unknown, thread_cumulative usage"
+}

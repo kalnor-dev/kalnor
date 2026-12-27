@@ -1,0 +1,9 @@
+{
+  "reason": "unknown closed by resolution state",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "unknown",
+    "to": "tombstoned"
+  }
+}

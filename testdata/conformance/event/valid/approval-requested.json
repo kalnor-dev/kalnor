@@ -1,0 +1,19 @@
+{
+  "reason": "approval_requested records a write tool call waiting for a human decision",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "seq": 4,
+    "ts": "2026-11-12T10:00:04.000Z",
+    "type": "approval_requested",
+    "actor_id": "cli",
+    "payload": {
+      "approval_id": "apr_0123456789abcdef",
+      "call_id": "call_1",
+      "server": "fakemcp",
+      "tool": "write_note",
+      "input": {"text": "hallo"}
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

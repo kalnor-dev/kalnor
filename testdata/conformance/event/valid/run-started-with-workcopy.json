@@ -1,0 +1,19 @@
+{
+  "reason": "run_started of a chain step carries workcopy_id",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "run_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "backend": "claude",
+      "session_id": "01a1d1ce-dfc3-7eb0-bbcb-3247cc07bc7b",
+      "model": "m",
+      "cwd": "/p",
+      "workcopy_id": "wc_dddddddddddddddddddddddddddddddd"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

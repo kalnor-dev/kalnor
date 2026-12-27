@@ -1,0 +1,20 @@
+diff --git a/sichere.sh b/sichere.sh
+index 7605cd7..ab9f9c7 100644
+--- a/sichere.sh
++++ b/sichere.sh
+@@ -3,8 +3,11 @@
+ # Kopiert alle .txt-Dateien aus QUELLE nach ZIEL und meldet die Anzahl.
+ quelle=$1
+ ziel=$2
+-mkdir -p $ziel
+-for f in $(ls $quelle/*.txt); do
+-  cp $f $ziel/
++mkdir -p -- "$ziel"
++shopt -s nullglob
++n=0
++for f in "$quelle"/*.txt; do
++  cp -- "$f" "$ziel"/
++  n=$((n + 1))
+ done
+-echo "gesichert: $(ls $ziel | wc -l)"
++echo "gesichert: $n"

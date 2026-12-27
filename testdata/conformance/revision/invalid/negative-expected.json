@@ -1,0 +1,13 @@
+{
+  "reason": "expected_revision negative",
+  "expect_error": "expected_revision",
+  "document": {
+    "schema_version": 0,
+    "entity": "profile",
+    "entity_id": "claude-abo-impl",
+    "expected_revision": -1,
+    "new_revision": 3,
+    "previous_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "new_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}

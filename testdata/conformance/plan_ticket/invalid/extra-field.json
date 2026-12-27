@@ -1,0 +1,41 @@
+{
+  "reason": "unknown extra ticket field",
+  "expect_error": "additionalProperties",
+  "document": {
+    "schema_version": 1,
+    "title": "Vertraege v0",
+    "goal": "Vertraege als JSON Schema",
+    "assumptions": [
+      "ajv ist erlaubt"
+    ],
+    "tickets": [
+      {
+        "id": "T1",
+        "title": "Schema bauen",
+        "goal": "JSON Schema fuer Events",
+        "criteria": [
+          "Tests gruen"
+        ],
+        "priority": 2,
+        "depends_on": [],
+        "source_ref": null,
+        "evidence_requirements": [
+          {
+            "kind": "executed_check",
+            "source_paths": [
+              "test/conformance/event.test.ts"
+            ]
+          }
+        ],
+        "execution": {
+          "kind": "code_change",
+          "write_paths": [
+            "schemas/event.schema.json"
+          ],
+          "existing_work_item_id": null
+        },
+        "builder": "codex"
+      }
+    ]
+  }
+}

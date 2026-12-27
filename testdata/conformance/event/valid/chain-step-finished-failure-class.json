@@ -1,0 +1,26 @@
+{
+  "reason": "step finish with a failure class (contract 0.21.0)",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "chain_step_finished",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "repair",
+      "attempt": 1,
+      "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "grant_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "outcome": "error",
+      "candidate_sha256": null,
+      "role_spec": {
+        "backend": "codex",
+        "model": "gpt-6-luna",
+        "effort": null
+      },
+      "failure_class": "quota_window"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "reason": "codex receipt, model unknown",
+  "document": {
+    "schema_version": 0,
+    "source_kind": "cli_candidate",
+    "source_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "start_binding_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "harness": "ollama-qwen3",
+    "model": "unknown",
+    "effort": "unknown",
+    "cli_binary_sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+    "adapter_policy_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+    "base_oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "commit_oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "tree_oid": "cccccccccccccccccccccccccccccccccccccccc",
+    "changed_paths": [
+      "src/a.ts"
+    ],
+    "inventory_sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+    "ignored_artifacts_sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+    "exit_code": 0,
+    "process_output_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

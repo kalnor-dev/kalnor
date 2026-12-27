@@ -1,0 +1,53 @@
+diff --git a/csvsum.py b/csvsum.py
+index f81bc9e..0fb1acd 100644
+--- a/csvsum.py
++++ b/csvsum.py
+@@ -1,5 +1,7 @@
++import argparse
+ import csv
+ import sys
++from decimal import Decimal, InvalidOperation
+ 
+ 
+ def read_rows(pfad):
+@@ -7,10 +9,38 @@ def read_rows(pfad):
+         return list(csv.DictReader(f, delimiter=";"))
+ 
+ 
++def parse_betrag(text):
++    text = text.strip()
++    if not text:
++        return Decimal(0)
++    return Decimal(text.replace(".", "").replace(",", "."))
++
++
++def aggregate(rows, key, value):
++    summen = {}
++    uebersprungen = 0
++    for row in rows:
++        try:
++            betrag = parse_betrag(row[value])
++        except InvalidOperation:
++            uebersprungen += 1
++            continue
++        summen[row[key]] = summen.get(row[key], Decimal(0)) + betrag
++    return dict(sorted(summen.items())), uebersprungen
++
++
+ def main(argv=None):
+     argv = sys.argv[1:] if argv is None else argv
+-    rows = read_rows(argv[0])
+-    print(f"{len(rows)} Zeilen")
++    parser = argparse.ArgumentParser(prog="csvsum.py")
++    parser.add_argument("datei")
++    parser.add_argument("--key", required=True)
++    parser.add_argument("--value", required=True)
++    args = parser.parse_args(argv)
++    summen, uebersprungen = aggregate(read_rows(args.datei), args.key, args.value)
++    for schluessel, summe in summen.items():
++        print(f"{schluessel};{summe:.2f}".replace(".", ","))
++    if uebersprungen:
++        print(f"{uebersprungen} Zeilen uebersprungen", file=sys.stderr)
+     return 0
+ 
+ 

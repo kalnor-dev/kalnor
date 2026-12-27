@@ -1,0 +1,20 @@
+{
+  "reason": "workcopy_id must be wc_ plus 32 hex",
+  "expect_error": "workcopy_id",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 0,
+    "ts": "2026-11-13T10:00:00.000Z",
+    "type": "run_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "backend": "claude",
+      "session_id": "s",
+      "model": "m",
+      "cwd": "/",
+      "workcopy_id": "sess_dddddddddddddddddddddddddddddddd"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

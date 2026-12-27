@@ -1,0 +1,8 @@
+{
+  "document": {
+    "url": "https://example.org",
+    "textFragment": "Beispiel",
+    "context": "Titel"
+  },
+  "expect_error": "selector"
+}

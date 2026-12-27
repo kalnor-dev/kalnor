@@ -1,0 +1,36 @@
+{
+  "reason": "pass_unchecked: no check commands",
+  "document": {
+    "schema_version": 0,
+    "chain_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "round": 1,
+    "plan_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "candidate_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "prev_review_sha256": null,
+    "check_results": [],
+    "builder": {
+      "backend": "claude",
+      "model": "claude-sonnet-5-5",
+      "profile_id": "claude:claude-sonnet-5-5",
+      "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "reviewer": {
+      "backend": "codex",
+      "model": null,
+      "profile_id": "codex",
+      "step_run_id": "run_cccccccccccccccccccccccccccccccc"
+    },
+    "host_findings": [],
+    "verdict": "pass_unchecked",
+    "plan_covers_request": true,
+    "criteria": [
+      {
+        "ticket_id": "T1",
+        "index": 0,
+        "verdict": "satisfied",
+        "reason": "Test vorhanden"
+      }
+    ],
+    "findings": []
+  }
+}

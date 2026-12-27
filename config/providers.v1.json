@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "note": "Embedded providers of the registry (sources: docs/anbieter.md). anthropic-api (anthropic_messages), openrouter, and openai are opt-in direct API backends outside default subscription ladders and stream via SSE. An entry with the same id in ~/.config/kalnor/providers.v1.json replaces the embedded entry completely.",
+  "providers": [
+    {
+      "id": "deepseek",
+      "display_name": "DeepSeek",
+      "data_note": "Data is sent to DeepSeek; provider policy may allow model training",
+      "protocol": "openai_chat",
+      "base_url": "https://api.deepseek.com",
+      "auth": { "kind": "bearer", "key_source": { "env": "DEEPSEEK_API_KEY" } },
+      "class": "external",
+      "billing_mode": "api_metered",
+      "price_provider": "deepseek",
+      "allow_unlisted_models": true,
+      "dialect": {
+        "reasoning_replay": "reasoning_content",
+        "tool_message": "tool_call_id",
+        "max_tokens_field": "max_tokens",
+        "usage": "deepseek",
+        "stream": true,
+        "extra_headers": {}
+      },
+      "errors": {
+        "billing_status": [402]
+      },
+      "retry": { "attempts": 3, "max_retry_after_ms": 30000 },
+      "balance": { "kind": "deepseek" },
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "default": true,
+          "family": "deepseek",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 1000000,
+          "max_output_tokens": 393216,
+          "reasoning": null
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "family": "deepseek",
+          "tools": true,
+          "vision": false,
+          "context_tokens": 1000000,
+          "max_output_tokens": 393216,
+          "reasoning": null
+        }
+      ]
+    },
+    {
+      "id": "kimi",
+      "display_name": "Kimi (Moonshot)",
+      "data_note": "Data is sent to Moonshot Kimi; provider training policy should be verified",
+      "protocol": "openai_chat",
+      "base_url": "https://api.moonshot.ai/v1",
+      "auth": { "kind": "bearer", "key_source": { "env": "KIMI_API_KEY" } },
+      "class": "external",
+      "billing_mode": "api_metered",
+      "price_provider": "kimi",
+      "allow_unlisted_models": true,
+      "dialect": {
+        "reasoning_replay": "message_verbatim",
+        "tool_message": "tool_call_id_and_name",
+        "max_tokens_field": "max_completion_tokens",
+        "usage": "kimi",
+        "stream": true,
+        "extra_headers": {}
+      },
+      "errors": {
+        "billing_codes": ["exceeded_current_quota_error"],
+        "overload_codes": ["engine_overloaded_error"]
+      },
+      "retry": { "attempts": 3, "max_retry_after_ms": 30000 },
+      "balance": { "kind": "kimi" },
+      "models": [
+        {
+          "id": "kimi-k3.1-pro",
+          "default": true,
+          "family": "moonshot",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 1048576,
+          "max_output_tokens": 1048576,
+          "reasoning": null
+        },
+        {
+          "id": "kimi-k3",
+          "family": "moonshot",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 1048576,
+          "max_output_tokens": 1048576,
+          "reasoning": null
+        }
+      ]
+    },
+    {
+      "id": "anthropic-api",
+      "display_name": "Claude API",
+      "data_note": "Data is sent to Anthropic under API terms (not used for model training by default)",
+      "protocol": "anthropic_messages",
+      "base_url": "https://api.anthropic.com",
+      "auth": { "kind": "x_api_key", "key_source": { "env": "KALNOR_ANTHROPIC_API_KEY" } },
+      "class": "external",
+      "billing_mode": "api_metered",
+      "price_provider": "anthropic",
+      "allow_unlisted_models": true,
+      "dialect": {
+        "anthropic_version": "2026-10-21",
+        "usage": "anthropic",
+        "cache_ttl": "1h",
+        "stream": true
+      },
+      "errors": {
+        "billing_status": [402],
+        "billing_codes": ["billing_error"],
+        "overload_codes": ["overloaded_error"],
+        "rate_limit_codes": ["rate_limit_error"]
+      },
+      "retry": { "attempts": 3, "max_retry_after_ms": 60000 },
+      "balance": null,
+      "models": [
+        {
+          "id": "claude-sonnet-5-5",
+          "default": true,
+          "family": "anthropic",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "reasoning": {
+            "param": "output_config.effort",
+            "levels": ["low", "medium", "high", "xhigh", "max"]
+          }
+        },
+        {
+          "id": "claude-opus-5-5",
+          "family": "anthropic",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "reasoning": {
+            "param": "output_config.effort",
+            "levels": ["low", "medium", "high", "xhigh", "max"]
+          }
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "family": "anthropic",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 1000000,
+          "max_output_tokens": 128000,
+          "reasoning": {
+            "param": "output_config.effort",
+            "levels": ["low", "medium", "high", "xhigh", "max"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "display_name": "OpenRouter",
+      "data_note": "Data is routed through OpenRouter to the selected upstream model provider",
+      "protocol": "openai_chat",
+      "base_url": "https://openrouter.ai/api/v1",
+      "auth": { "kind": "bearer", "key_source": { "env": "OPENROUTER_API_KEY" } },
+      "class": "external",
+      "billing_mode": "api_metered",
+      "price_provider": "openrouter",
+      "allow_unlisted_models": true,
+      "dialect": {
+        "reasoning_replay": "drop",
+        "tool_message": "tool_call_id",
+        "max_tokens_field": "max_tokens",
+        "usage": "openai",
+        "stream": true,
+        "extra_headers": {}
+      },
+      "errors": {
+        "billing_status": [402],
+        "billing_codes": ["insufficient_credits"],
+        "rate_limit_codes": ["rate_limit_exceeded"]
+      },
+      "retry": { "attempts": 3, "max_retry_after_ms": 30000 },
+      "balance": null,
+      "models": [
+        {
+          "id": "openai/gpt-5.4",
+          "default": true,
+          "family": "openai",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 400000,
+          "max_output_tokens": 128000,
+          "reasoning": null
+        },
+        {
+          "id": "anthropic/claude-sonnet-4.6",
+          "family": "anthropic",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 200000,
+          "max_output_tokens": 64000,
+          "reasoning": null
+        }
+      ]
+    },
+    {
+      "id": "openai",
+      "display_name": "OpenAI API",
+      "data_note": "Data is sent to OpenAI under API terms (not used for model training by default)",
+      "protocol": "openai_chat",
+      "base_url": "https://api.openai.com/v1",
+      "auth": { "kind": "bearer", "key_source": { "env": "OPENAI_API_KEY" } },
+      "class": "external",
+      "billing_mode": "api_metered",
+      "price_provider": "openai",
+      "allow_unlisted_models": true,
+      "dialect": {
+        "reasoning_replay": "drop",
+        "tool_message": "tool_call_id",
+        "max_tokens_field": "max_completion_tokens",
+        "usage": "openai",
+        "stream": true,
+        "extra_headers": {}
+      },
+      "errors": {
+        "billing_status": [402],
+        "billing_codes": ["insufficient_quota", "billing_hard_limit_reached"],
+        "overload_codes": ["server_error"],
+        "rate_limit_codes": ["rate_limit_exceeded"]
+      },
+      "retry": { "attempts": 3, "max_retry_after_ms": 30000 },
+      "balance": null,
+      "models": [
+        {
+          "id": "gpt-5.4",
+          "default": true,
+          "family": "openai",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 400000,
+          "max_output_tokens": 128000,
+          "reasoning": null
+        },
+        {
+          "id": "gpt-5.4-mini",
+          "family": "openai",
+          "tools": true,
+          "vision": true,
+          "context_tokens": 400000,
+          "max_output_tokens": 128000,
+          "reasoning": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "note": "Router-Politik der Auftragsketten (docs/router-spec.md). Startwerte aus config/routing.start.json (start-0.2.0) und den Entscheidungen vom 2026-11-14; Stufen nach API-Listenpreis (config/prices.v3.json). Ein vorhandener Override ersetzt diese Datei vollstaendig.",
+  "tiers": [
+    { "tier": 1, "name": "light" },
+    { "tier": 2, "name": "standard" },
+    { "tier": 3, "name": "strong" },
+    { "tier": 4, "name": "frontier" }
+  ],
+  "task_classes": {
+    "plan": {
+      "large_if_any": { "repo_files": 100, "repo_bytes": 2097152 },
+      "when_unknown": "large"
+    },
+    "work": {
+      "hard_if_any": { "tickets": 4, "criteria": 20, "write_paths": 8 },
+      "when_unknown": "hard"
+    }
+  },
+  "ladders": {
+    "plan": {
+      "small": {
+        "start_tier": 2,
+        "entries": [
+          { "tier": 2, "backend": "claude", "model": "claude-sonnet-5-5", "effort": null, "auto": true, "rank": 1, "source": "routing.start.json plan.klein rank 1" },
+          { "tier": 1, "backend": "deepseek", "model": "deepseek-flash", "effort": null, "auto": true, "rank": 2, "source": "routing.start.json plan.klein rank 2" },
+          { "tier": 1, "backend": "claude", "model": "claude-haiku-5-5", "effort": null, "auto": true, "rank": 3, "source": "routing.start.json plan.klein rank 3" },
+          { "tier": 3, "backend": "claude", "model": "claude-opus-5-5", "effort": "high", "auto": true, "rank": 4, "source": "routing.start.json plan.klein fallback_chain; effort chains.v1.json plan" }
+        ]
+      },
+      "large": {
+        "start_tier": 3,
+        "entries": [
+          { "tier": 3, "backend": "claude", "model": "claude-opus-5-5", "effort": "high", "auto": true, "rank": 1, "source": "routing.start.json plan.repo_gross rank 1; effort chains.v1.json plan" },
+          { "tier": 2, "backend": "codex", "model": "gpt-6.1-sol", "effort": null, "auto": true, "rank": 2, "source": "routing.start.json plan.repo_gross rank 2" },
+          { "tier": 4, "backend": "claude", "model": "claude-fable-5-1", "effort": null, "auto": false, "rank": 3, "source": "routing.start.json plan.repo_gross rank 3 (nur_eskalation, approval user)" }
+        ]
+      }
+    },
+    "implement": {
+      "routine": {
+        "start_tier": 1,
+        "entries": [
+          { "tier": 1, "backend": "codex", "model": "gpt-6-luna", "effort": null, "auto": true, "rank": 1, "source": "routing.start.json implement.routine rank 1" },
+          { "tier": 2, "backend": "deepseek", "model": "deepseek-v4-pro", "effort": null, "auto": true, "rank": 2, "source": "Projektentscheidung 2026-11-14 (O7); Rang 2: auf Stufe 2 am billigsten, statisch 165440 gegen 360000 Mikro-USD" },
+          { "tier": 2, "backend": "claude", "model": "claude-sonnet-5-5", "effort": "medium", "auto": true, "rank": 3, "source": "routing.start.json implement.routine rank 2 (hier Rang 3 wegen O7); effort chains.v1.json implement" },
+          { "tier": 1, "backend": "claude", "model": "claude-haiku-5-5", "effort": null, "auto": true, "rank": 4, "source": "routing.start.json implement.routine rank 3 (hier Rang 4 wegen O7); Entscheidung 2" },
+          { "tier": 1, "backend": "deepseek", "model": "deepseek-flash", "effort": null, "auto": true, "rank": 5, "source": "routing.start.json implement.routine rank 4 (hier Rang 5 wegen O7; effort low nicht abbildbar)" }
+        ]
+      },
+      "hard": {
+        "start_tier": 2,
+        "entries": [
+          { "tier": 2, "backend": "deepseek", "model": "deepseek-v4-pro", "effort": null, "auto": true, "rank": 1, "source": "Projektentscheidung 2026-11-14 (O7); Rang 1: auf Stufe 2 am billigsten, statisch 165440 gegen 360000 Mikro-USD" },
+          { "tier": 2, "backend": "claude", "model": "claude-sonnet-5-5", "effort": "high", "auto": true, "rank": 2, "source": "routing.start.json implement.schwer rank 1 (hier Rang 2 wegen O7)" },
+          { "tier": 2, "backend": "codex", "model": "gpt-6.1-sol", "effort": null, "auto": true, "rank": 3, "source": "routing.start.json implement.schwer rank 2 (hier Rang 3 wegen O7)" },
+          { "tier": 3, "backend": "claude", "model": "claude-opus-5-5", "effort": null, "auto": true, "rank": 4, "source": "routing.start.json implement.schwer rank 3 (hier Rang 4 wegen O7)" },
+          { "tier": 4, "backend": "claude", "model": "claude-fable-5-1", "effort": null, "auto": false, "rank": 5, "source": "routing.start.json implement.schwer rank 4 (hier Rang 5 wegen O7; nur_eskalation, approval user)" }
+        ]
+      }
+    },
+    "review": {
+      "routine": {
+        "start_tier": 2,
+        "entries": [
+          { "tier": 2, "backend": "claude", "model": "claude-sonnet-5-5", "effort": null, "auto": true, "rank": 1, "source": "routing.start.json review.routine rank 1" },
+          { "tier": 1, "backend": "codex", "model": "gpt-6-luna", "effort": null, "auto": true, "rank": 2, "source": "routing.start.json review.routine rank 2" },
+          { "tier": 1, "backend": "deepseek", "model": "deepseek-flash", "effort": null, "auto": true, "rank": 3, "source": "routing.start.json review.routine rank 3" },
+          { "tier": 1, "backend": "claude", "model": "claude-haiku-5-5", "effort": null, "auto": true, "rank": 4, "source": "routing.start.json review.routine rank 4" },
+          { "tier": 2, "backend": "codex", "model": "gpt-6.1-sol", "effort": "high", "auto": true, "rank": 5, "source": "routing.start.json user_rules.reviewer_pairing.claude; effort chains.v1.json review" }
+        ]
+      },
+      "hard": {
+        "start_tier": 3,
+        "entries": [
+          { "tier": 3, "backend": "claude", "model": "claude-opus-5-5", "effort": null, "auto": true, "rank": 1, "source": "routing.start.json review.streng rank 1" },
+          { "tier": 2, "backend": "codex", "model": "gpt-6.1-sol", "effort": "high", "auto": true, "rank": 2, "source": "routing.start.json review.streng rank 2; effort chains.v1.json review" },
+          { "tier": 4, "backend": "claude", "model": "claude-fable-5-1", "effort": null, "auto": false, "rank": 3, "source": "routing.start.json review.streng rank 3 (nur_eskalation, approval user)" }
+        ]
+      }
+    }
+  },
+  "reviewer": { "other_backend": true, "min_builder_tier": true },
+  "never_auto": ["local", "claude:claude-fable-5", "claude:claude-fable-5-1", "claude:claude-fable-5-2"],
+  "quota": { "block_status": ["exhausted", "empty"] },
+  "failover": {
+    "max_sidesteps": 2,
+    "max_wait_ms": 1800000,
+    "rules": {
+      "overloaded": { "then": "sidestep" },
+      "rate_limited": { "then": "wait_then_sidestep", "cooldown_ms": 60000 },
+      "quota_window": { "then": "sidestep_then_wait" },
+      "billing": { "then": "sidestep" },
+      "context_length": { "then": "sidestep_larger_context" },
+      "auth": { "then": "fail" },
+      "policy": { "then": "fail" },
+      "invalid_request": { "then": "fail" },
+      "other": { "then": "fail" }
+    }
+  },
+  "measurement": { "min_samples": 5, "last_chains": 50 },
+  "static_estimate_tokens": {
+    "plan": { "input": 20000, "cache_read": 60000, "output": 8000 },
+    "implement": { "input": 40000, "cache_read": 400000, "output": 24000 },
+    "review": { "input": 30000, "cache_read": 120000, "output": 6000 }
+  }
+}

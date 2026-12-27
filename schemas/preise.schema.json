@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:preise:v0",
+  "$comment": "contract version 0.1.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "preise",
+  "description": "Preistabelle: ganzzahlige Mikro-USD je 1 Mio. Tokens. Ein Preis ist entweder ein nicht negativer Ganzzahlpreis oder \"unknown\". Ein Eintrag gilt nur fuer ein passendes provider/model-Paar und traegt Preise je Fenster: Zeitfenster (z. B. peak/off_peak), immer oder Promptlaenge (prompt_tokens_over).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/preiseintrag"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "source",
+    "entries"
+  ],
+  "$defs": {
+    "unknown_or_uint": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "preiswert": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "input_uncached_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cache_read_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cache_write_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "output_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "reasoning_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        }
+      },
+      "required": [
+        "input_uncached_micro_usd_per_mtok",
+        "cache_read_micro_usd_per_mtok",
+        "cache_write_micro_usd_per_mtok",
+        "output_micro_usd_per_mtok",
+        "reasoning_micro_usd_per_mtok"
+      ]
+    },
+    "windows": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prompt_tokens_over": {
+          "description": "Optional: Das Fenster gilt nur fuer Requests, deren Promptlaenge (Eingabetokens neu + Cache gelesen + Cache geschrieben) groesser als dieser Wert ist. Ein Eintrag mit solchen Stufen hat genau ein Fenster ohne dieses Feld (Basisfenster) und paarweise verschiedene Schwellen. Nicht erlaubt bei Anbietern mit Zeitfenstern (deepseek, kimi) und mit dem Wert 18446744073709551615; das prueft der Lader, nicht das Schema.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "input_uncached_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cache_read_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cache_write_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "output_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "reasoning_micro_usd_per_mtok": {
+          "$ref": "#/$defs/unknown_or_uint"
+        }
+      },
+      "required": [
+        "name",
+        "input_uncached_micro_usd_per_mtok",
+        "cache_read_micro_usd_per_mtok",
+        "cache_write_micro_usd_per_mtok",
+        "output_micro_usd_per_mtok",
+        "reasoning_micro_usd_per_mtok"
+      ]
+    },
+    "preiseintrag": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "windows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/windows"
+          }
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "windows"
+      ]
+    }
+  }
+}

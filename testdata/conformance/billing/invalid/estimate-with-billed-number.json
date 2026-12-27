@@ -1,0 +1,17 @@
+{
+  "reason": "an estimate cannot have a billed amount",
+  "expect_error": "cost_billed_micro_usd",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "request_id": "req-1",
+    "billing_mode": "subscription_seat",
+    "cost_basis": "estimate",
+    "cost_reported_micro_usd": 41200,
+    "cost_computed_micro_usd": 40500,
+    "cost_billed_micro_usd": 40000,
+    "cost_status": "estimated",
+    "price_table_version": "2026-11-01",
+    "quota_window_id": "five_hour:2026-11-08T10"
+  }
+}

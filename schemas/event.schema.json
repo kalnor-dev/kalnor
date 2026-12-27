@@ -1,0 +1,2433 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:event:v0",
+  "$comment": "contract version 0.25.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "event",
+  "description": "Event envelope (plan 4.2). Append-only; prev_hash chains events per run (src/protokoll/kette.ts). Rule: a value the backend did not report is the literal \"unknown\", never null. null only where absence is a defined state: run_finished.exit_code is null when the process ended by signal, was never observed (status orphaned/unknown) or ended as error with a known non-empty detail, run_finished.signal is null on a normal exit, routing_decision.chosen is null when all candidates were filtered out. usage.models holds [\"unknown\"] if no model is reported. input_tokens is UNCACHED input and all counters are deltas for exactly one physical provider request. usage.provider is the normalized provider; usage.provider_request_id is the provider request id (or \"unknown\"); usage.raw is the backend usage object verbatim. backend is a free non-empty name (claude, codex, API or local backends are equal). No floats in events: money is integer micro-USD (cost_micro_usd), utilization and routing scores are integer per-mille.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "contiguous from 0 within a run"
+    },
+    "ts": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "description": "RFC 3339, UTC, Z suffix"
+    },
+    "type": {
+      "enum": [
+        "run_started",
+        "assistant_text",
+        "tool_call",
+        "tool_result",
+        "usage",
+        "rate_limit",
+        "run_finished",
+        "unknown",
+        "routing_decision",
+        "task_submitted",
+        "run_resolved",
+        "changes_applied",
+        "changes_discarded",
+        "quota_observed",
+        "approval_requested",
+        "approval_decided",
+        "chain_started",
+        "chain_step_started",
+        "chain_step_finished",
+        "chain_plan_accepted",
+        "chain_plan_rejected",
+        "check_result",
+        "review_recorded",
+        "chain_ready",
+        "chain_wait",
+        "chain_step_reset"
+      ]
+    },
+    "actor_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload": {
+      "type": "object"
+    },
+    "prev_hash": {
+      "$ref": "#/$defs/sha256"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "seq",
+    "ts",
+    "type",
+    "actor_id",
+    "payload",
+    "prev_hash"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "run_started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_run_started"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "assistant_text"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_assistant_text"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool_call"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_tool_call"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "tool_result"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_tool_result"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "usage"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_usage"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "rate_limit"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_rate_limit"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "quota_observed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_quota_observed"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "run_finished"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_run_finished"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "unknown"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_unknown"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "routing_decision"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_routing_decision"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "task_submitted"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_task_submitted"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "run_resolved"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_run_resolved"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "changes_applied"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_changes_applied"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "changes_discarded"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_changes_discarded"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval_requested"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_approval_requested"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "approval_decided"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_approval_decided"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_started"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_step_started"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_step_started"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_step_finished"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_step_finished"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_plan_accepted"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_plan_accepted"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_plan_rejected"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_plan_rejected"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "check_result"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_check_result"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "review_recorded"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_review_recorded"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_ready"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_ready"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_wait"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_wait"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "chain_step_reset"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/payload_chain_step_reset"
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "unknown_or_uint": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "unknown_or_string": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "payload_run_started": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "session_id",
+        "model",
+        "cwd"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "model": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "cwd": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "server": {
+          "type": "string",
+          "minLength": 1
+        },
+        "server_kind": {
+          "enum": [
+            "ollama",
+            "strata",
+            "lmstudio",
+            "llamacpp",
+            "openai"
+          ]
+        },
+        "reasoning": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mcp": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "mcp_write": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allow_risk": {
+          "type": "boolean"
+        },
+        "skills": {
+          "oneOf": [
+            {
+              "enum": [
+                "all",
+                "none"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ]
+        },
+        "workcopy_id": {
+          "type": "string",
+          "pattern": "^wc_[0-9a-f]{32}$",
+          "description": "working copy id of a chain step run (contract 0.18.0); resolution of the working copy: workcopy_id first, else session_id"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "description": "effort actually set for the run (contract 0.18.0); absent if none was set"
+        }
+      }
+    },
+    "payload_task_submitted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt"
+      ],
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "description": "Vollstaendiger Auftragstext, woertlich einschliesslich Zeilenumbruechen und Sonderzeichen"
+        },
+        "parent_run_id": {
+          "type": "string",
+          "pattern": "^run_[0-9a-f]{32}$",
+          "description": "Vorgaenger-Lauf der Unterhaltung; fehlt beim ersten Auftrag"
+        },
+        "access": {
+          "$ref": "#/$defs/zugriff_art",
+          "description": "Zugriffsstufe des Laufs; fehlt bei alten Eintraegen"
+        }
+      }
+    },
+    "payload_assistant_text": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "partial": {
+          "type": "boolean",
+          "description": "contract 0.25.0: true when the text is the visible part of an aborted answer (stream broke after first content or run was cancelled); absent for complete answers"
+        }
+      }
+    },
+    "payload_tool_call": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "name",
+        "input"
+      ],
+      "properties": {
+        "call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {}
+      }
+    },
+    "payload_tool_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "call_id",
+        "output",
+        "is_error",
+        "exit_code"
+      ],
+      "properties": {
+        "call_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "type": "string"
+        },
+        "is_error": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "const": "unknown"
+            }
+          ]
+        },
+        "images": {
+          "description": "contract 0.23.0: images the gateway passed from the result to the model; references only (path relative to the data folder, SHA-256, size, mime), never the image data. Absent when the result had no image.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "n",
+              "path",
+              "sha256",
+              "size",
+              "mime"
+            ],
+            "properties": {
+              "n": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "mime": {
+                "enum": [
+                  "image/png",
+                  "image/jpeg",
+                  "image/webp"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "payload_usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "reasoning_tokens",
+        "cost_micro_usd",
+        "models",
+        "provider",
+        "provider_request_id",
+        "raw"
+      ],
+      "properties": {
+        "input_tokens": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "output_tokens": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cache_read_tokens": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cache_write_tokens": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "reasoning_tokens": {
+          "$ref": "#/$defs/unknown_or_uint"
+        },
+        "cost_micro_usd": {
+          "$ref": "#/$defs/unknown_or_uint",
+          "description": "Geldbetrag in Mikro-USD, ganzzahlig"
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider_request_id": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "raw": {
+          "type": "object",
+          "description": "Usage-Rohobjekt des Backends, unveraendert"
+        },
+        "duration_ms": {
+          "$ref": "#/$defs/unknown_or_uint",
+          "description": "Dauer der physischen Anfrage beim Anbieter in Millisekunden; fehlt, wenn nicht messbar"
+        }
+      }
+    },
+    "payload_rate_limit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "window",
+        "utilization",
+        "resets_at"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "allowed",
+            "allowed_warning",
+            "rejected",
+            "unknown"
+          ]
+        },
+        "window": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "utilization": {
+          "$ref": "#/$defs/unknown_or_uint",
+          "description": "Anteil am Fenster in Promille, ganzzahlig"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/unknown_or_uint"
+        }
+      }
+    },
+    "run_failure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "class",
+        "provider",
+        "model",
+        "http_status",
+        "code",
+        "retry_after_ms",
+        "resets_at"
+      ],
+      "properties": {
+        "class": {
+          "enum": [
+            "overloaded",
+            "rate_limited",
+            "quota_window",
+            "billing",
+            "auth",
+            "context_length",
+            "policy",
+            "invalid_request",
+            "other"
+          ]
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Backend bzw. Anbieter-ID"
+        },
+        "model": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "http_status": {
+          "anyOf": [
+            {
+              "const": "unknown"
+            },
+            {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            }
+          ]
+        },
+        "code": {
+          "anyOf": [
+            {
+              "const": "unknown"
+            },
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,48}$"
+            }
+          ],
+          "description": "Fehlercode des Anbieters, bereinigt; nie Freitext"
+        },
+        "retry_after_ms": {
+          "$ref": "#/$defs/unknown_or_uint",
+          "description": "Vom Anbieter genannte Wartezeit in Millisekunden"
+        },
+        "resets_at": {
+          "$ref": "#/$defs/unknown_or_uint",
+          "description": "Reset-Zeitpunkt in Unix-Sekunden (wie rate_limit.resets_at)"
+        }
+      }
+    },
+    "payload_run_finished": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "exit_code",
+        "signal",
+        "detail"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "completed",
+            "error",
+            "rate_limited",
+            "killed",
+            "timeout",
+            "orphaned",
+            "crashed",
+            "unknown"
+          ]
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detail": {
+          "$ref": "#/$defs/unknown_or_string"
+        },
+        "reported_cost_micro_usd": {
+          "$ref": "#/$defs/unknown_or_uint",
+          "description": "Vom Backend gemeldete Laufkosten in Mikro-USD, ganzzahlig gerundet; fehlt, wenn kein result mit total_cost_usd vorlag"
+        },
+        "failure": {
+          "$ref": "#/$defs/run_failure",
+          "description": "contract 0.20.0: strukturierte Fehlerursache; nur bei status error oder rate_limited, fehlt sonst und in aelteren Laeufen"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "failure"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "error",
+                  "rate_limited"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "exit_code": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "exit_code"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "properties": {
+                  "signal": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "signal"
+                ]
+              },
+              {
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "orphaned",
+                      "unknown"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "properties": {
+                  "status": {
+                    "const": "error"
+                  },
+                  "detail": {
+                    "type": "string",
+                    "minLength": 1,
+                    "not": {
+                      "const": "unknown"
+                    }
+                  }
+                },
+                "required": [
+                  "status",
+                  "detail"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "payload_unknown": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "reason",
+        "raw_line"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "raw_line": {
+          "type": "string"
+        }
+      }
+    },
+    "payload_run_resolved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "reason"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "cancelled",
+            "cancelled-by-operator",
+            "tombstoned",
+            "superseded"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "payload_routing_decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "task_type",
+        "candidates",
+        "filtered_out",
+        "chosen",
+        "scores",
+        "basis",
+        "policy_version"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "context",
+            "plan",
+            "implement",
+            "check",
+            "review",
+            "repair",
+            "compact",
+            "embed",
+            "vision",
+            "grade",
+            "lint",
+            "orchestrate",
+            "image",
+            "video",
+            "audio"
+          ]
+        },
+        "task_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "candidates": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "filtered_out": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "candidate",
+              "reason"
+            ],
+            "properties": {
+              "candidate": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "chosen": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scores": {
+          "type": "object",
+          "description": "Score je Kandidat in Promille, ganzzahlig",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "measured",
+                "unmeasured_start_order"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: role fixed by the caller (pinned chain role, contract 0.19.0)"
+        },
+        "policy_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "enum": [
+            "initial",
+            "plan_retry",
+            "escalation",
+            "repeat",
+            "sidestep",
+            "resume"
+          ],
+          "description": "contract 0.21.0: occasion of a chain router decision; absent for single runs and older chains"
+        },
+        "after_failure": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step_run_id",
+            "class"
+          ],
+          "properties": {
+            "step_run_id": {
+              "$ref": "#/$defs/run_id"
+            },
+            "class": {
+              "$ref": "#/$defs/failure_class"
+            }
+          },
+          "description": "contract 0.21.0: the failed step run this decision follows; required for reason sidestep, allowed for repeat"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "sidestep"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "after_failure"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "after_failure"
+            ]
+          },
+          "then": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "enum": [
+                  "sidestep",
+                  "repeat"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "failure_class": {
+      "enum": [
+        "overloaded",
+        "rate_limited",
+        "quota_window",
+        "billing",
+        "auth",
+        "context_length",
+        "policy",
+        "invalid_request",
+        "other"
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "zugriff_art": {
+      "type": "string",
+      "enum": [
+        "none",
+        "read",
+        "write",
+        "execute"
+      ]
+    },
+    "payload_changes_applied": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "files_new",
+        "files_changed",
+        "files_deleted",
+        "bytes",
+        "conflicts_overridden"
+      ],
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "files_new": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files_changed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "files_deleted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "conflicts_overridden": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/datei_eintrag"
+          }
+        },
+        "partial": {
+          "type": "boolean",
+          "description": "contract 0.24.0: true when open changes remain in the working copy after a partial apply; absent or false for a complete apply"
+        }
+      }
+    },
+    "datei_eintrag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "kind",
+        "size"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "new",
+            "changed",
+            "deleted"
+          ]
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "payload_approval_requested": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "call_id",
+        "server",
+        "tool",
+        "input"
+      ],
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "pattern": "^apr_[0-9a-f]{16}$"
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {}
+      }
+    },
+    "payload_approval_decided": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "decision",
+        "decided_by"
+      ],
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "pattern": "^apr_[0-9a-f]{16}$"
+        },
+        "decision": {
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "decided_by": {
+          "enum": [
+            "terminal",
+            "cli",
+            "web",
+            "timeout",
+            "policy"
+          ]
+        }
+      }
+    },
+    "payload_changes_discarded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "session_id",
+        "files"
+      ],
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/datei_eintrag"
+          }
+        }
+      }
+    },
+    "payload_quota_observed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "kind",
+        "values",
+        "source",
+        "observed_at"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "balance",
+            "window"
+          ]
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "is_available": {
+              "type": "boolean"
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "servers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "kind",
+                  "base_url",
+                  "reachable"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "base_url": {
+                    "type": "string"
+                  },
+                  "reachable": {
+                    "type": "boolean"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "loaded": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "model_count": {
+                    "type": "integer"
+                  },
+                  "context": {
+                    "type": "integer"
+                  },
+                  "managed_state": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "currency": {
+              "type": "string",
+              "minLength": 1
+            },
+            "available_balance": {
+              "$ref": "#/$defs/unknown_or_uint"
+            },
+            "voucher_balance": {
+              "$ref": "#/$defs/unknown_or_uint"
+            },
+            "cash_balance": {
+              "$ref": "#/$defs/unknown_or_uint"
+            },
+            "balances": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "currency",
+                  "total_balance",
+                  "granted_balance",
+                  "topped_up_balance"
+                ],
+                "properties": {
+                  "currency": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "total_balance": {
+                    "$ref": "#/$defs/unknown_or_uint"
+                  },
+                  "granted_balance": {
+                    "$ref": "#/$defs/unknown_or_uint"
+                  },
+                  "topped_up_balance": {
+                    "$ref": "#/$defs/unknown_or_uint"
+                  }
+                }
+              }
+            },
+            "primary": {
+              "$ref": "#/$defs/quota_window"
+            },
+            "secondary": {
+              "$ref": "#/$defs/quota_window"
+            },
+            "windows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "window",
+                  "utilization",
+                  "resets_at",
+                  "observed_at"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "allowed",
+                      "allowed_warning",
+                      "rejected",
+                      "unknown"
+                    ]
+                  },
+                  "window": {
+                    "$ref": "#/$defs/unknown_or_string"
+                  },
+                  "utilization": {
+                    "$ref": "#/$defs/unknown_or_uint"
+                  },
+                  "resets_at": {
+                    "$ref": "#/$defs/unknown_or_uint"
+                  },
+                  "observed_at": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "status": {
+              "enum": [
+                "allowed",
+                "allowed_warning",
+                "rejected",
+                "unknown"
+              ]
+            },
+            "window": {
+              "$ref": "#/$defs/unknown_or_string"
+            },
+            "utilization": {
+              "$ref": "#/$defs/unknown_or_uint"
+            },
+            "resets_at": {
+              "$ref": "#/$defs/unknown_or_uint"
+            },
+            "plan_type": {
+              "type": "string"
+            },
+            "credits": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "has_credits": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "unlimited": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "balance": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "reached_type": {
+              "type": "string"
+            },
+            "limit_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "limit_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model": {
+              "type": "string"
+            },
+            "buckets": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id"
+                ],
+                "properties": {
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "primary": {
+                    "$ref": "#/$defs/quota_window"
+                  },
+                  "secondary": {
+                    "$ref": "#/$defs/quota_window"
+                  },
+                  "credits": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "has_credits": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "unlimited": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      },
+                      "balance": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  },
+                  "plan_type": {
+                    "type": "string"
+                  },
+                  "reached_type": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "ordinary_usage_allowed": {
+              "type": "boolean"
+            },
+            "reset_credits_available": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observed_at": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "quota_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "used_per_mille": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "window_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resets_at": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "workcopy_id": {
+      "type": "string",
+      "pattern": "^wc_[0-9a-f]{32}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "sha256_or_null": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "chain_role": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "model",
+        "effort"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "null: default model of the backend"
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null: default of the backend"
+        }
+      }
+    },
+    "chain_step": {
+      "enum": [
+        "plan",
+        "implement",
+        "check",
+        "review",
+        "repair"
+      ]
+    },
+    "chain_outcome": {
+      "enum": [
+        "ok",
+        "invalid_output",
+        "path_violation",
+        "check_failed",
+        "error",
+        "timeout",
+        "cancelled"
+      ]
+    },
+    "chain_router": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "router basis of a chain started with --route auto (contract 0.19.0)",
+      "required": [
+        "policy_source",
+        "policy_sha256",
+        "repo_files",
+        "repo_bytes",
+        "quota_source",
+        "quota_status",
+        "measured_chains",
+        "budget_equiv_micro_usd"
+      ],
+      "properties": {
+        "policy_source": {
+          "enum": [
+            "embedded",
+            "override"
+          ]
+        },
+        "policy_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "repo_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repo_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "quota_source": {
+          "enum": [
+            "snapshot",
+            "not_queried"
+          ]
+        },
+        "quota_status": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "ok",
+              "low",
+              "empty",
+              "exhausted",
+              "unknown"
+            ]
+          }
+        },
+        "measured_chains": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "budget_equiv_micro_usd": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "null: no budget on the API equivalent"
+        }
+      }
+    },
+    "payload_chain_started": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workcopy_id",
+        "check_set_sha256",
+        "base_tree_sha256",
+        "roles",
+        "class",
+        "budget_micro_usd",
+        "max_repairs"
+      ],
+      "properties": {
+        "workcopy_id": {
+          "$ref": "#/$defs/workcopy_id"
+        },
+        "check_set_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "base_tree_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "roles": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "plan",
+            "implement",
+            "review"
+          ],
+          "properties": {
+            "plan": {
+              "$ref": "#/$defs/chain_role"
+            },
+            "implement": {
+              "$ref": "#/$defs/chain_role"
+            },
+            "review": {
+              "$ref": "#/$defs/chain_role"
+            }
+          }
+        },
+        "class": {
+          "enum": [
+            "local",
+            "subscription",
+            "external"
+          ]
+        },
+        "budget_micro_usd": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "null: no budget set (defined absence)"
+        },
+        "max_repairs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "router": {
+          "$ref": "#/$defs/chain_router",
+          "description": "only with --route auto (contract 0.19.0)"
+        }
+      }
+    },
+    "payload_chain_step_started": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "attempt",
+        "step_run_id",
+        "grant_sha256"
+      ],
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/chain_step"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "step_run_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/run_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null for step check"
+        },
+        "grant_sha256": {
+          "$ref": "#/$defs/sha256_or_null"
+        },
+        "role_spec": {
+          "$ref": "#/$defs/chain_role",
+          "description": "actual role of the step run as bound by its grant; only with --route auto, never for step check (contract 0.19.0)"
+        }
+      }
+    },
+    "payload_chain_step_finished": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "attempt",
+        "step_run_id",
+        "grant_sha256",
+        "outcome",
+        "candidate_sha256"
+      ],
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/chain_step"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "step_run_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/run_id"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null for step check"
+        },
+        "grant_sha256": {
+          "$ref": "#/$defs/sha256_or_null"
+        },
+        "outcome": {
+          "$ref": "#/$defs/chain_outcome"
+        },
+        "candidate_sha256": {
+          "$ref": "#/$defs/sha256_or_null"
+        },
+        "ignored_removed": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "step check only: ignored entries the host removed from the working copy before checking (at most 100; absent if none)"
+        },
+        "role_spec": {
+          "$ref": "#/$defs/chain_role",
+          "description": "as in chain_step_started (contract 0.19.0)"
+        },
+        "failure_class": {
+          "$ref": "#/$defs/failure_class",
+          "description": "contract 0.21.0: failure class of the step run; absent without a classified failure"
+        }
+      }
+    },
+    "payload_chain_plan_accepted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plan_sha256",
+        "plan"
+      ],
+      "properties": {
+        "plan_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "plan": {
+          "type": "object",
+          "description": "validated plan_ticket document"
+        }
+      }
+    },
+    "payload_chain_plan_rejected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      }
+    },
+    "payload_check_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "argv_sha256",
+        "exit_code",
+        "signal",
+        "timed_out",
+        "output_sha256",
+        "truncated",
+        "duration_ms",
+        "candidate_sha256"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "argv_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "null when the command ended by signal or timeout (semantic check: exit_code and signal exclusive)"
+        },
+        "signal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timed_out": {
+          "type": "boolean"
+        },
+        "output_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "candidate_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "payload_review_recorded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "review"
+      ],
+      "properties": {
+        "review": {
+          "type": "object",
+          "description": "chain_review document (contract chain_review)"
+        }
+      }
+    },
+    "payload_chain_wait": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "attempt",
+        "backend",
+        "class",
+        "until"
+      ],
+      "description": "contract 0.22.0: the chain waits after a failure of the given class until the given time, then the same entry runs again",
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/chain_step"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "backend": {
+          "type": "string",
+          "minLength": 1
+        },
+        "class": {
+          "$ref": "#/$defs/failure_class"
+        },
+        "until": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+          "description": "end of the wait, RFC 3339, UTC, Z suffix"
+        }
+      }
+    },
+    "payload_chain_step_reset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "attempt",
+        "files"
+      ],
+      "description": "contract 0.22.0: the working copy of a failed first implementer was discarded before the next attempt",
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/chain_step"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "number of discarded files"
+        }
+      }
+    },
+    "payload_chain_ready": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "candidate_sha256",
+        "changed_paths",
+        "repairs"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "pass",
+            "pass_unchecked",
+            "changes_remaining"
+          ]
+        },
+        "candidate_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "changed_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "repairs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

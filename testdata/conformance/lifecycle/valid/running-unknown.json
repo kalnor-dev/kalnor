@@ -1,0 +1,9 @@
+{
+  "reason": "unclear execution",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "running",
+    "to": "unknown"
+  }
+}

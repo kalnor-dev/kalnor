@@ -1,0 +1,7 @@
+[Unit]
+Description=Show the Kalnor tray if its web service was already running at graphical login
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/systemctl --user --quiet is-active kalnor-web.service
+ExecStart=/usr/bin/systemctl --user --no-block start kalnor-tray.service

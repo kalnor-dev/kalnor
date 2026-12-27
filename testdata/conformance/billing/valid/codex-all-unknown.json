@@ -1,0 +1,16 @@
+{
+  "reason": "codex: nothing reported",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "request_id": "req-1",
+    "billing_mode": "unknown",
+    "cost_basis": "unknown",
+    "cost_reported_micro_usd": "unknown",
+    "cost_computed_micro_usd": "unknown",
+    "cost_billed_micro_usd": "unknown",
+    "cost_status": "unknown",
+    "price_table_version": "unknown",
+    "quota_window_id": null
+  }
+}

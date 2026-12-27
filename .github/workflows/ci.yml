@@ -1,0 +1,186 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  rust:
+    name: Rust fmt, clippy & tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install system build dependencies (PipeWire / bindgen)
+        run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-dev libclang-dev pkg-config
+      - name: Prepare bwrap sandbox environment
+        run: |
+          sudo install -d -m 0555 /var/empty
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+          sudo aa-teardown || for p in /etc/apparmor.d/*bwrap* /etc/apparmor.d/unprivileged_userns; do [ -f "$p" ] && sudo apparmor_parser -R "$p" || true; done
+      - name: Format check
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Clippy (no unwrap/expect/panic in production code)
+        run: cargo clippy --workspace --lib --bins -- -D warnings -D missing_docs -D clippy::missing_errors_doc -D clippy::too_many_lines -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
+      - name: Lint ratchet (missing_docs, missing_errors_doc, too_many_lines)
+        run: python3 scripts/lint_ratchet.py
+      - name: Unit tests (all crates)
+        run: cargo test --workspace --lib --bins
+      - name: Contracts & architecture
+        run: |
+          cargo fetch --locked
+          cargo test -p kalnor-protocol --test conformance
+          cargo test -p kalnor --test architektur --test lizenzen
+      - name: Crate integration tests without sandbox
+        run: |
+          cargo test -p kalnor-workcopy
+          cargo test -p kalnor-ledger
+          cargo test -p kalnor-mcp
+          cargo test -p kalnor-runner --test claude_mapper --test codex_mapper
+      - name: CLI and web integration tests without sandbox
+        run: >-
+          cargo test -p kalnor
+          --test schnittstellen --test standards --test suche
+          --test ergebnisse --test einstellungen
+          --test einstellungen_schreiben --test einstellungen_optimieren
+          --test kette_route --test kette_bericht --test harness_haertung
+          --test dots_repomap_route --test partial_apply_cli --test web_entscheidungen
+          --test effort
+
+  # Tests the 10 portable library crates and Windows isolation scope (Phase 0-3).
+  # Expanding to the `kalnor` binary crate is tracked in docs/plattform-paritaet.md Phase 4.
+  rust-windows:
+    name: Windows tests (portable core & AppContainer)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Clippy (10 portable library crates, no unwrap/expect/panic)
+        run: >-
+          cargo clippy
+          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
+          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
+          -p kalnor-provider --lib --
+          -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic
+      - name: Unit tests (library crates)
+        run: >-
+          cargo test
+          -p kalnor-security -p kalnor-protocol -p kalnor-sandbox
+          -p kalnor-workcopy -p kalnor-mcp -p kalnor-desktop
+          -p kalnor-ledger -p kalnor-lifecycle -p kalnor-runner
+          -p kalnor-provider --lib
+      - name: Sandbox, conformance, ledger & MCP tests
+        run: |
+          cargo test -p kalnor-sandbox
+          cargo test -p kalnor-protocol --test conformance
+          cargo test -p kalnor-ledger
+          cargo test -p kalnor-mcp
+      - name: Windows isolation & parity tests
+        run: |
+          cargo test -p kalnor-runner --test windows_scope
+
+  sandbox:
+    name: Sandbox & end-to-end tests (bwrap, cgroup v2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # Requires unprivileged user namespaces and a delegated cgroup v2 subtree.
+    # Blocking so web security tests (Host 421, CSRF, CSP) and bwrap isolation cannot regress.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Prepare bwrap sandbox environment
+        run: |
+          sudo install -d -m 0555 /var/empty
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_unconfined=0 || true
+          sudo aa-teardown || for p in /etc/apparmor.d/*bwrap* /etc/apparmor.d/unprivileged_userns; do [ -f "$p" ] && sudo apparmor_parser -R "$p" || true; done
+      - name: Sandbox, provider and web tests
+        env:
+          KALNOR_BWRAP_PFLICHT: "1"
+        run: |
+          systemd-run --user --scope -p Delegate=yes \
+            cargo test -p kalnor-sandbox --test bwrap
+          systemd-run --user --scope -p Delegate=yes \
+            cargo test -p kalnor --test anthropic_api --test provider_e2e --test chat_e2e --test web \
+            --test katalog --test zeitplan
+
+  security:
+    name: RustSec Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cargo Deny (advisories, licenses, bans, sources)
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+
+  desktop-shell:
+    name: Desktop Shell Audit & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: desktop-shell/package-lock.json
+      - name: Install & full audit (incl. Electron devDependencies)
+        working-directory: desktop-shell
+        run: |
+          npm ci
+          npm audit
+      - name: Unit tests (no Electron)
+        working-directory: desktop-shell
+        run: node --test appearance.test.js tray.test.js i18n.test.js
+      - name: Electron security & connection tests
+        working-directory: desktop-shell
+        run: |
+          npx install-electron
+          command -v xvfb-run >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo aa-teardown || true
+          timeout 120 xvfb-run -a env ELECTRON_BIN=./node_modules/electron/dist/electron node --test security.test.js verbindung.test.js
+      - name: Packaging script tests
+        run: node --test scripts/package.test.mjs

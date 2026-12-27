@@ -1,0 +1,9 @@
+{
+  "reason": "input given",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "waiting_input",
+    "to": "running"
+  }
+}

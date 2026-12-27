@@ -1,0 +1,23 @@
+{
+  "reason": "step start with the actual role (contract 0.19.0)",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "chain_step_started",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "repair",
+      "attempt": 1,
+      "step_run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "grant_sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+      "role_spec": {
+        "backend": "codex",
+        "model": "gpt-6-luna",
+        "effort": null
+      }
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

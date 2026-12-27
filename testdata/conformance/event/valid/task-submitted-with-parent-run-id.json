@@ -1,0 +1,16 @@
+{
+  "reason": "task_submitted may carry the predecessor run id",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "task_submitted",
+    "actor_id": "claude-runner",
+    "payload": {
+      "prompt": "Folgeauftrag",
+      "parent_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

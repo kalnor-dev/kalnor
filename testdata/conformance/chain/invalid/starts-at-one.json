@@ -1,0 +1,21 @@
+{
+  "document": [
+    {
+      "actor_id": "claude-runner",
+      "payload": {
+        "backend": "claude",
+        "cwd": "/work/repo",
+        "model": "claude-sonnet-5-5",
+        "session_id": "7f0c1c1e-2d0e-4a53-9b0e-3d1f0b8f2a11"
+      },
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "schema_version": 0,
+      "seq": 1,
+      "ts": "2026-11-08T10:00:00.000Z",
+      "type": "run_started"
+    }
+  ],
+  "expect_error": "seq",
+  "reason": "seq must start at 0"
+}

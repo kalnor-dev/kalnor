@@ -1,0 +1,19 @@
+{
+  "reason": "realistic codex-1-tool_call",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "tool_call",
+    "actor_id": "codex-runner",
+    "payload": {
+      "call_id": "item_0",
+      "name": "command_execution",
+      "input": {
+        "command": "ls"
+      }
+    },
+    "prev_hash": "b7d0e45112ad7046b895a6113499994fada6b8643c3d5b7fcd8865faeba87f77"
+  }
+}

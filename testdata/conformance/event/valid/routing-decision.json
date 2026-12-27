@@ -1,0 +1,33 @@
+{
+  "reason": "realistic routing-decision",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-08T10:00:01.000Z",
+    "type": "routing_decision",
+    "actor_id": "claude-runner",
+    "payload": {
+      "step": "implement",
+      "task_type": "code_change",
+      "candidates": [
+        "claude-sonnet",
+        "codex-gpt"
+      ],
+      "filtered_out": [
+        {
+          "candidate": "local-qwen",
+          "reason": "capability:tools"
+        }
+      ],
+      "chosen": "codex-gpt",
+      "scores": {
+        "claude-sonnet": 700,
+        "codex-gpt": 800
+      },
+      "basis": "measured",
+      "policy_version": "start-2026-11"
+    },
+    "prev_hash": "e7a0550eb54ccc46e17e319daf37a9b45932cf1560f5452bfb69f12a86af20b2"
+  }
+}

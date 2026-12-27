@@ -1,0 +1,94 @@
+diff --git a/src/inventar.ts b/src/inventar.ts
+index b532ac5..b2f5c05 100644
+--- a/src/inventar.ts
++++ b/src/inventar.ts
+@@ -1,4 +1,4 @@
+-import { readFile } from "node:fs";
++import { readFile } from "node:fs/promises";
+ 
+ export interface Posten {
+   kategorie: string;
+@@ -7,37 +7,36 @@ export interface Posten {
+ }
+ 
+ export type Summen = Record<string, number>;
+-type Rueckruf = (err: Error | null, summen?: Summen) => void;
+ 
+ /** Liest eine JSON-Datei mit Posten und summiert menge * preis je Kategorie. */
+-export function leseInventar(pfad: string, cb: Rueckruf): void {
+-  readFile(pfad, "utf8", (err, text) => {
+-    if (err) return cb(new Error(`Datei nicht lesbar: ${pfad}`));
+-    let daten: unknown;
+-    try {
+-      daten = JSON.parse(text);
+-    } catch {
+-      return cb(new Error(`Ungueltiges JSON: ${pfad}`));
+-    }
+-    if (!Array.isArray(daten)) return cb(new Error("Inventar muss ein Array sein"));
+-    const summen: Summen = {};
+-    for (const p of daten as Posten[]) {
+-      summen[p.kategorie] = (summen[p.kategorie] ?? 0) + p.menge * p.preis;
+-    }
+-    cb(null, summen);
+-  });
++export async function leseInventar(pfad: string): Promise<Summen> {
++  let text: string;
++  try {
++    text = await readFile(pfad, "utf8");
++  } catch {
++    throw new Error(`Datei nicht lesbar: ${pfad}`);
++  }
++  let daten: unknown;
++  try {
++    daten = JSON.parse(text);
++  } catch {
++    throw new Error(`Ungueltiges JSON: ${pfad}`);
++  }
++  if (!Array.isArray(daten)) throw new Error("Inventar muss ein Array sein");
++  const summen: Summen = {};
++  for (const p of daten as Posten[]) {
++    summen[p.kategorie] = (summen[p.kategorie] ?? 0) + p.menge * p.preis;
++  }
++  return summen;
+ }
+ 
+ /** Liest mehrere Dateien nacheinander und addiert die Summen. Stoppt beim ersten Fehler. */
+-export function fasseZusammen(pfade: string[], cb: Rueckruf): void {
++export async function fasseZusammen(pfade: string[]): Promise<Summen> {
+   const gesamt: Summen = {};
+-  const weiter = (i: number): void => {
+-    if (i >= pfade.length) return cb(null, gesamt);
+-    leseInventar(pfade[i], (err, s) => {
+-      if (err) return cb(err);
+-      for (const [k, v] of Object.entries(s!)) gesamt[k] = (gesamt[k] ?? 0) + v;
+-      weiter(i + 1);
+-    });
+-  };
+-  weiter(0);
++  for (const pfad of pfade) {
++    for (const [k, v] of Object.entries(await leseInventar(pfad))) {
++      gesamt[k] = (gesamt[k] ?? 0) + v;
++    }
++  }
++  return gesamt;
+ }
+diff --git a/test/inventar.test.ts b/test/inventar.test.ts
+index e2ad22d..7fc8da5 100644
+--- a/test/inventar.test.ts
++++ b/test/inventar.test.ts
+@@ -5,13 +5,9 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { leseInventar } from "../src/inventar.ts";
+ 
+-test("summiert", (t, done) => {
++test("summiert", async () => {
+   const d = mkdtempSync(join(tmpdir(), "inv-"));
+   const p = join(d, "a.json");
+   writeFileSync(p, JSON.stringify([{ kategorie: "x", menge: 2, preis: 3 }]));
+-  leseInventar(p, (err, s) => {
+-    assert.equal(err, null);
+-    assert.deepEqual(s, { x: 6 });
+-    done();
+-  });
++  assert.deepEqual(await leseInventar(p), { x: 6 });
+ });

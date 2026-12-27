@@ -1,0 +1,13 @@
+{
+  "reason": "expected_revision + 1 would overflow",
+  "expect_error": "expected_revision",
+  "document": {
+    "schema_version": 0,
+    "entity": "policy",
+    "entity_id": "p1",
+    "expected_revision": 9223372036854775807,
+    "new_revision": 9223372036854775807,
+    "previous_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "new_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

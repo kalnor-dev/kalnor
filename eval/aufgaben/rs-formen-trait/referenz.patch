@@ -1,0 +1,120 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 99ae214..a2d81c0 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,42 +1,67 @@
+-pub enum Form {
+-    Kreis { r: f64 },
+-    Rechteck { b: f64, h: f64 },
+-    Dreieck { a: f64, b: f64, c: f64 },
++use std::f64::consts::PI;
++
++pub trait Form {
++    fn flaeche(&self) -> f64;
++    fn umfang(&self) -> f64;
++    fn name(&self) -> &'static str;
++}
++
++pub struct Kreis {
++    pub r: f64,
++}
++
++pub struct Rechteck {
++    pub b: f64,
++    pub h: f64,
++}
++
++pub struct Dreieck {
++    pub a: f64,
++    pub b: f64,
++    pub c: f64,
+ }
+ 
+-impl Form {
+-    pub fn flaeche(&self) -> f64 {
+-        match self {
+-            Form::Kreis { r } => std::f64::consts::PI * r * r,
+-            Form::Rechteck { b, h } => b * h,
+-            Form::Dreieck { a, b, c } => {
+-                let s = (a + b + c) / 2.0;
+-                (s * (s - a) * (s - b) * (s - c)).sqrt()
+-            }
+-        }
++impl Form for Kreis {
++    fn flaeche(&self) -> f64 {
++        PI * self.r * self.r
++    }
++    fn umfang(&self) -> f64 {
++        2.0 * PI * self.r
+     }
++    fn name(&self) -> &'static str {
++        "Kreis"
++    }
++}
+ 
+-    pub fn umfang(&self) -> f64 {
+-        match self {
+-            Form::Kreis { r } => 2.0 * std::f64::consts::PI * r,
+-            Form::Rechteck { b, h } => 2.0 * (b + h),
+-            Form::Dreieck { a, b, c } => a + b + c,
+-        }
++impl Form for Rechteck {
++    fn flaeche(&self) -> f64 {
++        self.b * self.h
++    }
++    fn umfang(&self) -> f64 {
++        2.0 * (self.b + self.h)
++    }
++    fn name(&self) -> &'static str {
++        "Rechteck"
+     }
++}
+ 
+-    pub fn name(&self) -> &'static str {
+-        match self {
+-            Form::Kreis { .. } => "Kreis",
+-            Form::Rechteck { .. } => "Rechteck",
+-            Form::Dreieck { .. } => "Dreieck",
+-        }
++impl Form for Dreieck {
++    fn flaeche(&self) -> f64 {
++        let s = (self.a + self.b + self.c) / 2.0;
++        (s * (s - self.a) * (s - self.b) * (s - self.c)).sqrt()
++    }
++    fn umfang(&self) -> f64 {
++        self.a + self.b + self.c
++    }
++    fn name(&self) -> &'static str {
++        "Dreieck"
+     }
+ }
+ 
+-pub fn beschreibe(f: &Form) -> String {
++pub fn beschreibe(f: &dyn Form) -> String {
+     format!("{}: Flaeche {:.2}, Umfang {:.2}", f.name(), f.flaeche(), f.umfang())
+ }
+ 
+-pub fn gesamtflaeche(formen: &[Form]) -> f64 {
++pub fn gesamtflaeche(formen: &[Box<dyn Form>]) -> f64 {
+     formen.iter().map(|f| f.flaeche()).sum()
+ }
+diff --git a/tests/formen.rs b/tests/formen.rs
+index 83a9081..aada01a 100644
+--- a/tests/formen.rs
++++ b/tests/formen.rs
+@@ -1,12 +1,12 @@
+-use formen::{beschreibe, gesamtflaeche, Form};
++use formen::{beschreibe, gesamtflaeche, Form, Kreis, Rechteck};
+ 
+ #[test]
+ fn kreis() {
+-    assert_eq!(beschreibe(&Form::Kreis { r: 1.0 }), "Kreis: Flaeche 3.14, Umfang 6.28");
++    assert_eq!(beschreibe(&Kreis { r: 1.0 }), "Kreis: Flaeche 3.14, Umfang 6.28");
+ }
+ 
+ #[test]
+ fn summe() {
+-    let v = vec![Form::Rechteck { b: 2.0, h: 3.0 }, Form::Rechteck { b: 1.0, h: 1.0 }];
++    let v: Vec<Box<dyn Form>> = vec![Box::new(Rechteck { b: 2.0, h: 3.0 }), Box::new(Rechteck { b: 1.0, h: 1.0 })];
+     assert_eq!(gesamtflaeche(&v), 7.0);
+ }

@@ -1,0 +1,434 @@
+{
+  "deepseek": {
+    "exit": 0,
+    "requests": [
+      {
+        "body": {
+          "max_tokens": null,
+          "messages": [
+            {
+              "content": "You are a coding agent. Use only the tools read_file, list_directory, find_files, repo_map, search, and update_plan. All paths are relative to the working directory. Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true). For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. Report gaps or uncertainties honestly. Respond concisely.\n\nEntwicklungsstandards:\n- Clean Code (KISS/YAGNI): small, focused functions; no duplication; fix root causes instead of workarounds.\n- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): description`, <=100 chars, no trailing period).\n- Versioning: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, breaking change -> MAJOR); keep version files consistent.\n- Changelog: keep user-facing changes under `## [Version]` / `Unreleased` following Keep a Changelog (when `CHANGELOG.md` exists).\n- Git workflow: never leave unfinished work on `main`; work on a task branch (`feat|fix|docs|refactor|test|chore/<name>`) and merge only after green tests.\n- Security: validate inputs at trust boundaries; no secrets in code or logs; no custom cryptographic primitives.\n- Tests: always test error, boundary, and abuse cases with isolated synthetic data — not just the happy path.",
+              "role": "system"
+            },
+            {
+              "content": "Arbeitsverzeichnis: ORDNER/cwd\n\nAntworte knapp.",
+              "role": "user"
+            }
+          ],
+          "model": "deepseek-flash",
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "tool_choice": "auto",
+          "tools": [
+            {
+              "function": {
+                "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
+                "name": "read_file",
+                "parameters": {
+                  "properties": {
+                    "limit": {
+                      "description": "Maximum number of lines to read (default 250, max 2000)",
+                      "type": "integer"
+                    },
+                    "line_numbers": {
+                      "description": "Prefix lines with line numbers (helpful before replace_file); default false",
+                      "type": "boolean"
+                    },
+                    "offset": {
+                      "description": "Number of lines to skip from the start (default 0)",
+                      "type": "integer"
+                    },
+                    "path": {
+                      "description": "Path relative to the working directory",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Lists a directory relative to the working directory.",
+                "name": "list_directory",
+                "parameters": {
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
+                "name": "find_files",
+                "parameters": {
+                  "properties": {
+                    "path": {
+                      "description": "Start directory relative to the working directory (e.g. '.')",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Generates a deterministic structure and symbol map (file tree + top-level signatures for Rust, TypeScript/JS, Python, C#, Go), ignores .git/target/node_modules/protected directories, and caps at max_chars (default 12288).",
+                "name": "repo_map",
+                "parameters": {
+                  "properties": {
+                    "max_chars": {
+                      "description": "Character budget (default 12288, range 512..65536)",
+                      "type": "integer"
+                    },
+                    "max_depth": {
+                      "description": "Maximum directory depth (default 12, range 1..32)",
+                      "type": "integer"
+                    },
+                    "path": {
+                      "description": "Start directory relative to the working directory (default '.')",
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Searches text files under a path relative to the working directory (ignores .git, target, node_modules, etc.).",
+                "name": "search",
+                "parameters": {
+                  "properties": {
+                    "case_insensitive": {
+                      "description": "Case-insensitive search (default false)",
+                      "type": "boolean"
+                    },
+                    "file_glob": {
+                      "description": "Optional file filter (e.g. '*.rs' or 'src/**/*.ts')",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Start path relative to the working directory",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Substring or regular expression to search for (with regex=true)",
+                      "type": "string"
+                    },
+                    "regex": {
+                      "description": "Treat pattern as a regular expression (default false)",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "pattern",
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Maintains a short structured plan for multi-step tasks (preserved across long runs and context compaction).",
+                "name": "update_plan",
+                "parameters": {
+                  "properties": {
+                    "notes": {
+                      "description": "Optional brief notes on decisions or blockers",
+                      "type": "string"
+                    },
+                    "steps": {
+                      "description": "Ordered plan steps (max 16)",
+                      "items": {
+                        "properties": {
+                          "status": {
+                            "enum": [
+                              "pending",
+                              "in_progress",
+                              "done",
+                              "blocked"
+                            ],
+                            "type": "string"
+                          },
+                          "title": {
+                            "description": "Short step title (max 120 characters)",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "steps"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            }
+          ]
+        },
+        "headers": {
+          "accept": "*/*",
+          "accept-encoding": "gzip",
+          "authorization": "<weggelassen>",
+          "content-type": "application/json"
+        },
+        "methode": "POST",
+        "path": "/chat/completions"
+      }
+    ],
+    "stderr": "run: RUN\nrun: RUN\nstatus: succeeded\n",
+    "stdout": "fertig\n"
+  },
+  "kimi": {
+    "exit": 0,
+    "requests": [
+      {
+        "body": {
+          "max_completion_tokens": null,
+          "messages": [
+            {
+              "content": "You are a coding agent. Use only the tools read_file, list_directory, find_files, repo_map, search, and update_plan. All paths are relative to the working directory. Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true). For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. Report gaps or uncertainties honestly. Respond concisely.\n\nEntwicklungsstandards:\n- Clean Code (KISS/YAGNI): small, focused functions; no duplication; fix root causes instead of workarounds.\n- Commits: Conventional Commits (`feat|fix|refactor|docs|test|chore(scope): description`, <=100 chars, no trailing period).\n- Versioning: SemVer (`MAJOR.MINOR.PATCH`: `fix` -> PATCH, `feat` -> MINOR, breaking change -> MAJOR); keep version files consistent.\n- Changelog: keep user-facing changes under `## [Version]` / `Unreleased` following Keep a Changelog (when `CHANGELOG.md` exists).\n- Git workflow: never leave unfinished work on `main`; work on a task branch (`feat|fix|docs|refactor|test|chore/<name>`) and merge only after green tests.\n- Security: validate inputs at trust boundaries; no secrets in code or logs; no custom cryptographic primitives.\n- Tests: always test error, boundary, and abuse cases with isolated synthetic data — not just the happy path.",
+              "role": "system"
+            },
+            {
+              "content": "Arbeitsverzeichnis: ORDNER/cwd\n\nAntworte knapp.",
+              "role": "user"
+            }
+          ],
+          "model": "kimi-k3.1-pro",
+          "stream": true,
+          "stream_options": {
+            "include_usage": true
+          },
+          "tool_choice": "auto",
+          "tools": [
+            {
+              "function": {
+                "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
+                "name": "read_file",
+                "parameters": {
+                  "properties": {
+                    "limit": {
+                      "description": "Maximum number of lines to read (default 250, max 2000)",
+                      "type": "integer"
+                    },
+                    "line_numbers": {
+                      "description": "Prefix lines with line numbers (helpful before replace_file); default false",
+                      "type": "boolean"
+                    },
+                    "offset": {
+                      "description": "Number of lines to skip from the start (default 0)",
+                      "type": "integer"
+                    },
+                    "path": {
+                      "description": "Path relative to the working directory",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Lists a directory relative to the working directory.",
+                "name": "list_directory",
+                "parameters": {
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
+                "name": "find_files",
+                "parameters": {
+                  "properties": {
+                    "path": {
+                      "description": "Start directory relative to the working directory (e.g. '.')",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Generates a deterministic structure and symbol map (file tree + top-level signatures for Rust, TypeScript/JS, Python, C#, Go), ignores .git/target/node_modules/protected directories, and caps at max_chars (default 12288).",
+                "name": "repo_map",
+                "parameters": {
+                  "properties": {
+                    "max_chars": {
+                      "description": "Character budget (default 12288, range 512..65536)",
+                      "type": "integer"
+                    },
+                    "max_depth": {
+                      "description": "Maximum directory depth (default 12, range 1..32)",
+                      "type": "integer"
+                    },
+                    "path": {
+                      "description": "Start directory relative to the working directory (default '.')",
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Searches text files under a path relative to the working directory (ignores .git, target, node_modules, etc.).",
+                "name": "search",
+                "parameters": {
+                  "properties": {
+                    "case_insensitive": {
+                      "description": "Case-insensitive search (default false)",
+                      "type": "boolean"
+                    },
+                    "file_glob": {
+                      "description": "Optional file filter (e.g. '*.rs' or 'src/**/*.ts')",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Start path relative to the working directory",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "Substring or regular expression to search for (with regex=true)",
+                      "type": "string"
+                    },
+                    "regex": {
+                      "description": "Treat pattern as a regular expression (default false)",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "pattern",
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            },
+            {
+              "function": {
+                "description": "Maintains a short structured plan for multi-step tasks (preserved across long runs and context compaction).",
+                "name": "update_plan",
+                "parameters": {
+                  "properties": {
+                    "notes": {
+                      "description": "Optional brief notes on decisions or blockers",
+                      "type": "string"
+                    },
+                    "steps": {
+                      "description": "Ordered plan steps (max 16)",
+                      "items": {
+                        "properties": {
+                          "status": {
+                            "enum": [
+                              "pending",
+                              "in_progress",
+                              "done",
+                              "blocked"
+                            ],
+                            "type": "string"
+                          },
+                          "title": {
+                            "description": "Short step title (max 120 characters)",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "steps"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "function"
+            }
+          ]
+        },
+        "headers": {
+          "accept": "*/*",
+          "accept-encoding": "gzip",
+          "authorization": "<weggelassen>",
+          "content-type": "application/json"
+        },
+        "methode": "POST",
+        "path": "/chat/completions"
+      }
+    ],
+    "stderr": "run: RUN\nrun: RUN\nstatus: succeeded\n",
+    "stdout": "fertig\n"
+  }
+}

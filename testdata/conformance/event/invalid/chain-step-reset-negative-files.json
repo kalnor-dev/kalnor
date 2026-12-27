@@ -1,0 +1,18 @@
+{
+  "reason": "chain step reset negative files",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "seq": 1,
+    "ts": "2026-11-14T10:00:00.000Z",
+    "type": "chain_step_reset",
+    "actor_id": "chain-supervisor",
+    "payload": {
+      "step": "implement",
+      "attempt": 1,
+      "files": -1
+    },
+    "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "expect_error": "files"
+}

@@ -1,0 +1,13 @@
+[Unit]
+Description=Kalnor desktop status icon
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=|WAYLAND_DISPLAY
+ConditionEnvironment=|DISPLAY
+
+[Service]
+Type=exec
+ExecCondition=/usr/bin/systemctl --user --quiet is-active graphical-session.target
+Environment=KALNOR_BIN=/usr/bin/kalnor
+ExecStart=/usr/lib/electron44/electron /usr/share/kalnor/desktop-shell --tray
+Slice=app.slice

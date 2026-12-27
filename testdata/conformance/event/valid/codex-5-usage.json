@@ -1,0 +1,30 @@
+{
+  "reason": "realistic codex-5-usage",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "seq": 5,
+    "ts": "2026-11-08T10:00:05.000Z",
+    "type": "usage",
+    "actor_id": "codex-runner",
+    "payload": {
+      "input_tokens": 3000,
+      "output_tokens": 210,
+      "cache_read_tokens": 9000,
+      "cache_write_tokens": "unknown",
+      "reasoning_tokens": 120,
+      "cost_micro_usd": "unknown",
+      "models": [
+        "unknown"
+      ],
+      "provider": "openai",
+      "provider_request_id": "unknown",
+      "raw": {
+        "input_tokens": 3000,
+        "output_tokens": 210,
+        "reasoning_tokens": 120
+      }
+    },
+    "prev_hash": "3294afbe0403d59c4be7d13a33cb8d120d2c85b975a1ef2b1d56397ffa4e14ae"
+  }
+}

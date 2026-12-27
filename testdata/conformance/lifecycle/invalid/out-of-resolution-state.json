@@ -1,0 +1,10 @@
+{
+  "reason": "tombstoned is terminal",
+  "expect_error": "semantic rule violated",
+  "document": {
+    "schema_version": 0,
+    "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "from": "tombstoned",
+    "to": "unknown"
+  }
+}

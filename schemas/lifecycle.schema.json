@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kalnor:schema:lifecycle:v0",
+  "$comment": "contract version 0.1.0; schema_version in documents = MAJOR (docs/vertraege.md)",
+  "title": "lifecycle",
+  "description": "Run lifecycle transition record. Allowed transitions: schemas/lifecycle.json (checked by vertraege.ts). from/to are the plan 4.1 states; terminal states have no outgoing transitions. Success is succeeded, never \"done\".",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 0
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "from": {
+      "enum": [
+        "queued",
+        "starting",
+        "running",
+        "waiting_input",
+        "waiting_plan_approval",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "unknown",
+        "cancelled-by-operator",
+        "tombstoned",
+        "superseded"
+      ]
+    },
+    "to": {
+      "enum": [
+        "queued",
+        "starting",
+        "running",
+        "waiting_input",
+        "waiting_plan_approval",
+        "succeeded",
+        "failed",
+        "cancelled",
+        "unknown",
+        "cancelled-by-operator",
+        "tombstoned",
+        "superseded"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "from",
+    "to"
+  ]
+}
