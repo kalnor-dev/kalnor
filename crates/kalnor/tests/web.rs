@@ -23148,5 +23148,39 @@ fn verwaister_lauf_laesst_sich_aufloesen_und_gespraech_fortsetzen() {
     assert!(args.lines().any(|z| z == "--prompt-stdin"), "{args}");
     assert!(!args.lines().any(|z| z == "--resume"), "{args}");
 
+    // UI aktualisiert den Laufzustand direkt ohne Reload und verhindert Klick-Ueberlagerung.
+    let app_js = include_str!("../src/web/app.js");
+    let fn_start = app_js
+        .find("async function folgeAufloesen()")
+        .expect("folgeAufloesen");
+    let fn_slice = &app_js[fn_start..(fn_start + 1200).min(app_js.len())];
+    assert!(
+        fn_slice.contains("r.fertig = false"),
+        "folgeAufloesen muss r.fertig zuruecksetzen"
+    );
+    assert!(
+        fn_slice.contains("baueAnsicht();"),
+        "folgeAufloesen muss baueAnsicht() direkt aufrufen"
+    );
+    let views_css = include_str!("../src/web/css/views.css");
+    let grund_start = views_css
+        .find(".folge-grundzeile {")
+        .expect(".folge-grundzeile");
+    let grund_end = views_css[grund_start..].find('}').expect("ende");
+    let grund_block = &views_css[grund_start..grund_start + grund_end];
+    assert!(
+        grund_block.contains("z-index: 5;"),
+        ".folge-grundzeile muss ueber .saison-steuerung liegen: {grund_block}"
+    );
+    let t_start = views_css
+        .find(".t-leiste .feld-info {")
+        .expect(".t-leiste .feld-info");
+    let t_end = views_css[t_start..].find('}').expect("ende");
+    let t_block = &views_css[t_start..t_start + t_end];
+    assert!(
+        t_block.contains("white-space: nowrap;"),
+        ".t-leiste .feld-info darf nicht mitten im Wort umbrechen: {t_block}"
+    );
+
     server.stoppen();
 }
