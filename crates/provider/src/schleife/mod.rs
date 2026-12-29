@@ -874,6 +874,9 @@ where
 }
 
 fn berechne_ziel_ausgaben(spez: &ProviderLaufSpez) -> Vec<String> {
+    if !spez.profil.kompakt_werkzeuge {
+        return Vec::new();
+    }
     let kandidaten = erwartete_ausgabedateien(&spez.prompt);
     snapshot_neue_ausgaben(&kandidaten, &spez.arbeitsverzeichnis, spez.zugriff)
 }
@@ -1474,7 +1477,12 @@ fn pruefe_ausgabe_vertrag<W: WerkzeugAusfuehrer + ?Sized>(
     abbruch: &Abbruch,
     frist_ende: Option<Instant>,
 ) -> Result<(Option<String>, Option<bool>), ProviderFehler> {
-    if abgeschnitten || hat_markup_fehler || !spez.zugriff.schreibt() || ziel_ausgaben.is_empty() {
+    if !spez.profil.kompakt_werkzeuge
+        || abgeschnitten
+        || hat_markup_fehler
+        || !spez.zugriff.schreibt()
+        || ziel_ausgaben.is_empty()
+    {
         return Ok((None, None));
     }
     let frist = Duration::from_secs(5).min(restzeit(abbruch, frist_ende)?);
