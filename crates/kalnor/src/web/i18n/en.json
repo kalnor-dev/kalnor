@@ -2379,5 +2379,13 @@
   "escalation.select_aria": "Target Frontier backend",
   "escalation.button": "Escalate to Frontier",
   "escalation.handoff_prompt": "Continue and complete the previous task on this working copy. Review the local model's attempt and any existing changes, fix issues or missing requested outputs, and verify the result.",
-  "escalation.failed": "Escalation failed."
+  "escalation.failed": "Escalation failed.",
+  "run.resolve_continue": "Close orphaned turn & continue",
+  "run.orphaned_hint": "The last prompt was interrupted unexpectedly (orphaned). Close it to continue this conversation.",
+  "run.resolved_toast": "Orphaned turn closed. You can continue the conversation.",
+  "run.resolve_failed": "Could not close orphaned turn: ",
+  "run.state_unknown": "Unknown (orphaned)",
+  "run.state_resolved_canceled": "Canceled",
+  "run.state_resolved_closed": "Closed",
+  "run.state_resolved_superseded": "Superseded"
 }

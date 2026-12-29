@@ -22930,3 +22930,223 @@ const taste = (props) => {{
         String::from_utf8_lossy(&aus.stderr)
     );
 }
+
+#[test]
+fn verwaister_lauf_laesst_sich_aufloesen_und_gespraech_fortsetzen() {
+    let (_verzeichnis, daten, cwd, home) = neues_umfeld();
+    let turn1 = RunId::parse("run_11111111111111111111111111111111").expect("turn1");
+    let turn2 = RunId::parse("run_22222222222222222222222222222222").expect("turn2");
+    let args_log = home.join("followup-args.txt");
+    let recorder = home.join("record-start.sh");
+    fs::write(
+        &recorder,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\necho 'run: run_33333333333333333333333333333333' >&2\ncat > /dev/null\n",
+            args_log.display()
+        ),
+    )
+    .expect("recorder");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mut perms = fs::metadata(&recorder).expect("meta").permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&recorder, perms).expect("chmod");
+    }
+    {
+        let speicher = ledger_direkt(&daten);
+        speicher.anlegen(&turn1).expect("anlegen turn1");
+        speicher
+            .anhaengen(
+                &turn1,
+                &NeuesEreignis {
+                    schema_version: 0,
+                    ts: "2026-12-27T01:00:00.000Z".to_owned(),
+                    actor_id: "web".to_owned(),
+                    payload: Payload::TaskSubmitted(
+                        kalnor_protocol::ereignis::AuftragEingereicht {
+                            prompt: "Erste Frage".to_owned(),
+                            parent_run_id: None,
+                            access: None,
+                        },
+                    ),
+                },
+            )
+            .expect("task turn1");
+        speicher
+            .anhaengen(
+                &turn1,
+                &NeuesEreignis {
+                    schema_version: 0,
+                    ts: "2026-12-27T01:00:01.000Z".to_owned(),
+                    actor_id: "runner".to_owned(),
+                    payload: Payload::RunStarted(LaufGestartet {
+                        server: None,
+                        server_kind: None,
+                        mcp: None,
+                        mcp_write: None,
+                        allow_risk: None,
+                        skills: None,
+                        reasoning: None,
+                        backend: "claude".to_owned(),
+                        session_id: Wert::Bekannt("sess-1".to_owned()),
+                        model: Wert::Bekannt("claude-haiku-5-5".to_owned()),
+                        cwd: Wert::Bekannt(cwd.to_string_lossy().into_owned()),
+                        workcopy_id: None,
+                        effort: None,
+                    }),
+                },
+            )
+            .expect("start turn1");
+        speicher
+            .anhaengen(
+                &turn1,
+                &NeuesEreignis {
+                    schema_version: 0,
+                    ts: "2026-12-27T01:00:02.000Z".to_owned(),
+                    actor_id: "runner".to_owned(),
+                    payload: Payload::AssistantText(kalnor_protocol::ereignis::AssistentText {
+                        text: "Erste Antwort".to_owned(),
+                        partial: Some(false),
+                    }),
+                },
+            )
+            .expect("text turn1");
+        lauf_in_zustand(&speicher, &turn1, "succeeded");
+
+        speicher.anlegen(&turn2).expect("anlegen turn2");
+        speicher
+            .anhaengen(
+                &turn2,
+                &NeuesEreignis {
+                    schema_version: 0,
+                    ts: "2026-12-27T01:20:00.000Z".to_owned(),
+                    actor_id: "web".to_owned(),
+                    payload: Payload::TaskSubmitted(
+                        kalnor_protocol::ereignis::AuftragEingereicht {
+                            prompt: "Zweite Frage".to_owned(),
+                            parent_run_id: Some(turn1.as_str().to_owned()),
+                            access: None,
+                        },
+                    ),
+                },
+            )
+            .expect("task turn2");
+        speicher
+            .anhaengen(
+                &turn2,
+                &NeuesEreignis {
+                    schema_version: 0,
+                    ts: "2026-12-27T01:20:01.000Z".to_owned(),
+                    actor_id: "runner".to_owned(),
+                    payload: Payload::RunStarted(LaufGestartet {
+                        server: None,
+                        server_kind: None,
+                        mcp: None,
+                        mcp_write: None,
+                        allow_risk: None,
+                        skills: None,
+                        reasoning: None,
+                        backend: "claude".to_owned(),
+                        session_id: Wert::Bekannt("sess-2-broken".to_owned()),
+                        model: Wert::Bekannt("claude-haiku-5-5".to_owned()),
+                        cwd: Wert::Bekannt(cwd.to_string_lossy().into_owned()),
+                        workcopy_id: None,
+                        effort: None,
+                    }),
+                },
+            )
+            .expect("start turn2");
+        speicher
+            .anhaengen(
+                &turn2,
+                &NeuesEreignis {
+                    schema_version: 0,
+                    ts: "2026-12-29T21:21:48.000Z".to_owned(),
+                    actor_id: "recover".to_owned(),
+                    payload: Payload::RunFinished(kalnor_protocol::ereignis::LaufBeendet {
+                        status: kalnor_protocol::ereignis::LaufEndStatus::Orphaned,
+                        exit_code: None,
+                        signal: None,
+                        detail: Wert::Unbekannt,
+                        failure: None,
+                        reported_cost_micro_usd: None,
+                    }),
+                },
+            )
+            .expect("orphaned turn2");
+        lauf_in_zustand(&speicher, &turn2, "unknown");
+        // In Produktion gibt `recover` die Lease frei, sobald der Lauf auf `unknown` steht.
+        let lease_info = speicher.zustand(&turn2).expect("zustand turn2");
+        speicher
+            .lease_abgeben(&turn2, "web-test", lease_info.epoche)
+            .expect("lease abgeben");
+    }
+
+    let mut server = server_starten(
+        &daten,
+        &home,
+        &[(
+            "KALNOR_WEB_TEST_START_BIN",
+            recorder.to_str().expect("Pfad"),
+        )],
+    );
+    let cookie = anmelden(&server);
+
+    let vor = json_antwort(get_cookie(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}", turn2.as_str()),
+    ));
+    assert_eq!(vor["state"], "unknown");
+    assert_eq!(vor["resumable"], false);
+
+    // Ungueltiger Zielzustand -> 400
+    let (st_bad, _) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}/resolve", turn2.as_str()),
+        serde_json::json!({"state": "succeeded", "reason": "nope"}),
+    );
+    assert_eq!(st_bad, 400);
+
+    // Gueltige Aufloesung -> 200
+    let (st_ok, resolved) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}/resolve", turn2.as_str()),
+        serde_json::json!({"state": "cancelled-by-operator", "reason": "test resolve"}),
+    );
+    assert_eq!(st_ok, 200);
+    assert_eq!(resolved["state"], "cancelled-by-operator");
+
+    // Zweites Aufloesen -> 409
+    let (st_dup, _) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}/resolve", turn2.as_str()),
+        serde_json::json!({"state": "tombstoned", "reason": "again"}),
+    );
+    assert_eq!(st_dup, 409);
+
+    let nach = json_antwort(get_cookie(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}", turn2.as_str()),
+    ));
+    assert_eq!(nach["state"], "cancelled-by-operator");
+    assert_eq!(nach["resumable"], true);
+
+    // Fortsetzung nach Aufloesung nutzt Kontext-Bruecke (--prompt-stdin, kein --resume).
+    let (st_fu, fu) = post_status(
+        &server,
+        &cookie,
+        &format!("/api/runs/{}/follow-up", turn2.as_str()),
+        serde_json::json!({"prompt": "Und wie geht es weiter?"}),
+    );
+    assert_eq!(st_fu, 202, "{fu}");
+    let args = fs::read_to_string(&args_log).expect("args_log");
+    assert!(args.lines().any(|z| z == "--prompt-stdin"), "{args}");
+    assert!(!args.lines().any(|z| z == "--resume"), "{args}");
+
+    server.stoppen();
+}

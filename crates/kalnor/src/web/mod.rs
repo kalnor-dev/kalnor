@@ -2199,6 +2199,7 @@ fn router_run_core() -> Router<AppState> {
             post(warteschlange_eintrag_sofort),
         )
         .route("/api/runs/{id}/cancel", post(abbrechen))
+        .route("/api/runs/{id}/resolve", post(aufloesen))
 }
 
 fn router_run_artifacts() -> Router<AppState> {
