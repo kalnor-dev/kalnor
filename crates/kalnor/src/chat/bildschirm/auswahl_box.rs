@@ -50,7 +50,8 @@ fn stil(text: &str, farbe: bool, code: &str) -> String {
 }
 
 impl AuswahlBox {
-    /// Rendert die Box als gerahmte Zeilen passend zu `max_breite` und `max_hoehe`.
+    /// Rendert die Box über die volle verfügbare Breite mit kompakter Label-Spalte
+    /// und linksbündig anschließender Beschreibung (wie ein moderner Command-Picker).
     pub(super) fn render(
         &self,
         max_breite: usize,
@@ -68,7 +69,7 @@ impl AuswahlBox {
         if listen_hoehe == 0 {
             return Vec::new();
         }
-        let innen = max_breite.saturating_sub(4).min(96);
+        let innen = max_breite.saturating_sub(4);
         let rahmen = "2";
         let akzent_code = format!("1;38;5;{akzent}");
         let gesamt = self.eintraege.len();
@@ -77,6 +78,16 @@ impl AuswahlBox {
         if start + listen_hoehe > gesamt {
             start = gesamt.saturating_sub(listen_hoehe);
         }
+
+        let sichtbar = &self.eintraege[start..start + listen_hoehe];
+        let hat_aktiv = self.eintraege.iter().any(|e| e.aktiv);
+        let max_lbl = sichtbar
+            .iter()
+            .map(|e| UnicodeWidthStr::width(terminal_sicher_zeile(&e.label).as_ref()))
+            .max()
+            .unwrap_or(8);
+        let lbl_ober = (innen / 3).max(16).min(innen.saturating_sub(8));
+        let label_col = max_lbl.clamp(8.min(lbl_ober), lbl_ober.max(1));
 
         let titel_sicher = terminal_sicher_zeile(&self.titel);
         let titel_text = format!(" {titel_sicher} ({}/{gesamt}) ", gewaehlt + 1);
@@ -92,13 +103,7 @@ impl AuswahlBox {
             stil(&format!("{}╮", "─".repeat(striche)), farbe, rahmen),
         ));
 
-        for (offset, eintrag) in self
-            .eintraege
-            .iter()
-            .skip(start)
-            .take(listen_hoehe)
-            .enumerate()
-        {
+        for (offset, eintrag) in sichtbar.iter().enumerate() {
             let pos = start + offset;
             let scroll = if offset == 0 && start > 0 {
                 "▲"
@@ -107,8 +112,16 @@ impl AuswahlBox {
             } else {
                 " "
             };
-            let zeile =
-                self.eintrag_zeile(eintrag, pos == gewaehlt, scroll, innen, farbe, &akzent_code);
+            let zeile = self.eintrag_zeile(
+                eintrag,
+                pos == gewaehlt,
+                hat_aktiv,
+                label_col,
+                scroll,
+                innen,
+                farbe,
+                &akzent_code,
+            );
             zeilen.push(format!(
                 "{} {zeile} {}",
                 stil("│", farbe, rahmen),
@@ -120,36 +133,45 @@ impl AuswahlBox {
         zeilen
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn eintrag_zeile(
         &self,
         e: &OverlayEintrag,
         hervorgehoben: bool,
+        hat_aktiv: bool,
+        label_col: usize,
         scroll: &str,
         innen: usize,
         farbe: bool,
         akzent_code: &str,
     ) -> String {
         let zeiger = if hervorgehoben { "›" } else { " " };
-        let stern = if e.aktiv { "*" } else { " " };
-        let label_roh = terminal_sicher_zeile(&e.label);
-        let meta_roh = terminal_sicher_zeile(&e.meta);
-        // Reserve: "› * " (4) + " ▲" (2) = 6 cells minimum overhead.
-        let nutzbar = innen.saturating_sub(6);
-        let meta_max = nutzbar / 2;
-        let meta = if meta_roh.is_empty() {
-            String::new()
+        let praefix = if hat_aktiv {
+            let stern = if e.aktiv { "*" } else { " " };
+            format!("{zeiger} {stern} ")
         } else {
-            kuerzen(&meta_roh, meta_max)
+            format!("{zeiger} ")
         };
-        let meta_w = UnicodeWidthStr::width(meta.as_str());
-        let label_max = nutzbar.saturating_sub(meta_w + usize::from(meta_w > 0));
-        let label = kuerzen(&label_roh, label_max);
+        let praefix_w = if hat_aktiv { 4 } else { 2 };
+        let label_roh = terminal_sicher_zeile(&e.label);
+        let label = kuerzen(&label_roh, label_col);
         let label_w = UnicodeWidthStr::width(label.as_str());
-        let luecke = innen.saturating_sub(4 + label_w + meta_w + 2);
-        let roh = format!(
-            "{zeiger} {stern} {label}{}{meta} {scroll}",
-            " ".repeat(luecke)
-        );
+        let label_pad = " ".repeat(label_col.saturating_sub(label_w));
+
+        let meta_roh = terminal_sicher_zeile(&e.meta);
+        // Reserve: prefix + label_col + gap (2) + trailing " ▲" (2)
+        let meta_max = innen.saturating_sub(praefix_w + label_col + 2 + 2);
+        let (gap, meta, meta_w) = if meta_roh.is_empty() || meta_max == 0 {
+            ("", String::new(), 0)
+        } else {
+            let gek = kuerzen(&meta_roh, meta_max);
+            let w = UnicodeWidthStr::width(gek.as_str());
+            ("  ", gek, w)
+        };
+        let verbraucht = praefix_w + label_col + gap.len() + meta_w + 2;
+        let rest_pad = " ".repeat(innen.saturating_sub(verbraucht));
+        let roh = format!("{praefix}{label}{label_pad}{gap}{meta}{rest_pad} {scroll}");
+
         if hervorgehoben {
             if farbe {
                 format!("\x1b[7m{roh}\x1b[0m")
@@ -159,16 +181,16 @@ impl AuswahlBox {
         } else if !e.bereit {
             stil(&roh, farbe, "2")
         } else if e.aktiv {
-            let kopf = format!("{zeiger} {stern} {label}");
-            let rest = format!("{}{meta} {scroll}", " ".repeat(luecke));
+            let kopf = format!("{praefix}{label}{label_pad}");
+            let schwanz = format!("{gap}{meta}{rest_pad} {scroll}");
             format!(
                 "{}{}",
                 stil(&kopf, farbe, akzent_code),
-                stil(&rest, farbe, "2")
+                stil(&schwanz, farbe, "2")
             )
         } else if meta_w > 0 {
-            let kopf = format!("{zeiger} {stern} {label}{}", " ".repeat(luecke));
-            let schwanz = format!("{meta} {scroll}");
+            let kopf = format!("{praefix}{label}{label_pad}");
+            let schwanz = format!("{gap}{meta}{rest_pad} {scroll}");
             format!("{kopf}{}", stil(&schwanz, farbe, "2"))
         } else {
             roh
@@ -207,7 +229,7 @@ mod tests {
             eintraege,
             auswahl: 6,
         };
-        let zeilen = b.render(60, 12, false, 173);
+        let zeilen = b.render(120, 12, false, 173);
         assert_eq!(zeilen.len(), MAX_SICHTBAR + 2);
         let gesamt = zeilen.join("\n");
         assert!(gesamt.contains("Commands (7/12)"));
@@ -215,7 +237,22 @@ mod tests {
         assert!(gesamt.contains("▼"));
         assert!(gesamt.contains("›"));
         assert!(gesamt.contains("* /cmd5"));
+        assert!(gesamt.contains("/cmd5     desc 5"));
         assert!(!gesamt.contains("\x1b[2J"));
+        // Spans full width (no 96-col cap).
+        assert!(UnicodeWidthStr::width(zeilen[0].as_str()) >= 116);
+    }
+
+    #[test]
+    fn ohne_aktiven_eintrag_entfaellt_stern_spalte() {
+        let b = AuswahlBox {
+            titel: "Commands".to_owned(),
+            eintraege: vec![eintrag("/help", "Show interactive help", false, true)],
+            auswahl: 0,
+        };
+        let zeilen = b.render(80, 5, false, 173);
+        assert!(zeilen[1].contains("│ › /help"));
+        assert!(zeilen[1].contains("/help     Show interactive help"));
     }
 
     #[test]

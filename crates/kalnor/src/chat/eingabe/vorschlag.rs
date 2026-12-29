@@ -405,7 +405,9 @@ fn befehle_vorschlagen(eingabe: &str, start: usize, ende: usize) -> Option<Vorsc
     if treffer.is_empty() {
         return None;
     }
-    treffer.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.label.cmp(&b.1.label)));
+    if eingabe != "/" {
+        treffer.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.label.cmp(&b.1.label)));
+    }
     Some(VorschlagKontext {
         titel: "Commands",
         start,

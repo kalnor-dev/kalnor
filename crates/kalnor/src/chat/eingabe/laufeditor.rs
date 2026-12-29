@@ -45,6 +45,7 @@ pub(super) enum Schritt {
     Zeichnen,
     Groesse,
     NeuZeichnen,
+    Hilfe,
     Senden(String),
     Unterbrochen,
     Ende,
@@ -420,6 +421,7 @@ impl Laufeditor {
                 }
                 return Schritt::Unterbrochen;
             }
+            KeyCode::F(1) if modus == Modus::Leerlauf => return Schritt::Hilfe,
             KeyCode::F(4) if modus != Modus::Frage => self.diktat_umschalten(),
             KeyCode::Esc if self.diktiert => {
                 self.diktat.abbrechen();

@@ -248,7 +248,20 @@ fn start_entwurf_abbruch_und_bildversand() {
         fs::create_dir(pfad).unwrap();
     }
     let png = clipboard_mit_png(&clipboard);
-    let (_fake, url) = anbieter(ort.path(), &[pixelantwort(), pixelantwort()]);
+    let lange_antwort = (1..=30)
+        .map(|i| format!("Scrollzeile {i:02}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (_fake, url) = anbieter(
+        ort.path(),
+        &[
+            pixelantwort(),
+            pixelantwort(),
+            json!({"status":200, "body":{"id":"scroll", "model":"deepseek-flash",
+                "choices":[{"message":{"role":"assistant", "content": lange_antwort}}],
+                "usage":{"prompt_tokens":2,"completion_tokens":30}}}),
+        ],
+    );
     let anfragen = ort.path().join("anfragen.jsonl");
     {
         let standard = Terminal(ort.path().to_owned());
@@ -391,9 +404,9 @@ fn start_entwurf_abbruch_und_bildversand() {
     terminal.warte(|b| ohne_warteliste(b) && b.to_lowercase().contains("no workcopy"));
     terminal.groesse("80", "24");
     terminal.warte(|b| ohne_warteliste(b) && ist_bereit(b));
-    terminal.zeile("/help");
-    let ende = "//text";
-    terminal.warte(|b| b.contains(ende));
+    terminal.zeile("Zeige Scrolltext");
+    let ende = "Scrollzeile 30";
+    terminal.warte(|b| b.contains(ende) && ist_bereit(b));
     terminal.aktion(&["send-keys", "-l", "Scrollprobe"]);
     terminal.aktion(&["send-keys", "PageUp"]);
     terminal.warte(|b| ohne_warteliste(b) && b.contains("Scrollprobe") && !b.contains(ende));
@@ -1119,9 +1132,9 @@ fn live_select_box_fuer_slash_model_und_at_dateien() {
     );
     t.warte(|b| ohne_warteliste(b) && ist_bereit(b));
 
-    // Typing "/" opens docked Commands Select-Box above composer.
+    // Typing "/" opens docked Commands Select-Box above composer in natural order.
     t.aktion(&["send-keys", "-l", "/"]);
-    t.warte(|b| b.contains("Commands (") && b.contains("/clear") && b.contains("/cls"));
+    t.warte(|b| b.contains("Commands (") && b.contains("/model") && b.contains("/backend"));
 
     // Filter to /clear and /cls, Down -> /cls, Enter executes /cls.
     t.aktion(&["send-keys", "-l", "cl"]);
@@ -1153,4 +1166,57 @@ fn live_select_box_fuer_slash_model_und_at_dateien() {
     t.warte(|b| b.contains("Commands (") && b.contains("/model"));
     t.aktion(&["send-keys", "Escape"]);
     t.warte(|b| !b.contains("Commands (") && entwurf_sichtbar(b, "/mo"));
+}
+
+#[test]
+#[ignore = "interaktiver Linux-Test mit tmux und bwrap"]
+fn hilfe_dialog_scrollt_filtert_und_schliesst_mit_esc() {
+    let ort = tempfile::tempdir().unwrap();
+    let cwd = ort.path().join("arbeitsordner");
+    fs::create_dir(&cwd).unwrap();
+    fs::create_dir(ort.path().join("temp")).unwrap();
+    let (_fake, url) = anbieter(ort.path(), &[]);
+    let t = Terminal(ort.path().to_owned());
+    t.starten(
+        &url,
+        &cwd,
+        &cwd,
+        &[
+            "chat",
+            "--backend",
+            "deepseek",
+            "--model",
+            "deepseek-flash",
+            "--stream=never",
+        ],
+    );
+    t.warte(|b| ohne_warteliste(b) && ist_bereit(b));
+    t.groesse("100", "20");
+    t.warte(|b| ohne_warteliste(b) && ist_bereit(b));
+
+    // /help opens centered scrollable overlay without polluting history.
+    t.zeile("/help");
+    t.warte(|b| b.contains("Help — Commands & Shortcuts") && b.contains("Commands"));
+    t.aktion(&["send-keys", "End"]);
+    t.warte(|b| b.contains("//text") && b.contains("Attachments & syntax"));
+
+    // Live filter narrows to voice dictation shortcut.
+    t.aktion(&["send-keys", "-l", "dict"]);
+    t.warte(|b| b.contains("F4") && b.contains("Toggle voice dictation"));
+
+    // Esc closes cleanly and leaves conversation area empty.
+    t.aktion(&["send-keys", "Escape"]);
+    t.warte(|b| !b.contains("Help — Commands & Shortcuts") && !b.contains("//text"));
+
+    // F1 on empty prompt opens Help; picking /access pre-fills "/access " and opens Access box.
+    t.aktion(&["send-keys", "F1"]);
+    t.warte(|b| b.contains("Help — Commands & Shortcuts"));
+    t.aktion(&["send-keys", "-l", "/access"]);
+    t.warte(|b| b.contains("Tool access level"));
+    t.aktion(&["send-keys", "Enter"]);
+    t.warte(|b| {
+        !b.contains("Help — Commands & Shortcuts")
+            && entwurf_sichtbar(b, "/access")
+            && b.contains("Access (")
+    });
 }

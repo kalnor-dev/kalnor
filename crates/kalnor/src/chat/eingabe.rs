@@ -71,6 +71,8 @@ pub trait Eingabe {
     fn merken(&mut self, zeile: &str);
     /// Ob ein Mensch am Terminal sitzt.
     fn interaktiv(&self) -> bool;
+    /// Setzt Text für die nächste Eingabe im Composer (z. B. nach Auswahl in `/help`).
+    fn vorbelegen(&mut self, _text: &str) {}
     /// Aktualisiert die Statuszeile, sofern ein Terminal sie anzeigt.
     fn status(&mut self, _text: &str) {}
     /// Aktualisiert die modellabhängigen Werte für die Vervollständigung.
@@ -401,6 +403,10 @@ impl Terminal {
                 Ok(Schritt::NeuZeichnen) => {
                     let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
                 }
+                Ok(Schritt::Hilfe) if self.live.entwurf().0.is_empty() => {
+                    return Some(Lesen::Zeile("/help".to_owned()));
+                }
+                Ok(Schritt::Hilfe) => {}
                 Ok(Schritt::Blaettern(seiten)) => {
                     let _ = bild.blaettern(&mut std::io::stderr().lock(), seiten);
                 }
@@ -462,6 +468,11 @@ impl Terminal {
                 Ok(Schritt::NeuZeichnen) => {
                     let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
                 }
+                Ok(Schritt::Hilfe) if self.live.entwurf().0.is_empty() => {
+                    ergebnis = Lesen::Zeile("/help".to_owned());
+                    break;
+                }
+                Ok(Schritt::Hilfe) => {}
                 Ok(Schritt::Blaettern(seiten)) => {
                     let _ = bild.blaettern(&mut std::io::stderr().lock(), seiten);
                 }
@@ -643,6 +654,7 @@ impl Eingabe for Terminal {
                     let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
                     neu = true;
                 }
+                Schritt::Hilfe => {}
                 Schritt::Senden(text) => {
                     self.gelesene_bilder = self.bilder.beenden(Some(&text));
                     self.bilder.beginnen();
@@ -663,6 +675,10 @@ impl Eingabe for Terminal {
             let _ = self.entwurf_zeichnen(&bild, "› ", Modus::Laufend);
         }
         None
+    }
+
+    fn vorbelegen(&mut self, text: &str) {
+        self.live.setzen(text.to_owned(), text.len());
     }
 
     fn status(&mut self, text: &str) {
@@ -744,6 +760,12 @@ fn overlay_loop(bild: &Bildschirm) -> Option<String> {
                     }
                     KeyCode::Down => {
                         let _ = bild.overlay_bearbeiten(&mut aus, |o| o.bewegen(1));
+                    }
+                    KeyCode::Home => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, AuswahlOverlay::bewegen_anfang);
+                    }
+                    KeyCode::End => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, AuswahlOverlay::bewegen_ende);
                     }
                     KeyCode::PageUp => {
                         let _ = bild.overlay_bearbeiten(&mut aus, |o| o.bewegen(-5));
