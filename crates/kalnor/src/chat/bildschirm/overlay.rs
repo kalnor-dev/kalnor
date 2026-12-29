@@ -145,6 +145,15 @@ impl AuswahlOverlay {
         self.auswahl = usize::try_from(neu).unwrap_or(0);
     }
 
+    pub(in crate::chat) fn bewegen_anfang(&mut self) {
+        self.auswahl = 0;
+    }
+
+    pub(in crate::chat) fn bewegen_ende(&mut self) {
+        let len = self.gefiltert().len();
+        self.auswahl = len.saturating_sub(1);
+    }
+
     pub(in crate::chat) fn tippen(&mut self, c: char) {
         if !c.is_control() {
             self.filter.push(c);
@@ -181,7 +190,7 @@ impl AuswahlOverlay {
         if max_breite < 16 || max_hoehe < 5 {
             return Vec::new();
         }
-        let innen = max_breite.saturating_sub(4).min(96);
+        let innen = max_breite.saturating_sub(4).min(120);
         let mut zeilen = Vec::new();
         let rahmen_code = "2";
         let akzent_code = format!("1;38;5;{akzent}");
@@ -290,9 +299,38 @@ impl AuswahlOverlay {
         if start + listen_hoehe > liste.len() {
             start = liste.len().saturating_sub(listen_hoehe);
         }
+        // Stelle sicher, dass der gewählte Eintrag trotz Gruppenüberschriften sichtbar bleibt.
+        let braucht_zeilen = |von: usize| -> usize {
+            let mut genutzt = 0;
+            let mut gruppe = "";
+            for &idx in &liste[von..=gewaehlt] {
+                let g = self.eintraege[idx].gruppe.as_str();
+                if !g.is_empty() && g != gruppe && genutzt + 1 < listen_hoehe {
+                    genutzt += 1;
+                    gruppe = g;
+                }
+                genutzt += 1;
+            }
+            genutzt
+        };
+        while start < gewaehlt && braucht_zeilen(start) > listen_hoehe {
+            start += 1;
+        }
+        let hat_aktiv = self.eintraege.iter().any(|e| e.aktiv);
+        let max_lbl = liste
+            .iter()
+            .skip(start)
+            .take(listen_hoehe)
+            .map(|&idx| UnicodeWidthStr::width(self.eintraege[idx].label.as_str()))
+            .max()
+            .unwrap_or(8);
+        let lbl_ober = (innen / 3).max(16).min(innen.saturating_sub(8));
+        let label_col = max_lbl.clamp(8.min(lbl_ober), lbl_ober.max(1));
+        let praefix_w = if hat_aktiv { 4 } else { 2 };
         let mut zeilen_verbraucht = 0;
         let mut letzte_gruppe = "";
-        for (pos, &idx) in liste.iter().enumerate().skip(start) {
+        let hat_oben = start > 0;
+        for (rendered_count, (pos, &idx)) in liste.iter().enumerate().skip(start).enumerate() {
             if zeilen_verbraucht >= listen_hoehe {
                 break;
             }
@@ -305,45 +343,99 @@ impl AuswahlOverlay {
                 zeilen.push(format!(
                     "{} {} {}",
                     stil("│", farbe, rahmen_code),
-                    stil(&g, farbe, "2"),
+                    stil(&g, farbe, akzent_code),
                     stil("│", farbe, rahmen_code),
                 ));
                 letzte_gruppe = &e.gruppe;
                 zeilen_verbraucht += 1;
             }
-            let zeiger = if pos == gewaehlt { "›" } else { " " };
-            let stern = if e.aktiv { "*" } else { " " };
-            let meta_budget = innen.saturating_sub(8) / 2;
-            let meta = if e.meta.is_empty() {
-                String::new()
+            let ist_erste = rendered_count == 0
+                && (zeilen_verbraucht == 0
+                    || (zeilen_verbraucht == 1 && !letzte_gruppe.is_empty()));
+            let ist_letzte = zeilen_verbraucht + 1 == listen_hoehe;
+            let hat_unten = pos + 1 < liste.len();
+            let scroll = if ist_erste && hat_oben {
+                "▲"
+            } else if ist_letzte && hat_unten {
+                "▼"
             } else {
-                kuerzen(&e.meta, meta_budget)
+                " "
             };
-            let meta_w = UnicodeWidthStr::width(meta.as_str());
-            let label_budget = innen.saturating_sub(4 + meta_w + usize::from(meta_w > 0));
-            let label = kuerzen(&e.label, label_budget);
-            let zwischen =
-                innen.saturating_sub(4 + UnicodeWidthStr::width(label.as_str()) + meta_w);
-            let roh = format!("{zeiger} {stern} {label}{}{meta}", " ".repeat(zwischen));
-            let gefaellt = if pos == gewaehlt {
-                if farbe {
-                    format!("\x1b[7m{roh}\x1b[0m")
-                } else {
-                    roh
-                }
-            } else if !e.bereit {
-                stil(&roh, farbe, "2")
-            } else if e.aktiv {
-                stil(&roh, farbe, akzent_code)
-            } else {
-                roh
-            };
+            let gefaellt = self.overlay_zeile(
+                e,
+                pos == gewaehlt,
+                hat_aktiv,
+                praefix_w,
+                label_col,
+                scroll,
+                innen,
+                farbe,
+                akzent_code,
+            );
             zeilen.push(format!(
                 "{} {gefaellt} {}",
                 stil("│", farbe, rahmen_code),
                 stil("│", farbe, rahmen_code),
             ));
             zeilen_verbraucht += 1;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn overlay_zeile(
+        &self,
+        e: &OverlayEintrag,
+        hervorgehoben: bool,
+        hat_aktiv: bool,
+        praefix_w: usize,
+        label_col: usize,
+        scroll: &str,
+        innen: usize,
+        farbe: bool,
+        akzent_code: &str,
+    ) -> String {
+        let zeiger = if hervorgehoben { "›" } else { " " };
+        let praefix = if hat_aktiv {
+            format!("{zeiger} {} ", if e.aktiv { "*" } else { " " })
+        } else {
+            format!("{zeiger} ")
+        };
+        let label = kuerzen(&e.label, label_col);
+        let label_pad =
+            " ".repeat(label_col.saturating_sub(UnicodeWidthStr::width(label.as_str())));
+        let meta_max = innen.saturating_sub(praefix_w + label_col + 2 + 2);
+        let (gap, meta, meta_w) = if e.meta.is_empty() || meta_max == 0 {
+            ("", String::new(), 0)
+        } else {
+            let gek = kuerzen(&e.meta, meta_max);
+            let w = UnicodeWidthStr::width(gek.as_str());
+            ("  ", gek, w)
+        };
+        let rest_pad =
+            " ".repeat(innen.saturating_sub(praefix_w + label_col + gap.len() + meta_w + 2));
+        let roh = format!("{praefix}{label}{label_pad}{gap}{meta}{rest_pad} {scroll}");
+        if hervorgehoben {
+            if farbe {
+                format!("\x1b[7m{roh}\x1b[0m")
+            } else {
+                roh
+            }
+        } else if !e.bereit {
+            stil(&roh, farbe, "2")
+        } else if e.aktiv {
+            let kopf = format!("{praefix}{label}{label_pad}");
+            let schwanz = format!("{gap}{meta}{rest_pad} {scroll}");
+            format!(
+                "{}{}",
+                stil(&kopf, farbe, akzent_code),
+                stil(&schwanz, farbe, "2")
+            )
+        } else if meta_w > 0 {
+            let kopf = format!("{praefix}{label}{label_pad}");
+            let schwanz = format!("{gap}{meta}{rest_pad} {scroll}");
+            format!("{kopf}{}", stil(&schwanz, farbe, "2"))
+        } else {
+            roh
         }
     }
 }
@@ -391,6 +483,12 @@ mod tests {
         o.loeschen();
         assert_eq!(o.gefiltert(), vec![2]);
         assert!(o.render(50, 10, false, 173).len() >= 5);
+
+        o.filter.clear();
+        o.bewegen_ende();
+        assert_eq!(o.gewaehlt().unwrap().id, "ollama:qwen3:8b");
+        o.bewegen_anfang();
+        assert_eq!(o.gewaehlt().unwrap().id, "gpt-5");
     }
 
     #[test]

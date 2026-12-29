@@ -240,7 +240,7 @@ impl Ansicht {
 
     fn hilfe(&self) -> &str {
         if self.overlay.is_some() {
-            "Up/Down select  ·  type filter  ·  Tab show all  ·  Enter confirm  ·  Esc cancel"
+            "Up/Down scroll  ·  type filter  ·  Tab toggle  ·  Enter select  ·  Esc close"
         } else if self.auswahl_box.is_some() {
             "Up/Down select  ·  Tab insert  ·  Enter confirm  ·  Esc close"
         } else if let Some(hinweis) = self.entwurf.as_ref().and_then(|e| e.hinweis.as_deref()) {
@@ -250,7 +250,7 @@ impl Ansicht {
         } else if self.lauf || self.serie_laeuft {
             "Enter queue follow-up  ·  Ctrl+L redraw  ·  F4 dictate  ·  Ctrl+C stop"
         } else {
-            "Tab complete  ·  Alt+Enter newline  ·  Ctrl+L redraw  ·  /clear new  ·  /cls clean  ·  /help"
+            "Tab complete  ·  Ctrl+L redraw  ·  /clear new  ·  /cls clean  ·  F1 help"
         }
     }
 

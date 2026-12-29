@@ -216,6 +216,27 @@ pub fn analysieren(zeile: &str) -> Analyse {
     }
 }
 
+/// Tastaturkürzel für `/help` und den interaktiven Hilfe-Dialog.
+pub(super) const TASTEN_HILFE: &[(&str, &str)] = &[
+    ("F1", "Open interactive help dialog"),
+    ("Tab", "Complete command or argument"),
+    ("Up/Down", "Browse input history (or pick in overlays)"),
+    ("PgUp/PgDn", "Scroll conversation or dialog"),
+    ("Alt+Enter", "New line"),
+    ("Ctrl+L", "Force atomic screen redraw"),
+    ("Ctrl+V", "Paste image at cursor"),
+    ("Ctrl+W", "Delete word left"),
+    ("Ctrl+C", "Clear draft / cancel run"),
+    ("Ctrl+D", "Exit session"),
+    ("F4", "Toggle voice dictation"),
+];
+
+/// Anhänge und Eingabesyntax für `/help` und den interaktiven Hilfe-Dialog.
+pub(super) const SYNTAX_HILFE: &[(&str, &str)] = &[
+    ("@path", "Attach file or folder"),
+    ("//text", "Send prompt with leading /"),
+];
+
 /// Text von `/help`.
 #[must_use]
 pub fn hilfe_text() -> String {
@@ -226,9 +247,14 @@ pub fn hilfe_text() -> String {
             text.push_str(&format!("              {argument}\n"));
         }
     }
-    text.push_str(
-        "\nKeys\n\n  Tab         Complete command or argument\n  Up/Down     Browse input history (or pick in overlays)\n  PgUp/PgDn   Scroll conversation\n  Alt+Enter   New line\n  Ctrl+L      Force atomic screen redraw\n  Ctrl+V      Paste image at cursor\n  Ctrl+W      Delete word left\n  Ctrl+C      Clear draft / cancel run\n  Ctrl+D      Exit session\n  F4          Toggle voice dictation\n\nAttachments and text\n\n  @path       Attach file or folder\n  //text      Send prompt with leading /\n",
-    );
+    text.push_str("\nKeys\n\n");
+    for (taste, beschreibung) in TASTEN_HILFE {
+        text.push_str(&format!("  {taste:<11} {beschreibung}\n"));
+    }
+    text.push_str("\nAttachments and text\n\n");
+    for (syntax, beschreibung) in SYNTAX_HILFE {
+        text.push_str(&format!("  {syntax:<11} {beschreibung}\n"));
+    }
     text
 }
 

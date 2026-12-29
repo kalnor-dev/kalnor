@@ -942,9 +942,26 @@ impl Sitzung {
             }
             Slash::Queue(_) => return self.serie(liste, eingabe),
             Slash::Help => {
-                self.anzeige.stapel_starten();
-                self.anzeige.zeile(hilfe_text().trim_end());
-                self.anzeige.stapel_beenden();
+                if eingabe.getrennter_bildschirm() {
+                    if let Some(Some(cmd)) =
+                        eingabe.auswaehlen("Help — Commands & Shortcuts", hilfe_eintraege())
+                        && cmd.starts_with('/')
+                        && cmd != "/help"
+                    {
+                        let hat_arg = slash::BEFEHLE
+                            .iter()
+                            .any(|(name, arg, _)| *name == cmd && !arg.is_empty());
+                        if hat_arg {
+                            eingabe.vorbelegen(&format!("{cmd} "));
+                        } else if let Analyse::Befehl(ziel) = analysieren(&cmd) {
+                            return self.befehl(ziel, eingabe, liste);
+                        }
+                    }
+                } else {
+                    self.anzeige.stapel_starten();
+                    self.anzeige.zeile(hilfe_text().trim_end());
+                    self.anzeige.stapel_beenden();
+                }
             }
             Slash::Quit => return Weiter::Ende,
             Slash::New => {
@@ -1733,6 +1750,46 @@ impl Sitzung {
                 });
             });
     }
+}
+
+fn hilfe_eintraege() -> Vec<bildschirm::OverlayEintrag> {
+    let mut out = Vec::new();
+    for &(name, arg, desc) in slash::BEFEHLE {
+        let meta = if arg.is_empty() {
+            desc.to_owned()
+        } else {
+            format!("{arg}  {desc}")
+        };
+        out.push(bildschirm::OverlayEintrag {
+            id: name.to_owned(),
+            label: name.to_owned(),
+            meta,
+            gruppe: "Commands".to_owned(),
+            aktiv: false,
+            bereit: true,
+        });
+    }
+    for &(taste, desc) in slash::TASTEN_HILFE {
+        out.push(bildschirm::OverlayEintrag {
+            id: String::new(),
+            label: taste.to_owned(),
+            meta: desc.to_owned(),
+            gruppe: "Shortcuts".to_owned(),
+            aktiv: false,
+            bereit: true,
+        });
+    }
+    for &(syntax, desc) in slash::SYNTAX_HILFE {
+        out.push(bildschirm::OverlayEintrag {
+            id: String::new(),
+            label: syntax.to_owned(),
+            meta: desc.to_owned(),
+            gruppe: "Attachments & syntax".to_owned(),
+            aktiv: false,
+            bereit: true,
+        });
+    }
+    out
 }
 
 fn laeufe_fuer_vorschlaege(wurzel: &std::path::Path) -> Vec<eingabe::vorschlag::VorschlagEintrag> {
