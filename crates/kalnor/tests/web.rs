@@ -22815,3 +22815,118 @@ fn fast_submit_handoff_i18n_und_start_polling_konsistent() {
     assert_eq!(de["composer.accepted_starting"], "Startet · ");
     assert!(js.contains("letzt.state === \"queued\" || letzt.state === \"starting\""));
 }
+
+#[test]
+fn terminal_kopier_tastenkuerzel_und_copy_event_in_node() {
+    let probe = Command::new("node").arg("--version").output();
+    if probe.map(|a| !a.status.success()).unwrap_or(true) {
+        eprintln!("node fehlt: ausfuehrbarer Test fuer terminal.js uebersprungen");
+        return;
+    }
+    let terminal_pfad = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("src/web/terminal.js")
+        .display()
+        .to_string();
+    let skript = format!(
+        r#"const assert = require("assert");
+const fs = require("fs");
+const vm = require("vm");
+const quelle = fs.readFileSync({terminal_pfad:?}, "utf8").replace(/\bexport\s+/g, "");
+const kopiert = [];
+const sandbox = {{
+  TextEncoder,
+  console,
+  setTimeout,
+  clearTimeout,
+  navigator: {{ clipboard: {{ writeText: async (t) => {{ kopiert.push(t); }} }} }},
+  document: {{ execCommand: () => false }},
+  window: {{ KalnorI18n: {{ t: (k) => k === "apply.conflict_branch_copied" ? "Copied" : k }} }},
+}};
+vm.runInNewContext(quelle + "\nglobalThis.api = {{ terminalTastenkuerzel, kopieEreignisBehandeln, schliessen }};", sandbox);
+const {{ terminalTastenkuerzel, kopieEreignisBehandeln, schliessen }} = sandbox.api;
+const status = {{ textContent: "Connected" }};
+let auswahl = "echo hallo";
+let geloescht = 0;
+const term = {{
+  hasSelection: () => auswahl.length > 0,
+  getSelection: () => auswahl,
+  clearSelection: () => {{ geloescht += 1; auswahl = ""; }},
+}};
+const taste = (props) => {{
+  const ev = Object.assign({{ type: "keydown", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, prevented: false }}, props);
+  ev.preventDefault = () => {{ ev.prevented = true; }};
+  return ev;
+}};
+(async () => {{
+  // Ctrl+Shift+C mit Auswahl: kopiert, verhindert Default, behaelt Auswahl, gibt false zurueck.
+  let e = taste({{ ctrlKey: true, shiftKey: true, key: "C" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), false);
+  assert.equal(e.prevented, true);
+  await Promise.resolve();
+  assert.equal(kopiert.at(-1), "echo hallo");
+  assert.equal(geloescht, 0);
+  assert.equal(status.textContent, "Copied");
+
+  // Ctrl+Shift+C ohne Auswahl: gibt trotzdem false zurueck (kein SIGINT).
+  auswahl = "";
+  e = taste({{ ctrlKey: true, shiftKey: true, key: "C" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), false);
+  assert.equal(e.prevented, true);
+
+  // Ctrl+C ohne Auswahl: gibt true zurueck (SIGINT geht an die Shell).
+  e = taste({{ ctrlKey: true, key: "c" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), true);
+  assert.equal(e.prevented, false);
+
+  // Ctrl+C mit Auswahl: kopiert, loescht Auswahl, gibt false zurueck.
+  auswahl = "zeile 2";
+  e = taste({{ ctrlKey: true, key: "c" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), false);
+  assert.equal(e.prevented, true);
+  await Promise.resolve();
+  assert.equal(kopiert.at(-1), "zeile 2");
+  assert.equal(geloescht, 1);
+
+  // Zweites Ctrl+C danach geht wieder als SIGINT durch.
+  e = taste({{ ctrlKey: true, key: "c" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), true);
+
+  // Ctrl+Insert mit Auswahl: kopiert und gibt false zurueck.
+  auswahl = "insert-text";
+  e = taste({{ ctrlKey: true, key: "Insert" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), false);
+  assert.equal(e.prevented, true);
+  await Promise.resolve();
+  assert.equal(kopiert.at(-1), "insert-text");
+
+  // Ctrl+Shift+V: gibt false zurueck, OHNE preventDefault (natives Paste laeuft).
+  e = taste({{ ctrlKey: true, shiftKey: true, key: "V" }});
+  assert.equal(terminalTastenkuerzel(e, term, status), false);
+  assert.equal(e.prevented, false);
+
+  // Natives copy-Ereignis schreibt Auswahl nach clipboardData.
+  auswahl = "native-copy";
+  let gesetzterText = "";
+  let kopiePrevented = false;
+  kopieEreignisBehandeln({{
+    clipboardData: {{ setData: (typ, wert) => {{ assert.equal(typ, "text/plain"); gesetzterText = wert; }} }},
+    preventDefault: () => {{ kopiePrevented = true; }},
+  }}, term);
+  assert.equal(gesetzterText, "native-copy");
+  assert.equal(kopiePrevented, true);
+
+  schliessen();
+}})().catch((f) => {{ console.error(f); process.exit(1); }});
+"#
+    );
+    let verzeichnis = tempfile::tempdir().expect("Tempdir");
+    let datei = verzeichnis.path().join("terminal_copy.js");
+    fs::write(&datei, skript).expect("Skript");
+    let aus = Command::new("node").arg(&datei).output().expect("node");
+    assert!(
+        aus.status.success(),
+        "terminal.js Kopiertest fehlgeschlagen:\n{}{}",
+        String::from_utf8_lossy(&aus.stdout),
+        String::from_utf8_lossy(&aus.stderr)
+    );
+}
