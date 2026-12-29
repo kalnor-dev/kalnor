@@ -24,3 +24,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Integrated terminal copy shortcuts:** Added `Ctrl+Shift+C`, smart `Ctrl+C`/`Cmd+C` (copies when text is selected, passes `SIGINT` through when empty), `Ctrl+Insert`, and native `copy` event handling with CSP-safe clipboard fallback.
 - **Lazy i18n & overlay/layout polish:** Fixed frozen module-level `tr()` evaluations so German sessions render localized run states and orphaned hints immediately, elevated `.folge-grundzeile` above the seasonal overlay so clicks on `#folge-aufloesen` are never intercepted, and kept the terminal status indicator single-line (`white-space: nowrap`).
+- **D-Bus security update (`RUSTSEC-2026-0740`):** Updated `zbus` in `Cargo.lock` to `6.11.0` (`>= 6.10.0`) to mitigate D-Bus message memory amplification and unexpected connection drops.
