@@ -749,7 +749,7 @@
     max-width: 104px;
   }
 
-  .composer-fuss .cchip:not(.cchip-ikone):not(.cchip-modell):not(.cchip-zugriff) {
+  .composer-fuss .cchip:not(.cchip-ikone):not(.cchip-modell):not(.cchip-zugriff):not(.cchip-offline) {
     max-width: 104px;
     padding: 0 4px;
   }
@@ -764,9 +764,14 @@
     max-width: 72px;
   }
 
-  .composer-fuss .cchip:not(.cchip-ikone):not(.cchip-modell):not(.cchip-zugriff) {
+  .composer-fuss .cchip:not(.cchip-ikone):not(.cchip-modell):not(.cchip-zugriff):not(.cchip-offline) {
     max-width: 72px;
     padding: 0 4px;
+  }
+
+  .composer-fuss .cchip-offline {
+    max-width: 140px;
+    flex-shrink: 1;
   }
 }
 
@@ -10207,7 +10212,16 @@ label.ein-name { cursor: pointer; }
 }
 
 .cchip-offline {
+  max-width: 220px;
+  padding: 0 8px;
+  flex-shrink: 0;
   border-color: color-mix(in srgb, var(--signal) 45%, var(--rand));
   color: var(--signal);
   cursor: default;
+}
+
+.composer-fuss .cchip-offline:hover {
+  border-color: color-mix(in srgb, var(--signal) 45%, var(--rand));
+  background: none;
+  color: var(--signal);
 }
