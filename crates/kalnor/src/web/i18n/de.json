@@ -2360,6 +2360,7 @@
   "composer.offline_badge_title": "Die lokale Sandbox erzwingt --unshare-net (kein Netzwerkausgang) und nutzt nur Loopback-Modelle.",
   "composer.egress_proxy_chip": "Egress-Proxy",
   "composer.egress_proxy_title": "Erzwingt den isolierten Host-Allowlist-Egress-Proxy (--egress-proxy).",
+  "composer.accepted_starting": "Startet · ",
   "effort.off": "Aus (kein Thinking)",
   "hardware.fit_guide_title": "Modellpassung für deine GPU",
   "hardware.fit_green_label": "Grün · Voll im VRAM",

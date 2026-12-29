@@ -7,9 +7,11 @@
 const SPEICHER = "kalnor.ui.v1";
 const MAX_PROMPT = 20000;
 const CODE_FALTEN = 25;
+const TAKT_STARTEND = 400;
 const TAKT_LAUFEND = 2000;
 const TAKT_HINTERGRUND = 7000;
 const TAKT_RUHIG = 8000;
+let letzteListeZeit = 0;
 const BERICHT_ALTER = 15000;
 
 /* ---------- Hilfen ---------- */
@@ -697,6 +699,8 @@ const D = {
   sendet: false,
   wiederholt: false,
   inFlight: null,
+  ladeKetteNochmal: false,
+  optimistischStart: null,
   erzwingeEnde: false,
   folgeKey: null,
   vorherLief: false,
@@ -3517,6 +3521,8 @@ function setzeAnsicht(ansicht, id, reiter) {
     D.folgeKey = null;
     D.id = null;
     D.gen += 1;
+    D.ladeKetteNochmal = false;
+    D.optimistischStart = null;
     zeigeFreigabe(null);
     D.geladen = false;
     D.ids = [];
@@ -3697,6 +3703,17 @@ function planeNaechstenTick(frist) {
   tickTimer = window.setTimeout(() => tick(sofort), sofort ? 0 : frist);
 }
 
+function detailStartetGerade() {
+  if (S.ansicht !== "detail" || !D.id) {
+    return false;
+  }
+  if (D.frisch > 0 || D.optimistischStart) {
+    return true;
+  }
+  const letzt = D.letzter ? D.runs.get(D.letzter) : null;
+  return Boolean(letzt && (letzt.state === "queued" || letzt.state === "starting"));
+}
+
 async function tick(sofort) {
   window.clearTimeout(tickTimer);
   if (tickLaeuft || S.sitzungEnde) {
@@ -3710,6 +3727,7 @@ async function tick(sofort) {
       }
       tickLaeuft = true;
       try {
+        letzteListeZeit = Date.now();
         await ladeListe();
       } finally {
         tickLaeuft = false;
@@ -3722,9 +3740,15 @@ async function tick(sofort) {
   }
   tickLaeuft = true;
   try {
-    const aufgaben = [ladeListe()];
-    if (COCKPIT && COCKPIT.inbox) {
-      aufgaben.push(COCKPIT.inbox.refresh());
+    const startet = detailStartetGerade();
+    const listeFaellig = Boolean(sofort) || !startet || (Date.now() - letzteListeZeit >= TAKT_LAUFEND);
+    const aufgaben = [];
+    if (listeFaellig) {
+      letzteListeZeit = Date.now();
+      aufgaben.push(ladeListe());
+      if (COCKPIT && COCKPIT.inbox) {
+        aufgaben.push(COCKPIT.inbox.refresh());
+      }
     }
     if (S.ansicht === "detail" && D.id && (sofort || !D.geladen || kettenLaeuft() || D.frisch > 0 || kettenWaechst() || D.queued.length > 0)) {
       aufgaben.push(ladeKette(D.gen));
@@ -3739,7 +3763,7 @@ async function tick(sofort) {
   } finally {
     tickLaeuft = false;
   }
-  planeNaechstenTick(laufendeAnzahl() > 0 || D.frisch > 0 || D.queued.length > 0 ? TAKT_LAUFEND : TAKT_RUHIG);
+  planeNaechstenTick(detailStartetGerade() ? TAKT_STARTEND : (laufendeAnzahl() > 0 || D.frisch > 0 || D.queued.length > 0 ? TAKT_LAUFEND : TAKT_RUHIG));
 }
 
 /* ---------- Startansicht ---------- */
@@ -8099,7 +8123,20 @@ function starteDetail(id) {
   $("d-titel").textContent = tr("app.s_495c78247c", "Conversation ") + id;
   aktualisiereKopfOrt();
   zeigeKopfLeer();
-  $("d-zustand").replaceChildren(vorlage("t-skel-detail"));
+  if (D.optimistischStart && D.optimistischStart.id === id) {
+    const opt = D.optimistischStart;
+    const node = baueAuftrag(opt.text, [], opt.ts);
+    $("zeitleiste").replaceChildren(node);
+    fuelleBadge($("d-badge"), "starting", id);
+    zustandKarte($("d-zustand"), {
+      ikone: "clock",
+      title: tr("branches.starting", "Starting …"),
+      text: tr("app.p1_2c6c2430ea", "The run is starting. New events will appear here.")
+    });
+  } else {
+    D.optimistischStart = null;
+    $("d-zustand").replaceChildren(vorlage("t-skel-detail"));
+  }
   $("haupt").scrollTop = 0;
   ladeKette(D.gen);
 }
@@ -8350,8 +8387,23 @@ async function ladeKette(gen) {
   } finally {
     if (D.inFlight === gen) {
       D.inFlight = null;
+      if (D.ladeKetteNochmal && D.gen === gen && D.id !== null) {
+        D.ladeKetteNochmal = false;
+        ladeKette(gen);
+      }
     }
   }
+}
+
+function ladeKetteSofort() {
+  if (!D.id) {
+    return;
+  }
+  if (D.inFlight === D.gen) {
+    D.ladeKetteNochmal = true;
+    return;
+  }
+  ladeKette(D.gen);
 }
 
 /* ---------- Live-Text (R23): laufender Antworttext aus /api/runs/{id}/live ----------
@@ -8572,6 +8624,9 @@ function laufBackend(r) {
 
 function baueAnsicht() {
   D.geladen = true;
+  if (D.optimistischStart && D.runs.has(D.optimistischStart.id)) {
+    D.optimistischStart = null;
+  }
   const ids = kettenIds();
   D.ids = ids;
   D.wurzel = listenEintragId(D.branch || D.id);
@@ -9792,7 +9847,7 @@ function zeigeAuftragImVersand() {
     z.imVersand = null;
   }
   box.hidden = !z.imVersand;
-  box.textContent = z.imVersand ? (z.imVersand.runId ? "Angenommen · " : tr("app.p1_1366cb70b8", "Sending · ")) + z.imVersand.text : "";
+  box.textContent = z.imVersand ? (z.imVersand.runId ? tr("composer.accepted_starting", "Starting · ") : tr("app.p1_1366cb70b8", "Sending · ")) + z.imVersand.text : "";
 }
 
 function folgeStartAusstehend(z) {
@@ -10476,10 +10531,18 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
   }
   const einreihen = !unterbrechen && kettenLaeuft();
   const versandText = prompt.trim() ? prompt : tr("app.p1_6014ef7842", "Attachment without text");
+  const entwurfText = $("folge-prompt").value;
+  if (!istCompact && D.folgeKey === key) {
+    $("folge-prompt").value = "";
+    z.text = "";
+  }
   z.imVersand = { text: versandText, runId: null };
   zeigeAuftragImVersand();
+  zumEnde(false);
   z.sendet = true;
   $("folge-senden").disabled = true;
+  $("folge-senden").classList.add("ist-sendend");
+  $("folge-senden").ariaBusy = "true";
   $("folge-unterbrechen").disabled = true;
   const zeit = speicherLesen().zeit;
   const body = { prompt: prompt, timeout_s: ZEIT_TEXTE[zeit] ? zeit : 1800, auto_knowledge: Boolean(N.autoKnowledge) };
@@ -10572,7 +10635,7 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
     if (W.notiz) {
       wissenAktionenBauen(W.notiz);
     }
-    if (D.folgeKey === key && !istCompact) {
+    if (D.folgeKey === key && !istCompact && !$("folge-prompt").value) {
       $("folge-prompt").value = "";
     }
     if (stufe) {
@@ -10607,10 +10670,17 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
         D.erzwingeEnde = true;
         aktualisiereWarteschlange();
       }
+      if (!antwort || antwort.queued !== true) {
+        ladeKetteSofort();
+      }
     }
     tick(true);
   } catch (f) {
     z.imVersand = null;
+    if (!istCompact && D.folgeKey === key && !$("folge-prompt").value) {
+      $("folge-prompt").value = entwurfText;
+      z.text = entwurfText;
+    }
     if (f.status === 409 && f.daten && f.daten.reason === "not_resumable") {
       z.nfFuer = lauf;
     } else if (f.status === 409 && f.daten && (f.daten.code === "local_only_locked" || f.daten.reason === "local_only_locked")) {
@@ -10639,6 +10709,8 @@ async function sendeFolge(externBestaetigt, sofortUnterbrechen) {
     }
   } finally {
     z.sendet = false;
+    $("folge-senden").classList.remove("ist-sendend");
+    $("folge-senden").ariaBusy = "false";
     if (D.folgeKey === key) {
       aktualisiereFolge();
     }
@@ -18281,6 +18353,10 @@ function pruefeErgebnisse() {
   if (!D.geladen || !D.letzter || D.erg.laedt) {
     return;
   }
+  const letzt = D.runs.get(D.letzter);
+  if (!letzt || letzt.state === "queued" || letzt.state === "starting") {
+    return;
+  }
   if (!D.erg.geladen || D.erg.sig !== ergebnisSig()) {
     ladeErgebnisse(false);
   }
@@ -20810,7 +20886,7 @@ function worktreeMoeglich() {
 }
 
 /* Nach erfolgreichem Start: Wahl merken, Stufe merken, zum Lauf springen */
-function neuAbgeschickt(body, antwort) {
+function neuAbgeschickt(body, antwort, promptText) {
   const gemerkt = speicherLesen();
   const modelle = Object.assign({}, gemerkt.models || {});
   modelle[N.backend.backend] = N.model;
@@ -20828,6 +20904,12 @@ function neuAbgeschickt(body, antwort) {
         effort: body.effort || ""
       };
     }
+    const roh = typeof promptText === "string" ? promptText : (body && typeof body.prompt === "string" ? body.prompt : "");
+    D.optimistischStart = {
+      id: id,
+      text: roh.trim() ? roh : tr("app.p1_6014ef7842", "Attachment without text"),
+      ts: new Date().toISOString()
+    };
     geheZuLauf(id);
   }
   tick(true);
@@ -23566,7 +23648,12 @@ async function composerSenden(externBestaetigt) {
   }
   C.sendet = true;
   N.sendet = true;
+  const entwurfText = $("c-prompt").value;
+  $("c-prompt").value = "";
   $("c-senden").disabled = true;
+  $("c-senden").classList.add("ist-sendend");
+  $("c-senden").ariaBusy = "true";
+  $("c-hinweis").textContent = tr("branches.starting", "Starting …");
   try {
     const body = neuBody(prompt);
     body.prompt = desktopAuftrag(body.prompt, desktopEffektiv());
@@ -23594,7 +23681,6 @@ async function composerSenden(externBestaetigt) {
     }
     cLeseOrdner = [];
     leseOrdnerZeichnen("c");
-    $("c-prompt").value = "";
     N.localOnly = false;
   if ($("neu-local-only")) {
       $("neu-local-only").checked = false;
@@ -23621,13 +23707,18 @@ async function composerSenden(externBestaetigt) {
       desktopWiderrufen();
       desktopWaehle("aus");
     }
-    neuAbgeschickt(body, antwort);
+    neuAbgeschickt(body, antwort, prompt);
   } catch (fehler) {
     desktopWiderrufen();
+    if (!$("c-prompt").value) {
+      $("c-prompt").value = entwurfText;
+    }
     composerFehler(fehler.message, neuFehlerFeld(fehler.message));
   } finally {
     C.sendet = false;
     N.sendet = false;
+    $("c-senden").classList.remove("ist-sendend");
+    $("c-senden").ariaBusy = "false";
     composerAktualisieren();
   }
 }

@@ -237,6 +237,7 @@ pub(super) async fn anlegen(
             fehler_ohne_freitext(&f)
         }
         Ok(Ok((server, _))) => {
+            super::modelle::lokal_modelle_cache_leeren();
             super::audit_lokal(&zustand, "local_add", "ok", &name, None);
             Json(json!({"ok": true, "name": name, "base_url": server.base_url})).into_response()
         }
@@ -270,6 +271,7 @@ pub(super) async fn starten(
     .await;
     match ergebnis {
         Ok(Ok(StartErgebnis::Gestartet { sekunden })) => {
+            super::modelle::lokal_modelle_cache_leeren();
             audit(&zustand, "local_start", "ok");
             Json(json!({"ok": true, "started": true, "seconds": sekunden})).into_response()
         }
@@ -293,6 +295,7 @@ pub(super) async fn stoppen(
     .await;
     match ergebnis {
         Ok(Ok(lief)) => {
+            super::modelle::lokal_modelle_cache_leeren();
             audit(&zustand, "local_stop", "ok");
             Json(json!({"ok": true, "was_running": lief})).into_response()
         }
