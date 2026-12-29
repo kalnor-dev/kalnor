@@ -553,7 +553,7 @@ pub(crate) fn ist_terminal_zustand(zustand: &str) -> bool {
 }
 
 /// Prueft, ob ein Ziel ein Aufloesungszustand ist.
-pub(super) fn ist_aufloesungszustand(zustand: &str) -> bool {
+pub(crate) fn ist_aufloesungszustand(zustand: &str) -> bool {
     matches!(
         zustand,
         "cancelled-by-operator" | "tombstoned" | "superseded"

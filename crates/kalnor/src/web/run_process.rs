@@ -746,6 +746,114 @@ pub(super) async fn abbrechen(
     Json(json!({"run_id": id})).into_response()
 }
 
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct AufloesenFormular {
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    reason: Option<String>,
+}
+
+/// `POST /api/runs/{id}/resolve`: schliesst einen verwaisten `unknown`-Lauf in einen
+/// erlaubten Aufloesungszustand (`cancelled-by-operator`, `tombstoned`, `superseded`).
+pub(super) async fn aufloesen(
+    State(zustand): State<AppState>,
+    AxumPfad(id): AxumPfad<String>,
+    koerper: Result<Json<AufloesenFormular>, JsonRejection>,
+) -> Response {
+    let pfad = format!("/api/runs/{id}/resolve");
+    let run_id = match RunId::parse(&id) {
+        Ok(run_id) => run_id,
+        Err(_) => {
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid run ID", &pfad);
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id");
+        }
+    };
+    let Json(formular) = match koerper {
+        Ok(formular) => formular,
+        Err(_) => {
+            audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid JSON", &pfad);
+            return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body");
+        }
+    };
+    let ziel = formular
+        .state
+        .unwrap_or_else(|| "cancelled-by-operator".to_owned());
+    let grund = formular
+        .reason
+        .unwrap_or_else(|| "Resolved in workspace UI".to_owned());
+    let grund_trim = grund.trim().to_owned();
+    if enthaelt_nul(&ziel)
+        || enthaelt_nul(&grund_trim)
+        || !crate::befehle::ist_aufloesungszustand(&ziel)
+    {
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid state", &pfad);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: state");
+    }
+    if grund_trim.is_empty() || grund_trim.chars().count() > 500 {
+        audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid reason", &pfad);
+        return json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reason");
+    }
+    enum AufloesenFehler {
+        NichtGefunden,
+        NichtUnknown,
+        Intern,
+    }
+    let daten = zustand.daten.clone();
+    let ziel_kopie = ziel.clone();
+    let ergebnis = tokio::task::spawn_blocking(move || -> Result<(), AufloesenFehler> {
+        let ledger_pfad = daten.join("ledger.sqlite");
+        if !ledger_pfad.is_file() {
+            return Err(AufloesenFehler::NichtGefunden);
+        }
+        let ledger = SqliteLedger::oeffnen(&ledger_pfad).map_err(|_| AufloesenFehler::Intern)?;
+        let lauf = ledger
+            .zustand(&run_id)
+            .map_err(|_| AufloesenFehler::NichtGefunden)?;
+        if lauf.zustand != "unknown" {
+            return Err(AufloesenFehler::NichtUnknown);
+        }
+        let owner = crate::konfig::lease_owner().map_err(|_| AufloesenFehler::Intern)?;
+        kalnor_lifecycle::Ablaeufe::neu(&ledger)
+            .aufloesen(
+                &run_id,
+                kalnor_lifecycle::Aufloesung {
+                    ziel: &ziel_kopie,
+                    grund: &grund_trim,
+                    owner: &owner,
+                    lease_ms: crate::befehle::LEASE_MS,
+                    actor_id: "web",
+                    ts: &crate::konfig::jetzt_ts(),
+                },
+            )
+            .map_err(|_| AufloesenFehler::Intern)?;
+        Ok(())
+    })
+    .await;
+    match ergebnis {
+        Ok(Ok(())) => {
+            audit_lokal(&zustand, "run_resolve", "ok", &id, Some(("state", &ziel)));
+            Json(json!({"run_id": id, "state": ziel})).into_response()
+        }
+        Ok(Err(AufloesenFehler::NichtGefunden)) => {
+            json_fehler(StatusCode::NOT_FOUND, "Unknown run")
+        }
+        Ok(Err(AufloesenFehler::NichtUnknown)) => {
+            folge_konflikt_mit_text("not_unknown", "Run is not in unknown state")
+        }
+        Ok(Err(AufloesenFehler::Intern)) | Err(_) => {
+            audit_fehler(
+                &zustand,
+                "run_resolve",
+                "Could not resolve unknown run",
+                Some(&pfad),
+            );
+            json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
+        }
+    }
+}
+
 pub(super) async fn warteschlange_stoppen(zustand: &AppState, chain_id: &str, ziel: &str) {
     let mut karte = zustand.warteschlange.innere.lock().await;
     if let Some(q) = karte.get_mut(chain_id)

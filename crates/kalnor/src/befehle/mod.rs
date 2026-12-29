@@ -15,7 +15,9 @@ pub use report::{dateien, exportieren, ordner_oeffnen, report};
 pub use run::run;
 pub(crate) use run::{MAX_BILD_ANHAENGE, claude_programm, live_aufraeumen};
 pub use status::{approve, events, kill, recover, resolve, search, status};
-pub(crate) use status::{ist_terminal_zustand, letzte_fehlerursache, letzter_assistent_text};
+pub(crate) use status::{
+    ist_aufloesungszustand, ist_terminal_zustand, letzte_fehlerursache, letzter_assistent_text,
+};
 pub(crate) use workcopy::offene_aenderungen_anzahl;
 pub use workcopy::{
     aenderungen, arbeitskopie_fuer_run_in_ledger, uebernehmen, verwerfen, worktree,
@@ -36,7 +38,7 @@ use crate::backend::Backend;
 use crate::fehler::Fehler;
 use crate::konfig;
 
-pub(super) const LEASE_MS: u64 = 60_000;
+pub(crate) const LEASE_MS: u64 = 60_000;
 pub(super) const KILL_FRIST: Duration = Duration::from_secs(30);
 pub(super) const RECOVER_FRIST: Duration = Duration::from_secs(120);
 pub(super) const STANDARD_MODELL: &str = "claude-haiku-5-5";

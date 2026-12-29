@@ -2166,15 +2166,16 @@ fn vorgabe_aus_run_started(
             _ => None,
         })
         .is_some_and(|b| {
-            b.status == kalnor_protocol::ereignis::LaufEndStatus::Error
+            let ohne_antwort = !ereignisse
+                .iter()
+                .any(|ev| matches!(ev.payload, Payload::AssistantText(_)));
+            (b.status == kalnor_protocol::ereignis::LaufEndStatus::Error
                 && (b
                     .failure
                     .as_ref()
                     .is_some_and(|f| f.class == kalnor_protocol::FehlerKlasse::ContextLength)
-                    || (!ereignisse
-                        .iter()
-                        .any(|ev| matches!(ev.payload, Payload::AssistantText(_)))
-                        && b.exit_code.is_some_and(|code| code != 0)))
+                    || (ohne_antwort && b.exit_code.is_some_and(|code| code != 0))))
+                || (b.status == kalnor_protocol::ereignis::LaufEndStatus::Orphaned && ohne_antwort)
         });
     Ok(FolgeVorgabe {
         backend,

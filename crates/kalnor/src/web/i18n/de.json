@@ -2379,5 +2379,13 @@
   "escalation.select_aria": "Ziel-Frontier-Backend",
   "escalation.button": "An Frontier eskalieren",
   "escalation.handoff_prompt": "Setze die vorherige Aufgabe auf dieser Arbeitskopie fort und schließe sie ab. Prüfe den Versuch des lokalen Modells und vorhandene Änderungen, behebe Probleme oder fehlende Ausgabedateien und verifiziere das Ergebnis.",
-  "escalation.failed": "Eskalation fehlgeschlagen."
+  "escalation.failed": "Eskalation fehlgeschlagen.",
+  "run.resolve_continue": "Verwaisten Auftrag schließen & fortsetzen",
+  "run.orphaned_hint": "Der letzte Auftrag wurde unerwartet unterbrochen (verwaist). Schließe ihn ab, um dieses Gespräch fortzusetzen.",
+  "run.resolved_toast": "Verwaister Auftrag abgeschlossen. Du kannst das Gespräch jetzt fortsetzen.",
+  "run.resolve_failed": "Verwaister Auftrag konnte nicht abgeschlossen werden: ",
+  "run.state_unknown": "Unklar (verwaist)",
+  "run.state_resolved_canceled": "Abgebrochen",
+  "run.state_resolved_closed": "Abgeschlossen",
+  "run.state_resolved_superseded": "Ersetzt"
 }

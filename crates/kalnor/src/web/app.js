@@ -587,19 +587,26 @@ function ersteZeile(text) {
 /* ---------- Zustände und Namen ---------- */
 
 const ZUSTAENDE = {
-  queued: { text: tr("app.p1_cff72948cf", "Waiting"), kind: "wait", laeuft: true },
-  starting: { text: tr("app.p1_f4522ac989", "Starting"), kind: "run", laeuft: true },
-  running: { text: tr("app.s_90832cf160", "Running"), kind: "run", laeuft: true },
-  waiting_input: { text: tr("app.p1_7331dd8c5d", "Waiting for input"), kind: "wait", laeuft: true },
-  waiting_plan_approval: { text: tr("app.s_32685963d5", "Review plan"), kind: "wait", laeuft: true },
-  succeeded: { text: tr("sidebar.filter_done", "Done"), kind: "ok", laeuft: false },
-  failed: { text: tr("sidebar.filter_error", "Error"), kind: "err", laeuft: false },
-  cancelled: { text: tr("sidebar.filter_canceled", "Canceled"), kind: "stop", laeuft: false },
-  unknown: { text: "Unklar", kind: "unk", laeuft: false }
+  queued: { i18n: "app.p1_cff72948cf", text: "Waiting", kind: "wait", laeuft: true },
+  starting: { i18n: "app.p1_f4522ac989", text: "Starting", kind: "run", laeuft: true },
+  running: { i18n: "app.s_90832cf160", text: "Running", kind: "run", laeuft: true },
+  waiting_input: { i18n: "app.p1_7331dd8c5d", text: "Waiting for input", kind: "wait", laeuft: true },
+  waiting_plan_approval: { i18n: "app.s_32685963d5", text: "Review plan", kind: "wait", laeuft: true },
+  succeeded: { i18n: "sidebar.filter_done", text: "Done", kind: "ok", laeuft: false },
+  failed: { i18n: "sidebar.filter_error", text: "Error", kind: "err", laeuft: false },
+  cancelled: { i18n: "sidebar.filter_canceled", text: "Canceled", kind: "stop", laeuft: false },
+  "cancelled-by-operator": { i18n: "run.state_resolved_canceled", text: "Canceled", kind: "stop", laeuft: false },
+  tombstoned: { i18n: "run.state_resolved_closed", text: "Closed", kind: "stop", laeuft: false },
+  superseded: { i18n: "run.state_resolved_superseded", text: "Superseded", kind: "stop", laeuft: false },
+  unknown: { i18n: "run.state_unknown", text: "Unknown (orphaned)", kind: "unk", laeuft: false }
 };
 
 function zustandInfo(zustand) {
-  return ZUSTAENDE[zustand] || { text: unbekannt(zustand) ? "Unklar" : String(zustand), kind: "unk", laeuft: false };
+  const e = ZUSTAENDE[zustand];
+  if (e) {
+    return { text: tr(e.i18n, e.text), kind: e.kind, laeuft: e.laeuft };
+  }
+  return { text: unbekannt(zustand) ? tr("run.state_unknown", "Unknown (orphaned)") : String(zustand), kind: "unk", laeuft: false };
 }
 
 /* Läufe, deren Abbruch angefordert wurde; gilt, bis der Server einen Endzustand meldet */
@@ -697,6 +704,7 @@ const D = {
   frisch: 0,
   folgeSig: "",
   sendet: false,
+  loestAuf: false,
   wiederholt: false,
   inFlight: null,
   ladeKetteNochmal: false,
@@ -9480,8 +9488,6 @@ function zeigeFolgeWarnung() {
   $("folge-gesperrt").textContent = g ? tr("app.s_f1ef8ad0d9", "Unavailable: ") + g : "";
 }
 
-const NICHT_FORTSETZBAR = tr("app.s_341f30896c", "This run cannot be resumed. Start a new run in the same folder.");
-
 /* Entwurf, Zugriffsstufe und Fehler gehören zur Unterhaltung; sie liegen nur im Speicher der Seite */
 const folgeMap = new Map();
 
@@ -9899,16 +9905,20 @@ function aktualisiereFolge() {
   const startAusstehend = folgeStartAusstehend(z);
   const queueListe = Array.isArray(D.queued) ? D.queued : [];
   const queueVoll = laeuftKette && queueListe.length >= 10;
+  const istUnklar = r.state === "unknown";
   let grund = "";
   let nichtFort = false;
   if (startAusstehend) {
     grund = tr("app.p1_1b060c63f0", "Loading the accepted prompt. Your input is preserved.");
+  } else if (istUnklar) {
+    grund = tr("run.orphaned_hint", "The last prompt was interrupted unexpectedly (orphaned). Close it to continue this conversation.");
+    nichtFort = true;
   } else if (laeuftKette) {
     if (queueVoll) {
       grund = tr("app.s_e0147da1a2", "Queue full (at most 10 pending prompts)");
     }
   } else if ((fort === false || z.nfFuer === D.letzter) && !eff.brauchtNeuenAbschnitt) {
-    grund = NICHT_FORTSETZBAR;
+    grund = tr("app.s_341f30896c", "This run cannot be resumed. Start a new run in the same folder.");
     nichtFort = true;
   }
   const visionFehler = folgeVisionFehler(r);
@@ -9916,7 +9926,11 @@ function aktualisiereFolge() {
   const gesperrt = z.sendet || startAusstehend || nichtFort || queueVoll;
   $("folge-grund").textContent = grund;
   $("folge-grund").hidden = !grund;
-  $("folge-neu").hidden = !nichtFort;
+  if ($("folge-aufloesen")) {
+    $("folge-aufloesen").hidden = !istUnklar;
+    $("folge-aufloesen").disabled = z.sendet || Boolean(D.loestAuf);
+  }
+  $("folge-neu").hidden = !nichtFort || istUnklar;
   $("folge-abschnitt-hinweis").hidden = !eff.brauchtNeuenAbschnitt;
   $("folge-prompt").disabled = nichtFort;
   $("folge-anhang").disabled = gesperrt;
@@ -10219,6 +10233,38 @@ async function entscheideFreigabe(offen, erlauben) {
     if (D.id !== null) {
       ladeKette(D.gen);
     }
+  }
+}
+
+async function folgeAufloesen() {
+  const id = D.letzter;
+  if (!id || D.loestAuf) {
+    return;
+  }
+  const z = folgeZ();
+  const knopf = $("folge-aufloesen");
+  D.loestAuf = true;
+  if (knopf) {
+    knopf.disabled = true;
+  }
+  try {
+    await post("/api/runs/" + encodeURIComponent(id) + "/resolve", {
+      state: "cancelled-by-operator",
+      reason: "Resolved in workspace UI to continue conversation"
+    });
+    z.nfFuer = null;
+    D.folgeSig = "";
+    toast(tr("run.resolved_toast", "Orphaned turn closed. You can continue the conversation."));
+    ladeKetteSofort();
+    tick(true);
+    if ($("folge-prompt")) {
+      $("folge-prompt").focus();
+    }
+  } catch (fehler) {
+    toast(tr("run.resolve_failed", "Could not close orphaned turn: ") + fehler.message, true);
+  } finally {
+    D.loestAuf = false;
+    aktualisiereFolge();
   }
 }
 
@@ -20592,7 +20638,7 @@ function renderNeuZugriff() {
       radio.disabled = Boolean(eintrag.reason) || festNone;
       if (eintrag.reason || festNone) {
         teil.classList.add("gesperrt");
-        teil.title = t.name + tr("app.s_72af85f3f4", " unavailable: ") + (eintrag.reason || ALLGEMEIN_GRUND);
+        teil.title = t.name + tr("app.s_72af85f3f4", " unavailable: ") + (eintrag.reason || tr("app.s_5e41c15000", ALLGEMEIN_GRUND));
       }
       setzeIkone(feld(teil, "ikone"), eintrag.reason ? "ban" : t.ikone);
       setzeText(teil, "name", t.kurz);
@@ -21122,7 +21168,7 @@ function browserChipAktualisieren() {
 }
 
 function browserFrage() {
-  $("c-browser-frage-text").textContent = BROWSER_FRAGE;
+  $("c-browser-frage-text").textContent = tr("app.s_20b4271062", BROWSER_FRAGE);
   $("c-browser-frage").hidden = false;
   $("c-browser-ja").focus();
 }
@@ -29259,6 +29305,9 @@ function installieren() {
     z.error = "";
     aktualisiereFolge();
   });
+  if ($("folge-aufloesen")) {
+    $("folge-aufloesen").addEventListener("click", folgeAufloesen);
+  }
   $("folge-neu").addEventListener("click", neuerLaufAusFolge);
   $("d-ordner-wechsel").addEventListener("click", arbeitsraumWechselAusDetail);
   $("d-arbeitsraum-ak").addEventListener("click", () => {
