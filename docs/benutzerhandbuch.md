@@ -186,7 +186,7 @@ Wenn du Kalnor auf **mehreren Systemen** nutzt (z. B. Dual-Boot Linux + Windows 
 - **Desktop-Benachrichtigungen**: Informiert bei abgeschlossenen Läufen oder wartenden Freigaben im Hintergrund.
 
 ### Funktionen mit erweitertem Zugriff (alle standardmäßig AUS)
-1. **Terminal in der App erlauben**: Zeigt im Arbeitsbereich einen Reiter *Terminal* mit einer echten Shell (als dein Benutzer, ohne Sandbox, maximal 4 Terminals gleichzeitig, ohne Anbieter-Schlüssel). Server-seitig erzwungen: bei *Aus* lehnt der Server jede Terminal-Verbindung ab.
+1. **Terminal in der App erlauben**: Zeigt im Arbeitsbereich einen Reiter *Terminal* mit einer echten Shell (als dein Benutzer, ohne Sandbox, maximal 4 Terminals gleichzeitig, ohne Anbieter-Schlüssel). Server-seitig erzwungen: bei *Aus* lehnt der Server jede Terminal-Verbindung ab. Kopieren funktioniert mit `Strg+Umschalt+C`, smartem `Strg+C` bei aktiver Markierung (ohne Markierung sendet `Strg+C` weiterhin `SIGINT` an die Shell) sowie `Strg+Einfg`.
 2. **Recherche im Browser ohne Projekt**: Erlaubt Gesprächen ohne Projekt einen eigenen, leeren Browser nur zum Lesen und Navigieren (keine Anmeldungen, keine Formulareingaben, nicht mit Anhängen).
 3. **Desktop-Bedienung**: Erlaubt Kalnor das Bedienen von Desktop-Apps (`--mcp desktop --desktop-session ...`). Wählbar zwischen *Alles erlaubt, außer gesperrt* (Sperrliste) und *Alles gesperrt, außer erlaubt* (Allowlist). Passwortfelder bleiben immer gesperrt.
 
@@ -329,6 +329,7 @@ Standard-Datenordner (Datenbanken, Sitzungen, Arbeitskopien, Worktrees): `~/.loc
 - **„Schlüssel fehlt“ bei API-Backend**: Schlüssel in `~/.config/kalnor/secrets/keys.env` eintragen und in **Einstellungen → Backends** auf *Schlüssel prüfen* klicken.
 - **Kontingent erreicht**: In **Kosten & Kontingente** Restzeit bis zum Reset prüfen oder im selben Gespräch auf ein anderes Backend wechseln.
 - **Änderungen nicht übernommen / Konflikt**: Im Dialog **Änderungen übernehmen?** kannst du Konflikte sicher über **In neuen Git-Branch sichern** (`git merge kalnor/apply-…`) oder **Nur konfliktfreie Dateien übernehmen** auflösen, ohne lokale Änderungen im Arbeitsordner zu verlieren.
+- **Verwaister Auftrag („Unklar (verwaist)“)**: Wurde ein Lauf unerwartet unterbrochen (z. B. nach Neustart oder Prozessabbruch), klicke direkt in der Laufansicht auf **Verwaisten Auftrag schließen & fortsetzen** (alternativ in der CLI: `kalnor resolve --reason "..." <RUN_ID> cancelled-by-operator`). Der bisherige Gesprächsverlauf bleibt vollständig erhalten; die nächste Nachfrage setzt automatisch über die Kontext-Brücke fort.
 
 
 ---

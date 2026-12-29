@@ -187,7 +187,7 @@ If you use Kalnor on **multiple machines** (e.g. dual-boot Linux + Windows, or d
 - **Desktop notifications**: Alerts you on finished runs or pending approvals when the tab is in the background.
 
 ### Extended Access Features (all OFF by default)
-1. **Allow Terminal in the app**: Adds a *Terminal* tab with a real shell in the workspace (runs as your user, without sandbox, max 4 concurrent terminals, no provider API keys). Enforced server-side: when off, the server rejects every terminal connection.
+1. **Allow Terminal in the app**: Adds a *Terminal* tab with a real shell in the workspace (runs as your user, without sandbox, max 4 concurrent terminals, no provider API keys). Enforced server-side: when off, the server rejects every terminal connection. Copy works with `Ctrl+Shift+C`, smart `Ctrl+C`/`Cmd+C` when text is selected (without selection `Ctrl+C` continues to send `SIGINT` to the shell), and `Ctrl+Insert`.
 2. **Browser research without a project**: Lets project-free conversations use an isolated, empty browser for reading and navigation only (no logins, no form submissions, unavailable with attachments).
 3. **Desktop automation**: Lets Kalnor control desktop apps (`--mcp desktop --desktop-session ...`). Choose between *Allow all except blocked* (blocklist) and *Block all except allowed* (allowlist). Password fields always remain blocked.
 
@@ -330,6 +330,7 @@ Default data directory (databases, sessions, working copies, worktrees): `~/.loc
 - **"Key missing" for an API backend**: Add the key to `~/.config/kalnor/secrets/keys.env` and click *Check key* in **Settings → Backends**.
 - **Quota reached**: Check remaining reset time under **Quotas** or switch to another backend within the same conversation.
 - **Changes not applied / conflict**: In the **Apply changes?** dialog, resolve conflicts safely via **Save to new Git branch** (`git merge kalnor/apply-…`) or **Apply conflict-free files only** without losing local edits in your project folder.
+- **Orphaned turn ("Unknown (orphaned)")**: If a run was interrupted unexpectedly (e.g. after a restart or process crash), click **Close orphaned turn & continue** directly in the conversation view (or run `kalnor resolve --reason "..." <RUN_ID> cancelled-by-operator` in the CLI). Your conversation history is preserved and the next follow-up continues automatically via the context bridge.
 
 
 ---

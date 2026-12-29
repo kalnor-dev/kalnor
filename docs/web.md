@@ -606,6 +606,7 @@ nichts davon.
     Oberfläche zeigt im Auftrag eine Zeile „Anhänge: …“. Der Ledger (`task_submitted`) enthält den
     vollständigen Prompt samt Anhangstext.
 - `POST /api/runs/{id}/cancel` – `kalnor kill <id>`.
+- `POST /api/runs/{id}/resolve` – schließt einen verwaisten Lauf im Zustand `unknown` (`kalnor resolve --reason <TEXT> <RUN> <STATE>`). Body: `{"state": "cancelled-by-operator"|"tombstoned"|"superseded", "reason": "..."}`. Antwort: `200` bei Erfolg (Audit `run_resolved`), `400` bei ungültigem Zielzustand, `409`, wenn der Lauf nicht mehr in `unknown` steht. In der Laufansicht löst der Primärknopf `#folge-aufloesen` („Verwaisten Auftrag schließen & fortsetzen“) den Lauf per 1-Klick auf, aktualisiert Hauptbereich, Header und `#folge-prompt` sofort ohne Reload (`r.fertig = false`, `baueAnsicht()`, `ladeKetteSofort()`). Hatte der verwaiste Zug keine Antwort (`Orphaned && ohne_antwort`), setzt die nächste Nachfrage automatisch über die Kontext-Brücke (`--prompt-stdin`, kein `--resume`) fort. `.folge-grundzeile` liegt über dem Saison-Overlay (`z-index: 5`), damit Klicks auf `#folge-aufloesen` nicht abgefangen werden.
 - `GET /api/runs/{id}/results` – Ergebnisse der Unterhaltung wie `kalnor files
   --json` (`base`, `working_copy`, `open`, `files[]` mit `path`, `abs_path`,
   `size`, `kind`, `state`, `in_project`, `downloadable`, `source`, `run_id`).
@@ -1120,6 +1121,11 @@ Sandbox und nicht in der bwrap-Hülle der Läufe, sondern mit deinen Rechten.** 
   Strukturregeln des Client-Codes (kein `innerHTML` usw.); xterm.mjs ist als Fremdcode ausgenommen.
 - **Oberfläche:** Reiter nur in der Laufansicht (`#/lauf/<id>/terminal`), ein Terminal je Gespräch; ein
   Wechsel des Gesprächs oder das Verlassen der Ansicht beendet es. „Neu starten“ erscheint nach dem Ende.
+- **Kopieren & Tastenkürzel:** `Strg+Umschalt+C` (behält die Markierung), smartes `Strg+C`/`Cmd+C` (kopiert
+  bei aktiver Markierung und hebt sie auf; ohne Markierung wird weiterhin `SIGINT`/`\x03` an die Shell
+  gesendet), `Strg+Einfg` sowie das native `copy`-Event (Clipboard-API mit CSP-konformem Fallback ohne
+  `createElement`/`setAttribute`). `#t-status` bleibt einzeilig (`white-space: nowrap`) und meldet kurz
+  „Kopiert“ bzw. „Copied“.
 
 ## Verwaltung: Gespräche und Projekte (P2a)
 
