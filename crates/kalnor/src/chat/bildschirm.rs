@@ -14,11 +14,13 @@ use entwurf::LaufEntwurf;
 use raster::Raster;
 use verlauf::Verlauf;
 
+mod auswahl_box;
 pub(super) mod entwurf;
 pub(super) mod overlay;
 mod raster;
 mod verlauf;
 
+pub(super) use auswahl_box::AuswahlBox;
 pub(super) use entwurf::EntwurfKontext;
 pub(super) use overlay::AuswahlOverlay;
 pub use overlay::OverlayEintrag;
@@ -45,6 +47,7 @@ struct Ansicht {
     rueckfrage: bool,
     lauf: bool,
     entwurf: Option<LaufEntwurf>,
+    auswahl_box: Option<AuswahlBox>,
     overlay: Option<AuswahlOverlay>,
     verlauf: Verlauf,
     projekt: String,
@@ -75,6 +78,7 @@ impl Bildschirm {
             rueckfrage: false,
             lauf: false,
             entwurf: None,
+            auswahl_box: None,
             overlay: None,
             verlauf: Verlauf::neu(raster.verlaufbreite(false)),
             projekt: String::new(),
@@ -116,6 +120,7 @@ impl Bildschirm {
             a.aktiv = false;
             a.rueckfrage = false;
             a.entwurf = None;
+            a.auswahl_box = None;
             a.overlay = None;
             aus.flush()?;
         }
@@ -253,16 +258,19 @@ impl Bildschirm {
         a.zeichnen(aus)
     }
 
-    /// Aktualisiert den Composer-Zustand (Leerlauf, Rückfrage oder laufender Auftrag).
+    /// Aktualisiert den Composer-Zustand (Leerlauf, Rückfrage oder laufender Auftrag)
+    /// samt optionaler angedockter Select-Box in einem atomaren Frame.
     pub(super) fn entwurf_zeichnen(
         &self,
         aus: &mut impl Write,
         ctx: EntwurfKontext<'_>,
         rueckfrage: bool,
+        auswahl_box: Option<AuswahlBox>,
     ) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
         a.rueckfrage = rueckfrage;
         a.entwurf = Some(LaufEntwurf::neu(ctx, a.raster));
+        a.auswahl_box = auswahl_box;
         a.zeichnen(aus)
     }
 
@@ -311,6 +319,7 @@ impl Bildschirm {
     pub(super) fn ausgabe(&self, aus: &mut impl Write) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
         a.entwurf = None;
+        a.auswahl_box = None;
         a.rueckfrage = false;
         a.zeichnen(aus)
     }
@@ -512,6 +521,7 @@ mod tests {
             &mut aus,
             ctx(text, cursor, Some("Queue full\x1b[2J")),
             false,
+            None,
         )
         .unwrap();
         let ansicht = || {

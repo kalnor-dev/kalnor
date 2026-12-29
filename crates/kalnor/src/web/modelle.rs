@@ -158,12 +158,55 @@ pub(crate) fn backend_liste_sync(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
-    Ok(runtime.block_on(backend_liste_gefiltert(preise, filter)))
+    Ok(runtime.block_on(backend_liste_gefiltert(preise, filter, false)))
+}
+
+/// Schnelle synchrone Backend- und Modellliste ohne Subprozesse oder Netzabfragen.
+/// Nutzt fuer `agy` ausschliesslich den RAM-/Festplatten-Cache bzw. Fallback und liest
+/// fuer `local` nur die gespeicherte Serverkonfiguration.
+pub(crate) fn backend_liste_schnell(preise: &PreisTabelle) -> Vec<Value> {
+    let gespeicherte_server = crate::lokal::gespeichert()
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    let lokal_erreichbar = !gespeicherte_server.is_empty();
+    let lokal_grund = if lokal_erreichbar {
+        ""
+    } else {
+        "No local server configured"
+    };
+    let mut eintraege = Vec::new();
+    for &backend in Backend::alle() {
+        let modelle = match backend {
+            Backend::Claude => claude_modelle(),
+            Backend::Codex => codex_modelle(),
+            Backend::Agy => agy_modelle_aus_gruppen(crate::agy::agy_modelle_sofort()),
+            Backend::Anbieter(_) => anbieter_modelle(preise, backend),
+            Backend::Lokal => Vec::new(),
+        };
+        let standardmodell = standardmodell(&modelle);
+        let (anbieter, klasse_text, startbar, grund) =
+            backend_meta(backend, lokal_erreichbar, lokal_grund);
+        eintraege.push(json!({
+            "backend": backend.name(),
+            "servers": None::<Value>,
+            "agents": None::<Value>,
+            "class": klasse_name(backend),
+            "provider": anbieter,
+            "class_text": klasse_text,
+            "default_model": standardmodell,
+            "models": modelle,
+            "access": zugriff_json(backend),
+            "startable": startbar,
+            "reason": grund,
+        }));
+    }
+    eintraege
 }
 
 /// Gemeinsame Backend- und Modellauswahl fuer Web und Terminal-Chat.
 pub(super) async fn backend_liste(preise: &PreisTabelle) -> Vec<Value> {
-    backend_liste_gefiltert(preise, None).await
+    backend_liste_gefiltert(preise, None, true).await
 }
 
 fn backend_meta(
@@ -215,12 +258,43 @@ fn backend_meta(
     }
 }
 
-async fn backend_liste_gefiltert(preise: &PreisTabelle, filter: Option<Backend>) -> Vec<Value> {
-    let (lokal_stati, lokal_modelle) = if filter.is_none_or(|backend| backend == Backend::Lokal) {
-        lokal_modelle().await
-    } else {
-        (Ok(Vec::new()), Vec::new())
-    };
+async fn backend_liste_gefiltert(
+    preise: &PreisTabelle,
+    filter: Option<Backend>,
+    mit_agents: bool,
+) -> Vec<Value> {
+    let braucht_lokal = filter.is_none_or(|backend| backend == Backend::Lokal);
+    let braucht_agy = filter.is_none_or(|backend| backend == Backend::Agy);
+    let (lokal_ergebnis, agy_ergebnis, agy_agents_ergebnis) = tokio::join!(
+        async {
+            if braucht_lokal {
+                lokal_modelle().await
+            } else {
+                (Ok(Vec::new()), Vec::new())
+            }
+        },
+        async {
+            if braucht_agy {
+                tokio::task::spawn_blocking(agy_modelle)
+                    .await
+                    .unwrap_or_else(|_| agy_fallback_modelle())
+            } else {
+                Vec::new()
+            }
+        },
+        async {
+            if braucht_agy && mit_agents {
+                Some(
+                    tokio::task::spawn_blocking(agy_agents)
+                        .await
+                        .unwrap_or_default(),
+                )
+            } else {
+                None
+            }
+        },
+    );
+    let (lokal_stati, lokal_modelle) = lokal_ergebnis;
     let lokal_erreichbar = lokal_stati.as_ref().is_ok_and(|stati| {
         stati
             .iter()
@@ -239,9 +313,7 @@ async fn backend_liste_gefiltert(preise: &PreisTabelle, filter: Option<Backend>)
         let modelle = match backend {
             Backend::Claude => claude_modelle(),
             Backend::Codex => codex_modelle(),
-            Backend::Agy => tokio::task::spawn_blocking(agy_modelle)
-                .await
-                .unwrap_or_else(|_| agy_fallback_modelle()),
+            Backend::Agy => agy_ergebnis.clone(),
             Backend::Anbieter(_) => anbieter_modelle(preise, backend),
             Backend::Lokal => lokal_modelle.clone(),
         };
@@ -253,11 +325,7 @@ async fn backend_liste_gefiltert(preise: &PreisTabelle, filter: Option<Backend>)
             _ => None,
         };
         let agents = match backend {
-            Backend::Agy => Some(
-                tokio::task::spawn_blocking(agy_agents)
-                    .await
-                    .unwrap_or_default(),
-            ),
+            Backend::Agy => agy_agents_ergebnis.clone(),
             _ => None,
         };
         eintraege.push(json!({

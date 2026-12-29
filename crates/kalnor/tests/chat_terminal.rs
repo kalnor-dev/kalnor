@@ -1093,3 +1093,64 @@ fn clear_cls_ctrl_l_und_overlay_picker() {
     assert_eq!(parent3, None);
     assert_eq!(fs::read_to_string(anfragen).unwrap().lines().count(), 3);
 }
+
+#[test]
+#[ignore = "interaktiver Linux-Test mit tmux und bwrap"]
+fn live_select_box_fuer_slash_model_und_at_dateien() {
+    let ort = tempfile::tempdir().unwrap();
+    let cwd = ort.path().join("arbeitsordner");
+    fs::create_dir(&cwd).unwrap();
+    fs::create_dir(ort.path().join("temp")).unwrap();
+    fs::write(cwd.join("notes.txt"), "hello select box").unwrap();
+    let (_fake, url) = anbieter(ort.path(), &[]);
+    let t = Terminal(ort.path().to_owned());
+    t.starten(
+        &url,
+        &cwd,
+        &cwd,
+        &[
+            "chat",
+            "--backend",
+            "deepseek",
+            "--model",
+            "deepseek-flash",
+            "--stream=never",
+        ],
+    );
+    t.warte(|b| ohne_warteliste(b) && ist_bereit(b));
+
+    // Typing "/" opens docked Commands Select-Box above composer.
+    t.aktion(&["send-keys", "-l", "/"]);
+    t.warte(|b| b.contains("Commands (") && b.contains("/clear") && b.contains("/cls"));
+
+    // Filter to /clear and /cls, Down -> /cls, Enter executes /cls.
+    t.aktion(&["send-keys", "-l", "cl"]);
+    t.warte(|b| b.contains("Commands (1/2)") && b.contains("/clear") && b.contains("/cls"));
+    t.aktion(&["send-keys", "Down"]);
+    t.warte(|b| b.contains("Commands (2/2)"));
+    t.aktion(&["send-keys", "Enter"]);
+    t.warte(|b| b.contains("conversation preserved") && !b.contains("Commands ("));
+
+    // Typing "/ac" + Tab expands to "/access " and opens Access Select-Box.
+    t.aktion(&["send-keys", "-l", "/ac"]);
+    t.warte(|b| b.contains("Commands (") && b.contains("/access"));
+    t.aktion(&["send-keys", "Tab"]);
+    t.warte(|b| b.contains("Access (") && b.contains("write"));
+    t.aktion(&["send-keys", "-l", "w"]);
+    t.warte(|b| b.contains("Access (1/1)") && b.contains("write"));
+    t.aktion(&["send-keys", "Enter"]);
+    t.warte(|b| b.contains("access: write") && !b.contains("Access ("));
+
+    // Typing "@no" opens Files (@) Select-Box showing notes.txt; Tab inserts; Esc closes cleanly.
+    t.aktion(&["send-keys", "-l", "Check @no"]);
+    t.warte(|b| b.contains("Files (@) (") && b.contains("notes.txt"));
+    t.aktion(&["send-keys", "Tab"]);
+    t.warte(|b| entwurf_sichtbar(b, "Check @notes.txt") && !b.contains("Files (@) ("));
+
+    // Re-open with "/" and dismiss with Esc without losing draft text.
+    t.aktion(&["send-keys", "C-u"]);
+    t.aktion(&["send-keys", "-l", "/mo"]);
+    t.warte(|b| b.contains("Commands (") && b.contains("/model"));
+    t.aktion(&["send-keys", "Escape"]);
+    t.warte(|b| !b.contains("Commands (") && entwurf_sichtbar(b, "/mo"));
+}

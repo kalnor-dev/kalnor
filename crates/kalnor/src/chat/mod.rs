@@ -194,6 +194,8 @@ struct Sitzung {
     backends_cache: RefCell<Option<(Instant, Vec<Value>)>>,
     /// Einmalige Statusmeldung nach `/cls`, verschwindet bei der nächsten Eingabe.
     transient_status: Option<String>,
+    /// Gemeinsamer Vorschlagsspeicher für die Live-Select-Box.
+    vorschlaege: Option<Arc<eingabe::VorschlagSpeicher>>,
 }
 
 fn fortsetzung_laden(
@@ -341,6 +343,7 @@ pub fn chat(args: ChatArgs) -> Result<i32, Fehler> {
         kontingent_cache: RefCell::new(None),
         backends_cache: RefCell::new(None),
         transient_status: None,
+        vorschlaege: None,
     };
 
     if interaktiv {
@@ -349,6 +352,10 @@ pub fn chat(args: ChatArgs) -> Result<i32, Fehler> {
             Terminal::neu(verlauf, Arc::clone(&sitzung.sigint)).map_err(Fehler::Bedienung)?;
         let bildschirm = terminal.ansicht_starten();
         sitzung.anzeige.bildschirm_setzen(bildschirm);
+        let speicher = Arc::new(sitzung.vorschlaege_starten());
+        terminal.vorschlag_speicher(Arc::clone(&speicher));
+        sitzung.hintergrund_vorwaermen(Arc::clone(&speicher));
+        sitzung.vorschlaege = Some(speicher);
         sitzung.kopf(fortgesetzt, terminal.getrennter_bildschirm());
         sitzung.schleife(&mut terminal);
         Ok(0)
@@ -596,6 +603,7 @@ impl Sitzung {
         }
         eingabe.warteliste(&Warteliste::default());
         loop {
+            self.vorschlaege_aktualisieren();
             let zustand = self
                 .transient_status
                 .take()
@@ -829,6 +837,7 @@ impl Sitzung {
                 {
                     self.kette.push(run_id.clone());
                     self.session = ergebnis.session.clone();
+                    self.laeufe_hintergrund_aktualisieren();
                     let offen = befehle::offene_aenderungen_anzahl(&self.daten, run_id);
                     if offen > 0 {
                         self.anzeige.hinweis(&format!(
@@ -1528,6 +1537,12 @@ impl Sitzung {
         {
             return Some(liste.clone());
         }
+        if let Some(speicher) = &self.vorschlaege
+            && let Some(liste) = speicher.backends_json_frisch(Duration::from_secs(30))
+        {
+            *self.backends_cache.borrow_mut() = Some((Instant::now(), liste.clone()));
+            return Some(liste);
+        }
         let Some(preise) = &self.preise else {
             self.anzeige
                 .fehler("Price table unavailable; model list unavailable.");
@@ -1536,6 +1551,18 @@ impl Sitzung {
         match crate::web::backend_liste_sync(preise, None) {
             Ok(liste) => {
                 *self.backends_cache.borrow_mut() = Some((Instant::now(), liste.clone()));
+                if let Some(speicher) = &self.vorschlaege {
+                    let (b, m) = eingabe::vorschlag::eintraege_aus_backends(
+                        &liste,
+                        self.einst.backend,
+                        self.einst.modell.as_deref(),
+                    );
+                    speicher.aendern(|d| {
+                        d.backends = b;
+                        d.modelle = m;
+                        d.backends_json = Some((Instant::now(), liste.clone()));
+                    });
+                }
                 Some(liste)
             }
             Err(fehler) => {
@@ -1546,6 +1573,199 @@ impl Sitzung {
         }
     }
 
+    fn vorschlaege_starten(&self) -> eingabe::VorschlagSpeicher {
+        use eingabe::vorschlag::{VorschlagDaten, VorschlagEintrag, dateien_scannen};
+        let mut daten = VorschlagDaten {
+            aktuell_backend: self.einst.backend,
+            aktuell_modell: self.einst.modell.clone(),
+            aktuell_zugriff: self.einst.zugriff.clone(),
+            aktuell_reasoning: self.einst.reasoning.clone(),
+            effort_stufen: self.einst.effort_stufen(),
+            ..VorschlagDaten::default()
+        };
+        if let Some(preise) = &self.preise {
+            let schnell = crate::web::backend_liste_schnell(preise);
+            let (b, m) = eingabe::vorschlag::eintraege_aus_backends(
+                &schnell,
+                self.einst.backend,
+                self.einst.modell.as_deref(),
+            );
+            daten.backends = b;
+            daten.modelle = m;
+        }
+        if let Ok((_, server)) = crate::katalog::Katalog::laden().and_then(|k| k.server()) {
+            daten.mcp_server = server
+                .into_iter()
+                .map(|s| VorschlagEintrag {
+                    einfuegen: s.name.clone(),
+                    label: s.name,
+                    meta: if s.einstufung.unbekannt {
+                        "unclassified".to_owned()
+                    } else {
+                        "MCP server".to_owned()
+                    },
+                    aktiv: false,
+                    bereit: true,
+                    weiter: false,
+                    direkt_senden: true,
+                })
+                .collect();
+        }
+        if let Ok(skills) = crate::katalog::KatalogPfade::laden().and_then(|p| p.skills()) {
+            daten.skills = skills
+                .into_iter()
+                .map(|s| VorschlagEintrag {
+                    einfuegen: s.name.clone(),
+                    label: s.name,
+                    meta: s.beschreibung.chars().take(48).collect(),
+                    aktiv: false,
+                    bereit: true,
+                    weiter: false,
+                    direkt_senden: true,
+                })
+                .collect();
+        }
+        daten.dateien = dateien_scannen(&self.einst.cwd, 2, 300);
+        eingabe::VorschlagSpeicher::neu(daten)
+    }
+
+    fn vorschlaege_aktualisieren(&self) {
+        let Some(speicher) = &self.vorschlaege else {
+            return;
+        };
+        let eff = self.einst.effort_stufen();
+        let backend = self.einst.backend;
+        let zugriff = &self.einst.zugriff;
+        let reasoning = &self.einst.reasoning;
+        let modell = self.einst.modell.as_deref();
+        let mcp = &self.einst.mcp;
+        let skills = self.einst.skills.as_deref();
+        let snap = speicher.snapshot();
+        let unveraendert = snap.aktuell_backend == backend
+            && snap.aktuell_modell.as_deref() == modell
+            && snap.aktuell_zugriff == *zugriff
+            && snap.aktuell_reasoning == *reasoning
+            && snap.effort_stufen == eff
+            && snap
+                .mcp_server
+                .iter()
+                .all(|s| s.aktiv == mcp.contains(&s.label))
+            && snap.skills.iter().all(|s| {
+                s.aktiv == skills.is_some_and(|w| w == "all" || w.split(',').any(|x| x == s.label))
+            });
+        if unveraendert {
+            return;
+        }
+        speicher.aendern(|d| {
+            d.aktuell_backend = backend;
+            d.aktuell_modell = modell.map(str::to_owned);
+            d.aktuell_zugriff.clone_from(zugriff);
+            d.aktuell_reasoning.clone_from(reasoning);
+            d.effort_stufen = eff;
+            if let Some((_, ref liste)) = d.backends_json {
+                let (b, m) = eingabe::vorschlag::eintraege_aus_backends(liste, backend, modell);
+                d.backends = b;
+                d.modelle = m;
+            } else {
+                for b in &mut d.backends {
+                    b.aktiv = b.label == backend.name();
+                }
+                if let Some(id) = modell {
+                    let prefix = format!("{} ·", backend.name());
+                    for m in &mut d.modelle {
+                        m.aktiv = m.label == id
+                            && (m.meta == backend.name() || m.meta.starts_with(&prefix));
+                    }
+                }
+            }
+            for s in &mut d.mcp_server {
+                s.aktiv = mcp.contains(&s.label);
+            }
+            for s in &mut d.skills {
+                s.aktiv = skills.is_some_and(|w| w == "all" || w.split(',').any(|x| x == s.label));
+            }
+        });
+    }
+
+    fn hintergrund_vorwaermen(&self, speicher: Arc<eingabe::VorschlagSpeicher>) {
+        let preise = self.preise.clone();
+        let cwd = self.einst.cwd.clone();
+        let wurzel = self.daten.wurzel.clone();
+        let _ = thread::Builder::new()
+            .name("kalnor-cli-prewarm".to_owned())
+            .spawn(move || {
+                if let Some(preise) = preise
+                    && let Ok(liste) = crate::web::backend_liste_sync(&preise, None)
+                {
+                    speicher.aendern(|d| {
+                        let (b, m) = eingabe::vorschlag::eintraege_aus_backends(
+                            &liste,
+                            d.aktuell_backend,
+                            d.aktuell_modell.as_deref(),
+                        );
+                        d.backends = b;
+                        d.modelle = m;
+                        d.backends_json = Some((Instant::now(), liste));
+                    });
+                }
+                let dateien = eingabe::vorschlag::dateien_scannen(&cwd, 5, 1500);
+                speicher.aendern(|d| {
+                    d.dateien = dateien;
+                });
+                let laeufe = laeufe_fuer_vorschlaege(&wurzel);
+                speicher.aendern(|d| {
+                    d.laeufe = laeufe;
+                });
+            });
+    }
+
+    fn laeufe_hintergrund_aktualisieren(&self) {
+        let Some(speicher) = self.vorschlaege.clone() else {
+            return;
+        };
+        let wurzel = self.daten.wurzel.clone();
+        let _ = thread::Builder::new()
+            .name("kalnor-cli-runs".to_owned())
+            .spawn(move || {
+                let laeufe = laeufe_fuer_vorschlaege(&wurzel);
+                speicher.aendern(|d| {
+                    d.laeufe = laeufe;
+                });
+            });
+    }
+}
+
+fn laeufe_fuer_vorschlaege(wurzel: &std::path::Path) -> Vec<eingabe::vorschlag::VorschlagEintrag> {
+    let Ok(ledger) = kalnor_ledger::SqliteLedger::oeffnen_nur_lesen(wurzel.join("ledger.sqlite"))
+    else {
+        return Vec::new();
+    };
+    let Ok(sichtbar) = crate::web::chat_laufziele(wurzel, &ledger) else {
+        return Vec::new();
+    };
+    let Ok(liste) = fortsetzen::laufliste(&ledger, &sichtbar) else {
+        return Vec::new();
+    };
+    liste
+        .into_iter()
+        .take(30)
+        .map(|l| eingabe::vorschlag::VorschlagEintrag {
+            einfuegen: l.id.to_string(),
+            label: l.id.to_string(),
+            meta: format!(
+                "{} · {}",
+                l.zeit,
+                l.prompt.chars().take(40).collect::<String>()
+            ),
+            aktiv: false,
+            bereit: crate::befehle::ist_terminal_zustand(&l.zustand),
+            weiter: false,
+            direkt_senden: true,
+        })
+        .collect()
+}
+
+impl Sitzung {
     /// Wechselt Backend und Modell; ein anderer Kontext verwirft die Sitzung.
     fn wechseln(&mut self, backend: Backend, modell: Option<String>) {
         let anders = backend != self.einst.backend || modell != self.einst.modell;
