@@ -490,7 +490,7 @@ fn agy_agents_aus_ausgabe(ausgabe: &str) -> Vec<String> {
             .rsplit('\r')
             .next()
             .unwrap_or("");
-        let sauber = fremd::bereinigen(segment);
+        let sauber = fremd::bereinigen(&segment.replace('\t', " "));
         let trimmed = sauber.trim();
         let token = trimmed
             .split_once(|c: char| c.is_ascii_whitespace())
@@ -902,9 +902,12 @@ gpt-oss-120b-medium   GPT OSS 120B (Medium)
 
     #[test]
     fn agy_agents_parser_bereinigt_ausgabe_und_filtert_ungueltiges() {
-        let roh = "Available agents:\ncode-reviewer  Code Review Specialist\nplanner_v2\n-bad\nmit leerzeichen extra\n";
+        let roh = "Available agents:\ncode-reviewer  Code Review Specialist\nreviewer\tCode review agent\nplanner_v2\n-bad\nmit leerzeichen extra\n";
         let agents = super::agy_agents_aus_ausgabe(roh);
-        assert_eq!(agents, vec!["code-reviewer", "planner_v2", "mit"]);
+        assert_eq!(
+            agents,
+            vec!["code-reviewer", "reviewer", "planner_v2", "mit"]
+        );
     }
 
     #[test]

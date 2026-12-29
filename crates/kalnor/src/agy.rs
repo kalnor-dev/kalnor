@@ -580,7 +580,7 @@ pub fn agy_modelle_aus_ausgabe(ausgabe: &str) -> Vec<AgyModellGruppe> {
             .rsplit('\r')
             .next()
             .unwrap_or("");
-        let sauber = fremd::bereinigen(segment);
+        let sauber = fremd::bereinigen(&segment.replace('\t', " "));
         let trimmed = sauber.trim();
         let Some((slug, rest)) = trimmed.split_once(|c: char| c.is_ascii_whitespace()) else {
             continue;
@@ -1228,5 +1228,17 @@ mod tests {
 
         // Anderer Binary-Pfad entwertet den Cache.
         assert!(super::disk_cache_lesen_in(&daten, &temp.path().join("anderes"), 1_060).is_none());
+    }
+
+    #[test]
+    fn agy_modelle_aus_ausgabe_parst_echte_tsv_zeilen() {
+        let roh = "Fetching available models...\n\
+                   gemini-4-neon-high\tGemini Neon (High)\n\
+                   gemini-4-neon-low\tGemini Neon (Low)\n\
+                   gemini-helium-low\tGemini Helium (Low)\n";
+        let gruppen = super::agy_modelle_aus_ausgabe(roh);
+        let ids: Vec<&str> = gruppen.iter().map(|g| g.id.as_str()).collect();
+        assert_eq!(ids, vec!["gemini-4-neon", "gemini-helium"]);
+        assert_eq!(gruppen[0].effort_levels, vec!["low", "high"]);
     }
 }
