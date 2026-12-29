@@ -4,7 +4,21 @@
    Eingabe geht als Binärrahmen, Größenänderungen als Textrahmen {"resize":[spalten,zeilen]}.
    Ausgabe der Shell wird nur an xterm.js übergeben, nie als HTML gesetzt. */
 
-const T = { lib: null, term: null, fit: null, ws: null, key: null, beob: null, farbe: null, gen: 0 };
+const T = {
+  lib: null,
+  term: null,
+  fit: null,
+  ws: null,
+  key: null,
+  beob: null,
+  farbe: null,
+  flaeche: null,
+  kopieFn: null,
+  kopiePuffer: "",
+  kopieTimer: null,
+  kopieVorher: null,
+  gen: 0
+};
 const kodierer = new TextEncoder();
 
 function tr(key, fallback) {
@@ -72,8 +86,104 @@ export function fokus() {
   }
 }
 
+function kopieMelden(status) {
+  if (!status) {
+    return;
+  }
+  const hinweis = tr("apply.conflict_branch_copied", "Copied");
+  if (T.kopieTimer !== null) {
+    clearTimeout(T.kopieTimer);
+  } else {
+    T.kopieVorher = status.textContent;
+  }
+  status.textContent = hinweis;
+  T.kopieTimer = setTimeout(() => {
+    T.kopieTimer = null;
+    if (status.textContent === hinweis && T.kopieVorher !== null) {
+      status.textContent = T.kopieVorher;
+    }
+    T.kopieVorher = null;
+  }, 1400);
+}
+
+function kopiereText(text, status) {
+  if (!text) {
+    return;
+  }
+  const rueckfall = () => {
+    let ok = false;
+    T.kopiePuffer = text;
+    try {
+      ok = Boolean(document.execCommand && document.execCommand("copy"));
+    } catch (fehler) {
+      ok = false;
+    } finally {
+      T.kopiePuffer = "";
+    }
+    if (ok) {
+      kopieMelden(status);
+    }
+  };
+  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    navigator.clipboard.writeText(text).then(() => kopieMelden(status), rueckfall);
+  } else {
+    rueckfall();
+  }
+}
+
+/* Tastenkuerzel fuer Kopieren/Einfuegen im Terminal. Gibt `false` zurueck, wenn xterm die
+   Taste nicht als PTY-Steuerzeichen senden soll (`Ctrl+C` ohne Auswahl bleibt SIGINT). */
+export function terminalTastenkuerzel(ev, term, status) {
+  if (!ev || ev.type !== "keydown") {
+    return true;
+  }
+  const taste = typeof ev.key === "string" ? ev.key.toLowerCase() : "";
+  if (ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey && taste === "c") {
+    ev.preventDefault();
+    if (term.hasSelection()) {
+      kopiereText(term.getSelection(), status);
+    }
+    return false;
+  }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && taste === "c" && term.hasSelection()) {
+    ev.preventDefault();
+    kopiereText(term.getSelection(), status);
+    term.clearSelection();
+    return false;
+  }
+  if (ev.ctrlKey && !ev.shiftKey && !ev.altKey && !ev.metaKey && ev.key === "Insert" && term.hasSelection()) {
+    ev.preventDefault();
+    kopiereText(term.getSelection(), status);
+    return false;
+  }
+  if (ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey && taste === "v") {
+    return false;
+  }
+  return true;
+}
+
+export function kopieEreignisBehandeln(ev, term) {
+  const text = T.kopiePuffer || (term.hasSelection() ? term.getSelection() : "");
+  if (!text || !ev.clipboardData) {
+    return;
+  }
+  ev.clipboardData.setData("text/plain", text);
+  ev.preventDefault();
+}
+
 export function schliessen() {
   T.gen += 1;
+  if (T.kopieTimer !== null) {
+    clearTimeout(T.kopieTimer);
+    T.kopieTimer = null;
+    T.kopieVorher = null;
+  }
+  if (T.flaeche && T.kopieFn) {
+    T.flaeche.removeEventListener("copy", T.kopieFn);
+  }
+  T.flaeche = null;
+  T.kopieFn = null;
+  T.kopiePuffer = "";
   if (T.beob) {
     T.beob.disconnect();
     T.beob = null;
@@ -131,6 +241,10 @@ export async function oeffnen(flaeche, status, schluessel, beiEnde) {
   term.loadAddon(fit);
   flaeche.replaceChildren();
   term.open(flaeche);
+  T.flaeche = flaeche;
+  T.kopieFn = (ev) => kopieEreignisBehandeln(ev, term);
+  flaeche.addEventListener("copy", T.kopieFn);
+  term.attachCustomKeyEventHandler((ev) => terminalTastenkuerzel(ev, term, status));
   try {
     fit.fit();
   } catch (fehler) {
