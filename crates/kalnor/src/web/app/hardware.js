@@ -120,6 +120,33 @@ export function createHardwarePanel(bridge) {
         buffer: d.budget.buffer_mib,
       })));
       (Array.isArray(d.budget.notes) ? d.budget.notes : []).forEach((n) => ziel.appendChild(el("p", "feld-info", n)));
+      const budgetMib = typeof d.budget.vram_for_models_mib === "number" ? d.budget.vram_for_models_mib : 0;
+      if (budgetMib > 0) {
+        ziel.appendChild(el("h3", "", tr("hardware.fit_guide_title", "Model fit guide for your GPU")));
+        const guide = el("ul", "lokal-liste hw-fit-guide");
+        const addTier = (stufe, badgeText, descText) => {
+          const li = el("li", "hw-fit-item");
+          li.appendChild(el("span", "ampel-badge ampel-" + stufe, badgeText));
+          li.appendChild(el("span", "hw-fit-desc", descText));
+          guide.appendChild(li);
+        };
+        addTier(
+          "green",
+          tr("hardware.fit_green_label", "Green · Full VRAM"),
+          tr("hardware.fit_green_desc", "Models up to ~{size} (weights + KV cache) fit completely in VRAM for maximum speed.", { size: hwGib(budgetMib) })
+        );
+        addTier(
+          "yellow",
+          tr("hardware.fit_yellow_label", "Yellow · Sparse MoE"),
+          tr("hardware.fit_yellow_desc", "Larger MoE models (e.g. 30B-A3B / 35B-A3B) run fast with --n-cpu-moe hybrid RAM offloading when free RAM allows.")
+        );
+        addTier(
+          "red",
+          tr("hardware.fit_red_label", "Red · Heavy CPU offload"),
+          tr("hardware.fit_red_desc", "Dense models significantly above ~{size} fall back heavily to CPU/RAM and become very slow.", { size: hwGib(budgetMib) })
+        );
+        ziel.appendChild(guide);
+      }
     }
   }
 

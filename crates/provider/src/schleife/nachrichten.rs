@@ -293,7 +293,17 @@ pub(super) fn anfrage_koerper(
         koerper.insert("stream_options".to_owned(), json!({"include_usage": true}));
     }
     if let Some(stufe) = &profil.reasoning_effort {
-        koerper.insert("reasoning_effort".to_owned(), json!(stufe));
+        if stufe == "off" && profil.protokoll == Protokoll::OpenAiChat {
+            koerper.insert("reasoning_effort".to_owned(), json!("none"));
+            if profil.server_art.as_deref() == Some("llamacpp") {
+                koerper.insert(
+                    "chat_template_kwargs".to_owned(),
+                    json!({"enable_thinking": false}),
+                );
+            }
+        } else {
+            koerper.insert("reasoning_effort".to_owned(), json!(stufe));
+        }
     }
     match profil.token_grenzfeld {
         TokenGrenzFeld::Kein => {}
@@ -479,26 +489,75 @@ pub(super) fn ist_spill_werkzeug(name: &str, ist_erweiterung: bool) -> bool {
     ist_erweiterung && (name == "mcp_call" || name.starts_with("mcp__"))
 }
 
+/// Prueft konservativ, ob ein Nutzerprompt UI-/Frontend-Bezug hat.
+/// Verhindert bei kompakten lokalen Profilen unnötige Token-Kosten durch
+/// `.kalnor/ui-profile.json` bei reinen Backend-/CLI-/Daten-Aufgaben.
+pub(super) fn prompt_ist_ui_relevant(prompt: &str) -> bool {
+    const STICHWOERTER: &[&str] = &[
+        "ui",
+        "css",
+        "html",
+        "layout",
+        "button",
+        "theme",
+        "design",
+        "frontend",
+        "component",
+        "web",
+        "dialog",
+        "modal",
+        "sidebar",
+        "icon",
+        "style",
+        "color",
+        "font",
+        "tailwind",
+        "react",
+        "vue",
+        "svelte",
+        "flutter",
+        "wpf",
+        "oberflaeche",
+        "oberfläche",
+        "ansicht",
+        "screen",
+        "widget",
+    ];
+    let klein = prompt.to_lowercase();
+    klein
+        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+        .any(|wort| !wort.is_empty() && STICHWOERTER.contains(&wort))
+}
+
 pub(super) fn system_nachricht(
     cwd: &std::path::Path,
     zugriff: Zugriff,
     standards_guide: Option<&str>,
     ui_profil_einbinden: bool,
+    kompakt: bool,
 ) -> String {
     if zugriff == Zugriff::Kein {
         return "You are a helpful assistant in a text-only conversation. You have no \
                 tools and no access to files or commands. Respond concisely."
             .to_owned();
     }
-    let werkzeuge = match zugriff {
-        Zugriff::Kein | Zugriff::Lesen => {
-            "read_file, list_directory, find_files, repo_map, search, and update_plan"
+    let werkzeuge = if kompakt {
+        match zugriff {
+            Zugriff::Kein | Zugriff::Lesen => "read_file, find_files, and search",
+            Zugriff::Schreiben => "read_file, find_files, search, write_file, and replace_file",
+            Zugriff::Ausfuehren => "read_file, write_file, replace_file, and execute_command",
         }
-        Zugriff::Schreiben => {
-            "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, and replace_file"
-        }
-        Zugriff::Ausfuehren => {
-            "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, replace_file, and execute_command"
+    } else {
+        match zugriff {
+            Zugriff::Kein | Zugriff::Lesen => {
+                "read_file, list_directory, find_files, repo_map, search, and update_plan"
+            }
+            Zugriff::Schreiben => {
+                "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, and replace_file"
+            }
+            Zugriff::Ausfuehren => {
+                "read_file, list_directory, find_files, repo_map, search, update_plan, write_file, replace_file, and execute_command"
+            }
         }
     };
     let netz_hinweis = if zugriff.fuehrt_aus() {
@@ -506,7 +565,15 @@ pub(super) fn system_nachricht(
     } else {
         ""
     };
-    let arbeitsweise = if zugriff.fuehrt_aus() {
+    let arbeitsweise = if kompakt {
+        if zugriff.fuehrt_aus() {
+            " Inspect relevant lines with read_file(line_numbers=true) before editing. \
+              Verify changed code with execute_command before reporting completion, and report failures or gaps honestly."
+        } else {
+            " Inspect relevant lines with read_file(line_numbers=true) before editing. \
+              Report gaps or uncertainties honestly."
+        }
+    } else if zugriff.fuehrt_aus() {
         " Orient yourself first with find_files or search and inspect relevant lines with read_file(line_numbers=true) before making edits. \
           For multi-step tasks, keep a short plan updated with update_plan at the start and after milestones. \
           Verify changed code with execute_command (tests/build/linter) before reporting completion, and report failures or gaps honestly."
@@ -555,6 +622,8 @@ pub(super) fn system_nachricht(
 pub(super) fn baue_tools(spez: &ProviderLaufSpez) -> Value {
     let mut tools = if spez.zugriff == Zugriff::Kein {
         json!([])
+    } else if spez.profil.kompakt_werkzeuge {
+        kompakt_werkzeug_definitionen(spez.zugriff)
     } else {
         werkzeug_definitionen(spez.zugriff)
     };
@@ -564,6 +633,26 @@ pub(super) fn baue_tools(spez: &ProviderLaufSpez) -> Value {
         liste.extend(erweiterung.definitionen());
     }
     tools
+}
+
+fn kompakt_werkzeug_definitionen(zugriff: Zugriff) -> Value {
+    let mut werkzeuge = vec![read_file_werkzeug_definition()];
+    match zugriff {
+        Zugriff::Kein | Zugriff::Lesen => {
+            werkzeuge.push(find_files_werkzeug_definition());
+            werkzeuge.push(search_werkzeug_definition());
+        }
+        Zugriff::Schreiben => {
+            werkzeuge.push(find_files_werkzeug_definition());
+            werkzeuge.push(search_werkzeug_definition());
+            werkzeuge.extend(schreib_werkzeug_definitionen());
+        }
+        Zugriff::Ausfuehren => {
+            werkzeuge.extend(schreib_werkzeug_definitionen());
+            werkzeuge.push(befehl_werkzeug_definition());
+        }
+    }
+    Value::Array(werkzeuge)
 }
 
 pub(super) fn werkzeug_definitionen(zugriff: Zugriff) -> Value {
@@ -577,25 +666,47 @@ pub(super) fn werkzeug_definitionen(zugriff: Zugriff) -> Value {
     Value::Array(werkzeuge)
 }
 
+fn read_file_werkzeug_definition() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Path relative to the working directory"},
+                    "offset": {"type": "integer", "description": "Number of lines to skip from the start (default 0)"},
+                    "limit": {"type": "integer", "description": "Maximum number of lines to read (default 250, max 2000)"},
+                    "line_numbers": {"type": "boolean", "description": "Prefix lines with line numbers (helpful before replace_file); default false"}
+                },
+                "required": ["path"]
+            }
+        }
+    })
+}
+
+fn find_files_werkzeug_definition() -> Value {
+    json!({
+        "type": "function",
+        "function": {
+            "name": "find_files",
+            "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Start directory relative to the working directory (e.g. '.')"},
+                    "pattern": {"type": "string", "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')"}
+                },
+                "required": ["path"]
+            }
+        }
+    })
+}
+
 fn lese_werkzeug_definitionen() -> Vec<Value> {
     vec![
-        json!({
-            "type": "function",
-            "function": {
-                "name": "read_file",
-                "description": "Reads a text file relative to the working directory (default: up to 250 lines, max 2000 lines, up to 256 KiB).",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "path": {"type": "string", "description": "Path relative to the working directory"},
-                        "offset": {"type": "integer", "description": "Number of lines to skip from the start (default 0)"},
-                        "limit": {"type": "integer", "description": "Maximum number of lines to read (default 250, max 2000)"},
-                        "line_numbers": {"type": "boolean", "description": "Prefix lines with line numbers (helpful before replace_file); default false"}
-                    },
-                    "required": ["path"]
-                }
-            }
-        }),
+        read_file_werkzeug_definition(),
         json!({
             "type": "function",
             "function": {
@@ -608,21 +719,7 @@ fn lese_werkzeug_definitionen() -> Vec<Value> {
                 }
             }
         }),
-        json!({
-            "type": "function",
-            "function": {
-                "name": "find_files",
-                "description": "Finds file paths under a path relative to the working directory (ignores .git, target, node_modules, etc. by default; max 200 hits).",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "path": {"type": "string", "description": "Start directory relative to the working directory (e.g. '.')"},
-                        "pattern": {"type": "string", "description": "Optional glob pattern (e.g. '*.rs' or 'crates/**/*.toml')"}
-                    },
-                    "required": ["path"]
-                }
-            }
-        }),
+        find_files_werkzeug_definition(),
         json!({
             "type": "function",
             "function": {
@@ -721,7 +818,7 @@ fn schreib_werkzeug_definitionen() -> [Value; 2] {
                     "properties": {
                         "path": {"type": "string", "description": "Path relative to the working directory"},
                         "old": {"type": "string", "description": "Text to replace"},
-                        "new": {"type": "string", "description": "Neuer Text"}
+                        "new": {"type": "string", "description": "New text"}
                     },
                     "required": ["path", "old", "new"]
                 }

@@ -4493,6 +4493,25 @@ function renderLlama() {
     const zeile = el("li", "lokal-zeile");
     const c = s.config || {};
     zeile.appendChild(el("span", "", s.name + " · " + (LLAMA_ZUSTAND[s.state] || s.state) + " · " + s.base_url + " · " + (c.model_name || "–") + " · Kontext " + c.ctx));
+    if (s.fit_assessment && s.fit_assessment.traffic_light) {
+      const fa = s.fit_assessment;
+      const stufe = fa.traffic_light === "green" || fa.traffic_light === "yellow" ? fa.traffic_light : "red";
+      let badgeText;
+      if (stufe === "green") {
+        badgeText = tr("llama.fit_green", "Fits VRAM (fast)");
+      } else if (stufe === "yellow") {
+        badgeText = fa.cpu_moe > 0
+          ? tr("llama.fit_yellow_moe", "MoE hybrid (cpu_moe {n})", { n: fa.cpu_moe })
+          : tr("llama.fit_yellow_partial", "Partial GPU offload");
+      } else {
+        badgeText = tr("llama.fit_red", "Heavy CPU offload / too large (slow)");
+      }
+      const badge = el("span", "ampel-badge ampel-" + stufe, badgeText);
+      const vramGb = typeof fa.vram_mib === "number" ? (fa.vram_mib / 1024).toFixed(1) + " GiB" : "–";
+      const ramGb = typeof fa.ram_mib === "number" && fa.ram_mib > 0 ? " · RAM " + (fa.ram_mib / 1024).toFixed(1) + " GiB" : "";
+      badge.title = "VRAM ~" + vramGb + ramGb;
+      zeile.appendChild(badge);
+    }
     const knoepfe = el("span", "lokal-zeile");
     const knopf = (text, beiKlick) => {
       const k = el("button", "knopf ghost", text);
@@ -8594,6 +8613,7 @@ function baueAnsicht() {
   }
   schrittnavAufbauen(geladen);
   zeigeKopfKette();
+  aktualisiereLokalEskalation();
   aktualisiereFolge();
   aktualisiereWiederholen();
   aktualisiereListenMarkierung();
@@ -8639,6 +8659,112 @@ function backendDatenschutzKlasse(name) {
   }
   if (id === "claude" || id === "codex" || id === "agy") return "subscription";
   return "external";
+}
+
+function gespraechHatPrivateNotizen() {
+  for (const id of D.ids) {
+    const r = D.runs.get(id);
+    const notes = r && r.daten && Array.isArray(r.daten.notes) ? r.daten.notes : [];
+    if (notes.some((n) => n && (n.visibility === "privat" || n.visibility === "private"))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function verfuegbareFrontierBackends() {
+  if (!Array.isArray(S.backends)) return [];
+  return S.backends.filter((b) => b && b.backend && b.backend !== "local" && b.startable !== false);
+}
+
+function aktualisiereLokalEskalation() {
+  const box = $("d-eskalation");
+  if (!box) return;
+  leeren(box);
+  box.hidden = true;
+  box.classList.remove("prominent");
+  const letzterId = D.letzter;
+  if (!letzterId) return;
+  const r = D.runs.get(letzterId);
+  if (!r || !r.daten || laufBackend(r) !== "local") return;
+  const status = r.state || r.daten.state;
+  if (["succeeded", "completed", "failed", "timed_out", "error", "killed", "cancelled"].indexOf(status) === -1) return;
+  const letzteAntwort = typeof r.daten.last_answer === "string" ? r.daten.last_answer : "";
+  const hatWarnung = letzteAntwort.indexOf("[Kalnor verification warning:") !== -1;
+  const istFehler = status === "failed" || status === "timed_out" || status === "error" || hatWarnung;
+  const frontier = verfuegbareFrontierBackends();
+  if (!frontier.length && !istFehler) return;
+
+  const gesperrt = gespraechIstLocalOnly() || gespraechHatPrivateNotizen();
+  box.hidden = false;
+  box.classList.toggle("prominent", istFehler);
+
+  const info = el("div", "eskalation-text");
+  const titelText = istFehler
+    ? tr("escalation.title_issue", "Local run hit a problem or missed requested output files.")
+    : tr("escalation.title_ready", "Continue this local working copy with a Frontier model.");
+  info.appendChild(el("strong", "", titelText));
+  if (gesperrt) {
+    info.appendChild(
+      el(
+        "span",
+        "feld-info",
+        tr("escalation.blocked_private", "Cloud escalation blocked: conversation is local-only or contains private knowledge notes.")
+      )
+    );
+  }
+  box.appendChild(info);
+
+  const aktionen = el("div", "eskalation-aktionen");
+  const zielSel = el("select", "eingabe eskalation-select");
+  zielSel.ariaLabel = tr("escalation.select_aria", "Target Frontier backend");
+  frontier.forEach((b) => {
+    const opt = new Option(b.provider || b.backend, b.backend);
+    zielSel.appendChild(opt);
+  });
+  zielSel.disabled = gesperrt || !frontier.length;
+  const knopf = el(
+    "button",
+    istFehler ? "knopf primaer" : "knopf ghost",
+    tr("escalation.button", "Escalate to Frontier")
+  );
+  knopf.type = "button";
+  knopf.disabled = gesperrt || !frontier.length;
+  knopf.addEventListener("click", async () => {
+    const ziel = zielSel.value;
+    if (!ziel || gesperrt) return;
+    knopf.disabled = true;
+    zielSel.disabled = true;
+    const body = {
+      backend: ziel,
+      prompt: tr(
+        "escalation.handoff_prompt",
+        "Continue and complete the previous task on this working copy. Review the local model's attempt and any existing changes, fix issues or missing requested outputs, and verify the result."
+      ),
+      timeout_s: 1800,
+    };
+    const l = listenLauf(r.id);
+    if (l && l.general !== true && r.daten && !unbekannt(r.daten.access)) {
+      body.access = r.daten.access;
+    }
+    try {
+      const antwort = await post("/api/runs/" + encodeURIComponent(letzterId) + "/follow-up", body);
+      if (antwort && antwort.run_id) {
+        geheZuLauf(antwort.run_id);
+      }
+      D.frisch = 6;
+      D.erzwingeEnde = true;
+      tick(true);
+    } catch (fehler) {
+      $("d-fehler").textContent = fehler.message || tr("escalation.failed", "Escalation failed.");
+      $("d-fehler").hidden = false;
+      knopf.disabled = false;
+      zielSel.disabled = false;
+    }
+  });
+  aktionen.appendChild(zielSel);
+  aktionen.appendChild(knopf);
+  box.appendChild(aktionen);
 }
 
 function gespraechIstLocalOnly() {
@@ -9064,9 +9190,9 @@ function modelleVon(b) {
   return b && Array.isArray(b.models) ? b.models.filter((m) => m && typeof m.id === "string" && m.id) : [];
 }
 
-const REASONING_ARTEN = ["ollama", "strata", "lmstudio", "openai"];
+const REASONING_ARTEN = ["ollama", "strata", "lmstudio", "llamacpp", "openai"];
 
-const EFFORT_TEXT = { low: "Niedrig", medium: "Mittel", high: "Hoch", xhigh: "Sehr hoch", max: "Maximal" };
+const EFFORT_TEXT = { off: "Off (no thinking)", low: "Niedrig", medium: "Mittel", high: "Hoch", xhigh: "Sehr hoch", max: "Maximal" };
 
 function serviceTierOptionen(backendName) {
   if (backendName === "claude") return ["fast"];
@@ -9099,7 +9225,7 @@ function effortStufen(b, modell) {
   if (b.backend === "codex") return ["low", "medium", "high", "xhigh"];
   if (b.backend === "local") {
     const kennt = Boolean(modell && modell.server_kind && REASONING_ARTEN.indexOf(modell.server_kind) !== -1);
-    return kennt ? ["low", "medium", "high"] : [];
+    return kennt ? ["off", "low", "medium", "high"] : [];
   }
   return [];
 }
@@ -18918,6 +19044,7 @@ const N = {
   allgemein: false,
   worktree: true,
   localOnly: false,
+  egressProxy: false,
   autoKnowledge: true,
   laedt: false,
   sendet: false,
@@ -20200,7 +20327,14 @@ function zeigeBackendInfo() {
   if (loBox) {
     const moeglich = localOnlyMoeglich();
     loBox.hidden = !moeglich;
-    if ($("neu-local-only")) {
+    if ($("c-egress-proxy")) {
+    $("c-egress-proxy").addEventListener("click", () => {
+      if (!egressProxyMoeglich()) return;
+      N.egressProxy = !N.egressProxy;
+      composerAktualisieren();
+    });
+  }
+  if ($("neu-local-only")) {
       $("neu-local-only").checked = moeglich && Boolean(N.localOnly);
     }
   }
@@ -20620,7 +20754,12 @@ function neuBody(prompt) {
   }
   body.auto_knowledge = Boolean(N.autoKnowledge);
   if (!$("neu-reasoning-box").hidden && $("neu-reasoning").value) {
-    body.effort = $("neu-reasoning").value;
+    const rWert = $("neu-reasoning").value;
+    if (N.backend.backend === "local" && rWert === "off") {
+      body.reasoning = "off";
+    } else {
+      body.effort = rWert;
+    }
   }
   const composerAgent = $("c-agent") ? $("c-agent").value.trim() : "";
   if (N.backend.backend === "agy" && composerAgent) {
@@ -20651,12 +20790,19 @@ function neuBody(prompt) {
   if (localOnlyMoeglich() && N.localOnly) {
     body.local_only = true;
   }
+  if (egressProxyMoeglich() && N.egressProxy) {
+    body.egress_proxy = true;
+  }
   werkzeugBody(body);
   return body;
 }
 
 function localOnlyMoeglich() {
   return Boolean(N.backend && backendDatenschutzKlasse(N.backend.backend) === "local");
+}
+
+function egressProxyMoeglich() {
+  return Boolean(N.backend && (N.backend.backend === "claude" || N.backend.backend === "codex" || N.backend.backend === "agy"));
 }
 
 function worktreeMoeglich() {
@@ -20709,7 +20855,14 @@ async function sendeNeu() {
     const antwort = await post("/api/runs", body);
     $("neu-prompt").value = "";
     N.localOnly = false;
-    if ($("neu-local-only")) {
+    if ($("c-egress-proxy")) {
+    $("c-egress-proxy").addEventListener("click", () => {
+      if (!egressProxyMoeglich()) return;
+      N.egressProxy = !N.egressProxy;
+      composerAktualisieren();
+    });
+  }
+  if ($("neu-local-only")) {
       $("neu-local-only").checked = false;
     }
     C.notizen = [];
@@ -21127,6 +21280,19 @@ function composerAktualisieren() {
         ? tr("composer.local_only_chip_active", "Strict local")
         : tr("composer.local_only_chip", "Local only");
     }
+  }
+  const offBadge = $("c-offline-badge");
+  if (offBadge) {
+    const zeigeOff = localOnlyMoeglich() && (N.access === "write" || N.access === "exec");
+    offBadge.hidden = !zeigeOff;
+  }
+  const epChip = $("c-egress-proxy");
+  if (epChip) {
+    const zeigeEp = egressProxyMoeglich();
+    epChip.hidden = !zeigeEp;
+    const aktivEp = zeigeEp && Boolean(N.egressProxy);
+    epChip.ariaPressed = aktivEp ? "true" : "false";
+    epChip.classList.toggle("cchip-local-only-aktiv", aktivEp);
   }
   browserChipAktualisieren();
   desktopChipAktualisieren();
@@ -21729,11 +21895,25 @@ function composerVerdrahten() {
     $("c-local-only").addEventListener("click", () => {
       if (!localOnlyMoeglich()) return;
       N.localOnly = !N.localOnly;
-      if ($("neu-local-only")) {
+      if ($("c-egress-proxy")) {
+    $("c-egress-proxy").addEventListener("click", () => {
+      if (!egressProxyMoeglich()) return;
+      N.egressProxy = !N.egressProxy;
+      composerAktualisieren();
+    });
+  }
+  if ($("neu-local-only")) {
         $("neu-local-only").checked = N.localOnly;
       }
       composerAktualisieren();
       pruefeNeu();
+    });
+  }
+  if ($("c-egress-proxy")) {
+    $("c-egress-proxy").addEventListener("click", () => {
+      if (!egressProxyMoeglich()) return;
+      N.egressProxy = !N.egressProxy;
+      composerAktualisieren();
     });
   }
   if ($("neu-local-only")) {
@@ -23420,7 +23600,14 @@ async function composerSenden(externBestaetigt) {
     leseOrdnerZeichnen("c");
     $("c-prompt").value = "";
     N.localOnly = false;
-    if ($("neu-local-only")) {
+    if ($("c-egress-proxy")) {
+    $("c-egress-proxy").addEventListener("click", () => {
+      if (!egressProxyMoeglich()) return;
+      N.egressProxy = !N.egressProxy;
+      composerAktualisieren();
+    });
+  }
+  if ($("neu-local-only")) {
       $("neu-local-only").checked = false;
     }
     if ($("c-agent")) {
@@ -29129,6 +29316,7 @@ function i18nKonstantenAktualisieren() {
   }
   if (typeof WISSEN_SICHT === "object") {
     WISSEN_SICHT.privat = tr("kb.scope_private", "private");
+    EFFORT_TEXT.off = tr("effort.off", "Off (no thinking)");
     WISSEN_SICHT.firma = tr("kb.scope_work", "work");
     WISSEN_SICHT.oeffentlich = tr("app.s_0907964877", "public");
   }

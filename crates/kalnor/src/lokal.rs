@@ -28,9 +28,9 @@ const ANTWORT_GRENZE: u64 = 4 * 1024 * 1024;
 /// Zulaessige Arten.
 pub const ARTEN: [&str; 5] = ["ollama", "strata", "lmstudio", "llamacpp", "openai"];
 /// Arten, die `reasoning_effort` kennen.
-const REASONING_ARTEN: [&str; 4] = ["ollama", "strata", "lmstudio", "openai"];
+const REASONING_ARTEN: [&str; 5] = ["ollama", "strata", "lmstudio", "llamacpp", "openai"];
 /// Zulaessige Reasoning-Stufen.
-pub const REASONING_STUFEN: [&str; 3] = ["low", "medium", "high"];
+pub const REASONING_STUFEN: [&str; 4] = ["off", "low", "medium", "high"];
 
 /// Ein konfigurierter lokaler Server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1076,8 +1076,12 @@ mod tests {
     fn reasoning_nur_bei_bekannter_art() {
         let strata = server("s", "strata", "http://127.0.0.1:1");
         let llama = server("l", "llamacpp", "http://127.0.0.1:2");
+        let unbekannt = server("u", "unknown", "http://127.0.0.1:3");
         assert!(reasoning_pruefen(&strata, "high").is_ok());
+        assert!(reasoning_pruefen(&strata, "off").is_ok());
         assert!(reasoning_pruefen(&strata, "xhigh").is_err());
-        assert!(reasoning_pruefen(&llama, "low").is_err());
+        assert!(reasoning_pruefen(&llama, "off").is_ok());
+        assert!(reasoning_pruefen(&llama, "low").is_ok());
+        assert!(reasoning_pruefen(&unbekannt, "low").is_err());
     }
 }

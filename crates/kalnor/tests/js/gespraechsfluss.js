@@ -138,7 +138,7 @@ const effLocalZuLlama = folgeEffektivLogik(
   BACKENDS
 );
 assert.strictEqual(effLocalZuLlama.modell, "llama:mistral");
-assert.strictEqual(effLocalZuLlama.effort, "");
+assert.strictEqual(effLocalZuLlama.effort, "medium");
 assert.strictEqual(effLocalZuLlama.brauchtNeuenAbschnitt, true);
 
 // Noch nicht geladene Laufdaten dürfen kein Backend vorwählen.

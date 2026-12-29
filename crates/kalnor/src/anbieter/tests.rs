@@ -231,6 +231,7 @@ fn eingebettete_eintraege_ergeben_die_bisherigen_profile() {
         server_art: None,
         reasoning_effort: None,
         text_toolcall_rettung: false,
+        kompakt_werkzeuge: false,
         usage,
         extra_headers: Vec::new(),
         strom: true,

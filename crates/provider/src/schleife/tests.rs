@@ -415,4 +415,341 @@ mod bild_tests {
             "{roh_text}"
         );
     }
+
+    #[test]
+    fn kompaktes_lokal_profil_und_ui_gating_und_reasoning_off() {
+        use super::super::ProviderLaufSpez;
+        use super::super::nachrichten::{anfrage_koerper, baue_tools, prompt_ist_ui_relevant};
+        use super::super::pruefung::erlaubte_werkzeug_namen;
+        use crate::profil::Zugriff;
+        use kalnor_protocol::RunId;
+        use serde_json::json;
+        use std::path::PathBuf;
+
+        let make_spez = |profil: AnbieterProfil, zugriff: Zugriff| {
+            let mut s = ProviderLaufSpez::neu(
+                RunId::parse("run_cccccccccccccccccccccccccccccccc").unwrap(),
+                PathBuf::from("/tmp"),
+                "prompt".to_owned(),
+                profil,
+                String::new(),
+                PathBuf::from("/tmp"),
+            );
+            s.zugriff = zugriff;
+            s
+        };
+
+        let lesen_namen = erlaubte_werkzeug_namen(&baue_tools(&make_spez(
+            AnbieterProfil::lokal("qwen3-coder:30b".to_owned()),
+            Zugriff::Lesen,
+        )));
+        assert_eq!(lesen_namen, vec!["find_files", "read_file", "search"]);
+
+        let schreiben_namen = erlaubte_werkzeug_namen(&baue_tools(&make_spez(
+            AnbieterProfil::lokal("qwen3-coder:30b".to_owned()),
+            Zugriff::Schreiben,
+        )));
+        assert_eq!(
+            schreiben_namen,
+            vec![
+                "find_files",
+                "read_file",
+                "replace_file",
+                "search",
+                "write_file"
+            ]
+        );
+
+        let exec_namen = erlaubte_werkzeug_namen(&baue_tools(&make_spez(
+            AnbieterProfil::lokal("qwen3-coder:30b".to_owned()),
+            Zugriff::Ausfuehren,
+        )));
+        assert_eq!(
+            exec_namen,
+            vec!["execute_command", "read_file", "replace_file", "write_file"]
+        );
+
+        let cloud_namen = erlaubte_werkzeug_namen(&baue_tools(&make_spez(
+            AnbieterProfil::deepseek("deepseek-chat".to_owned()),
+            Zugriff::Ausfuehren,
+        )));
+        assert!(cloud_namen.contains(&"update_plan".to_owned()));
+        assert!(cloud_namen.contains(&"repo_map".to_owned()));
+        assert!(cloud_namen.contains(&"list_directory".to_owned()));
+
+        assert!(prompt_ist_ui_relevant("Fix the button layout in CSS"));
+        assert!(!prompt_ist_ui_relevant(
+            "Parse invoices.csv and write summary.json"
+        ));
+
+        let mut ollama = AnbieterProfil::lokal("qwen3.6:35b-a3b".to_owned());
+        ollama.reasoning_effort = Some("off".to_owned());
+        let body_ollama = anfrage_koerper(&ollama, &[], &json!([]), None);
+        assert_eq!(body_ollama["reasoning_effort"], "none");
+        assert!(body_ollama.get("chat_template_kwargs").is_none());
+
+        let mut llama = AnbieterProfil::lokal_server(
+            "m.gguf".to_owned(),
+            "llama",
+            "llamacpp",
+            "http://127.0.0.1:8091/v1".to_owned(),
+        );
+        llama.reasoning_effort = Some("off".to_owned());
+        let body_llama = anfrage_koerper(&llama, &[], &json!([]), None);
+        assert_eq!(body_llama["reasoning_effort"], "none");
+        assert_eq!(body_llama["chat_template_kwargs"]["enable_thinking"], false);
+    }
+
+    #[test]
+    fn anti_lie_gate_und_halluziniertes_werkzeug_wie_praxistest_2() {
+        use super::super::{ProviderLaufSpez, provider_lauf};
+        use crate::WerkzeugAusfuehrer;
+        use crate::client::{ApiAntwort, ChatTransport};
+        use crate::fehler::ProviderFehler;
+        use crate::profil::Zugriff;
+        use kalnor_ledger::{EventStore, SqliteLedger};
+        use kalnor_protocol::{Payload, RunId};
+        use kalnor_runner::Abbruch;
+        use serde_json::{Value, json};
+        use std::collections::HashSet;
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        struct FakeAntwortTransport(Mutex<Vec<Value>>);
+        impl ChatTransport for FakeAntwortTransport {
+            fn post_json(
+                &self,
+                _url: &str,
+                _profil: &AnbieterProfil,
+                _schluessel: &str,
+                _koerper: &Value,
+            ) -> Result<ApiAntwort, ProviderFehler> {
+                let mut rest = self.0.lock().unwrap();
+                let body = rest.remove(0);
+                Ok(ApiAntwort {
+                    status: 200,
+                    koerper: body,
+                    fehler_code: None,
+                    fehler_text: String::new(),
+                    retry_after: None,
+                })
+            }
+        }
+
+        struct FakeFsWerkzeug(Mutex<HashSet<String>>);
+        impl WerkzeugAusfuehrer for FakeFsWerkzeug {
+            fn ausfuehren(
+                &mut self,
+                name: &str,
+                argumente: &Value,
+                _timeout: Duration,
+                _abbruch: &Abbruch,
+            ) -> Result<crate::werkzeug_kind::WerkzeugErgebnis, ProviderFehler> {
+                let pfad = argumente
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let mut dateien = self.0.lock().unwrap();
+                match name {
+                    "write_file" => {
+                        dateien.insert(pfad.to_owned());
+                        Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+                            inhalt: format!("file written: {pfad}"),
+                            fehler: None,
+                            exit_code: Some(0),
+                        })
+                    }
+                    "read_file" => {
+                        if dateien.contains(pfad) {
+                            Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+                                inhalt: "ok".to_owned(),
+                                fehler: None,
+                                exit_code: Some(0),
+                            })
+                        } else {
+                            Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+                                inhalt: String::new(),
+                                fehler: Some("not found".to_owned()),
+                                exit_code: Some(1),
+                            })
+                        }
+                    }
+                    other => Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+                        inhalt: String::new(),
+                        fehler: Some(format!("unexpected tool: {other}")),
+                        exit_code: Some(1),
+                    }),
+                }
+            }
+            fn beenden(&mut self, _frist: Duration) -> Result<(), ProviderFehler> {
+                Ok(())
+            }
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        let ledger = Arc::new(SqliteLedger::oeffnen(tmp.path().join("ledger.sqlite")).unwrap());
+        let run_id = RunId::parse("run_dddddddddddddddddddddddddddddddd").unwrap();
+        let mut spez = ProviderLaufSpez::neu(
+            run_id.clone(),
+            tmp.path().to_path_buf(),
+            "Read invoices.csv and create summary.json and summary.csv".to_owned(),
+            AnbieterProfil::lokal("qwen3-coder:30b".to_owned()),
+            String::new(),
+            tmp.path().to_path_buf(),
+        );
+        spez.zugriff = Zugriff::Schreiben;
+        spez.max_runden = 6;
+
+        let transport = Arc::new(FakeAntwortTransport(Mutex::new(vec![
+            json!({
+                "id": "1",
+                "model": "qwen3-coder:30b",
+                "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "chmod", "arguments": "{\"path\":\"run.sh\"}"}
+                        }]
+                    }
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+            }),
+            json!({
+                "id": "2",
+                "model": "qwen3-coder:30b",
+                "choices": [{
+                    "finish_reason": "stop",
+                    "message": {
+                        "role": "assistant",
+                        "content": "Done! summary.json and summary.csv created."
+                    }
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+            }),
+            json!({
+                "id": "3",
+                "model": "qwen3-coder:30b",
+                "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "c2",
+                                "type": "function",
+                                "function": {"name": "write_file", "arguments": "{\"path\":\"summary.json\",\"content\":\"{}\"}"}
+                            },
+                            {
+                                "id": "c3",
+                                "type": "function",
+                                "function": {"name": "write_file", "arguments": "{\"path\":\"summary.csv\",\"content\":\"a,b\\n\"}"}
+                            }
+                        ]
+                    }
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+            }),
+            json!({
+                "id": "4",
+                "model": "qwen3-coder:30b",
+                "choices": [{
+                    "finish_reason": "stop",
+                    "message": {
+                        "role": "assistant",
+                        "content": "Both files are now written."
+                    }
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+            }),
+        ])));
+        let abbruch = Abbruch::neu();
+        let erg = provider_lauf(
+            &ledger,
+            &spez,
+            transport,
+            |_| Ok(FakeFsWerkzeug(Mutex::new(HashSet::new()))),
+            &abbruch,
+        )
+        .unwrap();
+        assert_eq!(
+            erg.beendet.status,
+            kalnor_protocol::ereignis::LaufEndStatus::Completed
+        );
+        let events = ledger.ereignisse(&run_id).unwrap();
+        let tool_err = events
+            .iter()
+            .find_map(|e| match &e.payload {
+                Payload::ToolResult(r) if r.call_id == "c1" => Some(r.output.as_str()),
+                _ => None,
+            })
+            .expect("chmod tool error");
+        assert!(
+            tool_err.contains("Shell execution is unavailable"),
+            "{tool_err}"
+        );
+        assert!(tool_err.contains("write_file"), "{tool_err}");
+        let final_text = events
+            .iter()
+            .rev()
+            .find_map(|e| match &e.payload {
+                Payload::AssistantText(t) => Some(t.text.as_str()),
+                _ => None,
+            })
+            .expect("final answer");
+        assert!(
+            !final_text.contains("Kalnor verification warning"),
+            "{final_text}"
+        );
+
+        let run_id_2 = RunId::parse("run_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").unwrap();
+        spez.run_id = run_id_2.clone();
+        let transport_2 = Arc::new(FakeAntwortTransport(Mutex::new(vec![
+            json!({
+                "id": "1",
+                "model": "qwen3-coder:30b",
+                "choices": [{
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": "Done!"}
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+            }),
+            json!({
+                "id": "2",
+                "model": "qwen3-coder:30b",
+                "choices": [{
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": "Still cannot create them."}
+                }],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}
+            }),
+        ])));
+        let _ = provider_lauf(
+            &ledger,
+            &spez,
+            transport_2,
+            |_| Ok(FakeFsWerkzeug(Mutex::new(HashSet::new()))),
+            &abbruch,
+        )
+        .unwrap();
+        let events_2 = ledger.ereignisse(&run_id_2).unwrap();
+        let warn_text = events_2
+            .iter()
+            .rev()
+            .find_map(|e| match &e.payload {
+                Payload::AssistantText(t) => Some(t.text.as_str()),
+                _ => None,
+            })
+            .expect("final warning answer");
+        assert!(
+            warn_text.contains("Kalnor verification warning"),
+            "{warn_text}"
+        );
+        assert!(warn_text.contains("summary.json"), "{warn_text}");
+        assert!(warn_text.contains("summary.csv"), "{warn_text}");
+    }
 }

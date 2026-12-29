@@ -1164,7 +1164,8 @@ fn fehlermeldung_eines_werkzeugs_erreicht_das_modell() {
     ]);
 
     let lauf = lauf_oeffnen(temp.path());
-    let spez = lauf_spez(temp.path(), profil, "geheim-schluessel", 20);
+    let mut spez = lauf_spez(temp.path(), profil, "geheim-schluessel", 20);
+    spez.zugriff = crate::Zugriff::Schreiben;
     let ergebnis = crate::schleife::provider_lauf(
         &lauf,
         &spez,
@@ -1385,14 +1386,14 @@ fn qwen_xml_wird_gerettet_und_historie_ist_konsistent() {
 #[test]
 fn hermes_json_und_mehrere_aufrufe_in_einer_antwort() {
     let text = "<tool_call>{\"name\":\"read_file\",\"arguments\":{\"path\":\"a.py\"}}</tool_call>\n\
-                <tool_call>{\"name\":\"list_directory\",\"arguments\":{\"path\":\".\"}}</tool_call>";
+                <tool_call>{\"name\":\"execute_command\",\"arguments\":{\"command\":\"ls\"}}</tool_call>";
     let lauf = rettung_lauf(
         AnbieterProfil::lokal("qwen".to_owned()),
         vec![text, "fertig"],
     );
     assert_eq!(lauf.ergebnis.beendet.status, LaufEndStatus::Completed);
     assert_eq!(lauf.aufrufe.len(), 2);
-    assert_eq!(lauf.aufrufe[1].0, "list_directory");
+    assert_eq!(lauf.aufrufe[1].0, "execute_command");
     assert_eq!(detail(&lauf), "runden:2;werkzeug_rettungen:2");
     let nachrichten = lauf.anfragen[1]["messages"].as_array().unwrap();
     assert_eq!(

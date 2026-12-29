@@ -520,8 +520,8 @@ fn werkzeug_ausfuehren_mit_leseordner(
         SUCHEN => suchen_mit_leseordner(basis, lese_ordner, anfrage),
         DATEIEN_FINDEN => dateien_finden_mit_leseordner(basis, lese_ordner, anfrage),
         REPO_MAP => crate::repo_map::ausfuehren(basis, anfrage),
-        DATEI_SCHREIBEN if zugriff.schreibt() => datei_schreiben(basis, anfrage),
-        DATEI_ERSETZEN if zugriff.schreibt() => datei_ersetzen(basis, anfrage),
+        DATEI_SCHREIBEN if zugriff.schreibt() => datei_schreiben(basis, anfrage, zugriff),
+        DATEI_ERSETZEN if zugriff.schreibt() => datei_ersetzen(basis, anfrage, zugriff),
         BEFEHL_AUSFUEHREN if zugriff.fuehrt_aus() => befehl_ausfuehren(basis, anfrage),
         DATEI_SCHREIBEN | DATEI_ERSETZEN | BEFEHL_AUSFUEHREN => {
             Err("tool is not available at this access level".to_owned())
@@ -687,7 +687,11 @@ fn sicherer_schreibpfad(basis: &Path, relativ: &str) -> Result<PathBuf, String> 
 }
 
 /// Legt eine Datei an oder ueberschreibt sie; Elternordner werden angelegt.
-fn datei_schreiben(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
+fn datei_schreiben(
+    basis: &Path,
+    anfrage: &WerkzeugAnfrage,
+    zugriff: Zugriff,
+) -> Result<WerkzeugAntwort, String> {
     let inhalt = anfrage.inhalt.as_deref().ok_or("content missing")?;
     if inhalt.len() > INHALT_GRENZE {
         return Err("content exceeds 1 MiB".to_owned());
@@ -718,15 +722,19 @@ fn datei_schreiben(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAn
     datei
         .flush()
         .map_err(|fehler| format!("file not writable: {fehler}"))?;
-    Ok(WerkzeugAntwort::erfolg(format!(
-        "file written: {} ({} bytes)",
-        anfrage.pfad,
-        inhalt.len()
-    )))
+    let mut meldung = format!("file written: {} ({} bytes)", anfrage.pfad, inhalt.len());
+    if let Some(warnung) = nachpruefung_syntax(basis, &anfrage.pfad, inhalt, zugriff) {
+        meldung.push_str(&warnung);
+    }
+    Ok(WerkzeugAntwort::erfolg(meldung))
 }
 
 /// Ersetzt `alt` durch `neu`; `alt` muss genau einmal vorkommen.
-fn datei_ersetzen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAntwort, String> {
+fn datei_ersetzen(
+    basis: &Path,
+    anfrage: &WerkzeugAnfrage,
+    zugriff: Zugriff,
+) -> Result<WerkzeugAntwort, String> {
     let alt = anfrage.alt.as_deref().ok_or("old missing")?;
     let neu = anfrage.neu.as_deref().ok_or("new missing")?;
     if neu.len() > INHALT_GRENZE {
@@ -763,11 +771,125 @@ fn datei_ersetzen(basis: &Path, anfrage: &WerkzeugAnfrage) -> Result<WerkzeugAnt
         ));
     }
     let ersetzt = text.replacen(alt, neu, 1);
-    fs::write(&pfad, ersetzt).map_err(|fehler| format!("file not writable: {fehler}"))?;
-    Ok(WerkzeugAntwort::erfolg(format!(
-        "file replaced: {}",
-        anfrage.pfad
-    )))
+    fs::write(&pfad, &ersetzt).map_err(|fehler| format!("file not writable: {fehler}"))?;
+    let mut meldung = format!("file replaced: {}", anfrage.pfad);
+    if let Some(warnung) = nachpruefung_syntax(basis, &anfrage.pfad, &ersetzt, zugriff) {
+        meldung.push_str(&warnung);
+    }
+    Ok(WerkzeugAntwort::erfolg(meldung))
+}
+
+/// Optional bounded post-edit syntax check. Emits 0 bytes when valid or unsupported.
+fn nachpruefung_syntax(
+    basis: &Path,
+    relativ: &str,
+    inhalt: &str,
+    zugriff: Zugriff,
+) -> Option<String> {
+    let endung = Path::new(relativ)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .map(str::to_ascii_lowercase)?;
+    if endung == "json" {
+        return serde_json::from_str::<serde_json::Value>(inhalt)
+            .err()
+            .map(|err| format!("\n[Syntax check warning: invalid JSON in {relativ}: {err}]"));
+    }
+    if !zugriff.fuehrt_aus() || !Path::new(BWRAP).is_file() {
+        return None;
+    }
+    let (programm, args): (&str, Vec<&str>) = match endung.as_str() {
+        "py" if Path::new("/usr/bin/python3").is_file() => (
+            "/usr/bin/python3",
+            vec![
+                "-B",
+                "-c",
+                "import ast, sys\ntry:\n ast.parse(open(sys.argv[1], encoding='utf-8').read(), sys.argv[1])\nexcept SyntaxError as e:\n print(f'SyntaxError: {e.msg} (line {e.lineno})', file=sys.stderr)\n sys.exit(1)\n",
+                relativ,
+            ],
+        ),
+        "js" | "mjs" | "cjs" if Path::new("/usr/bin/node").is_file() => {
+            ("/usr/bin/node", vec!["--check", "--", relativ])
+        }
+        _ => return None,
+    };
+    let ausgabe = sandbox_syntax_lauf(basis, programm, &args)?;
+    let auszug = begrenze_syntax_warnung(&ausgabe);
+    if auszug.is_empty() {
+        return None;
+    }
+    Some(format!("\n[Syntax check warning ({relativ}):\n{auszug}]"))
+}
+
+fn begrenze_syntax_warnung(text: &str) -> String {
+    let zeilen: String = text.trim().lines().take(5).collect::<Vec<_>>().join("\n");
+    if zeilen.chars().count() <= 400 {
+        return zeilen;
+    }
+    let mut gekuerzt = String::new();
+    for (idx, ch) in zeilen.chars().enumerate() {
+        if idx >= 400 {
+            gekuerzt.push_str("...");
+            break;
+        }
+        gekuerzt.push(ch);
+    }
+    gekuerzt
+}
+
+/// Runs a fixed syntax-checker binary directly inside the inner bwrap sandbox
+/// without a shell, enforcing a strict 3-second timeout.
+fn sandbox_syntax_lauf(basis: &Path, programm: &str, args: &[&str]) -> Option<String> {
+    let (leser, schreiber) = pipe().ok()?;
+    let schreiber_stderr = schreiber.try_clone().ok()?;
+    let mut aufruf = Command::new(BWRAP);
+    aufruf
+        .args([
+            "--die-with-parent",
+            "--new-session",
+            "--unshare-user",
+            "--disable-userns",
+            "--unshare-pid",
+            "--dev-bind",
+            "/",
+            "/",
+            "--proc",
+            "/proc",
+        ])
+        .arg("--chdir")
+        .arg(basis)
+        .args(["--", programm])
+        .args(args)
+        .current_dir(basis)
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(schreiber))
+        .stderr(Stdio::from(schreiber_stderr));
+    let mut kind = aufruf.spawn().ok()?;
+    let kuerzer = Arc::new(Mutex::new(Kuerzer::neu()));
+    let lese_faden = {
+        let ziel = Arc::clone(&kuerzer);
+        std::thread::spawn(move || lese_in_kuerzer(leser, ziel))
+    };
+    let start = Instant::now();
+    let timeout = Duration::from_secs(3);
+    let status = loop {
+        if let Some(status) = kind.try_wait().ok()? {
+            break Some(status);
+        }
+        if start.elapsed() >= timeout {
+            break frist_beenden(&mut kind);
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let ende = Instant::now() + Duration::from_secs(1);
+    while !lese_faden.is_finished() && Instant::now() < ende {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let status = status?;
+    if status.success() {
+        return None;
+    }
+    kuerzer.lock().ok().map(|k| k.text())
 }
 
 fn normalisiere_whitespace(text: &str) -> String {
@@ -1635,7 +1757,12 @@ mod schreibwerkzeug_tests {
     fn datei_schreiben_legt_datei_an() {
         let dir = tempfile::tempdir().unwrap();
         let basis = dir.path().canonicalize().unwrap();
-        let antwort = datei_schreiben(&basis, &anfrage("write_file", "unter/a.txt")).unwrap();
+        let antwort = datei_schreiben(
+            &basis,
+            &anfrage("write_file", "unter/a.txt"),
+            crate::profil::Zugriff::Schreiben,
+        )
+        .unwrap();
         assert!(antwort.ok);
         assert_eq!(
             std::fs::read_to_string(basis.join("unter/a.txt")).unwrap(),
@@ -1647,10 +1774,38 @@ mod schreibwerkzeug_tests {
     fn datei_schreiben_lehnt_ausbruch_und_punktordner_ab() {
         let dir = tempfile::tempdir().unwrap();
         let basis = dir.path().canonicalize().unwrap();
-        assert!(datei_schreiben(&basis, &anfrage("write_file", "../a.txt")).is_err());
-        assert!(datei_schreiben(&basis, &anfrage("write_file", "/tmp/a.txt")).is_err());
-        assert!(datei_schreiben(&basis, &anfrage("write_file", ".git/a.txt")).is_err());
-        assert!(datei_schreiben(&basis, &anfrage("write_file", ".gitignore")).is_ok());
+        assert!(
+            datei_schreiben(
+                &basis,
+                &anfrage("write_file", "../a.txt"),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_err()
+        );
+        assert!(
+            datei_schreiben(
+                &basis,
+                &anfrage("write_file", "/tmp/a.txt"),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_err()
+        );
+        assert!(
+            datei_schreiben(
+                &basis,
+                &anfrage("write_file", ".git/a.txt"),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_err()
+        );
+        assert!(
+            datei_schreiben(
+                &basis,
+                &anfrage("write_file", ".gitignore"),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -1661,7 +1816,14 @@ mod schreibwerkzeug_tests {
         let aussen = tempfile::tempdir().unwrap();
         symlink(aussen.path(), temp.path().join("link")).unwrap();
         let basis = temp.path().canonicalize().unwrap();
-        assert!(datei_schreiben(&basis, &anfrage("write_file", "link/a.txt")).is_err());
+        assert!(
+            datei_schreiben(
+                &basis,
+                &anfrage("write_file", "link/a.txt"),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1673,7 +1835,14 @@ mod schreibwerkzeug_tests {
         let ziel = aussen.path().join("fehlt.txt");
         symlink(&ziel, temp.path().join("haengend")).unwrap();
         let basis = temp.path().canonicalize().unwrap();
-        assert!(datei_schreiben(&basis, &anfrage("write_file", "haengend")).is_err());
+        assert!(
+            datei_schreiben(
+                &basis,
+                &anfrage("write_file", "haengend"),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1682,7 +1851,7 @@ mod schreibwerkzeug_tests {
         let basis = dir.path().canonicalize().unwrap();
         let mut a = anfrage("write_file", "a.txt");
         a.inhalt = Some("x".repeat(1024 * 1024 + 1));
-        assert!(datei_schreiben(&basis, &a).is_err());
+        assert!(datei_schreiben(&basis, &a, crate::profil::Zugriff::Schreiben).is_err());
     }
 
     #[test]
@@ -1693,7 +1862,7 @@ mod schreibwerkzeug_tests {
         let mut a = anfrage("replace_file", "a.txt");
         a.alt = Some("old".to_owned());
         a.neu = Some("new".to_owned());
-        assert!(datei_ersetzen(&basis, &a).is_ok());
+        assert!(datei_ersetzen(&basis, &a, crate::profil::Zugriff::Schreiben).is_ok());
         assert_eq!(
             std::fs::read_to_string(basis.join("a.txt")).unwrap(),
             "vor new nach"
@@ -1702,12 +1871,12 @@ mod schreibwerkzeug_tests {
         std::fs::write(basis.join("b.txt"), "kein treffer").unwrap();
         let mut b = anfrage("replace_file", "b.txt");
         b.alt = Some("old".to_owned());
-        assert!(datei_ersetzen(&basis, &b).is_err());
+        assert!(datei_ersetzen(&basis, &b, crate::profil::Zugriff::Schreiben).is_err());
 
         std::fs::write(basis.join("c.txt"), "old old").unwrap();
         let mut c = anfrage("replace_file", "c.txt");
         c.alt = Some("old".to_owned());
-        assert!(datei_ersetzen(&basis, &c).is_err());
+        assert!(datei_ersetzen(&basis, &c, crate::profil::Zugriff::Schreiben).is_err());
     }
 
     #[test]
@@ -1803,7 +1972,12 @@ mod geheimnisdatei_tests {
         };
         for alt in ["TOPSECRET", "kommt-nicht-vor", "KEY"] {
             for pfad in [".env", "harmlos.txt", "tls/server.pem"] {
-                let f = datei_ersetzen(&basis, &ersetzen(pfad, alt, false)).unwrap_err();
+                let f = datei_ersetzen(
+                    &basis,
+                    &ersetzen(pfad, alt, false),
+                    crate::profil::Zugriff::Schreiben,
+                )
+                .unwrap_err();
                 assert_eq!(f, GESPERRT_TEXT, "{pfad} {alt}");
             }
         }
@@ -1814,7 +1988,12 @@ mod geheimnisdatei_tests {
             .unwrap()
         };
         assert_eq!(
-            datei_schreiben(&basis, &schreiben(".env", false)).unwrap_err(),
+            datei_schreiben(
+                &basis,
+                &schreiben(".env", false),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .unwrap_err(),
             GESPERRT_TEXT
         );
         assert_eq!(
@@ -1822,8 +2001,22 @@ mod geheimnisdatei_tests {
             "KEY=TOPSECRET\n"
         );
         // Neu anlegen bleibt moeglich; mit Freigabe geht auch das Ueberschreiben.
-        assert!(datei_schreiben(&basis, &schreiben("neu/.env.local", false)).is_ok());
-        assert!(datei_schreiben(&basis, &schreiben(".env", true)).is_ok());
+        assert!(
+            datei_schreiben(
+                &basis,
+                &schreiben("neu/.env.local", false),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_ok()
+        );
+        assert!(
+            datei_schreiben(
+                &basis,
+                &schreiben(".env", true),
+                crate::profil::Zugriff::Schreiben,
+            )
+            .is_ok()
+        );
     }
 }
 
@@ -2033,6 +2226,7 @@ mod stage_a_tests {
                 "old": "let x = 1;",
                 "new": "let x = 9;"
             })),
+            crate::profil::Zugriff::Schreiben,
         )
         .unwrap_err();
         assert!(err0.starts_with("old not found"), "{err0}");
@@ -2046,6 +2240,7 @@ mod stage_a_tests {
                 "old": "let x = 2;",
                 "new": "let x = 3;"
             })),
+            crate::profil::Zugriff::Schreiben,
         )
         .unwrap_err();
         assert!(
@@ -2285,5 +2480,79 @@ mod stage_a_tests {
             })),
         );
         assert!(!deny_escape.ok);
+    }
+
+    #[test]
+    fn nachpruefung_syntax_prueft_json_und_python_sicher() {
+        let dir = tempfile::tempdir().unwrap();
+        let basis = dir.path().canonicalize().unwrap();
+
+        let json_ok = super::werkzeug_ausfuehren(
+            &basis,
+            crate::profil::Zugriff::Schreiben,
+            &anfrage(serde_json::json!({
+                "tool": "write_file",
+                "path": "ok.json",
+                "content": "{\"a\": 1}"
+            })),
+        );
+        assert!(json_ok.ok && !json_ok.inhalt.contains("Syntax check warning"));
+
+        let json_bad = super::werkzeug_ausfuehren(
+            &basis,
+            crate::profil::Zugriff::Schreiben,
+            &anfrage(serde_json::json!({
+                "tool": "write_file",
+                "path": "bad.json",
+                "content": "{broken"
+            })),
+        );
+        assert!(json_bad.ok && json_bad.inhalt.contains("invalid JSON"));
+
+        if !std::path::Path::new(super::BWRAP).is_file()
+            || !std::path::Path::new("/usr/bin/python3").is_file()
+        {
+            return;
+        }
+        let py_ok = super::werkzeug_ausfuehren(
+            &basis,
+            crate::profil::Zugriff::Ausfuehren,
+            &anfrage(serde_json::json!({
+                "tool": "write_file",
+                "path": "ok.py",
+                "content": "def f(x):\n    return x + 1\n"
+            })),
+        );
+        assert!(py_ok.ok && !py_ok.inhalt.contains("Syntax check warning"));
+        assert!(!basis.join("__pycache__").exists());
+
+        let py_bad = super::werkzeug_ausfuehren(
+            &basis,
+            crate::profil::Zugriff::Ausfuehren,
+            &anfrage(serde_json::json!({
+                "tool": "write_file",
+                "path": "bad.py",
+                "content": "def f(:\n    pass\n"
+            })),
+        );
+        assert!(
+            py_bad.ok && py_bad.inhalt.contains("SyntaxError"),
+            "{}",
+            py_bad.inhalt
+        );
+        assert!(!basis.join("__pycache__").exists());
+
+        let weird = "a'b$(touch pwned).py";
+        let py_weird = super::werkzeug_ausfuehren(
+            &basis,
+            crate::profil::Zugriff::Ausfuehren,
+            &anfrage(serde_json::json!({
+                "tool": "write_file",
+                "path": weird,
+                "content": "x = 1\n"
+            })),
+        );
+        assert!(py_weird.ok && !py_weird.inhalt.contains("Syntax check warning"));
+        assert!(!basis.join("pwned").exists());
     }
 }

@@ -234,6 +234,9 @@ pub(super) fn baue_befehl(
     if let Some(budget) = &plan.max_budget_usd {
         befehl.arg("--max-budget-usd").arg(budget);
     }
+    if plan.egress_proxy {
+        befehl.arg("--egress-proxy");
+    }
     if plan.worktree {
         befehl.arg("--worktree");
         if let Some(branch) = &plan.worktree_branch {

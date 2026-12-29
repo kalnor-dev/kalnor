@@ -544,13 +544,32 @@ fn uebernehme_vorige_handoff_dateien(text: &str, ziel: &mut BTreeSet<String>) {
     }
 }
 
-/// Ueberwacht den Lauf auf Festfahren (wiederholte identische Fehlversuche oder
-/// reine Fehlerrunden) und erzeugt bei Bedarf einmalige/gezielte Harness-Hinweise.
+/// Ueberwacht den Lauf auf Festfahren (wiederholte identische Fehlversuche,
+/// reine Fehlerrunden oder unveraendertes erneutes Schreiben derselben Datei)
+/// und erzeugt bei Bedarf einmalige/gezielte Harness-Hinweise.
 #[derive(Debug, Default)]
 pub struct FestfahrWaechter {
     letzter_fehler_schluessel: Option<(String, String, String)>,
     identische_fehler_serie: usize,
     aufeinanderfolgende_fehler_runden: usize,
+    letzte_schreib_hashes: HashMap<String, (usize, u64)>,
+}
+
+fn fnv1a_64(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+fn normalisiere_schreibpfad(pfad: &str) -> String {
+    let mut s = pfad.trim();
+    while let Some(rest) = s.strip_prefix("./") {
+        s = rest;
+    }
+    s.replace('\\', "/")
 }
 
 impl FestfahrWaechter {
@@ -566,6 +585,7 @@ impl FestfahrWaechter {
 
         let mut alle_fehlerhaft = true;
         let mut doppelter_fehler_erkannt = false;
+        let mut doppeltes_schreiben: Option<String> = None;
 
         for &(name, argumente, fehler_opt) in aufrufe {
             if let Some(fehler) = fehler_opt {
@@ -585,6 +605,28 @@ impl FestfahrWaechter {
                 alle_fehlerhaft = false;
                 self.letzter_fehler_schluessel = None;
                 self.identische_fehler_serie = 0;
+                if name == "write_file"
+                    && let (Some(pfad), Some(inhalt)) = (
+                        argumente.get("path").and_then(Value::as_str),
+                        argumente.get("content").and_then(Value::as_str),
+                    )
+                {
+                    let norm = normalisiere_schreibpfad(pfad);
+                    let signatur = (inhalt.len(), fnv1a_64(inhalt));
+                    if self.letzte_schreib_hashes.get(&norm) == Some(&signatur) {
+                        doppeltes_schreiben = Some(norm);
+                    } else {
+                        if self.letzte_schreib_hashes.len() >= 128 {
+                            self.letzte_schreib_hashes.clear();
+                        }
+                        self.letzte_schreib_hashes.insert(norm, signatur);
+                    }
+                } else if name == "replace_file"
+                    && let Some(pfad) = argumente.get("path").and_then(Value::as_str)
+                {
+                    self.letzte_schreib_hashes
+                        .remove(&normalisiere_schreibpfad(pfad));
+                }
             }
         }
 
@@ -609,6 +651,11 @@ impl FestfahrWaechter {
             return Some(
                 "[HARNESS NOTE: Three consecutive turns failed completely. Pause and carefully re-read the error messages and relevant files before taking the next step.]".to_owned(),
             );
+        }
+        if let Some(pfad) = doppeltes_schreiben {
+            return Some(format!(
+                "[HARNESS NOTE: Identical content was written to '{pfad}' again. Do not rewrite unchanged files; proceed with the remaining tasks or finish.]"
+            ));
         }
         None
     }
@@ -1290,5 +1337,21 @@ mod tests {
                 .is_none()
         );
         assert!(speicher.lese_datei("README.md", None, None, None).is_none());
+    }
+
+    #[test]
+    fn festfahr_waechter_erkennt_doppeltes_write_file_und_resettet_bei_aenderung() {
+        let mut w = FestfahrWaechter::default();
+        let args = json!({"path": "./a.py", "content": "print(1)\n"});
+        assert!(w.runde_auswerten(&[("write_file", &args, None)]).is_none());
+        let hinweis = w
+            .runde_auswerten(&[("write_file", &args, None)])
+            .expect("muss doppeltes identisches Schreiben melden");
+        assert!(hinweis.contains("a.py"), "{hinweis}");
+        let neu = json!({"path": "a.py", "content": "print(2)\n"});
+        assert!(w.runde_auswerten(&[("write_file", &neu, None)]).is_none());
+        let rep = json!({"path": "a.py", "old": "2", "new": "3"});
+        assert!(w.runde_auswerten(&[("replace_file", &rep, None)]).is_none());
+        assert!(w.runde_auswerten(&[("write_file", &neu, None)]).is_none());
     }
 }
