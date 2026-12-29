@@ -531,6 +531,7 @@ fn side_chat_plan(
         worktree_branch: None,
         local_only,
         lese_ordner: Vec::new(),
+        egress_proxy: false,
     }
 }
 

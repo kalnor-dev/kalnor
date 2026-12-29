@@ -999,6 +999,7 @@ struct FolgeVorgabe {
     letzter_lauf_id: String,
     worktree: bool,
     local_only: bool,
+    egress_proxy: bool,
 }
 
 impl FolgeVorgabe {
@@ -1023,6 +1024,7 @@ impl FolgeVorgabe {
             letzter_lauf_id: run_id.to_owned(),
             worktree: plan.worktree,
             local_only: plan.local_only,
+            egress_proxy: plan.egress_proxy,
         }
     }
 }
@@ -1311,6 +1313,9 @@ struct StartFormular {
     /// Additional read-only folders mounted into the run sandbox.
     #[serde(default)]
     read_dirs: Vec<LeseOrdnerEingabe>,
+    /// Enforce sandboxed egress allowlist proxy (`--egress-proxy`, CLI backends only).
+    #[serde(default)]
+    egress_proxy: bool,
 }
 
 /// Formular-JSON von `POST /api/runs/{id}/follow-up`.
@@ -1371,6 +1376,9 @@ struct FolgeFormular {
     /// Additional read-only folders mounted into the run sandbox.
     #[serde(default)]
     read_dirs: Vec<LeseOrdnerEingabe>,
+    /// Override sandboxed egress allowlist proxy (`--egress-proxy`, CLI backends only).
+    #[serde(default)]
+    egress_proxy: Option<bool>,
 }
 
 /// Formular-JSON von `POST /api/runs/{id}/fork`.
@@ -1423,6 +1431,9 @@ struct ForkFormular {
     /// Additional read-only folders mounted into the run sandbox.
     #[serde(default)]
     read_dirs: Vec<LeseOrdnerEingabe>,
+    /// Override sandboxed egress allowlist proxy (`--egress-proxy`, CLI backends only).
+    #[serde(default)]
+    egress_proxy: Option<bool>,
 }
 
 impl ForkFormular {
@@ -1452,6 +1463,7 @@ impl ForkFormular {
             ref_conversations: self.ref_conversations.clone(),
             auto_knowledge: self.auto_knowledge,
             read_dirs: self.read_dirs.clone(),
+            egress_proxy: self.egress_proxy,
         }
     }
 }
@@ -1499,6 +1511,8 @@ struct StartPlan {
     local_only: bool,
     /// Validierte, nur lesend eingebundene Zusatzordner (`--read-dir` / `--read-dir-recursive`).
     lese_ordner: Vec<crate::huelle::LeseOrdner>,
+    /// Sandboxed egress allowlist proxy (`--egress-proxy`, CLI backends only).
+    egress_proxy: bool,
 }
 
 /// Audit-Kontext eines Laufs; wird an den Kindbetreuer uebergeben.

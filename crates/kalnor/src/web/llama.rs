@@ -96,6 +96,38 @@ fn modell_pfad(modell: &str) -> Option<&str> {
 const HINWEIS_MESSUNG: &str = "Measurement incomplete; details: kalnor local bench (CLI)";
 const HINWEIS_BEREINIGUNG: &str = "Cleanup incomplete; details: kalnor local bench (CLI)";
 
+fn berechne_fit_assessment(konfig: &Verwaltet) -> Option<Value> {
+    let bild = crate::einstellungen::hardware::erkennen_gespeichert(konfig.gpu, false);
+    let hw = bild.fuer_rechnung(konfig.gpu);
+    let modell_pfad = crate::llama::ollama::modell_datei_geprueft(&konfig.model)
+        .ok()?
+        .pfad;
+    let modell = crate::llama::gguf::datei_lesen(&modell_pfad).ok()?;
+    let entwurf = konfig.draft_model.as_deref().and_then(|d| {
+        let p = crate::llama::ollama::modell_datei_geprueft(d).ok()?.pfad;
+        crate::llama::gguf::datei_lesen(&p).ok()
+    });
+    let eingabe = crate::einstellungen::passung::Eingabe {
+        ziel_ctx: konfig.ctx,
+        cache_k: konfig.cache_type_k.as_deref(),
+        cache_v: konfig.cache_type_v.as_deref(),
+        flash_attn: konfig.flash_attn,
+        entwurf: entwurf.as_ref(),
+        extra_args: &konfig.extra_args,
+    };
+    let r = crate::einstellungen::passung::rechnen(&hw, &modell, &eingabe).ok()?;
+    Some(json!({
+        "fit": r.fit,
+        "traffic_light": r.traffic_light,
+        "is_moe": r.is_moe,
+        "cpu_moe": r.cpu_moe,
+        "gpu_layers": r.gpu_layers,
+        "vram_mib": r.vram_mib,
+        "ram_mib": r.ram_mib,
+        "budget_mib": r.budget_mib,
+    }))
+}
+
 /// `GET /api/local/managed`: verwaltete Server mit Konfiguration und Zustand,
 /// installierte Ollama-Modelle und erlaubte Zusatzoptionen. Die Konfiguration zeigt statt
 /// `model`/`draft_model` nur `model_name`/`draft_model_name` (Dateiname bzw. `ollama:NAME:TAG`).
@@ -107,11 +139,16 @@ pub(super) async fn liste(State(zustand): State<AppState>) -> Response {
             let status = lauf::status(&s)?;
             let mut config = json!(konfig);
             konfig_ohne_pfade(&mut config);
-            server.push(json!({
+            let fit_assessment = berechne_fit_assessment(konfig);
+            let mut eintrag = json!({
                 "name": s.name, "base_url": s.base_url, "config": config,
                 "state": status.state, "pid": status.pid,
                 "logs_hint": format!("Logs: kalnor local status {}", s.name),
-            }));
+            });
+            if let Some(fit) = fit_assessment {
+                eintrag["fit_assessment"] = fit;
+            }
+            server.push(eintrag);
         }
         Ok(json!({
             "servers": server,

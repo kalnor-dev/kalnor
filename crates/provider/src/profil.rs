@@ -307,6 +307,9 @@ pub struct AnbieterProfil {
     /// Werkzeugaufrufe im Antworttext (Qwen-XML, Hermes-JSON) retten, wenn die Antwort keine
     /// strukturierten `tool_calls` hat. Nur `local` schaltet das ein.
     pub text_toolcall_rettung: bool,
+    /// Kompaktes Werkzeugprofil fuer lokale Modelle (reduzierter Tool-Overhead ohne
+    /// `list_directory`, `repo_map` und `update_plan` auf `exec`).
+    pub kompakt_werkzeuge: bool,
     /// Herkunft der Token-Zaehler.
     pub usage: UsageArt,
     /// Zusaetzliche Kopfzeilen (`dialect.extra_headers`): Namen aus der Erlaubtliste der
@@ -353,6 +356,7 @@ impl AnbieterProfil {
             server_art: None,
             reasoning_effort: None,
             text_toolcall_rettung: false,
+            kompakt_werkzeuge: false,
             usage: UsageArt::DeepSeek,
             extra_headers: Vec::new(),
             strom: true,
@@ -387,6 +391,7 @@ impl AnbieterProfil {
             server_art: None,
             reasoning_effort: None,
             text_toolcall_rettung: false,
+            kompakt_werkzeuge: false,
             usage: UsageArt::Kimi,
             extra_headers: Vec::new(),
             strom: true,
@@ -421,6 +426,7 @@ impl AnbieterProfil {
             server_art: Some("ollama".to_owned()),
             reasoning_effort: None,
             text_toolcall_rettung: true,
+            kompakt_werkzeuge: true,
             usage: UsageArt::Lokal,
             extra_headers: Vec::new(),
             strom: false,

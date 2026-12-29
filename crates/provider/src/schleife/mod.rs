@@ -2,6 +2,7 @@
 
 mod freigabe;
 mod nachrichten;
+mod pruefung;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -9,6 +10,7 @@ mod zaehler;
 
 pub use self::zaehler::tokenzaehler;
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,9 +53,14 @@ use self::freigabe::freigabe_einholen;
 use self::nachrichten::{
     ABGESCHNITTEN_ERGEBNIS, anfrage_koerper, assistent_nachricht, baue_tools,
     inhalt_fuer_assistent_text, inhalt_ohne_think, inhaltsfilter_fehler, ist_inhaltsfilter,
-    ist_spill_werkzeug, pruefe_werkzeug_argumente, schliesse_offene_aufrufe, system_nachricht,
-    unbekannte_nutzung, ungueltiges_json_meldung, user_nachricht, verbuchtes_modell,
-    verlauf_maskierte_bilder_als_text, werkzeug_nachricht, zerlege_antwort,
+    ist_spill_werkzeug, prompt_ist_ui_relevant, pruefe_werkzeug_argumente,
+    schliesse_offene_aufrufe, system_nachricht, unbekannte_nutzung, ungueltiges_json_meldung,
+    user_nachricht, verbuchtes_modell, verlauf_maskierte_bilder_als_text, werkzeug_nachricht,
+    zerlege_antwort,
+};
+use self::pruefung::{
+    erlaubte_werkzeug_namen, erwartete_ausgabedateien, normalisiere_relativ,
+    pruefe_fehlende_ausgaben, snapshot_neue_ausgaben, unbekanntes_werkzeug_fehler,
 };
 use self::transport::{restzeit, rufe_mit_wiederholung, rufe_strom, strom_grund};
 
@@ -681,12 +688,15 @@ where
         .standards_guide
         .as_deref()
         .filter(|_| !spez.prompt.contains("<<<BEGIN STANDARDS "));
-    let ui_fuer_system = spez.ui_profil_in_system && !spez.prompt.contains("<<<BEGIN UI_PROFILE ");
+    let ui_fuer_system = spez.ui_profil_in_system
+        && !spez.prompt.contains("<<<BEGIN UI_PROFILE ")
+        && (!spez.profil.kompakt_werkzeuge || prompt_ist_ui_relevant(&spez.prompt));
     let mut system = system_nachricht(
         &spez.arbeitsverzeichnis,
         spez.zugriff,
         standards_fuer_system,
         ui_fuer_system,
+        spez.profil.kompakt_werkzeuge,
     );
     if let Some(erweiterung) = &spez.erweiterung {
         let zusatz = erweiterung.system_zusatz();
@@ -760,13 +770,14 @@ where
     let tools = baue_tools(spez);
     let mut spill_speicher = baue_spill_speicher(spez);
     let mut anzeige = baue_anzeige_strom(spez);
-    let mut ohne_usage_option = false;
-    let mut rettungen = 0_usize;
-    let mut ungueltige_json_runden = 0_usize;
-    let mut arbeitsplan = Arbeitsplan::default();
-    let mut festfahr_waechter = FestfahrWaechter::default();
-    let mut anzahl_kompaktierungen = 0_usize;
-    let mut runde = 0_usize;
+    let (mut ohne_usage_option, mut rettungen, mut ungueltige_json_runden) =
+        (false, 0_usize, 0_usize);
+    let (mut arbeitsplan, mut festfahr_waechter) =
+        (Arbeitsplan::default(), FestfahrWaechter::default());
+    let mut geschriebene_pfade: HashSet<String> = HashSet::new();
+    let ziel_ausgaben = berechne_ziel_ausgaben(spez);
+    let (mut ausgabe_korrekturen, mut anzahl_kompaktierungen, mut runde) =
+        (0_usize, 0_usize, 0_usize);
     let frist_ende = berechne_frist_ende(start, spez.timeout)?;
     let erweiterungs_abbruch = frist_ende.map(|ende| abbruch.mit_frist(ende));
     while runde < spez.max_runden {
@@ -785,9 +796,10 @@ where
 
         let koerper = baue_anfrage_mit_log(spez, nachrichten, &tools, ohne_usage_option, rohstrom)?;
         let dauer_start = Instant::now();
-        let (anfrage_ergebnis, strom_fehler) = anfrage_senden(
+        let Some(antwort) = sende_oder_kompaktiere(
             lauf,
             spez,
+            session_id,
             &url,
             &koerper,
             transport,
@@ -796,42 +808,42 @@ where
             anzeige.as_mut(),
             rohstrom,
             &mut ohne_usage_option,
+            &arbeitsplan,
+            nachrichten,
+            runde,
+            &mut anzahl_kompaktierungen,
             dauer_start,
-        );
-        let antwort = match anfrage_ergebnis {
-            Ok(antwort) => antwort,
-            Err(fehler) => {
-                if versuche_notfall_kompaktierung(
-                    spez,
-                    session_id,
-                    nachrichten,
-                    &arbeitsplan,
-                    runde,
-                    &fehler,
-                    &mut anzahl_kompaktierungen,
-                ) {
-                    continue;
-                }
-                return Err(fehler);
-            }
+        )?
+        else {
+            continue;
         };
         let (mut message, abgeschnitten) =
-            pruefe_antwort_kopf(lauf, spez, &antwort, strom_fehler, dauer_start, nachrichten)?;
+            pruefe_antwort_kopf(lauf, spez, &antwort.0, antwort.1, dauer_start, nachrichten)?;
 
         let (tool_calls, markup_grund) =
             text_aufrufe_retten(spez, &tools, runde, &mut message, &mut rettungen);
         if tool_calls.is_empty() {
-            return schliesse_textrunde(
+            if let Some(ende) = text_runde_abschliessen(
                 lauf,
                 spez,
                 session_id,
+                &ziel_ausgaben,
+                &geschriebene_pfade,
+                werkzeug,
                 nachrichten,
                 &message,
                 abgeschnitten,
                 markup_grund,
                 runde,
                 rettungen,
-            );
+                &mut ausgabe_korrekturen,
+                abbruch,
+                frist_ende,
+            )? {
+                return Ok(ende);
+            }
+            runde += 1;
+            continue;
         }
 
         fuehre_werkzeug_runde_aus(
@@ -845,6 +857,7 @@ where
             werkzeug,
             &mut arbeitsplan,
             &mut spill_speicher,
+            &mut geschriebene_pfade,
             nachrichten,
             &mut festfahr_waechter,
             runde,
@@ -858,6 +871,66 @@ where
     }
 
     Err(ProviderFehler::MaxRunden)
+}
+
+fn berechne_ziel_ausgaben(spez: &ProviderLaufSpez) -> Vec<String> {
+    if !spez.profil.kompakt_werkzeuge {
+        return Vec::new();
+    }
+    let kandidaten = erwartete_ausgabedateien(&spez.prompt);
+    snapshot_neue_ausgaben(&kandidaten, &spez.arbeitsverzeichnis, spez.zugriff)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sende_oder_kompaktiere<L: LaufSpeicher + ?Sized, T: ChatTransport + Send + Sync + 'static>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    url: &str,
+    koerper: &Value,
+    transport: &Arc<T>,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+    anzeige: Option<&mut AnzeigeStrom>,
+    rohstrom: &mut Option<ProviderRohstrom>,
+    ohne_usage_option: &mut bool,
+    arbeitsplan: &Arbeitsplan,
+    nachrichten: &mut Vec<Value>,
+    runde: usize,
+    anzahl_kompaktierungen: &mut usize,
+    dauer_start: Instant,
+) -> Result<Option<(crate::client::ApiAntwort, Option<ProviderFehler>)>, ProviderFehler> {
+    let (ergebnis, strom_fehler) = anfrage_senden(
+        lauf,
+        spez,
+        url,
+        koerper,
+        transport,
+        abbruch,
+        frist_ende,
+        anzeige,
+        rohstrom,
+        ohne_usage_option,
+        dauer_start,
+    );
+    match ergebnis {
+        Ok(antwort) => Ok(Some((antwort, strom_fehler))),
+        Err(fehler) => {
+            if versuche_notfall_kompaktierung(
+                spez,
+                session_id,
+                nachrichten,
+                arbeitsplan,
+                runde,
+                &fehler,
+                anzahl_kompaktierungen,
+            ) {
+                Ok(None)
+            } else {
+                Err(fehler)
+            }
+        }
+    }
 }
 
 fn berechne_frist_ende(
@@ -975,6 +1048,7 @@ fn fuehre_werkzeug_runde_aus<L, W>(
     werkzeug: &mut W,
     arbeitsplan: &mut Arbeitsplan,
     spill_speicher: &mut SpillSpeicher,
+    geschriebene_pfade: &mut HashSet<String>,
     nachrichten: &mut Vec<Value>,
     festfahr_waechter: &mut FestfahrWaechter,
     runde: usize,
@@ -1015,6 +1089,7 @@ where
             werkzeug,
             arbeitsplan,
             spill_speicher,
+            geschriebene_pfade,
             nachrichten,
             start,
             abbruch,
@@ -1336,6 +1411,108 @@ fn text_aufrufe_retten(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn text_runde_abschliessen<L: LaufSpeicher + ?Sized, W: WerkzeugAusfuehrer + ?Sized>(
+    lauf: &L,
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    ziel_ausgaben: &[String],
+    geschriebene_pfade: &HashSet<String>,
+    werkzeug: &mut W,
+    nachrichten: &mut Vec<Value>,
+    message: &Value,
+    abgeschnitten: bool,
+    markup_grund: Option<String>,
+    runde: usize,
+    rettungen: usize,
+    ausgabe_korrekturen: &mut usize,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+) -> Result<Option<SchleifenEnde>, ProviderFehler> {
+    let warnung = pruefe_ausgabe_vertrag(
+        spez,
+        session_id,
+        ziel_ausgaben,
+        geschriebene_pfade,
+        message,
+        abgeschnitten,
+        markup_grund.is_some(),
+        werkzeug,
+        nachrichten,
+        runde,
+        ausgabe_korrekturen,
+        abbruch,
+        frist_ende,
+    )?;
+    if warnung.1 == Some(true) {
+        return Ok(None);
+    }
+    schliesse_textrunde(
+        lauf,
+        spez,
+        session_id,
+        nachrichten,
+        message,
+        abgeschnitten,
+        markup_grund,
+        runde,
+        rettungen,
+        warnung.0.as_deref(),
+    )
+    .map(Some)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pruefe_ausgabe_vertrag<W: WerkzeugAusfuehrer + ?Sized>(
+    spez: &ProviderLaufSpez,
+    session_id: &str,
+    ziel_ausgaben: &[String],
+    geschriebene_pfade: &HashSet<String>,
+    message: &Value,
+    abgeschnitten: bool,
+    hat_markup_fehler: bool,
+    werkzeug: &mut W,
+    nachrichten: &mut Vec<Value>,
+    runde: usize,
+    ausgabe_korrekturen: &mut usize,
+    abbruch: &Abbruch,
+    frist_ende: Option<Instant>,
+) -> Result<(Option<String>, Option<bool>), ProviderFehler> {
+    if !spez.profil.kompakt_werkzeuge
+        || abgeschnitten
+        || hat_markup_fehler
+        || !spez.zugriff.schreibt()
+        || ziel_ausgaben.is_empty()
+    {
+        return Ok((None, None));
+    }
+    let frist = Duration::from_secs(5).min(restzeit(abbruch, frist_ende)?);
+    let fehlend =
+        pruefe_fehlende_ausgaben(ziel_ausgaben, geschriebene_pfade, werkzeug, frist, abbruch);
+    if fehlend.is_empty() {
+        return Ok((None, None));
+    }
+    let liste = fehlend.join(", ");
+    if *ausgabe_korrekturen < 1 && runde + 1 < spez.max_runden {
+        *ausgabe_korrekturen += 1;
+        nachrichten.push(assistent_nachricht(&spez.profil, message));
+        nachrichten.push(json!({
+            "role": "user",
+            "content": format!(
+                "[HARNESS VERIFICATION: Requested output file(s) do not exist in the working copy yet: {liste}. Create them now using your available tools, or clearly explain why they cannot be created.]"
+            ),
+        }));
+        speichere_sitzung(spez, session_id, nachrichten)?;
+        return Ok((None, Some(true)));
+    }
+    Ok((
+        Some(format!(
+            "\n\n---\n[Kalnor verification warning: Requested output file(s) were not found in the working copy: {liste}.]"
+        )),
+        Some(false),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn schliesse_textrunde<L: LaufSpeicher + ?Sized>(
     lauf: &L,
     spez: &ProviderLaufSpez,
@@ -1346,8 +1523,12 @@ fn schliesse_textrunde<L: LaufSpeicher + ?Sized>(
     markup_grund: Option<String>,
     runde: usize,
     rettungen: usize,
+    warnung: Option<&str>,
 ) -> Result<SchleifenEnde, ProviderFehler> {
-    let text = inhalt_fuer_assistent_text(&spez.profil, message);
+    let mut text = inhalt_fuer_assistent_text(&spez.profil, message);
+    if let Some(hinweis) = warnung {
+        text.push_str(hinweis);
+    }
     haenge_an(
         lauf,
         &spez.run_id,
@@ -1505,6 +1686,7 @@ fn werkzeug_aufruf_ausfuehren<L, W>(
     werkzeug: &mut W,
     arbeitsplan: &mut Arbeitsplan,
     spill_speicher: &mut SpillSpeicher,
+    geschriebene_pfade: &mut HashSet<String>,
     nachrichten: &mut Vec<Value>,
     start: Instant,
     abbruch: &Abbruch,
@@ -1553,6 +1735,7 @@ where
     let mut ergebnis = werkzeug_ergebnis_ermitteln(
         lauf,
         spez,
+        tools,
         &call_id,
         &name,
         &argumente,
@@ -1566,6 +1749,12 @@ where
         frist_ende,
         erweiterungs_abbruch,
     )?;
+    if ergebnis.fehler.is_none()
+        && matches!(name.as_str(), "write_file" | "replace_file")
+        && let Some(pfad) = argumente.get("path").and_then(Value::as_str)
+    {
+        geschriebene_pfade.insert(normalisiere_relativ(pfad));
+    }
     spill_auf_ergebnis_anwenden(spill_speicher, &name, erweiterung.is_some(), &mut ergebnis);
     let (is_error, exit_code, output) = match &ergebnis.fehler {
         Some(fehler) => (
@@ -1609,6 +1798,7 @@ where
 fn werkzeug_ergebnis_ermitteln<L, W>(
     lauf: &L,
     spez: &ProviderLaufSpez,
+    tools: &Value,
     call_id: &str,
     name: &str,
     argumente: &Value,
@@ -1702,6 +1892,14 @@ where
                 fehler: Some("Approval denied: the call was not executed.".to_owned()),
                 exit_code: None,
             },
+        });
+    }
+    let erlaubte = erlaubte_werkzeug_namen(tools);
+    if name != crate::werkzeug::DIAGNOSE_NETZ && !erlaubte.iter().any(|n| n == name) {
+        return Ok(crate::werkzeug_kind::WerkzeugErgebnis {
+            inhalt: String::new(),
+            fehler: Some(unbekanntes_werkzeug_fehler(name, tools, spez.zugriff)),
+            exit_code: Some(1),
         });
     }
     let frist = werkzeug_frist(name, argumente).min(restzeit(abbruch, frist_ende)?);

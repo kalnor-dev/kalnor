@@ -10123,3 +10123,91 @@ label.ein-name { cursor: pointer; }
   background: var(--hover);
   color: var(--text);
 }
+
+.ampel-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--rand);
+  font-size: var(--text-s);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ampel-green {
+  border-color: color-mix(in srgb, var(--signal) 50%, var(--rand));
+  background: color-mix(in srgb, var(--signal) 14%, transparent);
+  color: var(--signal);
+}
+
+.ampel-yellow {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--rand));
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.ampel-red {
+  border-color: color-mix(in srgb, var(--fehler) 55%, var(--rand));
+  background: color-mix(in srgb, var(--fehler) 14%, transparent);
+  color: var(--fehler);
+}
+
+.hw-fit-guide {
+  gap: 8px;
+}
+
+.hw-fit-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hw-fit-desc {
+  color: var(--text_2);
+  font-size: var(--text-s);
+}
+
+.eskalation-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  border: 1px solid var(--rand);
+  border-radius: var(--radius-m);
+  background: var(--flaeche_2);
+}
+
+.eskalation-banner.prominent {
+  border-color: color-mix(in srgb, var(--warn) 60%, var(--rand));
+  background: color-mix(in srgb, var(--warn) 10%, var(--flaeche_2));
+}
+
+.eskalation-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.eskalation-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.eskalation-select {
+  width: auto;
+  min-width: 150px;
+  font: inherit;
+}
+
+.cchip-offline {
+  border-color: color-mix(in srgb, var(--signal) 45%, var(--rand));
+  color: var(--signal);
+  cursor: default;
+}

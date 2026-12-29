@@ -541,6 +541,7 @@ impl Anbieter {
             reasoning_effort: None,
             // Rettung von Textaufrufen ist ein Merkmal von `local` (nicht in der Registry).
             text_toolcall_rettung: false,
+            kompakt_werkzeuge: false,
             usage,
             extra_headers: self
                 .dialect

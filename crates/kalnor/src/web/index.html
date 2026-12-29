@@ -480,6 +480,14 @@
                   <svg class="ico" aria-hidden="true"><use href="#i-lock"></use></svg>
                   <span id="c-local-only-text" class="cchip-text" data-i18n="composer.local_only_chip">Local only</span>
                 </button>
+                <span id="c-offline-badge" class="cchip cchip-offline composer-versteckt" hidden title="Local sandbox enforces --unshare-net (no outbound network) and loopback-only model access." data-i18n-title="composer.offline_badge_title">
+                  <svg class="ico" aria-hidden="true"><use href="#i-shield"></use></svg>
+                  <span id="c-offline-badge-text" class="cchip-text" data-i18n="composer.offline_badge">Offline · Zero Egress</span>
+                </span>
+                <button id="c-egress-proxy" class="cchip composer-versteckt" type="button" aria-pressed="false" hidden title="Enforce sandboxed host-allowlist egress proxy (--egress-proxy)." data-i18n-title="composer.egress_proxy_title">
+                  <svg class="ico" aria-hidden="true"><use href="#i-shield"></use></svg>
+                  <span id="c-egress-proxy-text" class="cchip-text" data-i18n="composer.egress_proxy_chip">Egress Proxy</span>
+                </button>
                 <span class="cwrap cwrap-anker">
                   <button id="c-browser" class="cchip composer-versteckt" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="c-pop-browser" aria-disabled="true" title="Browser for this run" data-i18n-title="ui.browser_for_run_title">
                     <span id="c-browser-text" class="cchip-text" data-i18n="html.composer.browser_off">Browser off</span>
@@ -658,6 +666,7 @@
           </div>
           <div id="d-kette" class="warnband" hidden></div>
           <div id="d-fehler" class="warnband" role="alert" hidden></div>
+          <div id="d-eskalation" class="eskalation-banner" hidden></div>
           <!-- R21c: Ansicht einer Kette -->
           <div id="k-eltern" class="band k-eltern" hidden>
             <span class="band-text" data-i18n="html.chain.step_run_hint">Step run of a chain.</span>

@@ -194,6 +194,46 @@ fn start_lauf_effort_aufloesen(
     Ok(effort)
 }
 
+fn start_lauf_lokal_reasoning(
+    backend: Backend,
+    effort: Option<&str>,
+    reasoning: Option<&str>,
+) -> Option<String> {
+    if backend != Backend::Lokal {
+        return None;
+    }
+    effort
+        .map(str::to_owned)
+        .or_else(|| (reasoning == Some("off")).then(|| "off".to_owned()))
+}
+
+#[allow(clippy::result_large_err)]
+fn pruefe_egress_proxy(
+    zustand: &AppState,
+    pfad: &str,
+    backend: Backend,
+    angefragt: Option<bool>,
+    geerbt: bool,
+) -> Result<bool, Response> {
+    let ist_cli = matches!(backend, Backend::Claude | Backend::Codex | Backend::Agy);
+    match angefragt {
+        Some(true) if !ist_cli => {
+            audit_abgewiesen(
+                zustand,
+                StatusCode::BAD_REQUEST,
+                "egress_proxy is only supported for CLI backends",
+                pfad,
+            );
+            Err(json_fehler(
+                StatusCode::BAD_REQUEST,
+                "egress_proxy is only supported for CLI backends (claude, codex, agy)",
+            ))
+        }
+        Some(wert) => Ok(wert && ist_cli),
+        None => Ok(geerbt && ist_cli),
+    }
+}
+
 #[allow(clippy::result_large_err)]
 async fn start_lauf_reasoning_pruefen(
     zustand: &AppState,
@@ -291,9 +331,8 @@ async fn start_lauf_optionen_pruefen(
                 return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
             }
         };
-    let reasoning = (backend == Backend::Lokal)
-        .then(|| effort.clone())
-        .flatten();
+    let reasoning =
+        start_lauf_lokal_reasoning(backend, effort.as_deref(), formular.reasoning.as_deref());
     start_lauf_reasoning_pruefen(
         zustand,
         pfad,
@@ -911,24 +950,72 @@ async fn start_lauf_plan_bauen(
     )
     .await?;
     let (cwd, ist_allgemein) = finalize_start_cwd(zustand, pfad, cwd, allgemein_wurzel, &home)?;
-    Ok(StartPlan {
+    let egress_proxy = pruefe_egress_proxy(
+        zustand,
+        pfad,
+        backend,
+        formular.egress_proxy.then_some(true),
+        false,
+    )?;
+    Ok(baue_start_plan(
+        formular.modell,
+        formular.timeout_s,
+        formular.worktree && !ist_allgemein,
+        formular.worktree_branch,
+        formular.local_only,
         backend,
         klasse,
         cwd,
-        modell: formular.modell,
+        zugriff,
+        opt,
+        werkzeug_wahl,
+        vorbereitet.kennungen,
+        vorbereitet.bilder.into_iter().map(|b| b.id).collect(),
+        prompt,
+        hat_zusatz,
+        lese_ordner,
+        egress_proxy,
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn baue_start_plan(
+    modell: Option<String>,
+    timeout_s: Option<u64>,
+    worktree: bool,
+    worktree_branch: Option<String>,
+    local_only: bool,
+    backend: Backend,
+    klasse: &'static str,
+    cwd: PathBuf,
+    zugriff: String,
+    opt: StartOptionen,
+    werkzeug_wahl: werkzeuge::WerkzeugWahl,
+    anhaenge: Vec<String>,
+    bild_kennungen: Vec<String>,
+    prompt: String,
+    hat_zusatz: bool,
+    lese_ordner: Vec<crate::huelle::LeseOrdner>,
+    egress_proxy: bool,
+) -> StartPlan {
+    StartPlan {
+        backend,
+        klasse,
+        cwd,
+        modell,
         zugriff_im_audit: if werkzeug_wahl.recherche {
             Some("none+research".to_owned())
         } else {
             zugriff_fuer_audit(&zugriff)
         },
         zugriff,
-        timeout_s: formular.timeout_s,
+        timeout_s,
         resume: None,
         folgt_auf: None,
         unterhaltung_fortsetzen: false,
-        prompt_stdin: !vorbereitet.kennungen.is_empty() || hat_zusatz,
-        anhaenge: vorbereitet.kennungen,
-        bild_kennungen: vorbereitet.bilder.into_iter().map(|b| b.id).collect(),
+        prompt_stdin: !anhaenge.is_empty() || hat_zusatz,
+        anhaenge,
+        bild_kennungen,
         prompt,
         reasoning: opt.reasoning,
         effort: opt.effort,
@@ -937,11 +1024,12 @@ async fn start_lauf_plan_bauen(
         fallback_model: opt.fallback_model,
         max_budget_usd: opt.max_budget_usd,
         werkzeuge: werkzeug_wahl,
-        worktree: formular.worktree && !ist_allgemein,
-        worktree_branch: formular.worktree_branch,
-        local_only: formular.local_only,
+        worktree,
+        worktree_branch,
+        local_only,
         lese_ordner,
-    })
+        egress_proxy,
+    }
 }
 
 pub(super) async fn start_lauf(
@@ -2103,6 +2191,7 @@ fn vorgabe_aus_run_started(
         letzter_lauf_id: ctx.letzter_id.to_owned(),
         worktree: hat_worktree,
         local_only: false,
+        egress_proxy: false,
     })
 }
 
@@ -2385,12 +2474,21 @@ async fn folge_lokal_reasoning_aufloesen(
         }
         Ok(Some(stufe))
     } else if formular.reasoning.as_deref() == Some("off") {
-        let aus = if !backend_wechsel && vorgabe.reasoning.is_some() {
-            Some("off".to_owned())
-        } else {
-            None
-        };
-        Ok(aus)
+        let pruef_modell = ziel_modell.map(str::to_owned);
+        let lokal_ok = tokio::task::spawn_blocking(move || {
+            let ziel = lokal::aufloesen(pruef_modell.as_deref())?;
+            lokal::reasoning_pruefen(&ziel.server, "off")
+        })
+        .await
+        .is_ok_and(|res| res.is_ok());
+        if !lokal_ok {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid reasoning", pfad);
+            return Err(json_fehler(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: reasoning",
+            ));
+        }
+        Ok(Some("off".to_owned()))
     } else if !backend_wechsel {
         let geerbt = match vorgabe.reasoning.clone() {
             Some(stufe) => {
@@ -2695,6 +2793,32 @@ fn folge_werkzeuge_pruefen(
     Ok(werkzeuge)
 }
 
+fn kette_hat_private_notizen(ledger: &SqliteLedger, run_id: &RunId) -> Result<bool, &'static str> {
+    let ids = kette_ids(ledger, run_id).map_err(|_| "Chain not readable")?;
+    for id in ids {
+        let Ok(rid) = RunId::parse(&id) else {
+            continue;
+        };
+        let ereignisse = ledger
+            .ereignisse(&rid)
+            .map_err(|_| "Chain events not readable")?;
+        for ev in ereignisse {
+            if let Payload::TaskSubmitted(task) = ev.payload {
+                let vn = wissen::notiz_anhaenge::verlaufsnotizen(&task.prompt);
+                if vn.intern
+                    || vn
+                        .notizen
+                        .iter()
+                        .any(|n| n.visibility == "privat" || n.visibility == "private")
+                {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(false)
+}
+
 #[allow(clippy::result_large_err)]
 async fn folge_local_only_pruefen(
     zustand: &AppState,
@@ -2702,23 +2826,31 @@ async fn folge_local_only_pruefen(
     ziel_backend: Backend,
     pfad: &str,
 ) -> Result<bool, Response> {
-    // Serverseitiges „Strikt lokal“-Schloss pruefen (live aus gespraeche.v1.json + Vorgabe,
-    // fail-closed bei unlesbarer Verwaltungsdatei).
+    // Serverseitiges „Strikt lokal“-Schloss pruefen (live aus gespraeche.v1.json + Vorgabe
+    // + private Wissensnotizen im bisherigen Gespraech, fail-closed bei unlesbarer Datei).
     let daten_lock = zustand.daten.clone();
     let lauf_id_lock = vorgabe.letzter_lauf_id.clone();
     let vorgabe_lock = vorgabe.local_only;
-    let gespraech_local_only =
-        tokio::task::spawn_blocking(move || -> Result<bool, &'static str> {
-            if vorgabe_lock {
-                return Ok(true);
-            }
+    let check_private = vorgabe.backend == Backend::Lokal && ziel_backend != Backend::Lokal;
+    let (gespraech_local_only, hat_private_notizen) =
+        tokio::task::spawn_blocking(move || -> Result<(bool, bool), &'static str> {
             let Ok(run_id) = RunId::parse(&lauf_id_lock) else {
-                return Ok(false);
+                return Ok((vorgabe_lock, false));
             };
             let Some(ledger) = ledger_lesen(&daten_lock).map_err(|_| "Ledger not readable")? else {
-                return Ok(false);
+                return Ok((vorgabe_lock, false));
             };
-            verwaltung::ist_local_only(&ledger, &daten_lock, &run_id)
+            let locked = if vorgabe_lock {
+                true
+            } else {
+                verwaltung::ist_local_only(&ledger, &daten_lock, &run_id)?
+            };
+            let privat = if check_private {
+                kette_hat_private_notizen(&ledger, &run_id)?
+            } else {
+                false
+            };
+            Ok((locked, privat))
         })
         .await
         .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER))?
@@ -2726,17 +2858,19 @@ async fn folge_local_only_pruefen(
             audit_fehler(zustand, "local_only_check", grund, Some(pfad));
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?;
-    if gespraech_local_only && ziel_backend != Backend::Lokal {
-        audit_abgewiesen(
-            zustand,
-            StatusCode::CONFLICT,
-            "local_only locked: online backend rejected",
-            pfad,
-        );
-        return Err(folge_konflikt_mit_text(
-            "local_only_locked",
-            "This conversation is locked to Local only. Switching to an online backend is not allowed.",
-        ));
+    if (gespraech_local_only || hat_private_notizen) && ziel_backend != Backend::Lokal {
+        let grund = if hat_private_notizen && !gespraech_local_only {
+            "private notes attached: online escalation rejected"
+        } else {
+            "local_only locked: online backend rejected"
+        };
+        audit_abgewiesen(zustand, StatusCode::CONFLICT, grund, pfad);
+        let meldung = if hat_private_notizen && !gespraech_local_only {
+            "This conversation contains private knowledge notes. Escalation to an online backend is blocked."
+        } else {
+            "This conversation is locked to Local only. Switching to an online backend is not allowed."
+        };
+        return Err(folge_konflikt_mit_text("local_only_locked", meldung));
     }
     Ok(gespraech_local_only)
 }
@@ -2853,6 +2987,29 @@ fn folge_zugriff_pruefen<'a>(
 }
 
 #[allow(clippy::result_large_err)]
+fn folge_ziel_backend_aufloesen(
+    zustand: &AppState,
+    vorgabe: &FolgeVorgabe,
+    formular: &FolgeFormular,
+    pfad: &str,
+) -> Result<Backend, Response> {
+    match formular.backend.as_deref() {
+        Some("") => {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "backend leer", pfad);
+            Err(json_fehler(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: backend",
+            ))
+        }
+        Some(wert) => Backend::parsen(Some(wert)).map_err(|_| {
+            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "unknown backend", pfad);
+            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend")
+        }),
+        None => Ok(vorgabe.backend),
+    }
+}
+
+#[allow(clippy::result_large_err)]
 pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2862,20 +3019,7 @@ pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
     fallback_bruecke: bool,
     modus: FolgeModus,
 ) -> Result<(StartPlan, FolgeVorgabe), Response> {
-    let ziel_backend = match formular.backend.as_deref() {
-        Some("") => {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "backend leer", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: backend",
-            ));
-        }
-        Some(wert) => Backend::parsen(Some(wert)).map_err(|_| {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "unknown backend", pfad);
-            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend")
-        })?,
-        None => vorgabe.backend,
-    };
+    let ziel_backend = folge_ziel_backend_aufloesen(zustand, vorgabe, formular, pfad)?;
     let backend_wechsel = ziel_backend != vorgabe.backend;
     let gespraech_local_only =
         folge_local_only_pruefen(zustand, vorgabe, ziel_backend, pfad).await?;
@@ -2907,6 +3051,13 @@ pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
         ziel_backend,
         backend_wechsel,
         pfad,
+    )?;
+    let egress_proxy = pruefe_egress_proxy(
+        zustand,
+        pfad,
+        ziel_backend,
+        formular.egress_proxy,
+        !backend_wechsel && vorgabe.egress_proxy,
     )?;
     let werkzeuge =
         folge_werkzeuge_pruefen(zustand, vorgabe, formular, ziel_backend, zugriff, pfad)?;
@@ -2955,6 +3106,7 @@ pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
         worktree_branch: None,
         local_only: neue_wurzel_local_only,
         lese_ordner: Vec::new(),
+        egress_proxy,
     };
     let mut naechste = FolgeVorgabe::aus_plan(&vorgabe.letzter_lauf_id, &plan);
     naechste.local_only = gespraech_local_only;

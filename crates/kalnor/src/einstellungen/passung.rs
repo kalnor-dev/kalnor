@@ -89,6 +89,41 @@ pub enum Passung {
     TooLarge,
 }
 
+/// Ampel-Einstufung der praktischen Laufgeschwindigkeit auf der Hardware.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ampel {
+    /// Passt komplett ins VRAM-Budget (schnell).
+    Green,
+    /// Sparse-MoE-Hybrid oder ueberwiegender GPU-Anteil (gut nutzbar).
+    Yellow,
+    /// Dichter starker CPU-Offload, nur CPU oder zu gross (sehr langsam).
+    Red,
+}
+
+/// Berechnet die Ampel-Stufe aus Passung, MoE-Auslagerung und GPU-Schichtanteil.
+#[must_use]
+pub fn berechne_ampel(
+    fit: Passung,
+    cpu_moe: u32,
+    gpu_layers: &serde_json::Value,
+    schichten: u64,
+) -> Ampel {
+    match fit {
+        Passung::FullGpu => Ampel::Green,
+        Passung::Partial if cpu_moe > 0 => Ampel::Yellow,
+        Passung::Partial => {
+            let gpu_n = gpu_layers.as_u64().unwrap_or(0);
+            if schichten > 0 && gpu_n.saturating_mul(4) >= schichten.saturating_mul(3) {
+                Ampel::Yellow
+            } else {
+                Ampel::Red
+            }
+        }
+        Passung::CpuOnly | Passung::TooLarge => Ampel::Red,
+    }
+}
+
 /// Die wirksame Einstellung, fuer die gerechnet wird (R1).
 #[derive(Debug, Clone, Copy)]
 pub struct Eingabe<'a> {
@@ -137,6 +172,10 @@ pub struct NichtBewertbar {
 pub struct Rechnung {
     /// Einstufung der Modellpassung auf der vorhandenen Hardware.
     pub fit: Passung,
+    /// Ampel-Einstufung (`green`, `yellow`, `red`) fuer die Praxisgeschwindigkeit.
+    pub traffic_light: Ampel,
+    /// Ob das Modell eine Sparse-MoE-Architektur mit mehr als einem Experten ist.
+    pub is_moe: bool,
     /// Wirksamer Kontext (Zielkontext, gekappt auf den Modellkontext).
     pub ctx: u32,
     /// `"auto"` oder die Zahl der Schichten auf der GPU.
@@ -359,6 +398,8 @@ pub(crate) fn rechnen_mit_typen(
     };
     baue_rechnung(
         fit,
+        ist_moe,
+        schichten,
         ctx,
         gpu_layers,
         cpu_moe,
@@ -375,6 +416,8 @@ pub(crate) fn rechnen_mit_typen(
 #[allow(clippy::too_many_arguments)]
 fn baue_rechnung(
     fit: Passung,
+    is_moe: bool,
+    schichten: u64,
     ctx: u32,
     gpu_layers: serde_json::Value,
     cpu_moe: u32,
@@ -386,8 +429,11 @@ fn baue_rechnung(
     budget_mib: Option<u64>,
     reasons: Vec<String>,
 ) -> Rechnung {
+    let traffic_light = berechne_ampel(fit, cpu_moe, &gpu_layers, schichten);
     Rechnung {
         fit,
+        traffic_light,
+        is_moe,
         ctx,
         gpu_layers,
         cpu_moe,
@@ -1000,6 +1046,36 @@ mod tests {
                 .any(|z| z.contains("--n-cpu-moe") && z.contains("strata")),
             "{:?}",
             r.reasons
+        );
+        assert_eq!(r.traffic_light, Ampel::Yellow);
+        assert!(r.is_moe);
+    }
+
+    #[test]
+    fn berechne_ampel_stuft_vram_moe_und_dicht_korrekt_ein() {
+        assert_eq!(
+            berechne_ampel(Passung::FullGpu, 0, &serde_json::json!("auto"), 32),
+            Ampel::Green
+        );
+        assert_eq!(
+            berechne_ampel(Passung::Partial, 12, &serde_json::json!("auto"), 48),
+            Ampel::Yellow
+        );
+        assert_eq!(
+            berechne_ampel(Passung::Partial, 0, &serde_json::json!(30), 40),
+            Ampel::Yellow
+        );
+        assert_eq!(
+            berechne_ampel(Passung::Partial, 0, &serde_json::json!(20), 40),
+            Ampel::Red
+        );
+        assert_eq!(
+            berechne_ampel(Passung::CpuOnly, 0, &serde_json::json!(0), 32),
+            Ampel::Red
+        );
+        assert_eq!(
+            berechne_ampel(Passung::TooLarge, 0, &serde_json::json!(0), 32),
+            Ampel::Red
         );
     }
 }

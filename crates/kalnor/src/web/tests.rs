@@ -698,6 +698,7 @@ fn warteschlange_bearbeiten_und_verschieben_erhaelt_auftraege() {
                     letzter_lauf_id: chain.clone(),
                     worktree: false,
                     local_only: false,
+                    egress_proxy: false,
                 },
             }
         };
@@ -1648,6 +1649,7 @@ fn local_only_sperrt_folge_und_fork_auf_online_backends() {
         letzter_lauf_id: r2.as_str().to_owned(),
         worktree: false,
         local_only: false,
+        egress_proxy: false,
     };
     let fork_online: FolgeFormular = serde_json::from_value(json!({
         "prompt": "Fork online",
@@ -2202,4 +2204,135 @@ fn port_datei_loescht_nur_eigenen_port() {
     // Eigener Guard (8741) entfernt sie.
     drop(PortDatei::neu(pfad.clone(), 8741));
     assert!(!pfad.exists());
+}
+
+#[test]
+fn egress_proxy_flag_nur_fuer_cli_backends_und_private_notizen_sperren_eskalation() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let daten = dir.path().join("data");
+    let cwd = dir.path().join("ws");
+    std::fs::create_dir_all(&daten).unwrap();
+    std::fs::create_dir_all(&cwd).unwrap();
+    let zustand = test_app_state(&daten);
+
+    // 1. CLI-Backend reicht --egress-proxy durch
+    let plan = StartPlan {
+        backend: Backend::Claude,
+        klasse: "subscription",
+        cwd: cwd.clone(),
+        modell: None,
+        zugriff: "read".to_owned(),
+        timeout_s: Some(60),
+        resume: None,
+        folgt_auf: None,
+        unterhaltung_fortsetzen: false,
+        prompt: "hi".to_owned(),
+        zugriff_im_audit: Some("read".to_owned()),
+        reasoning: None,
+        effort: None,
+        agent: None,
+        service_tier: None,
+        fallback_model: None,
+        max_budget_usd: None,
+        werkzeuge: werkzeuge::WerkzeugWahl::default(),
+        prompt_stdin: false,
+        anhaenge: Vec::new(),
+        bild_kennungen: Vec::new(),
+        worktree: false,
+        worktree_branch: None,
+        local_only: false,
+        lese_ordner: Vec::new(),
+        egress_proxy: true,
+    };
+    let cmd = baue_befehl(Path::new("/bin/true"), &daten, &plan);
+    let args: Vec<_> = cmd
+        .as_std()
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert!(args.iter().any(|a| a == "--egress-proxy"), "{args:?}");
+
+    // 2. Nicht-CLI-Backends lehnen egress_proxy mit 400 ab
+    let laufzeit = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let vorgabe = FolgeVorgabe {
+        backend: Backend::Lokal,
+        modell: Some("ollama/qwen".to_owned()),
+        effort: None,
+        reasoning: None,
+        service_tier: None,
+        cwd: cwd.clone(),
+        allgemein: false,
+        werkzeuge: werkzeuge::WerkzeugWahl::default(),
+        recherche_aktiv: false,
+        hat_sitzung: false,
+        sitzung_beschaedigt: false,
+        session_id: None,
+        letzter_lauf_id: "run_00000000000000000000000001".to_owned(),
+        worktree: false,
+        local_only: false,
+        egress_proxy: false,
+    };
+    let bad_form: FolgeFormular = serde_json::from_value(json!({
+        "prompt": "test",
+        "backend": "local",
+        "egress_proxy": true
+    }))
+    .unwrap();
+    let err = laufzeit
+        .block_on(folge_plan_aus_vorgabe_mit_modus(
+            &zustand,
+            &vorgabe,
+            false,
+            &bad_form,
+            "/api/runs/test/follow-up",
+            false,
+            FolgeModus::Folge,
+        ))
+        .err()
+        .expect("egress_proxy on local must fail");
+    assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+
+    // 3. Private Wissensnotiz in der Kette sperrt Eskalation auf Online-Backend (409)
+    let ledger = SqliteLedger::oeffnen(daten.join("ledger.sqlite")).unwrap();
+    let rid = RunId::neu().unwrap();
+    ledger.anlegen(&rid).unwrap();
+    let note_prompt = "Frage\n\n--- KALNOR-NOTIZEN {\"notes\":[{\"id\":\"private/secret.md\",\"title\":\"Secret\",\"visibility\":\"privat\"}]} ---\n\n---\n--- ENDE KALNOR-NOTIZEN ---";
+    ledger
+        .anhaengen(
+            &rid,
+            &kalnor_protocol::NeuesEreignis {
+                schema_version: 0,
+                ts: "2026-10-01T10:00:01.000Z".to_owned(),
+                actor_id: "user".to_owned(),
+                payload: Payload::TaskSubmitted(kalnor_protocol::ereignis::AuftragEingereicht {
+                    prompt: note_prompt.to_owned(),
+                    parent_run_id: None,
+                    access: None,
+                }),
+            },
+        )
+        .unwrap();
+    let mut vorgabe_priv = vorgabe.clone();
+    vorgabe_priv.letzter_lauf_id = rid.as_str().to_owned();
+    let esc_form: FolgeFormular = serde_json::from_value(json!({
+        "prompt": "Escalate",
+        "backend": "claude"
+    }))
+    .unwrap();
+    let err_priv = laufzeit
+        .block_on(folge_plan_aus_vorgabe_mit_modus(
+            &zustand,
+            &vorgabe_priv,
+            false,
+            &esc_form,
+            "/api/runs/test/follow-up",
+            false,
+            FolgeModus::Folge,
+        ))
+        .err()
+        .expect("private note must block cloud escalation");
+    assert_eq!(err_priv.status(), StatusCode::CONFLICT);
 }
