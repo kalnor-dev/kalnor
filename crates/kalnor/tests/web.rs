@@ -22795,3 +22795,23 @@ fn chunked_body_limit_und_cross_process_geheimnis_schwaerzung_in_web() {
 
     server.stoppen();
 }
+
+#[test]
+fn fast_submit_handoff_i18n_und_start_polling_konsistent() {
+    let js = include_str!("../src/web/app.js");
+    let en: Value = serde_json::from_str(include_str!("../src/web/i18n/en.json")).unwrap();
+    let de: Value = serde_json::from_str(include_str!("../src/web/i18n/de.json")).unwrap();
+
+    assert!(js.contains("const TAKT_STARTEND = 400;"));
+    assert!(js.contains("const TAKT_LAUFEND = 2000;"));
+    assert!(js.contains("function detailStartetGerade()"));
+    assert!(js.contains("function ladeKetteSofort()"));
+    assert!(js.contains("D.optimistischStart"));
+    assert!(
+        !js.contains("\"Angenommen · \""),
+        "hardcoded German pending label must use i18n"
+    );
+    assert_eq!(en["composer.accepted_starting"], "Starting · ");
+    assert_eq!(de["composer.accepted_starting"], "Startet · ");
+    assert!(js.contains("letzt.state === \"queued\" || letzt.state === \"starting\""));
+}

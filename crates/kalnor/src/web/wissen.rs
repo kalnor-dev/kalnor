@@ -804,11 +804,8 @@ fn auto_suchwoerter(prompt: &str) -> (Vec<String>, Vec<String>) {
     (einzel, bigrams)
 }
 
-fn auto_notiz_ausschliessen(n: &Notiz) -> bool {
-    if n.art != "aktuell" {
-        return true;
-    }
-    let id = n.id.to_lowercase();
+fn auto_id_ausschliessen(id: &str) -> bool {
+    let id = id.to_lowercase();
     id.contains("/archiv/")
         || id.contains("/archive/")
         || id.contains("/daily/")
@@ -816,6 +813,114 @@ fn auto_notiz_ausschliessen(n: &Notiz) -> bool {
         || id.ends_with("/index.md")
         || id == "log.md"
         || id.ends_with("/pflege-log.md")
+}
+
+struct AutoNotizKandidat {
+    id: String,
+    titel: String,
+    tags: Vec<String>,
+    text: String,
+}
+
+/// Schlanker Verzeichnisscan fuer `auto_kontext_notizen`: liest nur zulassbare aktuelle
+/// Notizen innerhalb der Scopegrenzen und verzichtet auf SHA-256, Schema-Pruefung,
+/// Konfliktscan und Projektableitung.
+fn notizen_fuer_auto_suche(
+    wurzeln: &Wurzeln,
+    klasse: &str,
+    ausschliessen: &[String],
+) -> Result<Vec<AutoNotizKandidat>, WissenFehler> {
+    let mut aus = Vec::new();
+    let mut dateien = 0usize;
+    let mut gelesen = 0usize;
+    for (scope, (ordner, _, wurzel)) in wurzeln.lesbar.iter().map(|(o, s, w)| {
+        (
+            SCOPES.iter().position(|(x, _)| x == o).unwrap_or(0),
+            (o, s, w),
+        )
+    }) {
+        if klasse == "external" && scope != 0 {
+            continue;
+        }
+        let baum = wurzel.join(ordner);
+        if !wurzel.is_dir() || !kein_symlink_ordner(&baum) {
+            continue;
+        }
+        let mut stapel: Vec<(PathBuf, Vec<String>)> = vec![(baum, vec![(*ordner).to_owned()])];
+        while let Some((pfad, teile)) = stapel.pop() {
+            let Ok(eintraege) = std::fs::read_dir(&pfad) else {
+                continue;
+            };
+            for eintrag in eintraege.flatten() {
+                let Ok(art) = eintrag.file_type() else {
+                    continue;
+                };
+                let name_os = eintrag.file_name();
+                let Some(name) = name_os.to_str() else {
+                    continue;
+                };
+                if art.is_symlink() || !teil_ok(name) {
+                    continue;
+                }
+                let mut neu = teile.clone();
+                neu.push(name.to_owned());
+                if art.is_dir() {
+                    if neu.len() <= MAX_TIEFE
+                        && !GESPERRTE_ORDNER.contains(&name)
+                        && !matches!(name, "archiv" | "archive" | "daily")
+                    {
+                        stapel.push((eintrag.path(), neu));
+                    }
+                } else if art.is_file() && name.to_lowercase().ends_with(".md") && name.len() > 3 {
+                    let name_klein = name.to_lowercase();
+                    if neu.len() == 2 && VERWALTUNG.contains(&name_klein.as_str()) {
+                        continue;
+                    }
+                    if matches!(name_klein.as_str(), "index.md" | "log.md" | "pflege-log.md") {
+                        continue;
+                    }
+                    let id = neu.join("/");
+                    if auto_id_ausschliessen(&id) || ausschliessen.iter().any(|x| x == &id) {
+                        continue;
+                    }
+                    dateien += 1;
+                    if dateien > MAX_DATEIEN {
+                        return Err(WissenFehler::Intern("too many notes".into()));
+                    }
+                    let Some(roh) = datei_lesen(&eintrag.path(), MAX_NOTIZ).unwrap_or(None) else {
+                        continue;
+                    };
+                    gelesen = gelesen.saturating_add(roh.len());
+                    if gelesen > MAX_SUCHE_GESAMT {
+                        break;
+                    }
+                    let gesamt = String::from_utf8_lossy(&roh);
+                    let (kopf, text) = kopf_trennen(&gesamt);
+                    let kopf = kopf.map(kopf_lesen).unwrap_or_default();
+                    let dateiname = &name[..name.len() - 3];
+                    let titel = if kopf.title.is_empty() {
+                        erste_ueberschrift(text).unwrap_or_else(|| dateiname.to_owned())
+                    } else {
+                        kopf.title
+                    };
+                    aus.push(AutoNotizKandidat {
+                        id,
+                        titel,
+                        tags: kopf.tags,
+                        text: text.to_owned(),
+                    });
+                }
+            }
+            if gelesen > MAX_SUCHE_GESAMT {
+                break;
+            }
+        }
+        if gelesen > MAX_SUCHE_GESAMT {
+            break;
+        }
+    }
+    aus.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(aus)
 }
 
 /// Searches the configured knowledge base for up to 3 relevant, current notes matching `prompt`.
@@ -847,18 +952,12 @@ fn auto_kontext_notizen_in(
     if woerter.is_empty() {
         return Vec::new();
     }
-    let Ok(notizen) = alle_notizen(w, true) else {
+    let Ok(notizen) = notizen_fuer_auto_suche(w, klasse, ausschliessen) else {
         return Vec::new();
     };
     let mut treffer: Vec<(usize, usize, String)> = Vec::new();
     let mut gelesen = 0usize;
     for n in &notizen {
-        if klasse == "external" && n.scope != 0 {
-            continue;
-        }
-        if auto_notiz_ausschliessen(n) || ausschliessen.iter().any(|x| x == &n.id) {
-            continue;
-        }
         gelesen = gelesen.saturating_add(n.text.len());
         if gelesen > MAX_SUCHE_GESAMT {
             break;
@@ -1187,6 +1286,16 @@ mod tests {
         )
         .unwrap();
         std::fs::write(
+            priv_dir.join("index.md"),
+            "# Index\nTitanium Hive App Design Richtlinien.",
+        )
+        .unwrap();
+        std::fs::write(
+            priv_dir.join("pflege-log.md"),
+            "# Pflege-Log\nTitanium Hive App Design Richtlinien.",
+        )
+        .unwrap();
+        std::fs::write(
             pub_dir.join("design-basis.md"),
             "---\ntitle: Titanium Hive Public Guide\nstatus: draft\n---\n# Titanium Hive Public Guide\n\nPublic app design overview.",
         )
@@ -1214,8 +1323,10 @@ mod tests {
             "{abo:?}"
         );
         assert!(
-            !abo.iter()
-                .any(|id| id.contains("/archiv/") || id.contains("/daily/")),
+            !abo.iter().any(|id| id.contains("/archiv/")
+                || id.contains("/daily/")
+                || id.ends_with("/index.md")
+                || id.ends_with("/pflege-log.md")),
             "{abo:?}"
         );
 

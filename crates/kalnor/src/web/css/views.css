@@ -698,6 +698,28 @@
   flex: none;
 }
 
+.composer-senden.ist-sendend {
+  opacity: 0.7;
+  cursor: progress;
+  animation: composer-senden-puls 1.1s ease-in-out infinite;
+}
+
+@keyframes composer-senden-puls {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-senden.ist-sendend {
+    animation: none;
+    opacity: 0.65;
+  }
+}
+
 .composer-fuss .eingabe {
   width: auto;
   min-height: 30px;
@@ -2224,6 +2246,18 @@ ul.md-liste li::marker {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--text);
+}
+
+#folge-im-versand {
+  max-width: min(82%, 560px);
+  margin: 0 0 10px auto;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--signal) 28%, var(--rand));
+  background: color-mix(in srgb, var(--signal) 8%, var(--flaeche_2));
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  line-height: 1.45;
 }
 
 .nachricht.auftrag {

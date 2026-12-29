@@ -86,7 +86,7 @@ mod linux {
     const DEFAULT_ALIAS_PFAD: &str = "/org/freedesktop/secrets/aliases/default";
     const SESSION_PRAEFIX: &str = "/org/freedesktop/secrets/session";
     const DAEMON_START_FRIST: Duration = Duration::from_secs(5);
-    const DAEMON_POLL: Duration = Duration::from_millis(20);
+    const DAEMON_POLL: Duration = Duration::from_millis(5);
 
     static INSTANZ_ZAEHLER: AtomicU64 = AtomicU64::new(0);
 

@@ -349,12 +349,34 @@ pub(super) async fn modelle_fuer(backend: Backend, preise: &PreisTabelle) -> Vec
     match backend {
         Backend::Claude => claude_modelle(),
         Backend::Codex => codex_modelle(),
-        Backend::Agy => tokio::task::spawn_blocking(agy_modelle)
+        Backend::Agy => {
+            tokio::task::spawn_blocking(
+                || agy_modelle_aus_gruppen(crate::agy::agy_modelle_sofort()),
+            )
             .await
-            .unwrap_or_else(|_| agy_fallback_modelle()),
+            .unwrap_or_else(|_| agy_fallback_modelle())
+        }
         Backend::Anbieter(_) => anbieter_modelle(preise, backend),
-        Backend::Lokal => lokal_modelle().await.1,
+        Backend::Lokal => lokal_modelle_gecached().await,
     }
+}
+
+/// Wie [`modelle_fuer`], prueft fuer `local` bei einem Cache-Miss des gewaehlten Modells
+/// einmalig live gegen die Serverliste nach.
+pub(super) async fn modelle_fuer_start(
+    backend: Backend,
+    preise: &PreisTabelle,
+    gewaehlt: Option<&str>,
+) -> Vec<Modell> {
+    let modelle = modelle_fuer(backend, preise).await;
+    if backend == Backend::Lokal
+        && !cfg!(test)
+        && let Some(id) = gewaehlt
+        && !modelle.iter().any(|eintrag| eintrag.enthaelt(id))
+    {
+        return lokal_modelle().await.1;
+    }
+    modelle
 }
 
 fn standardmodell(modelle: &[Modell]) -> Option<String> {
@@ -655,6 +677,34 @@ fn usd(wert: &Wert<u64>) -> String {
     text
 }
 
+const LOKAL_MODELLE_TTL: Duration = Duration::from_secs(30);
+
+type LokalModelleCache = Option<(Instant, Vec<Modell>)>;
+
+fn lokal_modelle_cache() -> &'static Mutex<LokalModelleCache> {
+    static CACHE: Mutex<LokalModelleCache> = Mutex::new(None);
+    &CACHE
+}
+
+/// Verwift den kurzen Zwischenspeicher der lokalen Modellliste (z. B. nach Server-Start/-Stopp
+/// oder Konfigurationsaenderungen).
+pub(super) fn lokal_modelle_cache_leeren() {
+    if let Ok(mut cache) = lokal_modelle_cache().lock() {
+        *cache = None;
+    }
+}
+
+async fn lokal_modelle_gecached() -> Vec<Modell> {
+    if !cfg!(test)
+        && let Ok(cache) = lokal_modelle_cache().lock()
+        && let Some((zeit, liste)) = cache.as_ref()
+        && zeit.elapsed() < LOKAL_MODELLE_TTL
+    {
+        return liste.clone();
+    }
+    lokal_modelle().await.1
+}
+
 /// Zustand und Modelle aller lokalen Server (Abfrage im Blocking-Pool,
 /// Frist 1 s je Server). Bei ungueltiger Konfiguration kommt Kategorie und fester Kurztext.
 async fn lokal_modelle() -> (Result<Vec<lokal::ServerStatus>, String>, Vec<Modell>) {
@@ -696,6 +746,11 @@ async fn lokal_modelle() -> (Result<Vec<lokal::ServerStatus>, String>, Vec<Model
         .or_else(|| modelle.iter().find(|modell| modell.id == "ollama:qwen3:8b"))
         .map(|modell| modell.id.clone());
     setze_standard(&mut modelle, standard.as_deref());
+    if !cfg!(test)
+        && let Ok(mut cache) = lokal_modelle_cache().lock()
+    {
+        *cache = Some((Instant::now(), modelle.clone()));
+    }
     (Ok(stati), modelle)
 }
 

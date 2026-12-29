@@ -2360,6 +2360,7 @@
   "composer.offline_badge_title": "Local sandbox enforces --unshare-net (no outbound network) and loopback-only model access.",
   "composer.egress_proxy_chip": "Egress Proxy",
   "composer.egress_proxy_title": "Enforce sandboxed host-allowlist egress proxy (--egress-proxy).",
+  "composer.accepted_starting": "Starting · ",
   "effort.off": "Off (no thinking)",
   "hardware.fit_guide_title": "Model fit guide for your GPU",
   "hardware.fit_green_label": "Green · Full VRAM",

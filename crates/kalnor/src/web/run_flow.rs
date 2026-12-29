@@ -832,12 +832,13 @@ async fn start_lauf_modell_liste_pruefen(
     backend: Backend,
     modell: Option<&str>,
 ) -> Result<(Vec<modelle::Modell>, Option<String>), Response> {
-    let verfuegbare_modelle = modelle::modelle_fuer(backend, &zustand.preise).await;
     let modell_zum_pruefen = match (modell, backend) {
         (Some(m), Backend::Lokal) => lokal::id_normalisieren(m).ok(),
         (Some(m), _) => Some(m.to_owned()),
         (None, _) => None,
     };
+    let verfuegbare_modelle =
+        modelle::modelle_fuer_start(backend, &zustand.preise, modell_zum_pruefen.as_deref()).await;
     if let Some(m) = &modell_zum_pruefen
         && !verfuegbare_modelle
             .iter()
@@ -2372,7 +2373,9 @@ async fn folge_modell_aufloesen(
             } else {
                 modell.to_owned()
             };
-            let verfuegbare_modelle = modelle::modelle_fuer(ziel_backend, &zustand.preise).await;
+            let verfuegbare_modelle =
+                modelle::modelle_fuer_start(ziel_backend, &zustand.preise, Some(&normalisiert))
+                    .await;
             if !verfuegbare_modelle
                 .iter()
                 .any(|eintrag| eintrag.enthaelt(&normalisiert))

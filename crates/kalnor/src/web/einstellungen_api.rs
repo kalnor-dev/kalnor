@@ -350,6 +350,7 @@ pub(super) async fn lokal_hinzu(
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Could not save server")
         }
         Ok(Ok(_)) => {
+            modelle::lokal_modelle_cache_leeren();
             audit_lokal(&zustand, "local_add", "ok", &name, None);
             Json(json!({"ok": true})).into_response()
         }
@@ -375,6 +376,7 @@ pub(super) async fn lokal_weg(
     };
     match tokio::task::spawn_blocking(entfernen).await {
         Ok(Ok(true)) => {
+            modelle::lokal_modelle_cache_leeren();
             audit_lokal(&zustand, "local_remove", "ok", &gesucht, None);
             Json(json!({"ok": true})).into_response()
         }

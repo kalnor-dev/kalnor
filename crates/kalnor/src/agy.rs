@@ -893,10 +893,12 @@ pub fn modell_aufloesen(
     Some(id.to_owned())
 }
 
-/// Komfort-Wrapper fuer CLI, Terminal-Chat und Ketten: loest gegen [`agy_modelle`] auf.
+/// Komfort-Wrapper fuer CLI, Terminal-Chat und Ketten: loest gegen [`agy_modelle_sofort`] auf,
+/// ohne beim Start synchron `agy models` auszufuehren.
 #[must_use]
 pub fn modell_aufloesen_standard(modell: Option<&str>, effort: Option<&str>) -> Option<String> {
-    let gruppen = agy_modelle();
+    modell?;
+    let gruppen = agy_modelle_sofort();
     modell_aufloesen(&gruppen, modell, effort)
 }
 
@@ -1240,5 +1242,14 @@ mod tests {
         let ids: Vec<&str> = gruppen.iter().map(|g| g.id.as_str()).collect();
         assert_eq!(ids, vec!["gemini-4-neon", "gemini-helium"]);
         assert_eq!(gruppen[0].effort_levels, vec!["low", "high"]);
+    }
+
+    #[test]
+    fn modell_aufloesen_standard_liefert_sofort_none_ohne_modell_und_loest_gruppe() {
+        assert_eq!(super::modell_aufloesen_standard(None, None), None);
+        assert_eq!(
+            super::modell_aufloesen_standard(Some("gemini-4-neon"), Some("high")).as_deref(),
+            Some("gemini-4-neon-high")
+        );
     }
 }
