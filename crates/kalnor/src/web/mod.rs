@@ -104,7 +104,7 @@ pub(crate) mod wissen;
 mod worktree;
 
 pub use desktop_starter::web_install_desktop;
-pub(crate) use modelle::backend_liste_sync;
+pub(crate) use modelle::{backend_liste_schnell, backend_liste_sync};
 
 /// Standard-Port der Arbeitsflaeche.
 const STANDARD_PORT: u16 = 8741;

@@ -300,13 +300,22 @@ impl Backend {
         if cfg!(test) && std::env::var_os("KALNOR_CONFIG").is_none_or(|v| v.is_empty()) {
             return Ok(Backend::Claude);
         }
-        if let Ok(politik) = crate::kette::router_kontext::politik_laden()
-            && let Some(standard) = politik.standard_backend()
-        {
-            return Ok(standard);
-        }
-        Ok(Backend::Claude)
+        Ok(standard_backend_aus_router().unwrap_or(Backend::Claude))
     }
+}
+
+fn standard_backend_aus_router_text(text: &str) -> Option<Backend> {
+    let wert: serde_json::Value = serde_json::from_str(text).ok()?;
+    let name = wert.get("default_backend")?.as_str()?;
+    Backend::parsen(Some(name)).ok()
+}
+
+fn standard_backend_aus_router() -> Option<Backend> {
+    let ueberschrieben = crate::konfig::router_override().ok().flatten();
+    let text = ueberschrieben
+        .as_deref()
+        .unwrap_or(crate::konfig::router_eingebettet());
+    standard_backend_aus_router_text(text)
 }
 
 #[cfg(test)]
@@ -406,5 +415,23 @@ mod tests {
             Vertraulichkeitsklasse::ApiExtern
         );
         assert_eq!(Backend::Claude.klasse(), Vertraulichkeitsklasse::AboCli);
+    }
+
+    #[test]
+    fn standard_backend_aus_router_text_liest_nur_default_backend() {
+        assert_eq!(
+            super::standard_backend_aus_router_text(r#"{"default_backend":"agy"}"#),
+            Some(Backend::Agy)
+        );
+        assert_eq!(
+            super::standard_backend_aus_router_text(r#"{"default_backend":"local"}"#),
+            Some(Backend::Lokal)
+        );
+        assert_eq!(super::standard_backend_aus_router_text(r#"{}"#), None);
+        assert_eq!(
+            super::standard_backend_aus_router_text(r#"{"default_backend":"unbekannt"}"#),
+            None
+        );
+        assert_eq!(super::standard_backend_aus_router_text("kein json"), None);
     }
 }

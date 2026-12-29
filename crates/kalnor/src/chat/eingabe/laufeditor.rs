@@ -15,6 +15,8 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::Bildtaste;
 use super::verlauf_speicher::VerlaufSpeicher;
+use super::vorschlag::{self, VorschlagDaten, VorschlagKontext};
+use crate::chat::bildschirm::AuswahlBox;
 use crate::chat::diktat::Diktat;
 use crate::chat::slash::{BEFEHLE, argumentwerte};
 
@@ -67,8 +69,8 @@ pub(super) struct Laufeditor {
     diktat: Diktat,
     diktiert: bool,
     verlauf: Option<VerlaufSpeicher>,
-    tab_index: usize,
-    tab_basis: Option<(usize, String)>,
+    box_index: usize,
+    box_ausgeblendet: Option<(usize, String)>,
 }
 
 impl Laufeditor {
@@ -111,7 +113,7 @@ impl Laufeditor {
 
     pub(super) fn abgeben(&mut self) -> (String, usize) {
         self.meldung = None;
-        self.tab_basis = None;
+        self.box_reset();
         self.reset_navigation();
         (
             std::mem::take(&mut self.text),
@@ -123,7 +125,12 @@ impl Laufeditor {
         self.text = text;
         self.cursor = cursor.min(self.text.len());
         self.meldung = None;
-        self.tab_basis = None;
+        self.box_reset();
+    }
+
+    fn box_reset(&mut self) {
+        self.box_index = 0;
+        self.box_ausgeblendet = None;
     }
 
     pub(super) fn hinweis(&self) -> Option<String> {
@@ -193,36 +200,54 @@ impl Laufeditor {
         (start, werte)
     }
 
-    /// Inline-Geisterhinweis hinter dem Cursor (wie im modernen CLI).
-    pub(super) fn ghost_hint(
+    /// Ermittelt den aktiven Select-Box-Kontext (nur im Leerlauf und wenn nicht per Esc ausgeblendet).
+    pub(super) fn vorschlag_kontext(
         &self,
-        backends: &[&'static str],
-        effort_stufen: &[&'static str],
-    ) -> Option<String> {
-        if self.cursor != self.text.len() || self.text.is_empty() {
+        modus: Modus,
+        daten: &VorschlagDaten,
+    ) -> Option<VorschlagKontext> {
+        if modus != Modus::Leerlauf {
             return None;
         }
-        let (start, werte) = Self::vorschlaege(&self.text, self.cursor, backends, effort_stufen);
-        let eingabe = &self.text[start..self.cursor];
-        if let Some((_, argument, beschreibung)) =
-            BEFEHLE.iter().find(|(name, _, _)| *name == eingabe)
+        let ctx = vorschlag::ermitteln(&self.text, self.cursor, daten)?;
+        if ctx.eintraege.is_empty() {
+            return None;
+        }
+        if let Some((start, ref tok)) = self.box_ausgeblendet
+            && start == ctx.start
+            && self.text.get(ctx.start..ctx.ende) == Some(tok.as_str())
         {
-            return Some(if argument.is_empty() {
-                format!("  {beschreibung}")
-            } else {
-                format!("  {argument}  {beschreibung}")
-            });
-        }
-        if werte.is_empty() || werte.as_slice() == [eingabe] {
             return None;
         }
-        Some(format!("  {}", werte.join(" · ")))
+        Some(ctx)
+    }
+
+    /// Baut das renderbare `AuswahlBox`-Modell für den aktuellen Eingabepuffer.
+    pub(super) fn auswahl_box(&self, modus: Modus, daten: &VorschlagDaten) -> Option<AuswahlBox> {
+        let ctx = self.vorschlag_kontext(modus, daten)?;
+        let auswahl = self.box_index.min(ctx.eintraege.len() - 1);
+        Some(AuswahlBox {
+            titel: ctx.titel.to_owned(),
+            eintraege: ctx.eintraege.iter().map(|e| e.zu_overlay()).collect(),
+            auswahl,
+        })
+    }
+
+    fn vorschlag_einsetzen(&mut self, ctx: &VorschlagKontext, idx: usize) {
+        let gew = &ctx.eintraege[idx.min(ctx.eintraege.len() - 1)];
+        let mut ersatz = gew.einfuegen.clone();
+        if gew.weiter && !ersatz.ends_with('/') {
+            ersatz.push(' ');
+        }
+        self.text.replace_range(ctx.start..ctx.ende, &ersatz);
+        self.cursor = ctx.start + ersatz.len();
+        self.box_reset();
     }
 
     fn einsetzen(&mut self, text: &str) {
         self.text.insert_str(self.cursor, text);
         self.cursor += text.len();
-        self.tab_basis = None;
+        self.box_reset();
     }
 
     fn davor(&self) -> usize {
@@ -264,46 +289,6 @@ impl Laufeditor {
         self.text.ceil_char_boundary(p)
     }
 
-    fn tab_vervollstaendigen(
-        &mut self,
-        rueckwaerts: bool,
-        backends: &[&'static str],
-        effort_stufen: &[&'static str],
-    ) {
-        let (start, basis) = match &self.tab_basis {
-            Some(b) => b.clone(),
-            None => {
-                let (s, _) = Self::vorschlaege(&self.text, self.cursor, backends, effort_stufen);
-                self.tab_index = 0;
-                (s, self.text[s..self.cursor].to_owned())
-            }
-        };
-        let probe = format!("{}{}", &self.text[..start], basis);
-        let (_, werte) = Self::vorschlaege(&probe, probe.len(), backends, effort_stufen);
-        if werte.is_empty() {
-            return;
-        }
-        if self.tab_basis.is_none() {
-            self.tab_basis = Some((start, basis));
-        } else if rueckwaerts {
-            self.tab_index = self.tab_index.checked_sub(1).unwrap_or(werte.len() - 1);
-        } else {
-            self.tab_index = (self.tab_index + 1) % werte.len();
-        }
-        let gewaehlt = werte[self.tab_index];
-        let mut replacement = gewaehlt.to_owned();
-        if werte.len() == 1
-            && BEFEHLE
-                .iter()
-                .any(|(name, arg, _)| *name == gewaehlt && !arg.is_empty())
-        {
-            replacement.push(' ');
-            self.tab_basis = None;
-        }
-        self.text.replace_range(start..self.cursor, &replacement);
-        self.cursor = start + replacement.len();
-    }
-
     /// Liest ein Ereignis; mehrere aufeinanderfolgende `Resize`-Events werden
     /// sofort zusammengefasst (Resize-Coalescing).
     pub(super) fn lesen(
@@ -312,8 +297,7 @@ impl Laufeditor {
         platz: bool,
         modus: Modus,
         bilder: &Bildtaste,
-        backends: &[&'static str],
-        effort_stufen: &[&'static str],
+        daten: &VorschlagDaten,
     ) -> io::Result<Schritt> {
         if self.diktiert
             && let Some(ergebnis) = self.diktat.ergebnis()
@@ -339,7 +323,7 @@ impl Laufeditor {
                     match event::read()? {
                         Event::Resize(_, _) => continue,
                         Event::Key(t) if t.kind != KeyEventKind::Release => {
-                            let s = self.taste(t, platz, modus, bilder, backends, effort_stufen);
+                            let s = self.taste(t, platz, modus, bilder, daten);
                             if !matches!(s, Schritt::Zeichnen) {
                                 return Ok(s);
                             }
@@ -350,7 +334,7 @@ impl Laufeditor {
                 Schritt::Groesse
             }
             Event::Key(taste) if taste.kind != KeyEventKind::Release => {
-                self.taste(taste, platz, modus, bilder, backends, effort_stufen)
+                self.taste(taste, platz, modus, bilder, daten)
             }
             _ => Schritt::Zeichnen,
         };
@@ -360,17 +344,68 @@ impl Laufeditor {
         Ok(schritt)
     }
 
+    fn box_taste(&mut self, taste: KeyEvent, ctx: &VorschlagKontext, alt: bool) -> Option<Schritt> {
+        let len = ctx.eintraege.len();
+        let idx = self.box_index.min(len - 1);
+        match taste.code {
+            KeyCode::Up | KeyCode::BackTab => {
+                self.box_index = idx.checked_sub(1).unwrap_or(len - 1);
+                Some(Schritt::Zeichnen)
+            }
+            KeyCode::Down => {
+                self.box_index = (idx + 1) % len;
+                Some(Schritt::Zeichnen)
+            }
+            KeyCode::PageUp => {
+                self.box_index = idx.saturating_sub(5);
+                Some(Schritt::Zeichnen)
+            }
+            KeyCode::PageDown => {
+                self.box_index = (idx + 5).min(len - 1);
+                Some(Schritt::Zeichnen)
+            }
+            KeyCode::Esc if !self.diktiert => {
+                if let Some(tok) = self.text.get(ctx.start..ctx.ende) {
+                    self.box_ausgeblendet = Some((ctx.start, tok.to_owned()));
+                }
+                Some(Schritt::Zeichnen)
+            }
+            KeyCode::Tab => {
+                self.vorschlag_einsetzen(ctx, idx);
+                Some(Schritt::Zeichnen)
+            }
+            KeyCode::Enter if !self.diktiert && !alt && !self.text.ends_with('\\') => {
+                if ctx.exakt {
+                    return Some(Schritt::Senden(self.abgeben().0));
+                }
+                let direkt = ctx.eintraege[idx].direkt_senden;
+                self.vorschlag_einsetzen(ctx, idx);
+                if direkt {
+                    Some(Schritt::Senden(self.abgeben().0))
+                } else {
+                    Some(Schritt::Zeichnen)
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn taste(
         &mut self,
         taste: KeyEvent,
         platz: bool,
         modus: Modus,
         bilder: &Bildtaste,
-        backends: &[&'static str],
-        effort_stufen: &[&'static str],
+        daten: &VorschlagDaten,
     ) -> Schritt {
         let ctrl = taste.modifiers.contains(KeyModifiers::CONTROL);
         let alt = taste.modifiers.contains(KeyModifiers::ALT);
+        if !ctrl
+            && let Some(ctx) = self.vorschlag_kontext(modus, daten)
+            && let Some(schritt) = self.box_taste(taste, &ctx, alt)
+        {
+            return schritt;
+        }
         match taste.code {
             KeyCode::Char('l') if ctrl => return Schritt::NeuZeichnen,
             KeyCode::Char('d') if ctrl && self.text.is_empty() && modus != Modus::Laufend => {
@@ -392,12 +427,6 @@ impl Laufeditor {
                 self.meldung = None;
             }
             KeyCode::Esc if modus == Modus::Frage => return Schritt::Unterbrochen,
-            KeyCode::Tab if modus == Modus::Leerlauf => {
-                self.tab_vervollstaendigen(false, backends, effort_stufen);
-            }
-            KeyCode::BackTab if modus == Modus::Leerlauf => {
-                self.tab_vervollstaendigen(true, backends, effort_stufen);
-            }
             KeyCode::Enter if modus != Modus::Frage && (alt || self.text.ends_with('\\')) => {
                 if self.text.ends_with('\\') {
                     self.text.pop();
@@ -444,7 +473,7 @@ impl Laufeditor {
                 if let Some(alt_text) = self.verlauf.as_mut().and_then(|v| v.zurueck(&self.text)) {
                     self.text = alt_text;
                     self.cursor = self.text.len();
-                    self.tab_basis = None;
+                    self.box_reset();
                 }
             }
             KeyCode::Down
@@ -453,7 +482,7 @@ impl Laufeditor {
                 if let Some(neu) = self.verlauf.as_mut().and_then(VerlaufSpeicher::vor) {
                     self.text = neu;
                     self.cursor = self.text.len();
-                    self.tab_basis = None;
+                    self.box_reset();
                 }
             }
             KeyCode::Home => self.cursor = 0,
@@ -463,17 +492,17 @@ impl Laufeditor {
             KeyCode::Char('u') if ctrl => {
                 self.text.drain(..self.cursor);
                 self.cursor = 0;
-                self.tab_basis = None;
+                self.box_reset();
             }
             KeyCode::Char('k') if ctrl => {
                 self.text.truncate(self.cursor);
-                self.tab_basis = None;
+                self.box_reset();
             }
             KeyCode::Char('w') if ctrl => {
                 let von = self.wort_links();
                 self.text.drain(von..self.cursor);
                 self.cursor = von;
-                self.tab_basis = None;
+                self.box_reset();
             }
             KeyCode::Left if ctrl || alt => self.cursor = self.wort_links(),
             KeyCode::Right if ctrl || alt => self.cursor = self.wort_rechts(),
@@ -485,16 +514,16 @@ impl Laufeditor {
                 let von = self.davor();
                 self.text.drain(von..self.cursor);
                 self.cursor = von;
-                self.tab_basis = None;
+                self.box_reset();
             }
             KeyCode::Delete => {
                 self.text.drain(self.cursor..self.danach());
-                self.tab_basis = None;
+                self.box_reset();
             }
             KeyCode::Char(c) if !ctrl && !alt && !c.is_control() => {
                 self.text.insert(self.cursor, c);
                 self.cursor += c.len_utf8();
-                self.tab_basis = None;
+                self.box_reset();
             }
             _ => {}
         }
@@ -509,74 +538,90 @@ mod tests {
     #[test]
     fn volle_liste_bewahrt_unicode_entwurf_und_cursor_bis_zum_bestaetigten_enter() {
         let bilder = Bildtaste::default();
+        let daten = VorschlagDaten::default();
         let mut editor = Laufeditor::default();
         editor.setzen("vor界e\u{301}nach".into(), "vor界e\u{301}".len());
         let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
         assert!(matches!(
-            editor.taste(
-                key(KeyCode::Enter),
-                false,
-                Modus::Laufend,
-                &bilder,
-                &[],
-                &[]
-            ),
+            editor.taste(key(KeyCode::Enter), false, Modus::Laufend, &bilder, &daten),
             Schritt::Zeichnen
         ));
         assert_eq!(
             editor.entwurf(),
             ("vor界e\u{301}nach", "vor界e\u{301}".len())
         );
-        editor.taste(key(KeyCode::Left), true, Modus::Laufend, &bilder, &[], &[]);
+        editor.taste(key(KeyCode::Left), true, Modus::Laufend, &bilder, &daten);
         editor.taste(
             key(KeyCode::Backspace),
             true,
             Modus::Laufend,
             &bilder,
-            &[],
-            &[],
+            &daten,
         );
         editor.taste(
             key(KeyCode::Char('Ö')),
             true,
             Modus::Laufend,
             &bilder,
-            &[],
-            &[],
+            &daten,
         );
         assert_eq!(editor.entwurf(), ("vorÖe\u{301}nach", "vorÖ".len()));
         assert!(matches!(
-            editor.taste(key(KeyCode::Enter), true, Modus::Laufend, &bilder, &[], &[]),
+            editor.taste(key(KeyCode::Enter), true, Modus::Laufend, &bilder, &daten),
             Schritt::Senden(text) if text == "vorÖe\u{301}nach"
         ));
         assert_eq!(editor.entwurf(), ("", 0));
     }
 
     #[test]
-    fn tab_completion_ctrl_l_ctrl_c_und_alt_enter() {
+    fn select_box_navigation_tab_enter_esc_und_alt_enter() {
         let bilder = Bildtaste::default();
+        let daten = VorschlagDaten::default();
         let mut editor = Laufeditor::default();
         editor.setzen("/cl".into(), 3);
+
+        // Box öffnet sich mit /clear und /cls; Down wählt /cls, Tab setzt ein.
+        let down = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
         let tab = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
-        editor.taste(tab, true, Modus::Leerlauf, &bilder, &["codex"], &[]);
-        assert_eq!(editor.entwurf().0, "/clear");
-        editor.taste(tab, true, Modus::Leerlauf, &bilder, &["codex"], &[]);
+        let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+
+        assert!(matches!(
+            editor.taste(down, true, Modus::Leerlauf, &bilder, &daten),
+            Schritt::Zeichnen
+        ));
+        editor.taste(tab, true, Modus::Leerlauf, &bilder, &daten);
         assert_eq!(editor.entwurf().0, "/cls");
+
+        // Esc schließt die Box ohne Text zu verlieren.
+        assert!(editor.auswahl_box(Modus::Leerlauf, &daten).is_some());
+        editor.taste(esc, true, Modus::Leerlauf, &bilder, &daten);
+        assert!(editor.auswahl_box(Modus::Leerlauf, &daten).is_none());
+        assert_eq!(editor.entwurf().0, "/cls");
+
+        // Nach weiterer Änderung öffnet sie sich wieder; Enter auf /cl + Down sendet /cls.
+        editor.setzen("/cl".into(), 3);
+        editor.taste(down, true, Modus::Leerlauf, &bilder, &daten);
+        assert!(matches!(
+            editor.taste(enter, true, Modus::Leerlauf, &bilder, &daten),
+            Schritt::Senden(s) if s == "/cls"
+        ));
 
         let ctrl_l = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::CONTROL);
         assert!(matches!(
-            editor.taste(ctrl_l, true, Modus::Leerlauf, &bilder, &[], &[]),
+            editor.taste(ctrl_l, true, Modus::Leerlauf, &bilder, &daten),
             Schritt::NeuZeichnen
         ));
         // Ctrl+C clears non-empty draft in idle mode first.
+        editor.setzen("abc".into(), 3);
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
         assert!(matches!(
-            editor.taste(ctrl_c, true, Modus::Leerlauf, &bilder, &[], &[]),
+            editor.taste(ctrl_c, true, Modus::Leerlauf, &bilder, &daten),
             Schritt::Zeichnen
         ));
         assert_eq!(editor.entwurf().0, "");
         assert!(matches!(
-            editor.taste(ctrl_c, true, Modus::Leerlauf, &bilder, &[], &[]),
+            editor.taste(ctrl_c, true, Modus::Leerlauf, &bilder, &daten),
             Schritt::Unterbrochen
         ));
 
@@ -586,8 +631,7 @@ mod tests {
             true,
             Modus::Leerlauf,
             &bilder,
-            &[],
-            &[],
+            &daten,
         );
         assert_eq!(editor.entwurf(), ("A\nB", 2));
     }

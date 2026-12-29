@@ -1,10 +1,11 @@
 //! Antigravity-spezifische Hilfen der CLI: Programmpfad, ephemere Laufzeitdateien,
 //! D-Bus-Secret-Service-Proxy und Lese-Sandbox (`bwrap`).
 
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kalnor_protocol::RunId;
 use kalnor_runner::{
@@ -435,9 +436,11 @@ fn huelle_fuer_lauf_mit_proxy(
 pub const AGY_STANDARD_MODELL: &str = "gemini-pro-orchestrator-neon";
 
 const AGY_MODELLE_TTL: Duration = Duration::from_secs(60);
+const AGY_DISK_CACHE_DATEI: &str = "agy-models-cache.json";
+const AGY_DISK_CACHE_TTL_SECS: u64 = 15 * 60;
 
 /// Gruppiertes `agy`-Modell (Basis-ID samt optionaler Effort-Varianten `(stufe, slug)`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AgyModellGruppe {
     /// Basis-Modell-ID ohne Effort-Suffix.
     pub id: String,
@@ -633,7 +636,168 @@ pub fn agy_fallback_modelle() -> Vec<AgyModellGruppe> {
     agy_modelle_gruppieren(roh)
 }
 
-/// Liefert die verfuegbaren `agy`-Modellgruppen (gecached, mit Fallback).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AgyDiskCache {
+    bin_pfad: String,
+    bin_mtime_secs: u64,
+    gespeichert_unix: u64,
+    gruppen: Vec<AgyModellGruppe>,
+}
+
+static AGY_REFRESH_LAEUFT: AtomicBool = AtomicBool::new(false);
+
+struct RefreshWache;
+
+impl Drop for RefreshWache {
+    fn drop(&mut self) {
+        AGY_REFRESH_LAEUFT.store(false, Ordering::Release);
+    }
+}
+
+fn jetzt_unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn bin_mtime_secs(pfad: &Path) -> u64 {
+    std::fs::metadata(pfad)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
+}
+
+fn disk_cache_lesen_in(
+    daten: &Path,
+    pfad: &Path,
+    jetzt_unix: u64,
+) -> Option<(Vec<AgyModellGruppe>, bool)> {
+    let datei = daten.join(AGY_DISK_CACHE_DATEI);
+    let meta = std::fs::symlink_metadata(&datei).ok()?;
+    if !meta.file_type().is_file() {
+        return None;
+    }
+    let text = std::fs::read_to_string(&datei).ok()?;
+    let eintrag: AgyDiskCache = serde_json::from_str(&text).ok()?;
+    if eintrag.bin_pfad != pfad.display().to_string()
+        || eintrag.bin_mtime_secs != bin_mtime_secs(pfad)
+        || eintrag.gruppen.is_empty()
+    {
+        return None;
+    }
+    let frisch = jetzt_unix.saturating_sub(eintrag.gespeichert_unix) < AGY_DISK_CACHE_TTL_SECS;
+    Some((eintrag.gruppen, frisch))
+}
+
+fn disk_cache_schreiben_in(
+    daten: &Path,
+    pfad: &Path,
+    gruppen: &[AgyModellGruppe],
+    jetzt_unix: u64,
+) {
+    use std::io::Write as _;
+    if gruppen.is_empty() {
+        return;
+    }
+    let eintrag = AgyDiskCache {
+        bin_pfad: pfad.display().to_string(),
+        bin_mtime_secs: bin_mtime_secs(pfad),
+        gespeichert_unix: jetzt_unix,
+        gruppen: gruppen.to_vec(),
+    };
+    let Ok(json) = serde_json::to_vec(&eintrag) else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(daten);
+    let tmp = daten.join(format!(
+        ".{AGY_DISK_CACHE_DATEI}.tmp-{}",
+        std::process::id()
+    ));
+    let Ok(mut datei) = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)
+    else {
+        return;
+    };
+    let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+    if datei.write_all(&json).is_ok() {
+        let _ = std::fs::rename(&tmp, daten.join(AGY_DISK_CACHE_DATEI));
+    } else {
+        let _ = std::fs::remove_file(&tmp);
+    }
+}
+
+fn agy_modelle_hintergrund_aktualisieren(pfad: PathBuf) {
+    if AGY_REFRESH_LAEUFT
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return;
+    }
+    let spawn = std::thread::Builder::new()
+        .name("agy-models-refresh".to_owned())
+        .spawn(move || {
+            let _wache = RefreshWache;
+            let geparst = sonde::ausfuehren(sonde::Sondenart::AgyModels, &pfad, None, None)
+                .ok()
+                .map(|aus| agy_modelle_aus_ausgabe(&aus.stdout))
+                .filter(|liste| !liste.is_empty());
+            if let Some(liste) = geparst {
+                if let Ok(daten) = crate::konfig::daten_verzeichnis_lesend() {
+                    disk_cache_schreiben_in(&daten, &pfad, &liste, jetzt_unix_secs());
+                }
+                if let Ok(mut cache) = agy_modelle_cache().lock() {
+                    *cache = Some((Instant::now(), pfad, liste));
+                }
+            }
+        });
+    if spawn.is_err() {
+        AGY_REFRESH_LAEUFT.store(false, Ordering::Release);
+    }
+}
+
+/// Liefert die verfuegbaren `agy`-Modellgruppen sofort ohne Netz- oder Prozessblockade.
+/// Bei abgelaufenem oder fehlendem Cache startet im Hintergrund hoechstens ein Refresh.
+#[must_use]
+pub fn agy_modelle_sofort() -> Vec<AgyModellGruppe> {
+    if cfg!(test) {
+        return agy_fallback_modelle();
+    }
+    let Some(pfad) = uebersicht::cli_programm_gefunden("agy") else {
+        return agy_fallback_modelle();
+    };
+    if let Ok(cache) = agy_modelle_cache().lock()
+        && let Some((zeit, alt_pfad, liste)) = cache.as_ref()
+        && alt_pfad == &pfad
+    {
+        let ergebnis = liste.clone();
+        let abgelaufen = zeit.elapsed() >= AGY_MODELLE_TTL;
+        drop(cache);
+        if abgelaufen {
+            agy_modelle_hintergrund_aktualisieren(pfad);
+        }
+        return ergebnis;
+    }
+    if let Ok(daten) = crate::konfig::daten_verzeichnis_lesend()
+        && let Some((liste, frisch)) = disk_cache_lesen_in(&daten, &pfad, jetzt_unix_secs())
+    {
+        if let Ok(mut cache) = agy_modelle_cache().lock() {
+            *cache = Some((Instant::now(), pfad.clone(), liste.clone()));
+        }
+        if !frisch {
+            agy_modelle_hintergrund_aktualisieren(pfad);
+        }
+        return liste;
+    }
+    agy_modelle_hintergrund_aktualisieren(pfad);
+    agy_fallback_modelle()
+}
+
+/// Liefert die verfuegbaren `agy`-Modellgruppen (RAM- und Festplatten-Cache, mit Fallback).
 #[must_use]
 pub fn agy_modelle() -> Vec<AgyModellGruppe> {
     if cfg!(test) {
@@ -649,10 +813,23 @@ pub fn agy_modelle() -> Vec<AgyModellGruppe> {
     {
         return liste.clone();
     }
+    if let Ok(daten) = crate::konfig::daten_verzeichnis_lesend()
+        && let Some((liste, true)) = disk_cache_lesen_in(&daten, &pfad, jetzt_unix_secs())
+    {
+        if let Ok(mut cache) = agy_modelle_cache().lock() {
+            *cache = Some((Instant::now(), pfad, liste.clone()));
+        }
+        return liste;
+    }
     let geparst = sonde::ausfuehren(sonde::Sondenart::AgyModels, &pfad, None, None)
         .ok()
         .map(|aus| agy_modelle_aus_ausgabe(&aus.stdout))
         .filter(|liste| !liste.is_empty());
+    if let Some(liste) = &geparst
+        && let Ok(daten) = crate::konfig::daten_verzeichnis_lesend()
+    {
+        disk_cache_schreiben_in(&daten, &pfad, liste, jetzt_unix_secs());
+    }
     let ergebnis = geparst.unwrap_or_else(agy_fallback_modelle);
     if let Ok(mut cache) = agy_modelle_cache().lock() {
         *cache = Some((Instant::now(), pfad, ergebnis.clone()));
@@ -690,10 +867,10 @@ pub fn stufen_fuer_modell(gruppen: &[AgyModellGruppe], modell: &str) -> Option<V
     (!stufen.is_empty()).then_some(stufen)
 }
 
-/// Convenience wrapper for CLI, terminal chat, and chains: checks against [`agy_modelle`].
+/// Convenience wrapper for CLI, terminal chat, and chains: checks against [`agy_modelle_sofort`].
 #[must_use]
 pub fn stufen_fuer_modell_standard(modell: &str) -> Option<Vec<&'static str>> {
-    let gruppen = agy_modelle();
+    let gruppen = agy_modelle_sofort();
     stufen_fuer_modell(&gruppen, modell)
 }
 
@@ -1021,5 +1198,35 @@ mod tests {
             super::stufen_fuer_modell_standard("unbekanntes-modell"),
             None
         );
+    }
+
+    #[test]
+    fn disk_cache_roundtrip_rechte_ttl_und_mtime_pruefung() {
+        let temp = tempfile::tempdir().unwrap();
+        let daten = temp.path().join("daten");
+        let bin = temp.path().join("agy");
+        std::fs::write(&bin, "#!/bin/sh\n").unwrap();
+        let gruppen = super::agy_fallback_modelle();
+
+        super::disk_cache_schreiben_in(&daten, &bin, &gruppen, 1_000);
+        let cache_datei = daten.join(super::AGY_DISK_CACHE_DATEI);
+        let mode = std::fs::metadata(&cache_datei)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+
+        let (gelesen, frisch) = super::disk_cache_lesen_in(&daten, &bin, 1_060).unwrap();
+        assert!(frisch);
+        assert_eq!(gelesen, gruppen);
+
+        let (_, abgelaufen) =
+            super::disk_cache_lesen_in(&daten, &bin, 1_000 + super::AGY_DISK_CACHE_TTL_SECS)
+                .unwrap();
+        assert!(!abgelaufen);
+
+        // Anderer Binary-Pfad entwertet den Cache.
+        assert!(super::disk_cache_lesen_in(&daten, &temp.path().join("anderes"), 1_060).is_none());
     }
 }

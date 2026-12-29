@@ -149,6 +149,7 @@ impl Ansicht {
                 *zeile = format!("  {text}");
             }
         }
+        self.auswahl_box_einblenden(&mut zeilen, anfang, hoehe, hat_wl);
         self.overlay_einblenden(&mut zeilen, anfang, hoehe, hat_wl);
         let editor = raster.editoranfang() - 1;
         zeilen[editor - 1] = self.linie(trennung, '┴');
@@ -185,6 +186,38 @@ impl Ansicht {
         zeilen
     }
 
+    fn auswahl_box_einblenden(
+        &self,
+        zeilen: &mut [String],
+        anfang: usize,
+        hoehe: usize,
+        hat_wl: bool,
+    ) {
+        if self.overlay.is_some() {
+            return;
+        }
+        let Some(auswahl_box) = &self.auswahl_box else {
+            return;
+        };
+        let verlauf_breite = self.raster.verlaufbreite(hat_wl);
+        let box_zeilen = auswahl_box.render(
+            verlauf_breite.min(self.raster.breite.saturating_sub(4)),
+            hoehe,
+            self.farbe,
+            self.akzent,
+        );
+        if box_zeilen.is_empty() {
+            return;
+        }
+        let box_oben = (anfang + hoehe).saturating_sub(box_zeilen.len());
+        for (i, text) in box_zeilen.into_iter().enumerate() {
+            let idx = box_oben + i;
+            if idx >= anfang && idx < anfang + hoehe {
+                zeilen[idx] = format!("  {text}");
+            }
+        }
+    }
+
     fn overlay_einblenden(&self, zeilen: &mut [String], anfang: usize, hoehe: usize, hat_wl: bool) {
         let Some(overlay) = &self.overlay else {
             return;
@@ -208,6 +241,8 @@ impl Ansicht {
     fn hilfe(&self) -> &str {
         if self.overlay.is_some() {
             "Up/Down select  ·  type filter  ·  Tab show all  ·  Enter confirm  ·  Esc cancel"
+        } else if self.auswahl_box.is_some() {
+            "Up/Down select  ·  Tab insert  ·  Enter confirm  ·  Esc close"
         } else if let Some(hinweis) = self.entwurf.as_ref().and_then(|e| e.hinweis.as_deref()) {
             hinweis
         } else if self.rueckfrage {

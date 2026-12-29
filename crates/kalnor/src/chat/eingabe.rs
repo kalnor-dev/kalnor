@@ -28,8 +28,10 @@ mod bildmarken;
 mod fenster;
 mod laufeditor;
 mod verlauf_speicher;
+pub(super) mod vorschlag;
 use bildmarken::Bildtaste;
 use laufeditor::{Laufeditor, Modus, Rohmodus, Schritt};
+pub(super) use vorschlag::VorschlagSpeicher;
 
 /// Was eine Leseoperation liefert.
 #[derive(Debug, PartialEq, Eq)]
@@ -260,6 +262,7 @@ pub struct Terminal {
     gelesene_bilder: Vec<tempfile::NamedTempFile>,
     backends: Vec<&'static str>,
     effort_stufen: Vec<&'static str>,
+    vorschlaege: Arc<VorschlagSpeicher>,
 }
 
 impl Terminal {
@@ -310,7 +313,13 @@ impl Terminal {
             gelesene_bilder: Vec::new(),
             backends,
             effort_stufen: Vec::new(),
+            vorschlaege: Arc::new(VorschlagSpeicher::default()),
         })
+    }
+
+    /// Bindet den gemeinsamen Vorschlagsspeicher für die Live-Select-Box.
+    pub(super) fn vorschlag_speicher(&mut self, speicher: Arc<VorschlagSpeicher>) {
+        self.vorschlaege = speicher;
     }
 
     /// Initialisiert die alternative Terminalfläche vor der Begrüßung.
@@ -333,15 +342,7 @@ impl Terminal {
         modus: Modus,
     ) -> std::io::Result<()> {
         let mut aus = std::io::stderr().lock();
-        if let Some((hoehe, breite)) = fenster::abmessungen() {
-            bild.groesse(&mut aus, hoehe, breite)?;
-        }
         let (text, cursor) = self.live.entwurf();
-        let ghost = if modus == Modus::Leerlauf {
-            self.live.ghost_hint(&self.backends, &self.effort_stufen)
-        } else {
-            None
-        };
         let mut befehle: Vec<&str> = BEFEHLE.iter().map(|(n, _, _)| *n).collect();
         befehle.extend(["/h", "/quit", "/effort", "/new", "/clean", "/redraw"]);
         let args = if modus == Modus::Leerlauf {
@@ -350,15 +351,21 @@ impl Terminal {
         } else {
             Vec::new()
         };
+        let auswahl_box = if modus == Modus::Leerlauf {
+            let daten = self.vorschlaege.snapshot();
+            self.live.auswahl_box(modus, &daten)
+        } else {
+            None
+        };
         let marken = self.bilder.marken();
-        let placeholder = (modus != Modus::Frage).then_some("Ask Kalnor… (/help, /clear, /cls)");
+        let placeholder = (modus != Modus::Frage).then_some("Ask Kalnor… (/ commands, @ files)");
         let hinweis = self.live.hinweis();
         let ctx = EntwurfKontext {
             prompt,
             text,
             cursor,
             placeholder,
-            ghost_hint: ghost.as_deref(),
+            ghost_hint: None,
             hinweis: hinweis.as_deref(),
             farbe: bild.farbe(),
             akzent: bild.akzent(),
@@ -367,7 +374,43 @@ impl Terminal {
             gueltige_befehle: &befehle,
             gueltige_args: &args,
         };
-        bild.entwurf_zeichnen(&mut aus, ctx, modus == Modus::Frage)
+        bild.entwurf_zeichnen(&mut aus, ctx, modus == Modus::Frage, auswahl_box)
+    }
+
+    fn tastensturm_leeren(
+        &mut self,
+        bild: &Bildschirm,
+        modus: Modus,
+        daten: &vorschlag::VorschlagDaten,
+    ) -> Option<Lesen> {
+        for _ in 0..31 {
+            if !event::poll(Duration::ZERO).unwrap_or(false) {
+                break;
+            }
+            match self
+                .live
+                .lesen(Duration::ZERO, true, modus, &self.bilder, daten)
+            {
+                Ok(Schritt::Zeichnen) => {}
+                Ok(Schritt::Groesse) => {
+                    let mut aus = std::io::stderr().lock();
+                    if let Some((h, b)) = fenster::abmessungen() {
+                        let _ = bild.groesse(&mut aus, h, b);
+                    }
+                }
+                Ok(Schritt::NeuZeichnen) => {
+                    let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
+                }
+                Ok(Schritt::Blaettern(seiten)) => {
+                    let _ = bild.blaettern(&mut std::io::stderr().lock(), seiten);
+                }
+                Ok(Schritt::Senden(text)) => return Some(Lesen::Zeile(text)),
+                Ok(Schritt::Unterbrochen) => return Some(Lesen::Unterbrochen),
+                Ok(Schritt::Ende) | Err(_) => return Some(Lesen::Ende),
+                Ok(Schritt::Warten) => break,
+            }
+        }
+        None
     }
 
     fn zeile_lesen_tui(&mut self, bild: &Bildschirm, prompt: &str, modus: Modus) -> Lesen {
@@ -380,28 +423,36 @@ impl Terminal {
             self.live.lesefehler();
             return Lesen::Ende;
         }
+        let mut letzte_version = self.vorschlaege.version();
         let ergebnis;
         let _ = self.entwurf_zeichnen(bild, prompt, modus);
         loop {
-            match self.live.lesen(
-                Duration::from_millis(40),
-                true,
-                modus,
-                &self.bilder,
-                &self.backends,
-                &self.effort_stufen,
-            ) {
+            let daten = self.vorschlaege.snapshot();
+            match self
+                .live
+                .lesen(Duration::from_millis(80), true, modus, &self.bilder, &daten)
+            {
                 Ok(Schritt::Warten) => {
+                    let neue_version = self.vorschlaege.version();
+                    let vorschlag_update = neue_version != letzte_version;
+                    if vorschlag_update {
+                        letzte_version = neue_version;
+                    }
                     let mut aus = std::io::stderr().lock();
-                    if let Some((h, b)) = fenster::abmessungen()
-                        && bild.groesse(&mut aus, h, b).unwrap_or(false)
-                    {
-                        drop(aus);
+                    let resized = fenster::abmessungen()
+                        .is_some_and(|(h, b)| bild.groesse(&mut aus, h, b).unwrap_or(false));
+                    drop(aus);
+                    if resized || (vorschlag_update && !self.live.entwurf().0.is_empty()) {
                         let _ = self.entwurf_zeichnen(bild, prompt, modus);
                     }
                     continue;
                 }
-                Ok(Schritt::Zeichnen) => {}
+                Ok(Schritt::Zeichnen) => {
+                    if let Some(wert) = self.tastensturm_leeren(bild, modus, &daten) {
+                        ergebnis = wert;
+                        break;
+                    }
+                }
                 Ok(Schritt::Groesse) => {
                     let mut aus = std::io::stderr().lock();
                     if let Some((h, b)) = fenster::abmessungen() {
@@ -569,15 +620,12 @@ impl Eingabe for Terminal {
             return None;
         }
         let mut neu = false;
+        let daten = self.vorschlaege.snapshot();
         loop {
-            let Ok(schritt) = self.live.lesen(
-                Duration::ZERO,
-                platz,
-                Modus::Laufend,
-                &self.bilder,
-                &self.backends,
-                &self.effort_stufen,
-            ) else {
+            let Ok(schritt) =
+                self.live
+                    .lesen(Duration::ZERO, platz, Modus::Laufend, &self.bilder, &daten)
+            else {
                 self.live.lesefehler();
                 neu = true;
                 break;
