@@ -11069,7 +11069,9 @@ function nahAmEnde() {
 
 function zumEnde(weich) {
   const h = $("haupt");
-  h.scrollTo({ top: h.scrollHeight, behavior: weich ? "smooth" : "auto" });
+  if (h && typeof h.scrollTo === "function") {
+    h.scrollTo({ top: h.scrollHeight, behavior: weich ? "smooth" : "auto" });
+  }
 }
 
 function letzteAntwortKnoten() {

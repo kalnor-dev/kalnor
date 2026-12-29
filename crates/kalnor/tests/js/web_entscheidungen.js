@@ -15,6 +15,13 @@ function umgebung() {
       this.id = id;
       this.open = false;
       this.children = [];
+      const klassen = new Set();
+      this.classList = {
+        add: (...ks) => ks.forEach((k) => klassen.add(k)),
+        remove: (...ks) => ks.forEach((k) => klassen.delete(k)),
+        toggle: (k, f) => (f === undefined ? (klassen.has(k) ? klassen.delete(k) : klassen.add(k)) : (f ? klassen.add(k) : klassen.delete(k))),
+        contains: (k) => klassen.has(k)
+      };
     }
     addEventListener(art, fn) { this[art] = fn; }
     cloneNode() { return new Knoten(this.id); }
@@ -25,6 +32,7 @@ function umgebung() {
     showModal() { this.open = true; }
     close() { this.open = false; }
     focus() {}
+    scrollTo() {}
   }
   function feld(id) {
     if (!dom.has(id)) dom.set(id, new Knoten(id));
