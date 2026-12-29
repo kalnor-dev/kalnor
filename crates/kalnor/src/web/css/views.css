@@ -4373,6 +4373,8 @@ ul.md-liste li::marker {
 /* Folgeauftrag: Grund mit Knopf */
 
 .folge-grundzeile {
+  position: relative;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -6659,6 +6661,11 @@ a.knopf {
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
+}
+
+.t-leiste .feld-info {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .t-flaeche {

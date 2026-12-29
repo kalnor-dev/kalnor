@@ -10252,8 +10252,20 @@ async function folgeAufloesen() {
       state: "cancelled-by-operator",
       reason: "Resolved in workspace UI to continue conversation"
     });
+    const r = D.runs.get(id);
+    if (r) {
+      r.state = "cancelled-by-operator";
+      r.fertig = false;
+      if (r.daten) {
+        r.daten.state = "cancelled-by-operator";
+        r.daten.resumable = true;
+      }
+    }
     z.nfFuer = null;
     D.folgeSig = "";
+    D.loestAuf = false;
+    baueAnsicht();
+    aktualisiereFolge();
     toast(tr("run.resolved_toast", "Orphaned turn closed. You can continue the conversation."));
     ladeKetteSofort();
     tick(true);
