@@ -20301,6 +20301,9 @@ function waehleBackend(name) {
   if (!localOnlyMoeglich()) {
     N.localOnly = false;
   }
+  if (!egressProxyMoeglich()) {
+    N.egressProxy = false;
+  }
   if (N.vorgabe && N.vorgabe.backend === name) {
     if (N.vorgabe.model) {
       N.model = N.vorgabe.model;
@@ -20327,13 +20330,6 @@ function zeigeBackendInfo() {
   if (loBox) {
     const moeglich = localOnlyMoeglich();
     loBox.hidden = !moeglich;
-    if ($("c-egress-proxy")) {
-    $("c-egress-proxy").addEventListener("click", () => {
-      if (!egressProxyMoeglich()) return;
-      N.egressProxy = !N.egressProxy;
-      composerAktualisieren();
-    });
-  }
   if ($("neu-local-only")) {
       $("neu-local-only").checked = moeglich && Boolean(N.localOnly);
     }
@@ -20855,13 +20851,6 @@ async function sendeNeu() {
     const antwort = await post("/api/runs", body);
     $("neu-prompt").value = "";
     N.localOnly = false;
-    if ($("c-egress-proxy")) {
-    $("c-egress-proxy").addEventListener("click", () => {
-      if (!egressProxyMoeglich()) return;
-      N.egressProxy = !N.egressProxy;
-      composerAktualisieren();
-    });
-  }
   if ($("neu-local-only")) {
       $("neu-local-only").checked = false;
     }
@@ -21244,6 +21233,7 @@ function composerAktualisieren() {
     leeren(badgeBox);
     const activeIcons = [];
     if (localOnlyMoeglich() && N.localOnly) activeIcons.push({ icon: "lock", title: tr("composer.private_local_title", "Private — stays on this PC") });
+    if (egressProxyMoeglich() && N.egressProxy) activeIcons.push({ icon: "shield", title: tr("composer.egress_proxy_chip", "Egress Proxy") });
     if (browserEffektiv() !== "aus") activeIcons.push({ icon: "eye", title: tr("composer.browser_opt_title", "Browser access") });
     if (desktopEffektiv() !== "aus") activeIcons.push({ icon: "terminal", title: tr("composer.desktop_opt_title", "Desktop control") });
     activeIcons.forEach((item) => {
@@ -21743,6 +21733,19 @@ function composerFuelle(name) {
         }
       });
     }
+    if (egressProxyMoeglich()) {
+      composerOption(gx, {
+        titel: tr("composer.egress_proxy_chip", "Egress Proxy"),
+        text: tr("composer.egress_proxy_title", "Enforce sandboxed host-allowlist egress proxy (--egress-proxy)."),
+        gewaehlt: Boolean(N.egressProxy),
+        beiWahl: () => {
+          N.egressProxy = !N.egressProxy;
+          composerAktualisieren();
+          pruefeNeu();
+          composerFuelle("zugriff");
+        }
+      });
+    }
     const bz = browserZustand();
     composerOption(gx, {
       titel: tr("composer.browser_opt_title", "Browser access"),
@@ -21895,13 +21898,6 @@ function composerVerdrahten() {
     $("c-local-only").addEventListener("click", () => {
       if (!localOnlyMoeglich()) return;
       N.localOnly = !N.localOnly;
-      if ($("c-egress-proxy")) {
-    $("c-egress-proxy").addEventListener("click", () => {
-      if (!egressProxyMoeglich()) return;
-      N.egressProxy = !N.egressProxy;
-      composerAktualisieren();
-    });
-  }
   if ($("neu-local-only")) {
         $("neu-local-only").checked = N.localOnly;
       }
@@ -23600,13 +23596,6 @@ async function composerSenden(externBestaetigt) {
     leseOrdnerZeichnen("c");
     $("c-prompt").value = "";
     N.localOnly = false;
-    if ($("c-egress-proxy")) {
-    $("c-egress-proxy").addEventListener("click", () => {
-      if (!egressProxyMoeglich()) return;
-      N.egressProxy = !N.egressProxy;
-      composerAktualisieren();
-    });
-  }
   if ($("neu-local-only")) {
       $("neu-local-only").checked = false;
     }
