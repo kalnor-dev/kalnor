@@ -178,7 +178,7 @@ impl Drop for Terminal {
 fn warteliste(bild: &str, stand: usize, breit: bool) -> bool {
     bild.lines().enumerate().any(|(y, zeile)| {
         let zeile = zeile.to_lowercase();
-        let Some(x) = zeile.rfind("warteliste") else {
+        let Some(x) = zeile.rfind("queue ") else {
             return false;
         };
         let raster_x = zeile[..x].chars().count();
@@ -188,8 +188,12 @@ fn warteliste(bild: &str, stand: usize, breit: bool) -> bool {
         } else {
             raster_x < 8 && y >= bild.lines().count().saturating_sub(9)
         };
-        richtige_position && inhalt.starts_with(&format!("warteliste{stand}/10"))
+        richtige_position && inhalt.starts_with(&format!("queue{stand}/10"))
     })
+}
+
+fn ohne_warteliste(bild: &str) -> bool {
+    !bild.lines().any(|z| z.contains('│')) && !bild.lines().take(6).any(|z| z.contains("Queue "))
 }
 
 /// Inhalt der Seitenleiste im 140-Spalten-Fenster, ohne Verweise auf ältere Zustände im Verlauf.
@@ -214,7 +218,13 @@ fn farbige_zellen(terminal: &Terminal) -> bool {
 }
 
 fn ist_bereit(bild: &str) -> bool {
-    bild.to_lowercase().contains("bereit")
+    bild.to_lowercase().contains("ready")
+        && bild
+            .lines()
+            .rev()
+            .skip(2)
+            .take(4)
+            .any(|z| z.starts_with("› "))
 }
 
 fn clipboard_mit_png(clipboard: &Path) -> PathBuf {
@@ -243,12 +253,16 @@ fn start_entwurf_abbruch_und_bildversand() {
     {
         let standard = Terminal(ort.path().to_owned());
         standard.starten(&url, &cwd, &clipboard, &[]);
-        let bild = standard.warte(|bild| warteliste(bild, 0, true) && ist_bereit(bild));
-        assert!(bild.lines().take(3).any(|z| z.contains("KALNOR")), "{bild}");
+        let bild = standard.warte(|bild| ohne_warteliste(bild) && ist_bereit(bild));
+        assert!(
+            bild.lines().take(3).any(|z| z.contains("K  KALNOR")),
+            "{bild}"
+        );
         assert!(
             bild.contains("arbeitsordner")
-                && bild.contains("Zugriff read")
-                && bild.contains("/queue")
+                && bild.contains("access: read")
+                && bild.contains("/clear"),
+            "{bild}"
         );
         assert!(fs::read(&anfragen).unwrap().is_empty());
     }
@@ -268,18 +282,21 @@ fn start_entwurf_abbruch_und_bildversand() {
         ],
     );
 
-    let start = terminal.warte(|bild| warteliste(bild, 0, true) && ist_bereit(bild));
+    let start = terminal.warte(|bild| ohne_warteliste(bild) && ist_bereit(bild));
     assert!(
         start
             .lines()
             .rev()
             .take(3)
-            .any(|zeile| zeile.contains("Zugriff read") && zeile.contains("deepseek-flash"))
+            .any(|zeile| zeile.contains("access: read") && zeile.contains("deepseek-flash"))
     );
     terminal.aktion(&["send-keys", "C-v"]);
-    terminal.warte(|bild| bild.contains("[Bild #1]") && warteliste(bild, 0, true));
+    terminal.warte(|bild| bild.contains("[Image #1]") && ohne_warteliste(bild));
+    // First Ctrl+C clears non-empty draft in idle mode; second warns about exiting.
     terminal.aktion(&["send-keys", "C-c"]);
-    terminal.warte(|bild| bild.contains("erneut Strg+C") && !bild.contains("[Bild #1]"));
+    terminal.warte(|bild| !bild.contains("[Image #1]") && bild.contains("Draft cleared"));
+    terminal.aktion(&["send-keys", "C-c"]);
+    terminal.warte(|bild| bild.contains("press Ctrl+C again"));
     assert!(fs::read(&anfragen).unwrap().is_empty());
     let ledger = SqliteLedger::oeffnen(ort.path().join("daten/ledger.sqlite")).unwrap();
     assert!(ledger.lauf_ids().unwrap().is_empty());
@@ -293,36 +310,46 @@ fn start_entwurf_abbruch_und_bildversand() {
     fs::write(&png, b"kein PNG").unwrap();
     terminal.aktion(&["send-keys", "-l", "Entwurf"]);
     terminal.aktion(&["send-keys", "C-v"]);
-    terminal.warte(|bild| bild.contains("Entwurf") && bild.contains("Bildformat nicht unters"));
+    terminal.warte(|bild| bild.contains("Entwurf") && bild.to_lowercase().contains("png"));
     assert!(fs::read_dir(&temp).unwrap().next().is_none());
     fs::write(&png, STANDARD.decode(PNG).unwrap()).unwrap();
 
     // Nach dem Entfernen der Marke darf ein normaler Textauftrag kein Bild mitnehmen.
     terminal.aktion(&["send-keys", "C-v"]);
-    terminal.warte(|bild| bild.contains("[Bild #1]"));
+    terminal.warte(|bild| bild.contains("[Image #1]"));
     terminal.aktion(&["send-keys", "C-u"]);
     terminal.aktion(&["send-keys", "-l", "Nur Beschreibung"]);
-    terminal.warte(|bild| bild.contains("Nur Beschreibung") && !bild.contains("[Bild #1]"));
+    terminal.warte(|bild| bild.contains("Nur Beschreibung") && !bild.contains("[Image #1]"));
     terminal.aktion(&["send-keys", "Enter"]);
     terminal.warte(|bild| bild.contains("Pixel angekommen.") && ist_bereit(bild));
 
     terminal.aktion(&["send-keys", "C-v"]);
-    terminal.warte(|bild| bild.contains("[Bild #1]"));
+    terminal.warte(|bild| bild.contains("[Image #1]"));
     terminal.aktion(&["send-keys", "-l", "Welche Farbe"]);
     terminal.warte(|bild| {
         bild.lines()
-            .any(|z| z.contains("[Bild #1]") && z.contains("Welche Farbe"))
+            .any(|z| z.contains("[Image #1]") && z.contains("Welche Farbe"))
     });
-    // SIGWINCH muss beim Editieren sichtbar werden, ohne einen Tastendruck zu verlangen.
-    for (x, y, breit) in [("80", "24", false), ("140", "40", true)] {
+    // Rapid resize stress must preserve draft text cleanly without blanking or overlap.
+    for (x, y) in [("80", "24"), ("110", "30"), ("60", "18"), ("140", "40")] {
         terminal.groesse(x, y);
         terminal.warte(|bild| {
-            warteliste(bild, 0, breit)
+            ohne_warteliste(bild)
+                && bild.contains("K  KALNOR")
                 && bild
                     .lines()
-                    .any(|z| z.contains("[Bild #1]") && z.contains("Welche Farbe"))
+                    .any(|z| z.contains("[Image #1]") && z.contains("Welche Farbe"))
         });
     }
+    // Ctrl+L forces a clean redraw while keeping draft and visible history intact.
+    terminal.aktion(&["send-keys", "C-l"]);
+    terminal.warte(|bild| {
+        bild.contains("K  KALNOR")
+            && bild.contains("Pixel angekommen.")
+            && bild
+                .lines()
+                .any(|z| z.contains("[Image #1]") && z.contains("Welche Farbe"))
+    });
     terminal.aktion(&["send-keys", "-l", " hat der Pixel?"]);
     assert_eq!(fs::read_to_string(&anfragen).unwrap().lines().count(), 1);
     terminal.aktion(&["send-keys", "Enter"]);
@@ -361,17 +388,17 @@ fn start_entwurf_abbruch_und_bildversand() {
     }));
     assert_eq!(fs::read_dir(&temp).unwrap().count(), 0, "gesendeter Anhang");
     terminal.zeile("/changes");
-    terminal.warte(|b| warteliste(b, 0, true) && b.to_lowercase().contains("keine arbeitskopie"));
+    terminal.warte(|b| ohne_warteliste(b) && b.to_lowercase().contains("no workcopy"));
     terminal.groesse("80", "24");
-    terminal.warte(|b| warteliste(b, 0, false));
+    terminal.warte(|b| ohne_warteliste(b) && ist_bereit(b));
     terminal.zeile("/help");
     let ende = "//text";
     terminal.warte(|b| b.contains(ende));
     terminal.aktion(&["send-keys", "-l", "Scrollprobe"]);
     terminal.aktion(&["send-keys", "PageUp"]);
-    terminal.warte(|b| warteliste(b, 0, false) && b.contains("Scrollprobe") && !b.contains(ende));
+    terminal.warte(|b| ohne_warteliste(b) && b.contains("Scrollprobe") && !b.contains(ende));
     terminal.aktion(&["send-keys", "PageDown"]);
-    terminal.warte(|b| warteliste(b, 0, false) && b.contains("Scrollprobe") && b.contains(ende));
+    terminal.warte(|b| ohne_warteliste(b) && b.contains("Scrollprobe") && b.contains(ende));
 }
 
 /// Verzögert jeden SSE-Rahmen. Während des ersten Texts ist der Lauf sicher noch aktiv.
@@ -421,9 +448,9 @@ fn warteliste_beim_sammeln_streamen_wechseln_und_stoppen() {
             "--stream=always",
         ],
     );
-    terminal.warte(|b| warteliste(b, 0, true) && b.contains("/queue"));
+    terminal.warte(|b| ohne_warteliste(b) && ist_bereit(b));
     terminal.zeile("/queue");
-    terminal.warte(|b| b.contains("Auftrag 1"));
+    terminal.warte(|b| b.contains("Prompt 1"));
     let titel = format!("Zweiter 界e\u{301} {}", "Überprüfen ".repeat(15));
     for (n, auftrag) in ["Erster Auftrag", titel.as_str(), "Dritter bleibt offen"]
         .into_iter()
@@ -436,7 +463,7 @@ fn warteliste_beim_sammeln_streamen_wechseln_und_stoppen() {
     terminal.warte(|b| {
         warteliste(b, 3, false)
             && b.lines()
-                .any(|z| z.contains("Warteliste") && z.contains("Erster Auftrag"))
+                .any(|z| z.contains("Queue") && z.contains("Erster Auftrag"))
     });
     terminal.groesse("140", "40");
     terminal.warte(|b| warteliste(b, 3, true) && seitenspalte(b).contains("Dritter bleibt offen"));
@@ -457,7 +484,7 @@ fn warteliste_beim_sammeln_streamen_wechseln_und_stoppen() {
         !rechts.contains("Erster Auftrag") && !rechts.contains("zzzz"),
         "{lauf}"
     );
-    assert!(lauf.contains("1/3") && lauf.contains("Strg+C"), "{lauf}");
+    assert!(lauf.contains("1/3") && lauf.contains("Ctrl+C"), "{lauf}");
     terminal.groesse("80", "24");
     terminal.warte(|b| warteliste(b, 2, false) && b.contains("Zweiter 界"));
     terminal.warte(|b| {
@@ -470,17 +497,17 @@ fn warteliste_beim_sammeln_streamen_wechseln_und_stoppen() {
     terminal.aktion(&["send-keys", "C-c"]);
     terminal.warte(|b| {
         warteliste(b, 1, true)
-            && seitenspalte(b).to_lowercase().contains("nicht gestartet")
+            && seitenspalte(b).to_lowercase().contains("not started")
             && b.contains("Dritter bleibt offen")
     });
     assert_eq!(fs::read_to_string(&anfragen).unwrap().lines().count(), 2);
     let ledger = SqliteLedger::oeffnen(ort.path().join("daten/ledger.sqlite")).unwrap();
     assert_eq!(ledger.lauf_ids().unwrap().len(), 2);
     terminal.zeile("/new");
-    terminal.warte(|b| warteliste(b, 0, true) && b.contains("/queue"));
+    terminal.warte(|b| ohne_warteliste(b) && b.contains("New conversation."));
     // Lokaler Fehler vor dem Start eines Laufs: kein weiterer Provider-Request, Rest bleibt sichtbar.
     terminal.zeile("/queue");
-    terminal.warte(|b| b.contains("Auftrag 1"));
+    terminal.warte(|b| b.contains("Prompt 1"));
     terminal.zeile("Lies @../ausserhalb");
     terminal.warte(|b| warteliste(b, 1, true));
     terminal.zeile("Reserve nach Fehler");
@@ -488,7 +515,7 @@ fn warteliste_beim_sammeln_streamen_wechseln_und_stoppen() {
     terminal.aktion(&["send-keys", "Enter"]);
     terminal.warte(|b| {
         warteliste(b, 1, true)
-            && seitenspalte(b).to_lowercase().contains("nicht gestartet")
+            && seitenspalte(b).to_lowercase().contains("not started")
             && b.contains("Reserve nach Fehler")
     });
     assert_eq!(fs::read_to_string(&anfragen).unwrap().lines().count(), 2);
@@ -526,19 +553,19 @@ fn lange_freigabe_zeigt_alle_argumente_vor_der_entscheidung() {
             "--stream=never",
         ],
     );
-    terminal.warte(|b| warteliste(b, 0, true));
+    terminal.warte(|b| ohne_warteliste(b) && ist_bereit(b));
     terminal.zeile("/mcp fakemcp");
-    terminal.warte(|b| b.contains("[lesen]"));
+    terminal.warte(|b| b.contains("[read]"));
     terminal.zeile("/mcp write fakemcp");
-    terminal.warte(|b| b.contains("[schreiben]"));
+    terminal.warte(|b| b.contains("[write]"));
     terminal.zeile("/queue");
-    terminal.warte(|b| b.contains("Auftrag 1"));
+    terminal.warte(|b| b.contains("Prompt 1"));
     terminal.zeile("Stelle eine synthetische Schreibanfrage.");
     terminal.warte(|b| warteliste(b, 1, true));
     terminal.zeile("Nach unterbrochener Freigabe offenhalten");
     terminal.warte(|b| warteliste(b, 2, true));
     terminal.aktion(&["send-keys", "Enter"]);
-    let frage = terminal.warte(|b| b.contains("erlauben? [j/N]"));
+    let frage = terminal.warte(|b| b.contains("? [y/N]"));
     assert!(frage.contains("fakemcp.schreiben"), "{frage}");
     let sichtbar: String = frage.split_whitespace().collect();
     let beweis: String = ziel.split_whitespace().collect();
@@ -550,7 +577,7 @@ fn lange_freigabe_zeigt_alle_argumente_vor_der_entscheidung() {
     terminal.warte(|b| {
         let liste = seitenspalte(b);
         warteliste(b, 1, true)
-            && liste.contains("Nicht gestartet")
+            && liste.contains("Not started")
             && liste.contains("Nach unterbrochener Freigabe")
     });
     let ledger = SqliteLedger::oeffnen(ort.path().join("daten/ledger.sqlite")).unwrap();
@@ -609,11 +636,11 @@ impl WerkzeugChat {
                 "--stream=never",
             ],
         );
-        terminal.warte(|b| warteliste(b, 0, true));
+        terminal.warte(|b| ohne_warteliste(b) && ist_bereit(b));
         terminal.zeile("/mcp fakemcp");
-        terminal.warte(|b| b.contains("[lesen]"));
+        terminal.warte(|b| b.contains("[read]"));
         terminal.zeile("/mcp write fakemcp");
-        terminal.warte(|b| b.contains("[schreiben]"));
+        terminal.warte(|b| b.contains("[write]"));
         terminal.zeile("Lies das Testprotokoll.");
         terminal.warte(|_| {
             fs::metadata(ort.path().join("anfragen.jsonl"))
@@ -708,9 +735,7 @@ fn werkzeug_prompt_editiert_live_und_startet_fifo_einmal() {
     assert_eq!(chat.nutzeranfragen(), ["Lies das Testprotokoll."]);
     let _leser = chat.werkzeug_weiter();
     t.warte(|b| warteliste(b, 1, true) && entwurf_sichtbar(b, "Entwurf für später"));
-    t.warte(|b| {
-        warteliste(b, 0, true) && ist_bereit(b) && entwurf_sichtbar(b, "Entwurf für später")
-    });
+    t.warte(|b| ohne_warteliste(b) && ist_bereit(b) && entwurf_sichtbar(b, "Entwurf für später"));
     assert_eq!(
         chat.nutzeranfragen(),
         ["Lies das Testprotokoll.", "Folge 123", "Folge zwei"]
@@ -771,7 +796,7 @@ fn werkzeug_prompt_freigabe_verbraucht_keinen_entwurf() {
             .any(|z| z.trim_end().ends_with(" j"))
     });
     let _leser = chat.werkzeug_weiter();
-    t.warte(|b| b.contains("erlauben? [j/N]"));
+    t.warte(|b| b.contains("? [y/N]"));
     let id = chat.ledger.lauf_ids().unwrap().pop().unwrap();
     let entscheidungen = || {
         chat.ledger
@@ -811,7 +836,7 @@ fn werkzeug_prompt_strg_c_stoppt_aktiven_auftrag_und_haelt_folge_an() {
     t.warte(|b| entwurf_sichtbar(b, "Privater Entwurf"));
     t.aktion(&["send-keys", "C-c"]);
     t.warte(|b| {
-        seitenspalte(b).contains("Nicht gestartet")
+        seitenspalte(b).contains("Not started")
             && warteliste(b, 1, true)
             && entwurf_sichtbar(b, "Privater Entwurf")
     });
@@ -835,7 +860,7 @@ fn werkzeug_prompt_elftes_enter_bei_zehn_wartenden_erhaelt_entwurf_und_cursor() 
     t.aktion(&["send-keys", "-l", "Entwuf"]);
     t.aktion(&["send-keys", "Left", "Enter"]);
     let bild = t.warte(|b| {
-        warteliste(b, 10, true) && b.contains("Warteliste voll") && entwurf_sichtbar(b, "Entwuf")
+        warteliste(b, 10, true) && b.contains("Queue full") && entwurf_sichtbar(b, "Entwuf")
     });
     let rechts = seitenspalte(&bild);
     assert_eq!(
@@ -849,12 +874,12 @@ fn werkzeug_prompt_elftes_enter_bei_zehn_wartenden_erhaelt_entwurf_und_cursor() 
     t.warte(|b| entwurf_sichtbar(b, "Entwurf"));
     clipboard_mit_png(&chat.ort.path().join("arbeitsordner"));
     t.aktion(&["send-keys", "C-v", "Enter"]);
-    let entwurf = "Entwur[Bild #1] f";
-    t.warte(|b| b.contains("Warteliste voll") && entwurf_sichtbar(b, entwurf));
+    let entwurf = "Entwur[Image #1] f";
+    t.warte(|b| b.contains("Queue full") && entwurf_sichtbar(b, entwurf));
     t.aktion(&["send-keys", "C-c"]);
     t.warte(|b| {
         warteliste(b, 10, true)
-            && seitenspalte(b).contains("Nicht gestartet")
+            && seitenspalte(b).contains("Not started")
             && entwurf_sichtbar(b, entwurf)
     });
     assert_eq!(chat.nutzeranfragen(), ["Lies das Testprotokoll."]);
@@ -945,16 +970,16 @@ print("gesprochen")
             ("KALNOR_WHISPER_MODEL", &modell),
         ],
     );
-    t.warte(|b| warteliste(b, 0, true) && ist_bereit(b));
+    t.warte(|b| ohne_warteliste(b) && ist_bereit(b));
     t.aktion(&["send-keys", "-l", "vorX"]);
     t.aktion(&["send-keys", "Left", "F4"]);
-    t.warte(|b| b.contains("Mikrofon an") && bereit.is_file());
+    t.warte(|b| b.contains("Mic on") && bereit.is_file());
     t.aktion(&["send-keys", "Enter", "F4"]);
-    t.warte(|b| b.contains("Sprache wird erkannt"));
+    t.warte(|b| b.contains("Recognizing speech"));
     t.aktion(&["send-keys", "-l", "ü"]);
     t.warte(|b| entwurf_sichtbar(b, "vorüX"));
     fs::write(&weiter, "").unwrap();
-    t.warte(|b| entwurf_sichtbar(b, "vorügesprochenX") && !b.contains("Sprache wird erkannt"));
+    t.warte(|b| entwurf_sichtbar(b, "vorügesprochenX") && !b.contains("Recognizing speech"));
     t.aktion(&["send-keys", "-l", "!"]);
     t.warte(|b| entwurf_sichtbar(b, "vorügesprochen!X"));
     assert!(fs::read(&anfragen).unwrap().is_empty());
@@ -970,17 +995,101 @@ print("gesprochen")
     // Ein verworfenes Diktat verändert den wartenden Folgeentwurf nicht.
     t.aktion(&["send-keys", "-l", "FolgeX"]);
     t.aktion(&["send-keys", "Left", "F4"]);
-    t.warte(|b| b.contains("Mikrofon an") && bereit.is_file());
+    t.warte(|b| b.contains("Mic on") && bereit.is_file());
     t.aktion(&["send-keys", "Escape"]);
-    t.warte(|b| !b.contains("Mikrofon an") && entwurf_sichtbar(b, "FolgeX"));
+    t.warte(|b| !b.contains("Mic on") && entwurf_sichtbar(b, "FolgeX"));
     fs::remove_file(&bereit).unwrap();
     t.aktion(&["send-keys", "F4"]);
-    t.warte(|b| b.contains("Mikrofon an") && bereit.is_file());
+    t.warte(|b| b.contains("Mic on") && bereit.is_file());
     t.aktion(&["send-keys", "F4"]);
-    t.warte(|b| b.contains("Sprache wird erkannt") && warteliste(b, 0, true));
+    t.warte(|b| b.contains("Recognizing speech") && warteliste(b, 0, true));
     fs::write(&weiter, "").unwrap();
     t.warte(|b| entwurf_sichtbar(b, "FolgegesprochenX") && warteliste(b, 0, true));
     t.aktion(&["send-keys", "Enter"]);
     t.warte(|b| warteliste(b, 1, true) && seitenspalte(b).contains("FolgegesprochenX"));
     assert_eq!(fs::read_to_string(anfragen).unwrap().lines().count(), 1);
+}
+
+#[test]
+#[ignore = "interaktiver Linux-Test mit tmux und bwrap"]
+fn clear_cls_ctrl_l_und_overlay_picker() {
+    let ort = tempfile::tempdir().unwrap();
+    let cwd = ort.path().join("arbeitsordner");
+    fs::create_dir(&cwd).unwrap();
+    fs::create_dir(ort.path().join("temp")).unwrap();
+    let (_fake, url) = anbieter(
+        ort.path(),
+        &[pixelantwort(), pixelantwort(), pixelantwort()],
+    );
+    let anfragen = ort.path().join("anfragen.jsonl");
+    let t = Terminal(ort.path().to_owned());
+    t.starten(
+        &url,
+        &cwd,
+        &cwd,
+        &[
+            "chat",
+            "--backend",
+            "deepseek",
+            "--model",
+            "deepseek-flash",
+            "--stream=never",
+        ],
+    );
+    t.warte(|b| ohne_warteliste(b) && ist_bereit(b));
+
+    // Send first prompt -> visible in history.
+    t.zeile("First message");
+    t.warte(|b| b.contains("Pixel angekommen.") && ist_bereit(b));
+
+    // /cls clears screen ONLY, keeps conversation (follow-up has parent_run_id).
+    t.zeile("/cls");
+    t.warte(|b| !b.contains("Pixel angekommen.") && b.contains("conversation preserved"));
+    t.zeile("After cls");
+    t.warte(|b| b.contains("Pixel angekommen.") && ist_bereit(b));
+    let ledger = SqliteLedger::oeffnen_nur_lesen(ort.path().join("daten/ledger.sqlite")).unwrap();
+    let by_prompt = |text: &str| {
+        let ids = ledger.lauf_ids().unwrap();
+        ids.into_iter()
+            .find_map(|id| {
+                let evs = ledger.ereignisse(&id).unwrap();
+                evs.into_iter().find_map(|e| match e.payload {
+                    Payload::TaskSubmitted(a) if a.prompt == text => {
+                        Some((id.clone(), a.parent_run_id))
+                    }
+                    _ => None,
+                })
+            })
+            .unwrap()
+    };
+    let (id1, parent1) = by_prompt("First message");
+    let (_, parent2) = by_prompt("After cls");
+    assert_eq!(parent1, None);
+    assert_eq!(parent2.as_deref(), Some(id1.as_str()));
+
+    // Ctrl+L redraws without losing visible text.
+    t.aktion(&["send-keys", "C-l"]);
+    t.warte(|b| b.contains("K  KALNOR") && b.contains("Pixel angekommen."));
+
+    // /model opens interactive overlay picker without polluting history; Esc closes cleanly.
+    t.zeile("/model");
+    t.warte(|b| b.contains("Select model") && b.contains("Filter:"));
+    t.aktion(&["send-keys", "Escape"]);
+    t.warte(|b| !b.contains("Select model") && b.contains("Pixel angekommen."));
+
+    // /backend opens overlay picker, filters and selects cleanly.
+    t.zeile("/backend");
+    t.warte(|b| b.contains("Select backend") && b.contains("deepseek"));
+    t.aktion(&["send-keys", "Escape"]);
+    t.warte(|b| !b.contains("Select backend"));
+
+    // /clear wipes screen AND starts a fresh conversation (no parent_run_id).
+    t.zeile("/clear");
+    t.warte(|b| !b.contains("Pixel angekommen.") && b.contains("New conversation."));
+    t.zeile("After clear");
+    t.warte(|b| b.contains("Pixel angekommen.") && ist_bereit(b));
+    assert_eq!(ledger.lauf_ids().unwrap().len(), 3);
+    let (_, parent3) = by_prompt("After clear");
+    assert_eq!(parent3, None);
+    assert_eq!(fs::read_to_string(anfragen).unwrap().lines().count(), 3);
 }

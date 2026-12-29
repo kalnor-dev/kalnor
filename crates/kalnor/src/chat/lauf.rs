@@ -335,12 +335,14 @@ impl LaufStarter<'_> {
                 gesendet += 1;
             }
             if let Some(id) = &ergebnis.run_id {
+                self.anzeige.stapel_starten();
                 self.live_zeigen(id, &mut strom);
                 self.ereignisse_zeigen(id, &mut strom, frager);
+                self.anzeige.stapel_beenden();
             }
             match kind.try_wait() {
                 Ok(Some(status)) => break status,
-                Ok(None) => thread::sleep(Duration::from_millis(40)),
+                Ok(None) => thread::sleep(Duration::from_millis(16)),
                 Err(fehler) => return Err(format!("Run cannot be observed: {fehler}")),
             }
         };
@@ -388,7 +390,7 @@ impl LaufStarter<'_> {
         ergebnis.zustand = self
             .ledger
             .zustand(run_id)
-            .map_or_else(|_| "unbekannt".to_owned(), |zustand| zustand.zustand);
+            .map_or_else(|_| "unknown".to_owned(), |zustand| zustand.zustand);
         ergebnis.erfolg = ergebnis.zustand == "succeeded" && status_ok;
         if let Ok(ereignisse) = self.ledger.ereignisse(run_id) {
             ergebnis.wochenrest = super::statuszeile::woche(&ereignisse);
@@ -440,23 +442,27 @@ impl LaufStarter<'_> {
         loop {
             self.anzeige.groesse_pruefen();
             eingabe.eingaben_abholen();
+            self.anzeige.stapel_starten();
             self.live_zeigen(id, &mut strom);
             self.ereignisse_zeigen(id, &mut strom, eingabe);
+            self.anzeige.stapel_beenden();
             let stand = self
                 .ledger
                 .zustand(id)
                 .map_err(|fehler| fehler.to_string())?;
             if crate::befehle::ist_terminal_zustand(&stand.zustand) {
+                self.anzeige.stapel_starten();
                 self.live_zeigen(id, &mut strom);
                 self.ereignisse_zeigen(id, &mut strom, eingabe);
                 self.live_abschliessen(&mut strom);
+                self.anzeige.stapel_beenden();
                 return Ok(true);
             }
             if self.sigint.load(Ordering::SeqCst) != vorher {
                 self.live_abschliessen(&mut strom);
                 return Ok(false);
             }
-            thread::sleep(Duration::from_millis(100));
+            thread::sleep(Duration::from_millis(30));
         }
     }
 
@@ -641,15 +647,15 @@ impl LaufStarter<'_> {
             }
             Payload::ApprovalDecided(entschieden) => {
                 let text = match entschieden.decision {
-                    FreigabeEntscheidung::Allow => "erlaubt",
-                    FreigabeEntscheidung::Deny => "abgelehnt",
+                    FreigabeEntscheidung::Allow => "allowed",
+                    FreigabeEntscheidung::Deny => "denied",
                 };
                 self.anzeige.hinweis(&format!(
                     "Approval {text} ({})",
                     match entschieden.decided_by.as_str() {
                         "timeout" => "timed out",
                         "policy" => "no approver",
-                        "terminal" => "im Chat",
+                        "terminal" => "in chat",
                         "cli" => "kalnor approve",
                         "web" => "web UI",
                         anderer => anderer,
@@ -741,7 +747,7 @@ impl LaufStarter<'_> {
             Wert::Unbekannt => "–".to_owned(),
         };
         self.anzeige.fusszeile(&format!(
-            "neu {} | Cache {} | {tps} Tokens/s | {}",
+            "new {} | cache {} | {tps} Tokens/s | {}",
             summe_de(summe.tokens.neu()),
             summe_de(summe.tokens.cache_read),
             dauer_text(dauer)

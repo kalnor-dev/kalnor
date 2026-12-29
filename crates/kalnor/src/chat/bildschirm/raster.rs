@@ -1,5 +1,5 @@
-//! Zellengenaues Raster für Verlauf, Warteliste und die drei Zeilen des Editors.
-//! Positionsbefehle und Farben entstehen erst nach der Textbereinigung.
+//! Zellengenaues Raster für Verlauf, dynamische Warteliste, Auswahl-Overlay und
+//! die drei Zeilen des vereinheitlichten Composers.
 
 use std::fmt::Write as _;
 
@@ -43,16 +43,19 @@ impl Raster {
         }
     }
 
-    fn trennspalte(self) -> Option<usize> {
+    fn trennspalte(self, hat_warteliste: bool) -> Option<usize> {
+        if !hat_warteliste {
+            return None;
+        }
         (self.breite >= 110).then(|| self.breite - (self.breite / 3).min(46))
     }
 
     fn verlaufanfang(self) -> usize {
-        if self.hoehe >= 20 { 5 } else { 3 }
+        if self.hoehe >= 20 { 4 } else { 3 }
     }
 
-    pub(super) fn verlaufbreite(self) -> usize {
-        self.trennspalte()
+    pub(super) fn verlaufbreite(self, hat_warteliste: bool) -> usize {
+        self.trennspalte(hat_warteliste)
             .unwrap_or(self.breite)
             .saturating_sub(4)
             .max(1)
@@ -66,8 +69,8 @@ impl Raster {
         self.hoehe.saturating_sub(2).max(1)
     }
 
-    fn bandhoehe(self, wartend: usize) -> usize {
-        if self.trennspalte().is_some() {
+    fn bandhoehe(self, wartend: usize, hat_warteliste: bool) -> usize {
+        if !hat_warteliste || self.trennspalte(hat_warteliste).is_some() {
             0
         } else if self.hoehe < 20 {
             1
@@ -76,22 +79,25 @@ impl Raster {
         }
     }
 
-    pub(super) fn verlaufhoehe(self, wartend: usize) -> usize {
+    pub(super) fn verlaufhoehe(self, wartend: usize, hat_warteliste: bool) -> usize {
         self.editoranfang()
-            .saturating_sub(1 + self.bandhoehe(wartend) + self.verlaufanfang())
+            .saturating_sub(1 + self.bandhoehe(wartend, hat_warteliste) + self.verlaufanfang())
     }
 }
 
 impl Ansicht {
-    /// Baut einen Frame ohne Editorinhalt. Der Editor besitzt seine Cursorzeilen exklusiv.
+    pub(super) fn hat_warteliste(&self) -> bool {
+        !self.titel.is_empty() || self.serie_laeuft
+    }
+
+    /// Baut einen kompletten Frame inklusive Composer-Zeilen und optionalem Overlay.
     pub(super) fn frame(&self) -> Vec<String> {
         let raster = self.raster;
         let mut zeilen = vec![String::new(); raster.hoehe];
         let gesamt = raster.breite;
+        let hat_wl = self.hat_warteliste();
         if raster.hoehe < 9 || gesamt < 20 {
-            // Auch nach einer Verkleinerung unter die Startgröße darf die Eingabe
-            // zurück in das reguläre Raster wachsen. Nutze die Zeile darüber.
-            if raster.editoranfang() > 1 {
+            if raster.editoranfang() > 1 && hat_wl {
                 let kurz = self.liste(gesamt, 1, false);
                 if let Some(kopf) = kurz.into_iter().next() {
                     zeilen[raster.editoranfang() - 2] = kopf;
@@ -102,21 +108,19 @@ impl Ansicht {
             }
             return zeilen;
         }
-        // Keep the CLI mark legible in a terminal font: the custom logo uses a
-        // geometric A, so the text fallback carries that same unmistakable mark.
-        let marke = "A  KALNOR";
+        let marke = "K  KALNOR";
         let kopf = 0;
         zeilen[kopf] = format!("  {}", self.text(Stil::Akzent, marke));
         let rest = gesamt.saturating_sub(UnicodeWidthStr::width(marke) + 7);
         let projekt = vorschau(&self.projekt, rest);
         if !projekt.is_empty() {
-            let rechts = gesamt - 1 - UnicodeWidthStr::width(projekt.as_str());
+            let rechts = gesamt.saturating_sub(1 + UnicodeWidthStr::width(projekt.as_str()));
             let _ = write!(zeilen[kopf], "\x1b[{rechts}G{projekt}");
         }
 
         let anfang = raster.verlaufanfang() - 1;
-        let hoehe = raster.verlaufhoehe(self.titel.len());
-        let trennung = raster.trennspalte();
+        let hoehe = raster.verlaufhoehe(self.titel.len(), hat_wl);
+        let trennung = raster.trennspalte(hat_wl);
         zeilen[anfang - 1] = self.linie(trennung, '┬');
         for (zeile, (stil, text)) in zeilen[anfang..anfang + hoehe]
             .iter_mut()
@@ -124,10 +128,8 @@ impl Ansicht {
         {
             *zeile = format!("  {}", self.text(stil, text));
         }
-        // Der Scrollbereich hat nur vertikale Grenzen. Deshalb stehen auch die
-        // Verlaufzeilen an absoluten Positionen und enthalten keine rohen LF.
         if let Some(spalte) = trennung {
-            let sidebar = self.liste(gesamt - spalte - 3, hoehe, true);
+            let sidebar = self.liste(gesamt.saturating_sub(spalte + 3), hoehe, true);
             let rand = self.text(Stil::Leise, "│");
             for (i, zeile) in zeilen[anfang..anfang + hoehe].iter_mut().enumerate() {
                 let _ = write!(zeile, "\x1b[{spalte}G{rand}");
@@ -136,21 +138,22 @@ impl Ansicht {
                     zeile.push_str(text);
                 }
             }
-        } else {
-            let h = raster.bandhoehe(self.titel.len());
+        } else if hat_wl {
+            let h = raster.bandhoehe(self.titel.len(), hat_wl);
             for (zeile, text) in zeilen
                 .iter_mut()
                 .skip(anfang + hoehe)
                 .take(h)
-                .zip(self.liste(gesamt - 4, h, false))
+                .zip(self.liste(gesamt.saturating_sub(4), h, false))
             {
                 *zeile = format!("  {text}");
             }
         }
+        self.overlay_einblenden(&mut zeilen, anfang, hoehe, hat_wl);
         let editor = raster.editoranfang() - 1;
         zeilen[editor - 1] = self.linie(trennung, '┴');
         let laeuft = self.lauf || self.serie_laeuft;
-        if !self.editieren && self.entwurf.is_none() && laeuft {
+        if self.entwurf.is_none() && laeuft {
             let text = if self.serie_laeuft {
                 format!(
                     "Prompt {}/{} · Enter follow-up",
@@ -158,35 +161,61 @@ impl Ansicht {
                     self.begonnen + self.titel.len()
                 )
             } else {
-                "Folgeauftrag eingeben".to_owned()
+                "Type follow-up prompt…".to_owned()
             };
             zeilen[editor + 1] = format!(
                 "  {}",
-                self.text(Stil::Akzent, &vorschau(&text, gesamt - 4))
+                self.text(Stil::Akzent, &vorschau(&text, gesamt.saturating_sub(4)))
             );
         }
         zeilen[raster.hoehe - 2] = format!(
             "  {}",
-            self.text(Stil::Akzent, &vorschau(&self.status, gesamt - 4))
+            self.text(
+                Stil::Akzent,
+                &vorschau(&self.status, gesamt.saturating_sub(4))
+            )
         );
         zeilen[raster.hoehe - 1] = format!(
             "  {}",
-            self.text(Stil::Leise, &vorschau(self.hilfe(), gesamt - 4))
+            self.text(
+                Stil::Leise,
+                &vorschau(self.hilfe(), gesamt.saturating_sub(4))
+            )
         );
         zeilen
     }
 
+    fn overlay_einblenden(&self, zeilen: &mut [String], anfang: usize, hoehe: usize, hat_wl: bool) {
+        let Some(overlay) = &self.overlay else {
+            return;
+        };
+        let verlauf_breite = self.raster.verlaufbreite(hat_wl);
+        let box_zeilen = overlay.render(
+            verlauf_breite.min(self.raster.breite.saturating_sub(4)),
+            hoehe.saturating_sub(2).max(5),
+            self.farbe,
+            self.akzent,
+        );
+        let box_oben = anfang + hoehe.saturating_sub(box_zeilen.len()) / 2;
+        for (i, text) in box_zeilen.into_iter().enumerate() {
+            let idx = box_oben + i;
+            if idx < anfang + hoehe {
+                zeilen[idx] = format!("  {text}");
+            }
+        }
+    }
+
     fn hilfe(&self) -> &str {
-        if let Some(hinweis) = self.entwurf.as_ref().and_then(|e| e.hinweis.as_deref()) {
+        if self.overlay.is_some() {
+            "Up/Down select  ·  type filter  ·  Tab show all  ·  Enter confirm  ·  Esc cancel"
+        } else if let Some(hinweis) = self.entwurf.as_ref().and_then(|e| e.hinweis.as_deref()) {
             hinweis
         } else if self.rueckfrage {
             "Enter confirm  ·  Ctrl+C cancel"
-        } else if (self.lauf || self.serie_laeuft) && !self.editieren {
-            "Enter einreihen  ·  F4 Diktat  ·  Strg+C abbrechen"
-        } else if self.entwurf.is_some() {
-            "F4 Diktat beenden  ·  Esc verwerfen"
+        } else if self.lauf || self.serie_laeuft {
+            "Enter queue follow-up  ·  Ctrl+L redraw  ·  F4 dictate  ·  Ctrl+C stop"
         } else {
-            "Ctrl+V image  ·  Tab complete  ·  F4 dictate  ·  /queue  ·  /help  ·  PgUp/Dn history"
+            "Tab complete  ·  Alt+Enter newline  ·  Ctrl+L redraw  ·  /clear new  ·  /cls clean  ·  /help"
         }
     }
 
@@ -195,8 +224,8 @@ impl Ansicht {
         let linie = match teilung {
             Some(spalte) => format!(
                 "{}{knoten}{}",
-                "─".repeat(spalte - 1),
-                "─".repeat(breite - spalte)
+                "─".repeat(spalte.saturating_sub(1)),
+                "─".repeat(breite.saturating_sub(spalte))
             ),
             None => "─".repeat(breite),
         };
@@ -207,11 +236,9 @@ impl Ansicht {
         if hoehe == 0 {
             return Vec::new();
         }
-        let kopf = format!("Warteliste {}/{MAX_AUFTRAEGE}", self.titel.len());
+        let kopf = format!("Queue {}/{MAX_AUFTRAEGE}", self.titel.len());
         let zusatz = if self.angehalten && !self.titel.is_empty() {
             "Not started"
-        } else if self.titel.is_empty() && !self.serie_laeuft {
-            "/queue"
         } else {
             ""
         };
@@ -233,12 +260,7 @@ impl Ansicht {
         };
         let mut zeilen = vec![self.text(Stil::Akzent, &vorschau(&erste, breite))];
         if rechts && !zusatz.is_empty() {
-            let hinweis = if zusatz == "/queue" {
-                "/queue  queue prompts"
-            } else {
-                zusatz
-            };
-            zeilen.push(self.text(Stil::Leise, &vorschau(hinweis, breite)));
+            zeilen.push(self.text(Stil::Leise, &vorschau(zusatz, breite)));
         }
         if rechts && hoehe > zeilen.len() + self.titel.len() && !self.titel.is_empty() {
             zeilen.push(String::new());

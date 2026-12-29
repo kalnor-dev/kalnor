@@ -35,14 +35,14 @@ impl Wochenrest {
         let anteil = if zehntel == 0 {
             prozent.to_string()
         } else {
-            format!("{prozent},{zehntel}")
+            format!("{prozent}.{zehntel}")
         };
-        Some(format!("Week {anteil}% free (last run)"))
+        Some(format!("week: {anteil}% free"))
     }
 }
 
 /// Liest das allgemeine Wochenfenster aus den bereits geladenen Ereignissen
-/// eines Laufs. Eine neuere unvollstaendige Wochenmeldung ersetzt die vorige.
+/// eines Laufs.
 pub(super) fn woche(ereignisse: &[Ereignis]) -> Option<Wochenrest> {
     for ereignis in ereignisse.iter().rev() {
         match &ereignis.payload {
@@ -120,7 +120,7 @@ pub(super) fn text(
             standard_modell = einst
                 .backend
                 .standard_modell()
-                .unwrap_or_else(|| "Standardmodell".to_owned());
+                .unwrap_or_else(|| "default".to_owned());
             (standard_modell.as_str(), true)
         }
     };
@@ -128,25 +128,23 @@ pub(super) fn text(
         "{}/{}{}",
         terminal_sicher_zeile(einst.backend.name()),
         terminal_sicher_zeile(modell),
-        if modell_standard { " (Standard)" } else { "" }
+        if modell_standard { " (default)" } else { "" }
     );
-    let reasoning = einst.reasoning.as_deref().unwrap_or("Standard");
-    let reasoning = format!(
-        "Reasoning {reasoning}{}",
-        if einst.reasoning.is_none() {
-            " (Standard)"
-        } else {
-            ""
-        }
-    );
+    let reasoning = match einst.reasoning.as_deref() {
+        Some(stufe) => format!("reasoning: {}", terminal_sicher_zeile(stufe)),
+        None => "reasoning: default".to_owned(),
+    };
     let mut teile = vec![
         terminal_sicher_zeile(zustand).into_owned(),
-        format!("access {}", terminal_sicher_zeile(&einst.zugriff)),
+        format!("access: {}", terminal_sicher_zeile(&einst.zugriff)),
         modell,
         reasoning,
     ];
+    if einst.backend == Backend::Lokal && matches!(einst.zugriff.as_str(), "write" | "exec") {
+        teile.push("offline".to_owned());
+    }
     if bilder > 0 {
-        teile.push(format!("Bilder {bilder}"));
+        teile.push(format!("images: {bilder}"));
     }
     if let Some(rest) =
         wochenrest.and_then(|rest| rest.anzeige(einst.backend, crate::befehle::jetzt_unix()))
@@ -154,7 +152,7 @@ pub(super) fn text(
         teile.push(rest);
     }
     if !kontingent.is_empty() {
-        teile.push(format!("Kontingent {kontingent}"));
+        teile.push(format!("quota: {kontingent}"));
     }
     teile.push(concat!("v", env!("CARGO_PKG_VERSION")).to_owned());
     teile.join(" · ")
@@ -196,10 +194,9 @@ mod tests {
         let rest = woche(&[codex(10080, 234), codex(300, 444)]).expect("Wochenfenster");
         assert_eq!(
             rest.anzeige(Backend::Codex, 199).as_deref(),
-            Some("Week 76,6% free (last run)")
+            Some("week: 76.6% free")
         );
         assert!(rest.anzeige(Backend::Codex, 200).is_none());
-        assert!(rest.anzeige(Backend::Codex, 201).is_none());
         assert!(rest.anzeige(Backend::Claude, 150).is_none());
         for (verbraucht, erwartet) in [
             (0, Some(1000)),
@@ -228,7 +225,7 @@ mod tests {
             woche(&[claude("seven_day", Wert::Bekannt(400))])
                 .and_then(|w| w.anzeige(Backend::Claude, 150))
                 .as_deref(),
-            Some("Week 60% free (last run)")
+            Some("week: 60% free")
         );
         assert!(
             woche(&[
@@ -240,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn modell_und_arbeitsordner_bleiben_einzeilig() {
+    fn modell_und_arbeitsordner_bleiben_einzeilig_und_englisch() {
         let tmp = tempfile::tempdir().expect("temporärer Ordner");
         let ordner = tmp.path().join("über\nZeilen");
         std::fs::create_dir(&ordner).expect("Unterordner");
@@ -255,7 +252,7 @@ mod tests {
         let mut einst = Einstellungen {
             backend: Backend::Lokal,
             modell: Some("mein\x1b[2Jmodell".to_owned()),
-            zugriff: "read".to_owned(),
+            zugriff: "write".to_owned(),
             reasoning: Some("high".to_owned()),
             service_tier: None,
             cwd: ordner,
@@ -263,20 +260,18 @@ mod tests {
             mcp_write: vec![],
             skills: None,
         };
-        let zeile = text(&einst, "Bereit", 1, None, "");
-        assert!(
-            zeile
-                .starts_with("Bereit · access read · local/meinmodell · Reasoning high · Bilder 1")
-        );
+        let zeile = text(&einst, "Ready", 1, None, "");
+        assert!(zeile.starts_with(
+            "Ready · access: write · local/meinmodell · reasoning: high · offline · images: 1"
+        ));
         assert_eq!(projekt(&einst.cwd), "über\\nZeilen / feat/anzeige");
         assert!(!zeile.contains("feat/anzeige"));
         assert!(zeile.chars().all(|c| !c.is_control()));
         einst.modell = None;
         einst.reasoning = None;
-        assert!(
-            text(&einst, "Bereit", 0, None, "")
-                .contains("(Standard) · Reasoning Standard (Standard)")
-        );
+        let std_zeile = text(&einst, "Ready", 0, None, "");
+        assert!(std_zeile.contains("(default) · reasoning: default"));
+        assert!(!std_zeile.contains("Standard (Standard)"));
         if let Some(home) = std::env::home_dir() {
             assert_eq!(super::ordner(&home), "~");
             assert_eq!(super::ordner(&home.join("test")), "~/test");

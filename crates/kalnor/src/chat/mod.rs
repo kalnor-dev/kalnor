@@ -15,10 +15,12 @@ pub mod slash;
 mod statuszeile;
 mod warteliste;
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use kalnor_ledger::bericht::{Berichtszeitraum, ModellBericht, bericht_je_backend_modell};
 use kalnor_ledger::preise::PreisTabelle;
@@ -149,7 +151,7 @@ impl FreigabeFrager for LaufEingabe<'_> {
 }
 
 fn ja_nein(wert: bool) -> &'static str {
-    if wert { "ja" } else { "nein" }
+    if wert { "yes" } else { "no" }
 }
 
 fn ja(antwort: &str) -> bool {
@@ -186,6 +188,12 @@ struct Sitzung {
     deltas: bool,
     /// Alle Laeufe endeten `succeeded` (Exitcode ohne Terminal).
     alles_gut: bool,
+    /// Kurzlebiger Status-Cache gegen Platten-I/O vor jedem Prompt (30 s TTL).
+    kontingent_cache: RefCell<Option<(Backend, Instant, String)>>,
+    /// Kurzlebiger Cache für `/model` und `/backend` (15 s TTL).
+    backends_cache: RefCell<Option<(Instant, Vec<Value>)>>,
+    /// Einmalige Statusmeldung nach `/cls`, verschwindet bei der nächsten Eingabe.
+    transient_status: Option<String>,
 }
 
 fn fortsetzung_laden(
@@ -330,6 +338,9 @@ pub fn chat(args: ChatArgs) -> Result<i32, Fehler> {
         stream: stream.to_owned(),
         deltas: stream_deltas(stream, std::io::IsTerminal::is_terminal(&std::io::stdout())),
         alles_gut: true,
+        kontingent_cache: RefCell::new(None),
+        backends_cache: RefCell::new(None),
+        transient_status: None,
     };
 
     if interaktiv {
@@ -527,7 +538,8 @@ impl Sitzung {
         let bisheriges_backend = self.einst.backend;
         if !matches!(
             &analyse,
-            Analyse::Befehl(Slash::Quit | Slash::New | Slash::Runs(_)) | Analyse::Fehler(_)
+            Analyse::Befehl(Slash::Quit | Slash::New | Slash::Cls | Slash::Runs(_))
+                | Analyse::Fehler(_)
         ) {
             match self.unterhaltung_abgleichen(eingabe, &mut liste) {
                 Ok(true) => {}
@@ -584,7 +596,11 @@ impl Sitzung {
         }
         eingabe.warteliste(&Warteliste::default());
         loop {
-            self.status_anzeigen(eingabe, "Bereit");
+            let zustand = self
+                .transient_status
+                .take()
+                .unwrap_or_else(|| "Ready".to_owned());
+            self.status_anzeigen(eingabe, &zustand);
             match eingabe.lesen("kalnor> ") {
                 Lesen::Ende => break,
                 Lesen::Unterbrochen => {
@@ -692,10 +708,10 @@ impl Sitzung {
                 self.anzeige
                     .titel(&format!("Running prompt {nummer}/{gesamt}"));
             } else {
-                self.anzeige.titel("Du");
+                self.anzeige.titel("You");
             }
             if text.trim().is_empty() {
-                self.anzeige.hinweis("Bildanhang");
+                self.anzeige.hinweis("Image attachment");
             } else {
                 self.anzeige.hinweis(text);
             }
@@ -803,6 +819,7 @@ impl Sitzung {
                 if ergebnis.gestartet {
                     self.eingefuegte_bilder.clear();
                     self.wochenrest = ergebnis.wochenrest;
+                    self.kontingent_cache.borrow_mut().take();
                 }
                 if !ergebnis.erfolg {
                     self.alles_gut = false;
@@ -915,16 +932,32 @@ impl Sitzung {
                 }
             }
             Slash::Queue(_) => return self.serie(liste, eingabe),
-            Slash::Help => self.anzeige.zeile(hilfe_text().trim_end()),
+            Slash::Help => {
+                self.anzeige.stapel_starten();
+                self.anzeige.zeile(hilfe_text().trim_end());
+                self.anzeige.stapel_beenden();
+            }
             Slash::Quit => return Weiter::Ende,
             Slash::New => {
+                let warnung = self.offene_warnung_text();
                 eingabe.warteliste(&Warteliste::default());
-                self.offene_warnen();
                 self.kette.clear();
                 self.eingefuegte_bilder.clear();
                 self.wochenrest = None;
                 self.session = None;
-                self.anzeige.hinweis("Neue Unterhaltung.");
+                self.kontingent_cache.borrow_mut().take();
+                self.backends_cache.borrow_mut().take();
+                self.anzeige.alles_leeren();
+                self.anzeige.stapel_starten();
+                self.anzeige.hinweis("New conversation.");
+                if let Some(w) = warnung {
+                    self.anzeige.hinweis(&w);
+                }
+                self.anzeige.stapel_beenden();
+            }
+            Slash::Cls => {
+                self.anzeige.ansicht_leeren();
+                self.transient_status = Some("Screen cleared · conversation preserved".to_owned());
             }
             Slash::Runs(id) => {
                 if let Err(fehler) = self.lauf_waehlen(id, eingabe) {
@@ -976,6 +1009,29 @@ impl Sitzung {
                 self.anzeige.hinweis("No saved runs.");
                 return Ok(());
             }
+            if eingabe.getrennter_bildschirm() {
+                let eintraege = liste
+                    .iter()
+                    .map(|l| bildschirm::OverlayEintrag {
+                        id: l.id.to_string(),
+                        label: l.prompt.clone(),
+                        meta: format!("{} · {} · {}", l.zeit, l.zustand, l.cwd),
+                        gruppe: String::new(),
+                        aktiv: self.kette.last() == Some(&l.id),
+                        bereit: crate::befehle::ist_terminal_zustand(&l.zustand),
+                    })
+                    .collect();
+                match eingabe.auswaehlen("Open saved run", eintraege) {
+                    Some(Some(gewaehlt)) => {
+                        let parsed =
+                            RunId::parse(&gewaehlt).map_err(|_| "Invalid run ID.".to_owned())?;
+                        return self.lauf_oeffnen(&parsed, eingabe);
+                    }
+                    Some(None) => return Ok(()),
+                    None => {}
+                }
+            }
+            self.anzeige.stapel_starten();
             for (i, lauf) in liste.iter().enumerate() {
                 self.anzeige
                     .zeile(&crate::terminal::terminal_sicher_zeile(&format!(
@@ -988,11 +1044,12 @@ impl Sitzung {
                         lauf.prompt
                     )));
             }
+            self.anzeige.stapel_beenden();
             if !eingabe.interaktiv() {
                 self.anzeige.hinweis("Open with /runs <run-id>.");
                 return Ok(());
             }
-            let Some(antwort) = eingabe.fragen("Nummer (Enter bricht ab): ") else {
+            let Some(antwort) = eingabe.fragen("Number (Enter to cancel): ") else {
                 return Ok(());
             };
             if antwort.trim().is_empty() {
@@ -1061,6 +1118,7 @@ impl Sitzung {
             eingabe.effort_stufen(self.einst.effort_stufen());
         }
         self.anzeige.projekt(&self.einst.cwd);
+        self.anzeige.stapel_starten();
         self.anzeige
             .hinweis(&format!("Working directory {}", self.einst.cwd.display()));
         for auftrag in verlauf {
@@ -1071,7 +1129,7 @@ impl Sitzung {
                         let prompt = kalnor_security::filtern(
                             crate::web::verlaufsauftrag(&auftrag.prompt).eingabe,
                         );
-                        self.anzeige.zeile(&format!("Du: {prompt}"));
+                        self.anzeige.zeile(&format!("You: {prompt}"));
                     }
                     Payload::AssistantText(text) => {
                         self.anzeige
@@ -1087,6 +1145,7 @@ impl Sitzung {
             self.kette.len(),
             self.kette.last().unwrap_or(id),
         ));
+        self.anzeige.stapel_beenden();
         Ok(())
     }
 
@@ -1192,11 +1251,12 @@ impl Sitzung {
             self.anzeige.zeile("No MCP servers in the registry.");
             return;
         }
+        self.anzeige.stapel_starten();
         for s in server {
             let marke = if self.einst.mcp_write.contains(&s.name) {
-                "[schreiben]"
+                "[write]"
             } else if self.einst.mcp.contains(&s.name) {
-                "[lesen]"
+                "[read]"
             } else {
                 "[ ]"
             };
@@ -1212,10 +1272,11 @@ impl Sitzung {
                 )
             };
             self.anzeige
-                .zeile(&format!("{marke:<12} {:<18} {einstufung}", s.name));
+                .zeile(&format!("{marke:<10} {:<18} {einstufung}", s.name));
         }
         self.anzeige
             .zeile("Select for upcoming prompts: /mcp NAMES, /mcp write NAMES, /mcp none.");
+        self.anzeige.stapel_beenden();
     }
 
     /// `/skills`: Liste und Auswahl; `/skills all|none|NAMEN` setzt sie.
@@ -1248,10 +1309,11 @@ impl Sitzung {
             }
         }
         let aktiv = match self.einst.skills.as_deref() {
-            None if self.einst.backend.ist_provider() => "all (Standard)".to_owned(),
+            None if self.einst.backend.ist_provider() => "all (default)".to_owned(),
             None => "none (default for claude and codex)".to_owned(),
             Some(wert) => wert.to_owned(),
         };
+        self.anzeige.stapel_starten();
         self.anzeige.zeile(&format!("Skills: {aktiv}"));
         for s in &alle {
             let gewaehlt =
@@ -1269,6 +1331,7 @@ impl Sitzung {
                 s.beschreibung.chars().take(70).collect::<String>()
             ));
         }
+        self.anzeige.stapel_beenden();
     }
 
     fn letzter_lauf(&self) -> Option<RunId> {
@@ -1280,16 +1343,21 @@ impl Sitzung {
         lauf
     }
 
+    fn offene_warnung_text(&self) -> Option<String> {
+        let run = self.kette.last()?;
+        let offen = befehle::offene_aenderungen_anzahl(&self.daten, run);
+        (offen > 0).then(|| {
+            format!(
+                "Warning: {offen} open change(s) in the previous workcopy; \
+                 a new context will not see them. Run /apply or /discard first \
+                 (run {run})."
+            )
+        })
+    }
+
     fn offene_warnen(&self) {
-        if let Some(run) = self.kette.last() {
-            let offen = befehle::offene_aenderungen_anzahl(&self.daten, run);
-            if offen > 0 {
-                self.anzeige.hinweis(&format!(
-                    "Warning: {offen} open change(s) in the previous workcopy; \
-                     a new context will not see them. Run /apply or /discard first \
-                     (run {run})."
-                ));
-            }
+        if let Some(text) = self.offene_warnung_text() {
+            self.anzeige.hinweis(&text);
         }
     }
 
@@ -1297,6 +1365,7 @@ impl Sitzung {
 
     fn status(&self) {
         let einst = &self.einst;
+        self.anzeige.stapel_starten();
         self.anzeige
             .zeile(&format!("Backend:      {}", einst.backend.name()));
         self.anzeige.zeile(&format!(
@@ -1308,7 +1377,7 @@ impl Sitzung {
         if !einst.effort_stufen().is_empty() {
             self.anzeige.zeile(&format!(
                 "Reasoning:    {}",
-                einst.reasoning.as_deref().unwrap_or("Standard")
+                einst.reasoning.as_deref().unwrap_or("default")
             ));
         }
         if !einst.mcp.is_empty() {
@@ -1328,17 +1397,43 @@ impl Sitzung {
         self.anzeige
             .zeile(&format!("Directory:    {}", einst.cwd.display()));
         self.anzeige.zeile(&format!(
-            "Unterhaltung: {}",
+            "Conversation: {}",
             match self.kette.last() {
                 Some(run) => format!("{} prompts, last {run}", self.kette.len()),
                 None => "none yet".to_owned(),
             }
         ));
         self.anzeige
-            .zeile(&format!("Kontingent:   {}", self.kontingent_text()));
+            .zeile(&format!("Quota:        {}", self.kontingent_text_live()));
+        self.anzeige.stapel_beenden();
     }
 
+    /// Liefert für die Statusleiste nur gecachte Kontingente — niemals blockierendes Netz-I/O vor dem Prompt.
     fn kontingent_text(&self) -> String {
+        if let Some((backend, ts, text)) = self.kontingent_cache.borrow().as_ref()
+            && *backend == self.einst.backend
+            && ts.elapsed() < Duration::from_secs(30)
+        {
+            return text.clone();
+        }
+        String::new()
+    }
+
+    /// Lädt Kontingente live bei explizitem `/status` und aktualisiert den Cache.
+    fn kontingent_text_live(&self) -> String {
+        if let Some((backend, ts, text)) = self.kontingent_cache.borrow().as_ref()
+            && *backend == self.einst.backend
+            && ts.elapsed() < Duration::from_secs(30)
+        {
+            return text.clone();
+        }
+        let text = self.kontingent_laden();
+        *self.kontingent_cache.borrow_mut() =
+            Some((self.einst.backend, Instant::now(), text.clone()));
+        text
+    }
+
+    fn kontingent_laden(&self) -> String {
         let snapshot =
             match crate::kontingente::Kontingente::neu(self.daten.wurzel.clone()).laden(false) {
                 Ok(snapshot) => snapshot,
@@ -1354,10 +1449,10 @@ impl Sitzung {
         };
         let status = match eintrag.status.as_str() {
             "ok" => "available",
-            "low" => "knapp",
-            "empty" => "leer",
+            "low" => "low",
+            "empty" => "empty",
             "exhausted" => "exhausted",
-            _ => "unbekannt",
+            _ => "unknown",
         };
         let werte = befehle::kontingent_werte_text(&eintrag.values, befehle::jetzt_unix());
         match &eintrag.error {
@@ -1399,7 +1494,7 @@ impl Sitzung {
         let zeile = |titel: &str, zeilen: &[ModellBericht]| {
             let summe = summiere(zeilen);
             format!(
-                "{titel}: neu {} | Cache {} | Kosten {} (berechnet)",
+                "{titel}: new {} | cache {} | cost {} (computed)",
                 summe_de(summe.tokens.neu()),
                 summe_de(summe.tokens.cache_read),
                 usd_de(summe.kosten.computed)
@@ -1428,13 +1523,21 @@ impl Sitzung {
     // ----- Backend, Modell, Zugriff, Reasoning -------------------------------
 
     fn backends_laden(&self) -> Option<Vec<Value>> {
+        if let Some((ts, liste)) = self.backends_cache.borrow().as_ref()
+            && ts.elapsed() < Duration::from_secs(15)
+        {
+            return Some(liste.clone());
+        }
         let Some(preise) = &self.preise else {
             self.anzeige
                 .fehler("Price table unavailable; model list unavailable.");
             return None;
         };
         match crate::web::backend_liste_sync(preise, None) {
-            Ok(liste) => Some(liste),
+            Ok(liste) => {
+                *self.backends_cache.borrow_mut() = Some((Instant::now(), liste.clone()));
+                Some(liste)
+            }
             Err(fehler) => {
                 self.anzeige
                     .fehler(&format!("Model list unavailable: {fehler}"));
@@ -1453,6 +1556,9 @@ impl Sitzung {
                 "New context: previous history is not carried over; \
                  the conversation stays linked via parent_run_id.",
             );
+        }
+        if anders {
+            self.kontingent_cache.borrow_mut().take();
         }
         self.einst.backend = backend;
         self.einst.modell = modell;
@@ -1487,8 +1593,59 @@ impl Sitzung {
         self.anzeige.hinweis(&format!(
             "Backend {} | Model {}",
             self.einst.backend.name(),
-            self.einst.modell.as_deref().unwrap_or("Standardmodell")
+            self.einst.modell.as_deref().unwrap_or("default")
         ));
+    }
+
+    fn modell_eintraege(&self, liste: &[Value]) -> Vec<bildschirm::OverlayEintrag> {
+        let mut eintraege = Vec::new();
+        for eintrag in liste {
+            let name = eintrag["backend"].as_str().unwrap_or("?");
+            let Ok(backend) = Backend::parsen(Some(name)) else {
+                continue;
+            };
+            let anbieter = eintrag["provider"].as_str().unwrap_or("");
+            let startbar = eintrag["startable"].as_bool().unwrap_or(false);
+            let grund = eintrag["reason"].as_str().unwrap_or("");
+            let standard = eintrag["default_model"].as_str();
+            for modell in eintrag["models"].as_array().into_iter().flatten() {
+                let Some(id) = modell["id"].as_str() else {
+                    continue;
+                };
+                let gruppe = match modell["server"].as_str() {
+                    Some(server) => format!("{name} / {server}"),
+                    None if startbar => format!("{name} ({anbieter})"),
+                    None => format!("{name} ({anbieter}) — not ready: {grund}"),
+                };
+                let aktiv = backend == self.einst.backend
+                    && match &self.einst.modell {
+                        Some(gewaehlt) => gewaehlt == id,
+                        None => Some(id) == standard,
+                    };
+                let mut meta = Vec::new();
+                if modell["loaded"].as_bool() == Some(true) {
+                    meta.push("loaded".to_owned());
+                }
+                if let Some(kontext) = modell["context"].as_u64() {
+                    meta.push(format!("ctx {kontext}"));
+                }
+                if Some(id) == standard {
+                    meta.push("default".to_owned());
+                }
+                if !startbar && !grund.is_empty() {
+                    meta.push(grund.to_owned());
+                }
+                eintraege.push(bildschirm::OverlayEintrag {
+                    id: format!("{name}\t{id}"),
+                    label: id.to_owned(),
+                    meta: meta.join(" · "),
+                    gruppe,
+                    aktiv,
+                    bereit: startbar,
+                });
+            }
+        }
+        eintraege
     }
 
     fn modell_befehl(&mut self, wert: Option<String>, eingabe: &mut dyn Eingabe) {
@@ -1511,13 +1668,28 @@ impl Sitzung {
             self.wechseln(backend, Some(id));
             return;
         }
+        if eingabe.getrennter_bildschirm() {
+            let eintraege = self.modell_eintraege(&liste);
+            match eingabe.auswaehlen("Select model", eintraege) {
+                Some(Some(token)) => {
+                    if let Some((bname, mid)) = token.split_once('\t')
+                        && let Ok(backend) = Backend::parsen(Some(bname))
+                    {
+                        self.wechseln(backend, Some(mid.to_owned()));
+                    }
+                    return;
+                }
+                Some(None) => return,
+                None => {}
+            }
+        }
         let auswahl = self.modelle_zeigen(&liste);
         if !self.interaktiv {
             self.anzeige
                 .hinweis("Selection requires a terminal; otherwise use /model <id>.");
             return;
         }
-        let Some(antwort) = eingabe.fragen("Nummer (Enter bricht ab): ") else {
+        let Some(antwort) = eingabe.fragen("Number (Enter to cancel): ") else {
             return;
         };
         match antwort.trim().parse::<usize>() {
@@ -1533,6 +1705,7 @@ impl Sitzung {
     /// Druckt die Modelle aller Backends; liefert die nummerierbaren Eintraege.
     fn modelle_zeigen(&self, liste: &[Value]) -> Vec<(Backend, String)> {
         let mut auswahl: Vec<(Backend, String)> = Vec::new();
+        self.anzeige.stapel_starten();
         for eintrag in liste {
             let name = eintrag["backend"].as_str().unwrap_or("?");
             let Ok(backend) = Backend::parsen(Some(name)) else {
@@ -1572,10 +1745,10 @@ impl Sitzung {
                     zusatz.push_str(" [loaded]");
                 }
                 if let Some(kontext) = modell["context"].as_u64() {
-                    zusatz.push_str(&format!(" Kontext {kontext}"));
+                    zusatz.push_str(&format!(" ctx {kontext}"));
                 }
                 if Some(id) == standard {
-                    zusatz.push_str(" [Standard]");
+                    zusatz.push_str(" [default]");
                 }
                 if startbar {
                     auswahl.push((backend, id.to_owned()));
@@ -1589,6 +1762,7 @@ impl Sitzung {
                 }
             }
         }
+        self.anzeige.stapel_beenden();
         auswahl
     }
 
@@ -1598,8 +1772,40 @@ impl Sitzung {
         };
         let gewaehlt = match wert {
             Some(name) => Backend::parsen(Some(&name)).ok(),
+            None if eingabe.getrennter_bildschirm() => {
+                let eintraege = liste
+                    .iter()
+                    .map(|e| {
+                        let name = e["backend"].as_str().unwrap_or("?");
+                        let startbar = e["startable"].as_bool().unwrap_or(false);
+                        let meta = if startbar {
+                            e["provider"].as_str().unwrap_or("").to_owned()
+                        } else {
+                            format!(
+                                "{} — not ready: {}",
+                                e["provider"].as_str().unwrap_or(""),
+                                e["reason"].as_str().unwrap_or("unknown")
+                            )
+                        };
+                        bildschirm::OverlayEintrag {
+                            id: name.to_owned(),
+                            label: name.to_owned(),
+                            meta,
+                            gruppe: String::new(),
+                            aktiv: name == self.einst.backend.name(),
+                            bereit: startbar,
+                        }
+                    })
+                    .collect();
+                match eingabe.auswaehlen("Select backend", eintraege) {
+                    Some(Some(name)) => Backend::parsen(Some(&name)).ok(),
+                    Some(None) => return,
+                    None => None,
+                }
+            }
             None => {
                 let mut nummer = 0;
+                self.anzeige.stapel_starten();
                 for eintrag in &liste {
                     let startbar = eintrag["startable"].as_bool().unwrap_or(false);
                     let name = eintrag["backend"].as_str().unwrap_or("?");
@@ -1616,12 +1822,13 @@ impl Sitzung {
                         }
                     ));
                 }
+                self.anzeige.stapel_beenden();
                 if !self.interaktiv {
                     self.anzeige
                         .hinweis("Selection requires a terminal; otherwise use /backend <name>.");
                     return;
                 }
-                let Some(antwort) = eingabe.fragen("Nummer (Enter bricht ab): ") else {
+                let Some(antwort) = eingabe.fragen("Number (Enter to cancel): ") else {
                     return;
                 };
                 match antwort.trim().parse::<usize>() {
@@ -1650,7 +1857,7 @@ impl Sitzung {
             self.anzeige.fehler(&format!(
                 "{} is not ready: {}",
                 backend.name(),
-                eintrag["reason"].as_str().unwrap_or("unbekannt")
+                eintrag["reason"].as_str().unwrap_or("unknown")
             ));
             return;
         }
@@ -1705,7 +1912,7 @@ impl Sitzung {
             } else {
                 self.anzeige.zeile(&format!(
                     "Reasoning: {} (available: {}, off)",
-                    self.einst.reasoning.as_deref().unwrap_or("Standard"),
+                    self.einst.reasoning.as_deref().unwrap_or("default"),
                     stufen.join(", ")
                 ));
             }
@@ -1713,7 +1920,7 @@ impl Sitzung {
         };
         if stufe == "off" {
             self.einst.reasoning = None;
-            self.anzeige.hinweis("Reasoning: Standard");
+            self.anzeige.hinweis("Reasoning: default");
             return;
         }
         match self.einst.effort_pruefen(&stufe) {
@@ -1751,7 +1958,7 @@ impl Sitzung {
             return false;
         }
         eingabe
-            .freigabe(&format!("{frage} [j/N] "))
+            .freigabe(&format!("{frage} [y/N] "))
             .is_some_and(|antwort| ja(&antwort))
     }
 

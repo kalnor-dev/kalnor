@@ -1,5 +1,6 @@
 //! Sitzungstext und seine sichtbaren Zeilen. Beim Streamen wird nur das Ende
-//! der aktuellen Zeile neu umbrochen, bei einer Breitenänderung der Verlauf.
+//! der aktuellen Zeile neu umbrochen, bei einer Breitenänderung der Verlauf ab
+//! der sichtbaren Startmarke (`/cls` blendet frühere Zeilen dauerhaft aus).
 
 use std::ops::Range;
 
@@ -22,6 +23,7 @@ struct Abschnitt {
 pub(super) struct Verlauf {
     zeilen: Vec<Zeile>,
     abschnitte: Vec<Abschnitt>,
+    sichtbar_ab_zeile: usize,
     breite: usize,
     abstand: usize,
 }
@@ -31,7 +33,8 @@ impl Verlauf {
         Self {
             zeilen: vec![Zeile::default()],
             abschnitte: Vec::new(),
-            breite,
+            sichtbar_ab_zeile: 0,
+            breite: breite.max(1),
             abstand: 0,
         }
     }
@@ -65,21 +68,44 @@ impl Verlauf {
                 }
             }
         }
-        self.umbrechen_ab(zuletzt, start);
+        let ab = zuletzt.max(self.sichtbar_ab_zeile);
+        let von = if ab == zuletzt { start } else { 0 };
+        self.umbrechen_ab(ab, von);
         if self.abstand > 0 {
             self.abstand += self.abschnitte.len().saturating_sub(alte_anzahl);
         }
     }
 
+    /// Blendet alle bisherigen Zeilen aus der Bildschirmansicht aus, behält sie
+    /// aber in `gesamt()` für den Sitzungs-Scrollback beim Beenden.
+    pub(super) fn ansicht_leeren(&mut self) {
+        if self.zeilen.last().is_some_and(|z| !z.text.is_empty()) {
+            self.zeilen.push(Zeile::default());
+        }
+        self.sichtbar_ab_zeile = self.zeilen.len().saturating_sub(1);
+        self.abschnitte.clear();
+        self.abstand = 0;
+    }
+
+    /// Löscht den gesamten Verlauf inklusive `gesamt()`.
+    pub(super) fn alles_leeren(&mut self) {
+        self.zeilen = vec![Zeile::default()];
+        self.sichtbar_ab_zeile = 0;
+        self.abschnitte.clear();
+        self.abstand = 0;
+    }
+
     pub(super) fn breite(&mut self, breite: usize) {
+        let breite = breite.max(1);
         if self.breite != breite {
             self.breite = breite;
             self.abschnitte.clear();
-            self.umbrechen_ab(0, 0);
+            self.umbrechen_ab(self.sichtbar_ab_zeile, 0);
         }
     }
 
     fn umbrechen_ab(&mut self, ab: usize, start: usize) {
+        let ab = ab.max(self.sichtbar_ab_zeile);
         for (i, zeile) in self.zeilen.iter().enumerate().skip(ab) {
             let von = if i == ab { start } else { 0 };
             let teil = &zeile.text[von..];
@@ -153,5 +179,28 @@ mod tests {
         verlauf.breite(4);
         verlauf.blaettern(1, 2);
         assert_eq!(verlauf.sichtbar(2).next().unwrap().1, "界👩‍💻");
+    }
+
+    #[test]
+    fn ansicht_leeren_versteckt_vorheriges_ueber_reflow_und_alles_leeren_loescht() {
+        let mut verlauf = Verlauf::neu(20);
+        verlauf.anhaengen("Before clear\n", Stil::Text);
+        verlauf.ansicht_leeren();
+        verlauf.anhaengen("After clear", Stil::Text);
+        let sichtbar = |v: &Verlauf| {
+            v.sichtbar(10)
+                .map(|(_, t)| t.to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(sichtbar(&verlauf), ["After clear"]);
+        verlauf.breite(10);
+        assert_eq!(sichtbar(&verlauf), ["After clea", "r"]);
+        let gesamt: Vec<_> = verlauf.gesamt().collect();
+        assert!(gesamt.contains(&"Before clear"));
+        assert!(gesamt.contains(&"After clear"));
+
+        verlauf.alles_leeren();
+        assert_eq!(verlauf.gesamt().collect::<Vec<_>>(), [""]);
+        assert!(verlauf.sichtbar(10).all(|(_, t)| t.is_empty()));
     }
 }

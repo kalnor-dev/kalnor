@@ -1,6 +1,6 @@
-//! Ausgabe von `kalnor chat`: Antworttext nach stdout, alles andere
-//! (Werkzeugzeilen, Hinweise, Fusszeile) nach stderr, damit stdout bei
-//! Skripten nur die Antwort enthaelt.
+//! Ausgabe von `kalnor chat`: im TUI-Modus schreibt alles über einen einzigen
+//! Ausgabekanal (`stderr`) in den atomaren Bildschirm-Renderer; ohne TUI bleiben
+//! Antworttext auf `stdout` und Hinweise auf `stderr` getrennt (Skriptkompatibilität).
 
 use std::cell::{Cell, RefCell};
 use std::io::{IsTerminal as _, Write};
@@ -22,10 +22,9 @@ pub struct Anzeige {
     farbe: bool,
     gemeinsames_terminal: bool,
     bildschirm: Option<Bildschirm>,
-    /// Auf stdout steht eine angefangene Zeile (Textdeltas ohne Zeilenende).
+    /// Auf stdout bzw. im Verlauf steht eine angefangene Zeile (Textdeltas ohne Zeilenende).
     offen: Cell<bool>,
-    /// Angefangene Escape-Sequenz am Ende des letzten Deltas, erst mit dem naechsten
-    /// Delta bereinigt (eine zerlegte Sequenz darf nie als Text erscheinen).
+    /// Angefangene Escape-Sequenz am Ende des letzten Deltas.
     ruhe: RefCell<String>,
 }
 
@@ -48,6 +47,42 @@ impl Anzeige {
     /// Bindet den Bildschirm des Editors auch an den Ausgabekanal des Chats.
     pub(super) fn bildschirm_setzen(&mut self, bildschirm: Option<Bildschirm>) {
         self.bildschirm = bildschirm;
+    }
+
+    /// Bündelt mehrere Ausgaben zu einem einzigen synchronisierten Frame.
+    pub(super) fn stapel_starten(&self) {
+        if let Some(bild) = &self.bildschirm {
+            bild.stapel_starten();
+        }
+    }
+
+    /// Beendet einen Ausgabe-Stapel und rendert genau einmal, falls nötig.
+    pub(super) fn stapel_beenden(&self) {
+        if let Some(bild) = &self.bildschirm {
+            let _ = bild.stapel_beenden(&mut std::io::stderr().lock());
+        }
+    }
+
+    /// Leert nur die sichtbare Bildschirmansicht (`/cls`); Gespräch bleibt erhalten.
+    pub(super) fn ansicht_leeren(&self) {
+        if let Some(bild) = &self.bildschirm {
+            let _ = bild.ansicht_leeren(&mut std::io::stderr().lock());
+        }
+    }
+
+    /// Leert Verlauf und Bildschirmansicht vollständig (`/clear` / `/new`).
+    pub(super) fn alles_leeren(&self) {
+        if let Some(bild) = &self.bildschirm {
+            let _ = bild.alles_leeren(&mut std::io::stderr().lock());
+        }
+    }
+
+    /// Erzwingt ein vollständiges atomares Neuzeichnen (`Ctrl+L`).
+    #[allow(dead_code)]
+    pub(super) fn neu_zeichnen(&self) {
+        if let Some(bild) = &self.bildschirm {
+            let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
+        }
     }
 
     /// Aktualisiert Projekt und Git-Branch im Kopf nach einem Auftrag.
@@ -73,8 +108,6 @@ impl Anzeige {
         }
     }
 
-    /// Schreibt bereits bereinigte Daten entweder in den Verlauf oder in den
-    /// urspruenglichen Kanal. Die einzigen erlaubten ANSI-Sequenzen kommen vom Renderer.
     fn schreiben(&self, aus: &mut impl Write, stil: Stil, text: &str) {
         if let Some(bild) = &self.bildschirm {
             let _ = bild.verlauf(aus, text, stil);
@@ -86,24 +119,25 @@ impl Anzeige {
     fn antwort_beginn(&self, aus: &mut impl Write, erste: bool) {
         if erste && !self.offen.get() {
             if self.bildschirm.is_some() {
-                self.schreiben(aus, Stil::Akzent, "KALNOR\n");
+                self.schreiben(aus, Stil::Akzent, "Kalnor\n");
             } else if self.farbe {
                 let _ = writeln!(aus);
             }
         }
     }
 
-    /// Ein Textdelta der laufenden Antwort: ohne Zeilenumbruch nach stdout, sofort
-    /// ausgegeben. Vor dem ersten Text eines Laufs (`erste`) eine Leerzeile auf dem Terminal.
+    /// Ein Textdelta der laufenden Antwort.
     pub fn antwort_delta(&self, text: &str, erste: bool) {
-        self.antwort_delta_in(&mut std::io::stdout().lock(), text, erste);
+        if self.bildschirm.is_some() {
+            self.antwort_delta_in(&mut std::io::stderr().lock(), text, erste);
+        } else {
+            self.antwort_delta_in(&mut std::io::stdout().lock(), text, erste);
+        }
     }
 
     fn antwort_delta_in(&self, aus: &mut impl Write, text: &str, erste: bool) {
         let mut puffer = self.ruhe.take();
         puffer.push_str(text);
-        // Eine moeglicherweise unvollstaendige Sequenz (ab dem letzten ESC) wartet auf das
-        // naechste Delta.
         if let Some(pos) = puffer.rfind('\u{1b}')
             && puffer.len() - pos < SEQUENZ_HALT
             && !puffer[pos..].contains('\n')
@@ -120,10 +154,13 @@ impl Anzeige {
         self.offen.set(!sicher.ends_with('\n'));
     }
 
-    /// Schliesst eine angefangene Zeile der Textdeltas (und gibt zurueckgehaltene Reste
-    /// bereinigt aus), bevor etwas anderes ausgegeben wird.
+    /// Schliesst eine angefangene Zeile der Textdeltas.
     pub fn absatz_schliessen(&self) {
-        self.absatz_schliessen_in(&mut std::io::stdout().lock());
+        if self.bildschirm.is_some() {
+            self.absatz_schliessen_in(&mut std::io::stderr().lock());
+        } else {
+            self.absatz_schliessen_in(&mut std::io::stdout().lock());
+        }
     }
 
     fn absatz_schliessen_in(&self, aus: &mut impl Write) {
@@ -140,7 +177,9 @@ impl Anzeige {
     }
 
     fn stderr(&self, stil: Stil, text: &str) {
-        if self.gemeinsames_terminal && (self.offen.get() || !self.ruhe.borrow().is_empty()) {
+        if (self.gemeinsames_terminal || self.bildschirm.is_some())
+            && (self.offen.get() || !self.ruhe.borrow().is_empty())
+        {
             self.absatz_schliessen();
         }
         self.stderr_in(&mut std::io::stderr().lock(), stil, text);
@@ -163,14 +202,17 @@ impl Anzeige {
         }
     }
 
-    /// Text der Antwort; vor der ersten Antwort eines Laufs eine Leerzeile.
+    /// Text der Antwort; vor der ersten Antwort eines Laufs eine Leerzeile/Kopfzeile.
     pub fn antwort(&self, text: &str, erste: bool) {
-        self.antwort_in(&mut std::io::stdout().lock(), text, erste);
+        if self.bildschirm.is_some() {
+            self.antwort_in(&mut std::io::stderr().lock(), text, erste);
+        } else {
+            self.antwort_in(&mut std::io::stdout().lock(), text, erste);
+        }
     }
 
     fn antwort_in(&self, aus: &mut impl Write, text: &str, erste: bool) {
         self.absatz_schliessen_in(aus);
-        // Modelltext ist nicht vertrauenswuerdig: keine Steuersequenzen ins Terminal.
         let text = terminal_sicher(text);
         self.antwort_beginn(aus, erste);
         if text.ends_with('\n') {
@@ -217,21 +259,22 @@ impl Anzeige {
         self.stderr(Stil::Fehler, text);
     }
 
-    /// Ausgabe eines Befehls (Listen, Status) nach stdout.
+    /// Ausgabe eines Befehls (Listen, Status) nach stdout bzw. in den TUI-Verlauf.
     pub fn zeile(&self, text: &str) {
-        let mut aus = std::io::stdout().lock();
-        self.schreiben(
-            &mut aus,
-            Stil::Text,
-            &format!("{}\n", terminal_sicher(text)),
-        );
-        let _ = aus.flush();
+        let sicher = format!("{}\n", terminal_sicher(text));
+        if self.bildschirm.is_some() {
+            let mut aus = std::io::stderr().lock();
+            self.schreiben(&mut aus, Stil::Text, &sicher);
+            let _ = aus.flush();
+        } else {
+            let mut aus = std::io::stdout().lock();
+            self.schreiben(&mut aus, Stil::Text, &sicher);
+            let _ = aus.flush();
+        }
     }
 
     /// Leitet die Ausgabe der Arbeitskopiebefehle in dieselbe Ansicht wie die
-    /// Freigabe. Die Argumente kommen aus dem Slash-Dispatcher, die Lauf-ID
-    /// bleibt ein separates Argument. Die eigene Prozessgruppe schuetzt eine
-    /// laufende Dateitransaktion vor dem Strg+C-Signal des Chat-Terminals.
+    /// Freigabe.
     ///
     /// # Errors
     /// Gibt Fehler beim Aufloesen oder Starten des ausfuehrbaren Programms
@@ -246,18 +289,21 @@ impl Anzeige {
             .arg(run.as_str())
             .process_group(0)
             .output()?;
+        self.stapel_starten();
         if !ausgabe.stdout.is_empty() {
             let text = String::from_utf8_lossy(&ausgabe.stdout);
-            self.schreiben(
-                &mut std::io::stdout().lock(),
-                Stil::Text,
-                &terminal_sicher(&text),
-            );
+            let sicher = terminal_sicher(&text);
+            if self.bildschirm.is_some() {
+                self.schreiben(&mut std::io::stderr().lock(), Stil::Text, &sicher);
+            } else {
+                self.schreiben(&mut std::io::stdout().lock(), Stil::Text, &sicher);
+            }
         }
         if !ausgabe.stderr.is_empty() {
             let text = String::from_utf8_lossy(&ausgabe.stderr);
             self.fehler(text.trim_end_matches('\n'));
         }
+        self.stapel_beenden();
         Ok(ausgabe.status.code().unwrap_or(1))
     }
 }
@@ -280,7 +326,6 @@ mod tests {
     fn deltas_halten_zerlegte_sequenzen_zurueck_und_schliessen_die_zeile() {
         let anzeige = Anzeige::neu(false);
         let mut aus = Vec::new();
-        // Eine OSC-52-Sequenz, an jeder Stelle zerlegt, erscheint nie als Text.
         let teile = [
             "Hallo \x1b",
             "]52;c;ZXZp",
@@ -293,11 +338,9 @@ mod tests {
         }
         anzeige.absatz_schliessen_in(&mut aus);
         assert_eq!(String::from_utf8(aus).expect("utf8"), "Hallo  Welt ende\n");
-        // Ohne offene Zeile schreibt `absatz_schliessen` nichts.
         let mut leer = Vec::new();
         anzeige.absatz_schliessen_in(&mut leer);
         assert!(leer.is_empty());
-        // Eine ganze Antwort schliesst vorher eine offene Zeile.
         let mut gemischt = Vec::new();
         anzeige.antwort_delta_in(&mut gemischt, "Teil", true);
         anzeige.antwort_in(&mut gemischt, "Ganz", false);

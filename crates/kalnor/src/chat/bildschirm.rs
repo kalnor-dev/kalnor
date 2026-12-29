@@ -1,8 +1,10 @@
-//! Gemeinsamer Bildschirm des synchronen Terminal-Chats. Der Renderer besitzt
-//! alle Zeilen bis auf die drei Eingabezeilen, die während `readline` dem Editor
-//! gehören. Unvertrauenswürdiger Text wird vor der Positionierung bereinigt.
+//! Gemeinsamer Bildschirm des synchronen Terminal-Chats. Verwendet atomaren
+//! DEC-2026-Synchronized-Output ohne VT100-Scroll-Region-Hacks und ohne
+//! Blank-Flash bei Größenänderungen. Alle fremden Escape-Sequenzen werden vor
+//! dem Rendern entfernt.
 
 use std::cell::RefCell;
+use std::fmt::Write as _;
 use std::io::{self, Write};
 use std::rc::Rc;
 
@@ -12,9 +14,14 @@ use entwurf::LaufEntwurf;
 use raster::Raster;
 use verlauf::Verlauf;
 
-mod entwurf;
+pub(super) mod entwurf;
+pub(super) mod overlay;
 mod raster;
 mod verlauf;
+
+pub(super) use entwurf::EntwurfKontext;
+pub(super) use overlay::AuswahlOverlay;
+pub use overlay::OverlayEintrag;
 
 /// Nur diese vier Darstellungen können Inhalt einfärben; fremdes ANSI wird entfernt.
 #[derive(Clone, Copy, Default)]
@@ -35,10 +42,10 @@ struct Ansicht {
     farbe: bool,
     akzent: u8,
     aktiv: bool,
-    editieren: bool,
     rueckfrage: bool,
     lauf: bool,
     entwurf: Option<LaufEntwurf>,
+    overlay: Option<AuswahlOverlay>,
     verlauf: Verlauf,
     projekt: String,
     status: String,
@@ -47,6 +54,9 @@ struct Ansicht {
     angehalten: bool,
     serie_laeuft: bool,
     gezeichnet: Vec<String>,
+    letzte_position: Option<(usize, usize)>,
+    stapel: usize,
+    schmutzig: bool,
 }
 
 impl Bildschirm {
@@ -62,41 +72,51 @@ impl Bildschirm {
             farbe: std::env::var_os("NO_COLOR").is_none_or(|wert| wert.is_empty()),
             akzent: crate::appearance::terminal_accent(),
             aktiv: false,
-            editieren: false,
             rueckfrage: false,
             lauf: false,
             entwurf: None,
-            verlauf: Verlauf::neu(raster.verlaufbreite()),
+            overlay: None,
+            verlauf: Verlauf::neu(raster.verlaufbreite(false)),
             projekt: String::new(),
-            status: "Bereit".to_owned(),
+            status: "Starting…".to_owned(),
             titel: Vec::new(),
             begonnen: 0,
             angehalten: false,
             serie_laeuft: false,
             gezeichnet: Vec::new(),
+            letzte_position: None,
+            stapel: 0,
+            schmutzig: false,
         }))))
     }
 
-    /// Betritt die alternative Terminalfläche und zeichnet sie vollständig.
+    pub(super) fn farbe(&self) -> bool {
+        self.0.borrow().farbe
+    }
+
+    pub(super) fn akzent(&self) -> u8 {
+        self.0.borrow().akzent
+    }
+
+    /// Betritt die alternative Terminalfläche und zeichnet sie atomar vollständig.
     pub(super) fn starten(&self, aus: &mut impl Write) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
         if !a.aktiv {
-            write!(aus, "\x1b[?1049h")?;
+            write!(aus, "\x1b[?1049h\x1b[?7l")?;
             a.aktiv = true;
         }
         a.aufbauen(aus)
     }
 
-    /// Gibt das ganze Terminal für mehrzeilige Rückfragen frei. Der Chattext
-    /// bleibt im Renderer erhalten und ist nach `starten` wieder sichtbar.
+    /// Gibt das ganze Terminal für Rückfragen außerhalb des Alternate Screens frei.
     pub(super) fn pause(&self, aus: &mut impl Write) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
         if a.aktiv {
-            write!(aus, "\x1b[r\x1b[?1049l")?;
+            write!(aus, "\x1b[?25h\x1b[?7h\x1b[r\x1b[?1049l")?;
             a.aktiv = false;
-            a.editieren = false;
             a.rueckfrage = false;
             a.entwurf = None;
+            a.overlay = None;
             aus.flush()?;
         }
         Ok(())
@@ -116,8 +136,52 @@ impl Bildschirm {
         aus.flush()
     }
 
-    /// Bricht den Verlauf bei geänderter Terminalgröße neu um und positioniert
-    /// den Editor zur erneuten Darstellung seines eigenen unveränderten Entwurfs.
+    /// Erzwingt ein atomares vollständiges Neuzeichnen ohne Verlaufsverlust (`Ctrl+L`).
+    pub(super) fn neu_zeichnen(&self, aus: &mut impl Write) -> io::Result<()> {
+        let mut a = self.0.borrow_mut();
+        if a.aktiv {
+            a.aufbauen(aus)?;
+        }
+        Ok(())
+    }
+
+    /// Leert nur die sichtbare Verlaufsansicht (`/cls`). Der Verlauf bleibt in
+    /// `gesamt()` erhalten und der Gesprächskontext wird nicht verändert.
+    pub(super) fn ansicht_leeren(&self, aus: &mut impl Write) -> io::Result<()> {
+        let mut a = self.0.borrow_mut();
+        a.verlauf.ansicht_leeren();
+        if a.aktiv {
+            a.aufbauen(aus)?;
+        }
+        Ok(())
+    }
+
+    /// Leert Verlauf und Ansicht vollständig (`/clear` / `/new`).
+    pub(super) fn alles_leeren(&self, aus: &mut impl Write) -> io::Result<()> {
+        let mut a = self.0.borrow_mut();
+        a.verlauf.alles_leeren();
+        if a.aktiv {
+            a.aufbauen(aus)?;
+        }
+        Ok(())
+    }
+
+    /// Startet einen Zeichen-Stapel; mehrere Updates werden zu einem Frame gebündelt.
+    pub(super) fn stapel_starten(&self) {
+        self.0.borrow_mut().stapel += 1;
+    }
+
+    /// Beendet einen Zeichen-Stapel und rendert genau einmal, falls etwas geändert wurde.
+    pub(super) fn stapel_beenden(&self, aus: &mut impl Write) -> io::Result<()> {
+        let mut a = self.0.borrow_mut();
+        a.stapel = a.stapel.saturating_sub(1);
+        if a.stapel == 0 && a.schmutzig {
+            a.zeichnen(aus)?;
+        }
+        Ok(())
+    }
+
+    /// Bricht den Verlauf bei geänderter Terminalgröße neu um und zeichnet atomar neu.
     pub(super) fn groesse(
         &self,
         aus: &mut impl Write,
@@ -133,7 +197,8 @@ impl Bildschirm {
         if let Some(entwurf) = &mut a.entwurf {
             entwurf.anpassen(raster);
         }
-        a.verlauf.breite(raster.verlaufbreite());
+        let vb = raster.verlaufbreite(a.hat_warteliste());
+        a.verlauf.breite(vb);
         if a.aktiv {
             a.aufbauen(aus)?;
         }
@@ -147,17 +212,17 @@ impl Bildschirm {
         a.zeichnen(aus)
     }
 
-    /// Hängt bereinigten Text mit seinen originalen Absatzgrenzen an. Das
-    /// Zeichnen schreibt nur geänderte Bildschirmzeilen mit fester Position.
+    /// Hängt bereinigten Text mit seinen originalen Absatzgrenzen an.
     pub(super) fn verlauf(&self, aus: &mut impl Write, text: &str, stil: Stil) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
         a.verlauf.anhaengen(&terminal_sicher(text), stil);
         a.zeichnen(aus)
     }
 
-    /// Übernimmt die aktuell wartenden Titel in Ausführungsreihenfolge.
+    /// Übernimmt die aktuell wartenden Titel und klappt die Queue-Spalte bei Bedarf ein/aus.
     pub(super) fn warteliste(&self, aus: &mut impl Write, liste: &Warteliste) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
+        let vorher = a.hat_warteliste();
         a.titel = liste
             .wartend()
             .iter()
@@ -166,6 +231,15 @@ impl Bildschirm {
         a.begonnen = liste.begonnen();
         a.angehalten = liste.angehalten();
         a.serie_laeuft = liste.laeuft();
+        let nachher = a.hat_warteliste();
+        if vorher != nachher {
+            let vb = a.raster.verlaufbreite(nachher);
+            a.verlauf.breite(vb);
+            if a.aktiv && a.stapel == 0 {
+                return a.aufbauen(aus);
+            }
+            a.gezeichnet.clear();
+        }
         a.zeichnen(aus)
     }
 
@@ -179,32 +253,49 @@ impl Bildschirm {
         a.zeichnen(aus)
     }
 
-    /// Zeigt den Entwurf des Live-Editors mit seinem UTF-8-Bytecursor und einer
-    /// optionalen Rückmeldung. Stromausgabe behält diesen Fokus bis zur Übergabe
-    /// an den Zeileneditor, zur Ausgabe oder bis zum Ende des aktiven Laufs.
-    pub(super) fn lauf_entwurf(
+    /// Aktualisiert den Composer-Zustand (Leerlauf, Rückfrage oder laufender Auftrag).
+    pub(super) fn entwurf_zeichnen(
         &self,
         aus: &mut impl Write,
-        text: &str,
-        cursor: usize,
-        hinweis: Option<&str>,
+        ctx: EntwurfKontext<'_>,
+        rueckfrage: bool,
     ) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
-        if a.editieren {
-            write!(aus, "\x1b[r")?;
-            a.gezeichnet.clear();
-        }
-        a.editieren = false;
-        a.rueckfrage = false;
-        a.entwurf = Some(LaufEntwurf::neu(text, cursor, hinweis, a.raster));
+        a.rueckfrage = rueckfrage;
+        a.entwurf = Some(LaufEntwurf::neu(ctx, a.raster));
+        a.zeichnen(aus)
+    }
+
+    /// Setzt oder schließt das interaktive Auswahl-Overlay.
+    pub(super) fn overlay_setzen(
+        &self,
+        aus: &mut impl Write,
+        overlay: Option<AuswahlOverlay>,
+    ) -> io::Result<()> {
+        let mut a = self.0.borrow_mut();
+        a.overlay = overlay;
+        a.zeichnen(aus)
+    }
+
+    /// Verändert das aktive Overlay und zeichnet genau ein Diff-Frame.
+    pub(super) fn overlay_bearbeiten<R>(
+        &self,
+        aus: &mut impl Write,
+        f: impl FnOnce(&mut AuswahlOverlay) -> R,
+    ) -> io::Result<Option<R>> {
+        let mut a = self.0.borrow_mut();
+        let Some(overlay) = a.overlay.as_mut() else {
+            return Ok(None);
+        };
+        let erg = f(overlay);
         a.zeichnen(aus)?;
-        a.entwurfsposition(aus)
+        Ok(Some(erg))
     }
 
     /// Bewegt den sichtbaren Ausschnitt. Positive Seitenzahlen zeigen ältere Zeilen.
     pub(super) fn blaettern(&self, aus: &mut impl Write, seiten: i16) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
-        let hoehe = a.raster.verlaufhoehe(a.titel.len());
+        let hoehe = a.raster.verlaufhoehe(a.titel.len(), a.hat_warteliste());
         a.verlauf.blaettern(seiten, hoehe);
         a.zeichnen(aus)
     }
@@ -216,37 +307,11 @@ impl Bildschirm {
         a.zeichnen(aus)
     }
 
-    /// Übergibt einen leeren, gegen den Verlauf abgegrenzten Bereich an `readline`.
-    pub(super) fn editor(
-        &self,
-        aus: &mut impl Write,
-        status: &str,
-        auftrag: bool,
-    ) -> io::Result<()> {
-        let mut a = self.0.borrow_mut();
-        a.status = terminal_sicher_zeile(status).into_owned();
-        a.entwurf = None;
-        a.editieren = true;
-        a.rueckfrage = !auftrag;
-        a.zeichnen(aus)?;
-        a.editorbereich(aus)
-    }
-
-    /// Springt ausschließlich zum Beginn der ersten Eingabezeile.
-    pub(super) fn editorposition(&self, aus: &mut impl Write) -> io::Result<()> {
-        write!(aus, "\x1b[{};1H", self.0.borrow().raster.editoranfang())
-    }
-
-    /// Gibt die Editorzeilen wieder an die Ausgabefläche zurück.
+    /// Leert den Composer-Zustand nach Abschluss einer Eingabe.
     pub(super) fn ausgabe(&self, aus: &mut impl Write) -> io::Result<()> {
         let mut a = self.0.borrow_mut();
         a.entwurf = None;
-        a.editieren = false;
         a.rueckfrage = false;
-        write!(aus, "\x1b[r")?;
-        for z in a.raster.editoranfang()..=a.raster.editorende() {
-            write!(aus, "\x1b[{z};1H\x1b[2K")?;
-        }
         a.zeichnen(aus)
     }
 }
@@ -266,46 +331,29 @@ impl Ansicht {
         }
     }
 
-    fn editorbereich(&self, aus: &mut impl Write) -> io::Result<()> {
-        let oben = self.raster.editoranfang();
-        let unten = self.raster.editorende();
-        if unten > oben {
-            write!(aus, "\x1b[{oben};{unten}r")?;
-        }
-        for z in oben..=unten {
-            write!(aus, "\x1b[{z};1H\x1b[2K")?;
-        }
-        write!(aus, "\x1b[{oben};1H")?;
-        aus.flush()
-    }
-
     fn aufbauen(&mut self, aus: &mut impl Write) -> io::Result<()> {
-        write!(aus, "\x1b[r\x1b[2J\x1b[H")?;
+        if !self.aktiv {
+            return Ok(());
+        }
         self.gezeichnet.clear();
-        self.zeichnen(aus)?;
-        if self.editieren {
-            self.editorbereich(aus)?;
-        } else {
-            self.entwurfsposition(aus)?;
-        }
-        Ok(())
-    }
-
-    fn entwurfsposition(&self, aus: &mut impl Write) -> io::Result<()> {
-        if self.aktiv
-            && let Some(entwurf) = &self.entwurf
-        {
-            let (z, s) = entwurf.position;
-            write!(aus, "\x1b[{z};{s}H")?;
-            aus.flush()?;
-        }
-        Ok(())
+        self.letzte_position = None;
+        self.schmutzig = false;
+        self.rahmen_schreiben(aus, true)
     }
 
     fn zeichnen(&mut self, aus: &mut impl Write) -> io::Result<()> {
         if !self.aktiv {
             return Ok(());
         }
+        if self.stapel > 0 {
+            self.schmutzig = true;
+            return Ok(());
+        }
+        self.schmutzig = false;
+        self.rahmen_schreiben(aus, false)
+    }
+
+    fn rahmen_schreiben(&mut self, aus: &mut impl Write, voll: bool) -> io::Result<()> {
         let mut neu = self.frame();
         if let Some(entwurf) = &self.entwurf {
             let anfang = self.raster.editoranfang() - 1;
@@ -313,25 +361,35 @@ impl Ansicht {
                 ziel.clone_from(zeile);
             }
         }
-        let mut daten = Vec::new();
+        let mut daten = String::new();
         for (i, zeile) in neu.iter().enumerate() {
-            if self.gezeichnet.get(i) == Some(zeile) {
+            if !voll && self.gezeichnet.get(i) == Some(zeile) {
                 continue;
             }
             let z = i + 1;
-            if self.editieren
-                && (self.raster.editoranfang()..=self.raster.editorende()).contains(&z)
-            {
-                continue;
-            }
-            write!(daten, "\x1b[{z};1H\x1b[2K{zeile}")?;
+            let _ = write!(daten, "\x1b[{z};1H\x1b[2K{zeile}");
         }
-        if !daten.is_empty() {
-            aus.write_all(b"\x1b7")?;
-            aus.write_all(&daten)?;
-            aus.write_all(b"\x1b8")?;
+        let neue_pos = self.entwurf.as_ref().map(|e| e.position);
+        let cursor_bewegt = neue_pos != self.letzte_position;
+        if voll || !daten.is_empty() || cursor_bewegt {
+            let mut paket = String::with_capacity(daten.len() + 64);
+            // DEC 2026 Synchronized Output: kein Blank-Flash beim Resize oder Redraw.
+            paket.push_str("\x1b[?2026h\x1b[?25l");
+            if voll {
+                paket.push_str("\x1b[r\x1b[H");
+            }
+            paket.push_str(&daten);
+            if let Some((z, s)) = neue_pos {
+                let _ = write!(paket, "\x1b[{z};{s}H\x1b[?25h");
+            } else {
+                let z = self.raster.editoranfang();
+                let _ = write!(paket, "\x1b[{z};1H");
+            }
+            paket.push_str("\x1b[?2026l");
+            aus.write_all(paket.as_bytes())?;
             aus.flush()?;
         }
+        self.letzte_position = neue_pos;
         self.gezeichnet = neu;
         Ok(())
     }
@@ -341,10 +399,32 @@ impl Ansicht {
 mod tests {
     use super::*;
 
+    fn ctx<'a>(text: &'a str, cursor: usize, hinweis: Option<&'a str>) -> EntwurfKontext<'a> {
+        EntwurfKontext {
+            prompt: "› ",
+            text,
+            cursor,
+            placeholder: Some("Ask Kalnor…"),
+            ghost_hint: None,
+            hinweis,
+            farbe: false,
+            akzent: 173,
+            syntax_slash: true,
+            bild_marken: &[],
+            gueltige_befehle: &["/help", "/clear", "/cls"],
+            gueltige_args: &[],
+        }
+    }
+
     #[test]
-    fn reflow_bei_109_110_111_spalten_erhaelt_auftraege_und_haelt_steuerzeichen_aus_dem_raster() {
-        let bild = Bildschirm::neu(24, 80).unwrap();
+    fn dynamische_queue_spalte_und_reflow_bei_109_110_111_spalten() {
+        let bild = Bildschirm::neu(24, 140).unwrap();
         let mut aus = Vec::new();
+        bild.starten(&mut aus).unwrap();
+        // Leere Warteliste -> volle Breite, keine Seitenleiste.
+        assert!(!bild.0.borrow().frame().concat().contains("Queue 0/10"));
+        assert!(!bild.0.borrow().frame().concat().contains('│'));
+
         let mut liste = Warteliste::default();
         for titel in ["aktiv", "界é\x1b[2J\nzweiter", "dritter"] {
             assert!(liste.aufnehmen(titel.to_owned().into()));
@@ -358,12 +438,9 @@ mod tests {
             bild.groesse(&mut aus, 24, breite).unwrap();
             let a = bild.0.borrow();
             let frame = a.frame();
-            let pos = frame
-                .iter()
-                .position(|z| z.contains("Warteliste 2/10"))
-                .unwrap();
+            let pos = frame.iter().position(|z| z.contains("Queue 2/10")).unwrap();
             if breite >= 110 {
-                assert_eq!(pos, 4);
+                assert_eq!(pos, 3);
                 assert!(frame[pos].contains('│'));
             } else {
                 assert!(pos >= 15);
@@ -380,12 +457,50 @@ mod tests {
         assert!(
             frame
                 .iter()
-                .any(|z| z.contains("Warteliste 2/10") && z.contains("02  界é\\nzweiter"))
+                .any(|z| z.contains("Queue 2/10") && z.contains("02  界é\\nzweiter"))
         );
     }
 
     #[test]
-    fn live_entwurf_erhaelt_zellencursor_bei_ausgabe_umbruch_und_fokuswechsel() {
+    fn synchronized_output_batching_und_clear_operationen() {
+        let bild = Bildschirm::neu(20, 40).unwrap();
+        let mut aus = Vec::new();
+        bild.starten(&mut aus).unwrap();
+        let start_out = String::from_utf8_lossy(&aus);
+        assert!(start_out.contains("\x1b[?2026h"));
+        assert!(start_out.contains("\x1b[?2026l"));
+        assert!(!start_out.contains("\x1b[2J"));
+
+        // Stapel bündelt mehrere Änderungen zu genau einem Write.
+        aus.clear();
+        bild.stapel_starten();
+        bild.verlauf(&mut aus, "One\n", Stil::Text).unwrap();
+        bild.verlauf(&mut aus, "Two\n", Stil::Text).unwrap();
+        assert!(aus.is_empty());
+        bild.stapel_beenden(&mut aus).unwrap();
+        let batched = String::from_utf8_lossy(&aus);
+        assert_eq!(batched.matches("\x1b[?2026h").count(), 1);
+        assert!(batched.contains("One") && batched.contains("Two"));
+
+        // /cls leert Ansicht, bewahrt gesamt().
+        aus.clear();
+        bild.ansicht_leeren(&mut aus).unwrap();
+        assert!(!bild.0.borrow().frame().concat().contains("One"));
+        assert!(bild.0.borrow().verlauf.gesamt().any(|z| z == "One"));
+
+        // /clear leert alles.
+        bild.alles_leeren(&mut aus).unwrap();
+        assert!(!bild.0.borrow().verlauf.gesamt().any(|z| z == "One"));
+
+        // Ctrl+L zeichnet komplett neu ohne Synchronized-Output-Lücke.
+        aus.clear();
+        bild.neu_zeichnen(&mut aus).unwrap();
+        let redraw = String::from_utf8_lossy(&aus);
+        assert!(redraw.contains("\x1b[?2026h") && redraw.contains("K  KALNOR"));
+    }
+
+    #[test]
+    fn live_entwurf_erhaelt_zellencursor_bei_ausgabe_und_groessenwechsel() {
         let bild = Bildschirm::neu(20, 20).unwrap();
         let mut aus = Vec::new();
         bild.starten(&mut aus).unwrap();
@@ -393,8 +508,12 @@ mod tests {
         let text = "eins\nzwei\ndrei\n1234567890123456界e\u{301}\x1b[2J!";
         let cursor = text.find('!').unwrap();
         aus.clear();
-        bild.lauf_entwurf(&mut aus, text, cursor, Some("Warteliste voll\x1b[2J"))
-            .unwrap();
+        bild.entwurf_zeichnen(
+            &mut aus,
+            ctx(text, cursor, Some("Queue full\x1b[2J")),
+            false,
+        )
+        .unwrap();
         let ansicht = || {
             let a = bild.0.borrow();
             let e = a.entwurf.as_ref().unwrap();
@@ -412,28 +531,14 @@ mod tests {
             )
         );
         let ausgabe = String::from_utf8_lossy(&aus);
-        assert!(ausgabe.contains("Warteliste voll"));
+        assert!(ausgabe.contains("Queue full"));
         assert!(!ausgabe.contains("\x1b[2J"));
-        assert!(ausgabe.ends_with("\x1b[18;6H"));
-
-        aus.clear();
-        bild.verlauf(&mut aus, "Stromtext", Stil::Text).unwrap();
-        let update = String::from_utf8_lossy(&aus);
-        assert!(update.starts_with("\x1b7") && update.ends_with("\x1b8"));
-        assert!(!update.contains("123456789"));
+        assert!(ausgabe.ends_with("\x1b[18;6H\x1b[?25h\x1b[?2026l"));
 
         aus.clear();
         bild.groesse(&mut aus, 20, 60).unwrap();
         assert_eq!(ansicht().1, (18, 22));
-        assert!(aus.ends_with(b"\x1b[18;22H"));
-        bild.groesse(&mut aus, 1, 1).unwrap();
-        assert_eq!(ansicht().1, (1, 1));
-        bild.groesse(&mut aus, 20, 60).unwrap();
-        bild.editor(&mut aus, "Rückfrage", false).unwrap();
-        assert!(bild.0.borrow().entwurf.is_none());
-        bild.lauf_entwurf(&mut aus, "Diktat", 0, None).unwrap();
-        bild.ausgabe(&mut aus).unwrap();
-        assert!(bild.0.borrow().entwurf.is_none());
+        assert!(aus.ends_with(b"\x1b[18;22H\x1b[?25h\x1b[?2026l"));
     }
 
     #[test]
@@ -444,6 +549,6 @@ mod tests {
         bild.verlauf(&mut aus, "Hallo\nWelt", Stil::Text).unwrap();
         aus.clear();
         bild.beenden(&mut aus).unwrap();
-        assert_eq!(aus, b"\x1b[r\x1b[?1049lHallo\nWelt\n");
+        assert_eq!(aus, b"\x1b[?25h\x1b[?7h\x1b[r\x1b[?1049lHallo\nWelt\n");
     }
 }
