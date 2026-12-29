@@ -261,7 +261,7 @@ fn runs_oeffnet_gespeicherten_verlauf_und_setzt_ihn_fort() {
     assert!(aus.status.success(), "{}", als_text(&aus.stderr));
     let stdout = als_text(&aus.stdout);
     assert!(stdout.contains(id.as_str()), "{stdout}");
-    assert!(stdout.contains("Du: gespeicherter Auftrag"), "{stdout}");
+    assert!(stdout.contains("You: gespeicherter Auftrag"), "{stdout}");
     assert!(stdout.contains("gespeicherte Antwort"), "{stdout}");
     assert!(stdout.contains("neue Antwort"), "{stdout}");
     let alle = laeufe(&umg.daten);
@@ -508,7 +508,7 @@ fn mcp_und_skills_im_chat_auswahl_und_freigabe_inline() {
     // Unbekannter Server wird sofort abgelehnt; die Liste zeigt die Auswahl.
     assert!(stderr.contains("unknown server bogus"), "stderr: {stderr}");
     assert!(
-        stdout.contains("[schreiben]") && stdout.contains("fakemcp"),
+        stdout.contains("[write]") && stdout.contains("fakemcp"),
         "stdout: {stdout}"
     );
     assert!(stdout.contains("Skills: none"), "stdout: {stdout}");
@@ -828,4 +828,35 @@ fn warteliste_in_der_pipe_prueft_grenzen_und_bewahrt_antwortreihenfolge() {
             }
         }
     }
+}
+
+#[test]
+fn cls_bewahrt_unterhaltung_und_clear_startet_neu() {
+    if !bwrap_vorhanden() {
+        eprintln!("bwrap fehlt, Test uebersprungen");
+        return;
+    }
+    let umg = umgebung();
+    let skript_pfad = umg.cwd.join("skript.jsonl");
+    let anfragen_pfad = umg.cwd.join("anfragen.jsonl");
+    skript(
+        &skript_pfad,
+        &[text("r1", "one"), text("r2", "two"), text("r3", "three")],
+    );
+    let fake = fake_starten(&skript_pfad, &anfragen_pfad);
+    let aus = chat(
+        &umg,
+        &format!("http://127.0.0.1:{}", fake.port),
+        &["--stream=never"],
+        "first\n/cls\nsecond\n/clear\nthird\n",
+    );
+    assert!(aus.status.success(), "{}", als_text(&aus.stderr));
+    let alle = laeufe(&umg.daten);
+    assert_eq!(alle.len(), 3);
+    let id1 = alle[0].0.as_str();
+    assert_eq!(eltern(&alle[0].1), None);
+    // /cls preserved conversation -> second links to first.
+    assert_eq!(eltern(&alle[1].1).as_deref(), Some(id1));
+    // /clear started a new conversation -> third has no parent_run_id.
+    assert_eq!(eltern(&alle[2].1), None);
 }

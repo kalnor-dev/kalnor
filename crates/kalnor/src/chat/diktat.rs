@@ -186,7 +186,7 @@ impl Diktat {
     /// Die Aufnahme ist sichtbar, solange die Quelle geöffnet ist.
     pub(super) fn status(&self) -> Option<String> {
         match *self.0.lock().unwrap_or_else(|e| e.into_inner()) {
-            Phase::Aufnahme(_) => Some("Mikrofon an · F4 beenden · Esc verwerfen".into()),
+            Phase::Aufnahme(_) => Some("Mic on · F4 finish · Esc discard".into()),
             Phase::Erkennung(_) => Some("Recognizing speech...".into()),
             _ => None,
         }

@@ -1,4 +1,6 @@
-//! Zeileneingabe von `kalnor chat`: Terminal (rustyline) oder stdin.
+//! Zeileneingabe von `kalnor chat`: einheitlicher `crossterm`-Raw-Mode-Editor im
+//! TUI-Modus; `rustyline` nur noch als Fallback ohne Alternate Screen und für
+//! Freigaben im normalen Scrollback; `Zeilen` für stdin-Pipes.
 
 use std::borrow::Cow;
 use std::io::{IsTerminal as _, Write as _};
@@ -6,34 +8,35 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
+use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use rustyline::completion::{Completer, Pair};
 use rustyline::highlight::{CmdKind, Highlighter};
 use rustyline::hint::{Hint, Hinter};
 use rustyline::history::FileHistory;
 use rustyline::validate::{ValidationContext, ValidationResult, Validator};
 use rustyline::{
-    Cmd, ColorMode, CompletionType, Config, Context, Editor, EventHandler, Helper, KeyCode,
-    KeyEvent, Modifiers, error::ReadlineError,
+    Cmd, ColorMode, CompletionType, Config, Context, Editor, EventHandler, Helper, KeyEvent,
+    Modifiers, error::ReadlineError,
 };
 
-use super::bildschirm::Bildschirm;
+use super::bildschirm::{AuswahlOverlay, Bildschirm, EntwurfKontext, OverlayEintrag};
 use super::slash::{BEFEHLE, argumentwerte};
 
 mod bildmarken;
-mod laufeditor;
-use laufeditor::{Diktattaste, Laufeditor, Schritt};
-use std::time::Duration;
 mod fenster;
+mod laufeditor;
+mod verlauf_speicher;
 use bildmarken::Bildtaste;
-use fenster::{Editorflaeche, Fensterwecker};
+use laufeditor::{Laufeditor, Modus, Rohmodus, Schritt};
 
 /// Was eine Leseoperation liefert.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Lesen {
     /// Vollstaendige Eingabe (mehrzeilig bereits zusammengesetzt).
     Zeile(String),
-    /// Ctrl+C am Prompt.
+    /// Ctrl+C am leeren Prompt.
     Unterbrochen,
     /// Ctrl+D oder Ende von stdin.
     Ende,
@@ -53,6 +56,15 @@ pub trait Eingabe {
     fn freigabe(&mut self, frage: &str) -> Option<String> {
         self.fragen(frage)
     }
+    /// Öffnet im TUI-Modus ein interaktives Auswahl-Overlay.
+    /// `None`: kein TUI (Aufrufer nutzt Textliste). `Some(None)`: abgebrochen.
+    fn auswaehlen(
+        &mut self,
+        _titel: &str,
+        _eintraege: Vec<OverlayEintrag>,
+    ) -> Option<Option<String>> {
+        None
+    }
     /// Merkt eine abgeschickte Eingabe im Verlauf.
     fn merken(&mut self, zeile: &str);
     /// Ob ein Mensch am Terminal sitzt.
@@ -64,7 +76,6 @@ pub trait Eingabe {
     /// Aktualisiert die Titel und den Zustand der Warteliste im Terminal.
     fn warteliste(&mut self, _liste: &super::warteliste::Warteliste) {}
     /// Übernimmt bei freiem Platz höchstens eine während des Laufs bestätigte Eingabe.
-    /// Bei voller Warteliste bleibt der editierbare Entwurf beim Terminal.
     fn lauf_eingabe(&mut self, _platz: bool) -> Option<String> {
         None
     }
@@ -82,50 +93,20 @@ pub fn fortsetzungen_aufloesen(text: &str) -> String {
     text.replace("\\\r\n", "\n").replace("\\\n", "\n")
 }
 
-/// Hilfsobjekt des Editors: Vervollstaendigung von Slash-Befehlen und
-/// Zeilenfortsetzung mit `\`.
+/// Hilfsobjekt für den nicht-TUI `rustyline`-Fallback.
 struct Helfer {
     farbe: bool,
     backends: Vec<&'static str>,
     effort_stufen: Vec<&'static str>,
     bilder: Bildtaste,
-    flaeche: Editorflaeche,
 }
 
 impl Helfer {
     fn vorschlaege(&self, zeile: &str, pos: usize) -> (usize, Vec<&'static str>) {
-        let Some(kopf) = zeile.get(..pos) else {
-            return (pos, Vec::new());
-        };
-        let eingabe = kopf.trim_start_matches([' ', '\t']);
-        if !eingabe.starts_with('/') || eingabe.starts_with("//") || eingabe.contains('\n') {
-            return (pos, Vec::new());
-        }
-        // Beim Bearbeiten mitten in einem Wort den bestehenden Rest erhalten.
-        if zeile[pos..].starts_with(|zeichen: char| !zeichen.is_whitespace()) {
-            return (pos, Vec::new());
-        }
-        let (start, mut werte) = match eingabe.split_once(char::is_whitespace) {
-            None => (
-                pos - eingabe.len(),
-                BEFEHLE.iter().map(|(name, _, _)| *name).collect::<Vec<_>>(),
-            ),
-            Some((befehl, rest)) => {
-                let argument = rest.trim_start();
-                if argument.contains(char::is_whitespace) {
-                    return (pos, Vec::new());
-                }
-                (
-                    pos - argument.len(),
-                    argumentwerte(befehl, &self.backends, &self.effort_stufen),
-                )
-            }
-        };
-        werte.retain(|wert| wert.starts_with(&zeile[start..pos]));
-        werte.sort_unstable();
-        (start, werte)
+        Laufeditor::vorschlaege(zeile, pos, &self.backends, &self.effort_stufen)
     }
 }
+
 impl Completer for Helfer {
     type Candidate = Pair;
 
@@ -158,14 +139,12 @@ impl Completer for Helfer {
     }
 }
 
-/// Hinweise sind Vorschauen, kein Text, den die Pfeiltaste übernehmen soll.
 struct Vorschau(String);
 
 impl Hint for Vorschau {
     fn display(&self) -> &str {
         &self.0
     }
-
     fn completion(&self) -> Option<&str> {
         None
     }
@@ -218,8 +197,10 @@ impl Highlighter for Helfer {
             return Cow::Borrowed(zeile);
         }
         let farbe = if BEFEHLE.iter().any(|(name, _, _)| name.starts_with(befehl))
-            || matches!(befehl, "/h" | "/quit" | "/effort")
-        {
+            || matches!(
+                befehl,
+                "/h" | "/quit" | "/effort" | "/new" | "/clean" | "/redraw"
+            ) {
             "1;36"
         } else {
             "31"
@@ -242,19 +223,6 @@ impl Highlighter for Helfer {
         ))
     }
 
-    fn highlight_prompt<'b, 's: 'b, 'p: 'b>(
-        &'s self,
-        prompt: &'p str,
-        _standard: bool,
-    ) -> Cow<'b, str> {
-        let prompt = if self.farbe && prompt == "› " {
-            "\x1b[1;38;5;173m›\x1b[0m "
-        } else {
-            prompt
-        };
-        self.flaeche.prompt(prompt)
-    }
-
     fn highlight_hint<'a>(&self, hinweis: &'a str) -> Cow<'a, str> {
         if self.farbe {
             Cow::Owned(format!("\x1b[2m{hinweis}\x1b[0m"))
@@ -264,7 +232,7 @@ impl Highlighter for Helfer {
     }
 
     fn highlight_char(&self, _zeile: &str, _pos: usize, _kind: CmdKind) -> bool {
-        self.flaeche.aktiv() || self.farbe
+        self.farbe
     }
 }
 
@@ -279,13 +247,10 @@ impl Validator for Helfer {
 }
 impl Helper for Helfer {}
 
-/// Terminal mit Zeileneditor, Verlauf und Mehrzeilen-Eingabe.
+/// Terminal mit einheitlichem `crossterm`-TUI-Editor und `rustyline`-Fallback.
 pub struct Terminal {
     editor: Editor<Helfer, FileHistory>,
-    // Muss nach dem Editor fallen: dessen Empfänger kann einen Fensterwecker freigeben.
-    wecker: Option<Fensterwecker>,
     live: Laufeditor,
-    diktattaste: Diktattaste,
     verlauf: PathBuf,
     sigint: Arc<AtomicU32>,
     ansi: bool,
@@ -293,6 +258,8 @@ pub struct Terminal {
     status: String,
     bilder: Bildtaste,
     gelesene_bilder: Vec<tempfile::NamedTempFile>,
+    backends: Vec<&'static str>,
+    effort_stufen: Vec<&'static str>,
 }
 
 impl Terminal {
@@ -302,13 +269,7 @@ impl Terminal {
             && std::io::stderr().is_terminal()
             && std::env::var_os("TERM").is_some_and(|term| !term.is_empty() && term != "dumb");
         let konfig = Config::builder()
-            // Der Prompt-Highlighter positioniert auch den farblosen Editor. Farbe
-            // und Cursorsteuerung werden getrennt ausgewertet.
-            .color_mode(if ansi {
-                ColorMode::Forced
-            } else {
-                ColorMode::Enabled
-            })
+            .color_mode(ColorMode::Enabled)
             .max_history_size(1000)
             .map_err(|fehler| fehler.to_string())?
             .history_ignore_dups(true)
@@ -319,15 +280,9 @@ impl Terminal {
             .build();
         let mut editor: Editor<Helfer, FileHistory> =
             Editor::with_config(konfig).map_err(|fehler| fehler.to_string())?;
-        // Alt+Enter fuegt eine neue Zeile ein, statt abzuschicken.
         editor.bind_sequence(
-            KeyEvent(KeyCode::Enter, Modifiers::ALT),
+            rustyline::KeyEvent(rustyline::KeyCode::Enter, Modifiers::ALT),
             EventHandler::Simple(Cmd::Newline),
-        );
-        let diktattaste = Diktattaste::default();
-        editor.bind_sequence(
-            KeyEvent(KeyCode::F(4), Modifiers::NONE),
-            EventHandler::Conditional(Box::new(diktattaste.clone())),
         );
         let bilder = Bildtaste::default();
         editor.bind_sequence(
@@ -335,135 +290,150 @@ impl Terminal {
             EventHandler::Conditional(Box::new(bilder.clone())),
         );
         let _ = editor.load_history(&verlauf);
+        let backends = crate::backend::Backend::namen();
         editor.set_helper(Some(Helfer {
             farbe: ansi && std::env::var_os("NO_COLOR").is_none_or(|wert| wert.is_empty()),
-            backends: crate::backend::Backend::namen(),
+            backends: backends.clone(),
             effort_stufen: Vec::new(),
             bilder: bilder.clone(),
-            flaeche: Editorflaeche::default(),
         }));
+        let live = Laufeditor::default().mit_verlauf(verlauf.clone());
         Ok(Self {
             editor,
-            wecker: None,
-            live: Laufeditor::default(),
-            diktattaste,
+            live,
             verlauf,
             sigint,
             ansi,
             bildschirm: None,
-            status: "Bereit".to_owned(),
+            status: "Starting…".to_owned(),
             bilder,
             gelesene_bilder: Vec::new(),
+            backends,
+            effort_stufen: Vec::new(),
         })
     }
 
-    /// Initialisiert den Ausgabebereich vor der Begrüßung.
+    /// Initialisiert die alternative Terminalfläche vor der Begrüßung.
     pub(super) fn ansicht_starten(&mut self) -> Option<Bildschirm> {
         if !self.ansi {
             return None;
         }
         let (hoehe, breite) = fenster::abmessungen()?;
         let bild = Bildschirm::neu(hoehe, breite)?;
-        // Ohne Resize-Wecker und Zeileneditor bleibt der lineare Prompt nutzbar.
-        self.wecker = Some(Fensterwecker::neu(self.editor.create_external_printer().ok()?).ok()?);
-        self.editor
-            .bind_sequence(KeyEvent::ctrl('L'), EventHandler::Simple(Cmd::Repaint));
-        let seiten = self.editor.helper()?.flaeche.blaettertasten();
-        for (taste, bindung) in seiten {
-            self.editor.bind_sequence(taste, bindung);
-        }
-        self.editor.helper_mut()?.flaeche.setzen(Some(bild.clone()));
         let mut aus = std::io::stderr().lock();
         self.bildschirm = Some(bild.clone());
         let _ = bild.starten(&mut aus).and_then(|()| aus.flush());
         Some(bild)
     }
 
-    fn zeile_lesen(&mut self, prompt: &str, auftrag: bool) -> rustyline::Result<String> {
-        let prompt = crate::terminal::terminal_sicher_zeile(prompt);
-        let Some(bild) = self.bildschirm.clone() else {
-            return self.editor.readline(prompt.as_ref());
-        };
-        loop {
-            if auftrag && self.live.diktiert() {
-                self.diktat_editieren(&bild)?;
-            }
-            {
-                let mut aus = std::io::stderr().lock();
-                if let Some((hoehe, breite)) = fenster::abmessungen() {
-                    bild.groesse(&mut aus, hoehe, breite)?;
-                }
-                bild.editor(&mut aus, &self.status, auftrag)?;
-                aus.flush()?;
-            }
-            if let Some(wecker) = &self.wecker {
-                wecker.liest(true);
-            }
-            self.diktattaste.aktivieren(auftrag);
-            let ergebnis = if auftrag {
-                let (entwurf, pos) = self.live.abgeben();
-                let (links, rechts) = entwurf.split_at(pos);
-                self.editor.readline_with_initial("› ", (links, rechts))
-            } else {
-                self.editor.readline(prompt.as_ref())
-            };
-            self.diktattaste.aktivieren(false);
-            if let Some(wecker) = &self.wecker {
-                wecker.liest(false);
-            }
-            bild.ausgabe(&mut std::io::stderr().lock())?;
-            if let Some((text, cursor)) = self.diktattaste.uebernehmen() {
-                self.live.setzen(text, cursor);
-                self.live.diktat_umschalten();
-            } else {
-                return ergebnis;
-            }
-        }
-    }
-
-    fn entwurf_zeichnen(&self, bild: &Bildschirm) -> std::io::Result<()> {
+    fn entwurf_zeichnen(
+        &self,
+        bild: &Bildschirm,
+        prompt: &str,
+        modus: Modus,
+    ) -> std::io::Result<()> {
         let mut aus = std::io::stderr().lock();
         if let Some((hoehe, breite)) = fenster::abmessungen() {
             bild.groesse(&mut aus, hoehe, breite)?;
         }
         let (text, cursor) = self.live.entwurf();
-        bild.lauf_entwurf(&mut aus, text, cursor, self.live.hinweis().as_deref())
+        let ghost = if modus == Modus::Leerlauf {
+            self.live.ghost_hint(&self.backends, &self.effort_stufen)
+        } else {
+            None
+        };
+        let mut befehle: Vec<&str> = BEFEHLE.iter().map(|(n, _, _)| *n).collect();
+        befehle.extend(["/h", "/quit", "/effort", "/new", "/clean", "/redraw"]);
+        let args = if modus == Modus::Leerlauf {
+            let cmd = text.split_whitespace().next().unwrap_or("");
+            argumentwerte(cmd, &self.backends, &self.effort_stufen)
+        } else {
+            Vec::new()
+        };
+        let marken = self.bilder.marken();
+        let placeholder = (modus != Modus::Frage).then_some("Ask Kalnor… (/help, /clear, /cls)");
+        let hinweis = self.live.hinweis();
+        let ctx = EntwurfKontext {
+            prompt,
+            text,
+            cursor,
+            placeholder,
+            ghost_hint: ghost.as_deref(),
+            hinweis: hinweis.as_deref(),
+            farbe: bild.farbe(),
+            akzent: bild.akzent(),
+            syntax_slash: modus == Modus::Leerlauf,
+            bild_marken: &marken,
+            gueltige_befehle: &befehle,
+            gueltige_args: &args,
+        };
+        bild.entwurf_zeichnen(&mut aus, ctx, modus == Modus::Frage)
     }
 
-    fn diktat_editieren(&mut self, bild: &Bildschirm) -> rustyline::Result<()> {
-        let ergebnis = (|| {
-            self.live.starten()?;
-            self.entwurf_zeichnen(bild)?;
-            while self.live.diktiert() {
-                match self
-                    .live
-                    .lesen(Duration::from_millis(40), false, &self.bilder)?
-                {
-                    Schritt::Unterbrochen => return Err(ReadlineError::Interrupted),
-                    Schritt::Blaettern(seiten) => {
-                        bild.blaettern(&mut std::io::stderr().lock(), seiten)?
+    fn zeile_lesen_tui(&mut self, bild: &Bildschirm, prompt: &str, modus: Modus) -> Lesen {
+        let saved = if modus == Modus::Frage {
+            Some(self.live.abgeben())
+        } else {
+            None
+        };
+        if self.live.starten().is_err() {
+            self.live.lesefehler();
+            return Lesen::Ende;
+        }
+        let ergebnis;
+        let _ = self.entwurf_zeichnen(bild, prompt, modus);
+        loop {
+            match self.live.lesen(
+                Duration::from_millis(40),
+                true,
+                modus,
+                &self.bilder,
+                &self.backends,
+                &self.effort_stufen,
+            ) {
+                Ok(Schritt::Warten) => {
+                    let mut aus = std::io::stderr().lock();
+                    if let Some((h, b)) = fenster::abmessungen()
+                        && bild.groesse(&mut aus, h, b).unwrap_or(false)
+                    {
+                        drop(aus);
+                        let _ = self.entwurf_zeichnen(bild, prompt, modus);
                     }
-                    Schritt::Warten => continue,
-                    Schritt::Zeichnen => {}
-                    Schritt::Senden(text) => {
-                        // Der Diktatdialog darf den Entwurf niemals einreichen.
-                        let pos = text.len();
-                        self.live.setzen(text, pos);
+                    continue;
+                }
+                Ok(Schritt::Zeichnen) => {}
+                Ok(Schritt::Groesse) => {
+                    let mut aus = std::io::stderr().lock();
+                    if let Some((h, b)) = fenster::abmessungen() {
+                        let _ = bild.groesse(&mut aus, h, b);
                     }
                 }
-                self.entwurf_zeichnen(bild)?;
+                Ok(Schritt::NeuZeichnen) => {
+                    let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
+                }
+                Ok(Schritt::Blaettern(seiten)) => {
+                    let _ = bild.blaettern(&mut std::io::stderr().lock(), seiten);
+                }
+                Ok(Schritt::Senden(text)) => {
+                    ergebnis = Lesen::Zeile(text);
+                    break;
+                }
+                Ok(Schritt::Unterbrochen) => {
+                    ergebnis = Lesen::Unterbrochen;
+                    break;
+                }
+                Ok(Schritt::Ende) | Err(_) => {
+                    ergebnis = Lesen::Ende;
+                    break;
+                }
             }
-            Ok(())
-        })();
+            let _ = self.entwurf_zeichnen(bild, prompt, modus);
+        }
         self.live.pausieren();
-        let ergebnis = match ergebnis {
-            Err(ReadlineError::Io(_)) => {
-                self.live.lesefehler();
-                Ok(())
-            }
-            sonst => sonst,
-        };
-        self.bilder.meldung(self.live.hinweis());
+        let _ = bild.ausgabe(&mut std::io::stderr().lock());
+        if let Some((text, cursor)) = saved {
+            self.live.setzen(text, cursor);
+        }
         ergebnis
     }
 }
@@ -481,16 +451,26 @@ impl Drop for Terminal {
 impl Eingabe for Terminal {
     fn lesen(&mut self, prompt: &str) -> Lesen {
         self.bilder.beginnen();
-        let zeile = self.zeile_lesen(prompt, true);
-        if zeile.is_err() {
-            self.live.verwerfen();
-        }
-        self.gelesene_bilder = self.bilder.beenden(zeile.as_deref().ok());
-        match zeile {
-            Ok(text) => Lesen::Zeile(text),
-            Err(ReadlineError::Interrupted) => Lesen::Unterbrochen,
-            Err(_) => Lesen::Ende,
-        }
+        let ergebnis = if let Some(bild) = self.bildschirm.clone() {
+            let erg = self.zeile_lesen_tui(&bild, "› ", Modus::Leerlauf);
+            if !matches!(erg, Lesen::Zeile(_)) {
+                self.live.verwerfen();
+            }
+            erg
+        } else {
+            let prompt = crate::terminal::terminal_sicher_zeile(prompt);
+            match self.editor.readline(prompt.as_ref()) {
+                Ok(text) => Lesen::Zeile(text),
+                Err(ReadlineError::Interrupted) => Lesen::Unterbrochen,
+                Err(_) => Lesen::Ende,
+            }
+        };
+        let zeile_ref = match &ergebnis {
+            Lesen::Zeile(t) => Some(t.as_str()),
+            _ => None,
+        };
+        self.gelesene_bilder = self.bilder.beenden(zeile_ref);
+        ergebnis
     }
 
     fn bildmarken(&mut self) -> Vec<tempfile::NamedTempFile> {
@@ -499,14 +479,32 @@ impl Eingabe for Terminal {
 
     fn fragen(&mut self, frage: &str) -> Option<String> {
         self.bilder.pausieren();
-        self.zeile_lesen(frage, false).ok()
+        let frage = crate::terminal::terminal_sicher_zeile(frage);
+        if let Some(bild) = self.bildschirm.clone() {
+            match self.zeile_lesen_tui(&bild, frage.as_ref(), Modus::Frage) {
+                Lesen::Zeile(text) => Some(text),
+                _ => None,
+            }
+        } else {
+            self.editor.readline(frage.as_ref()).ok()
+        }
+    }
+
+    fn auswaehlen(
+        &mut self,
+        titel: &str,
+        eintraege: Vec<OverlayEintrag>,
+    ) -> Option<Option<String>> {
+        let bild = self.bildschirm.clone()?;
+        let _roh = Rohmodus::neu().ok()?;
+        let overlay = AuswahlOverlay::neu(titel, eintraege);
+        let _ = bild.overlay_setzen(&mut std::io::stderr().lock(), Some(overlay));
+        let wahl = overlay_loop(&bild);
+        let _ = bild.overlay_setzen(&mut std::io::stderr().lock(), None);
+        Some(wahl)
     }
 
     fn freigabe(&mut self, frage: &str) -> Option<String> {
-        // Die normale Terminalfläche bietet auch für sehr lange Argumente
-        // Scrollback. Der kurze Antwortprompt bleibt davon unabhängig editierbar.
-        // Zeichen, die schon vor der Frage am Terminal lagen, bleiben Teil
-        // des Auftrags. Sie dürfen die neue Freigabe nicht bestätigen.
         let war_live = self.live.aktiv();
         if war_live {
             let _ = self.lauf_eingabe(false);
@@ -523,18 +521,14 @@ impl Eingabe for Terminal {
             }
             writeln!(aus, "{frage}").and_then(|()| aus.flush()).ok()?;
         }
-        self.editor.helper_mut()?.flaeche.setzen(None);
         let antwort = match self.editor.readline("> ") {
             Ok(antwort) => Some(antwort),
             Err(ReadlineError::Interrupted) => {
-                // Im Raw-Modus liefert die Taste kein SIGINT an den Lauf.
-                // Auch eine bereits offene Serie muss nach diesem Auftrag anhalten.
                 self.sigint.fetch_max(1, Ordering::SeqCst);
                 None
             }
             Err(_) => None,
         };
-        self.editor.helper_mut()?.flaeche.setzen(bild.cloned());
         if let Some(bild) = bild {
             let mut aus = std::io::stderr().lock();
             bild.starten(&mut aus).and_then(|()| aus.flush()).ok()?;
@@ -553,7 +547,9 @@ impl Eingabe for Terminal {
     }
 
     fn lauf_aktiv(&mut self, aktiv: bool) {
-        let Some(bild) = &self.bildschirm else { return };
+        let Some(bild) = self.bildschirm.clone() else {
+            return;
+        };
         if !aktiv {
             self.live.pausieren();
         }
@@ -563,18 +559,25 @@ impl Eingabe for Terminal {
             if self.live.starten().is_err() {
                 self.live.lesefehler();
             }
-            let _ = self.entwurf_zeichnen(bild);
+            let _ = self.entwurf_zeichnen(&bild, "› ", Modus::Laufend);
         }
     }
 
     fn lauf_eingabe(&mut self, platz: bool) -> Option<String> {
-        let bild = self.bildschirm.as_ref()?;
+        let bild = self.bildschirm.clone()?;
         if !self.live.aktiv() {
             return None;
         }
         let mut neu = false;
         loop {
-            let Ok(schritt) = self.live.lesen(Duration::ZERO, platz, &self.bilder) else {
+            let Ok(schritt) = self.live.lesen(
+                Duration::ZERO,
+                platz,
+                Modus::Laufend,
+                &self.bilder,
+                &self.backends,
+                &self.effort_stufen,
+            ) else {
                 self.live.lesefehler();
                 neu = true;
                 break;
@@ -582,15 +585,26 @@ impl Eingabe for Terminal {
             match schritt {
                 Schritt::Warten => break,
                 Schritt::Zeichnen => neu = true,
+                Schritt::Groesse => {
+                    if let Some((h, b)) = fenster::abmessungen() {
+                        let _ = bild.groesse(&mut std::io::stderr().lock(), h, b);
+                    }
+                    neu = true;
+                }
+                Schritt::NeuZeichnen => {
+                    let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
+                    neu = true;
+                }
                 Schritt::Senden(text) => {
                     self.gelesene_bilder = self.bilder.beenden(Some(&text));
                     self.bilder.beginnen();
-                    let _ = self.entwurf_zeichnen(bild);
+                    let _ = self.entwurf_zeichnen(&bild, "› ", Modus::Laufend);
                     return Some(text);
                 }
                 Schritt::Unterbrochen => {
                     self.sigint.fetch_add(1, Ordering::SeqCst);
                 }
+                Schritt::Ende => {}
                 Schritt::Blaettern(seiten) => {
                     let _ = bild.blaettern(&mut std::io::stderr().lock(), seiten);
                     neu = true;
@@ -598,7 +612,7 @@ impl Eingabe for Terminal {
             }
         }
         if neu {
-            let _ = self.entwurf_zeichnen(bild);
+            let _ = self.entwurf_zeichnen(&bild, "› ", Modus::Laufend);
         }
         None
     }
@@ -612,16 +626,20 @@ impl Eingabe for Terminal {
     }
 
     fn effort_stufen(&mut self, stufen: Vec<&'static str>) {
+        self.effort_stufen = stufen.clone();
         if let Some(helfer) = self.editor.helper_mut() {
             helfer.effort_stufen = stufen;
         }
     }
+
     fn getrennter_bildschirm(&self) -> bool {
         self.bildschirm.is_some()
     }
 
     fn merken(&mut self, zeile: &str) {
-        if self.editor.add_history_entry(zeile).unwrap_or(false)
+        self.live.merken(zeile);
+        if self.bildschirm.is_none()
+            && self.editor.add_history_entry(zeile).unwrap_or(false)
             && self.editor.append_history(&self.verlauf).is_ok()
         {
             let _ = std::fs::set_permissions(&self.verlauf, std::fs::Permissions::from_mode(0o600));
@@ -630,6 +648,75 @@ impl Eingabe for Terminal {
 
     fn interaktiv(&self) -> bool {
         true
+    }
+}
+
+fn overlay_loop(bild: &Bildschirm) -> Option<String> {
+    loop {
+        match event::poll(Duration::from_millis(50)) {
+            Ok(false) => {
+                if let Some((h, b)) = fenster::abmessungen() {
+                    let _ = bild.groesse(&mut std::io::stderr().lock(), h, b);
+                }
+                continue;
+            }
+            Err(_) => return None,
+            Ok(true) => {}
+        }
+        let Ok(ev) = event::read() else {
+            return None;
+        };
+        let mut aus = std::io::stderr().lock();
+        match ev {
+            Event::Resize(_, _) => {
+                while event::poll(Duration::ZERO).unwrap_or(false) {
+                    let _ = event::read();
+                }
+                if let Some((h, b)) = fenster::abmessungen() {
+                    let _ = bild.groesse(&mut aus, h, b);
+                }
+            }
+            Event::Key(taste) if taste.kind != KeyEventKind::Release => {
+                let ctrl = taste.modifiers.contains(KeyModifiers::CONTROL);
+                match taste.code {
+                    KeyCode::Esc => return None,
+                    KeyCode::Char('c') if ctrl => return None,
+                    KeyCode::Char('l') if ctrl => {
+                        let _ = bild.neu_zeichnen(&mut aus);
+                    }
+                    KeyCode::Enter => {
+                        return bild
+                            .overlay_bearbeiten(&mut aus, |o| o.gewaehlt().map(|e| e.id.clone()))
+                            .ok()
+                            .flatten()
+                            .flatten();
+                    }
+                    KeyCode::Up => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.bewegen(-1));
+                    }
+                    KeyCode::Down => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.bewegen(1));
+                    }
+                    KeyCode::PageUp => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.bewegen(-5));
+                    }
+                    KeyCode::PageDown => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.bewegen(5));
+                    }
+                    KeyCode::Tab => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.toggle_alle());
+                    }
+                    KeyCode::Backspace => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.loeschen());
+                    }
+                    KeyCode::Char(c) if !ctrl && !c.is_control() => {
+                        let _ = bild.overlay_bearbeiten(&mut aus, |o| o.tippen(c));
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
     }
 }
 
@@ -701,7 +788,6 @@ mod tests {
             backends: vec!["codex", "local"],
             effort_stufen: Vec::new(),
             bilder: Bildtaste::default(),
-            flaeche: Editorflaeche::default(),
         };
         assert_eq!(
             helfer.vorschlaege("  /s", 4),
@@ -721,7 +807,6 @@ mod tests {
             backends: Vec::new(),
             effort_stufen: Vec::new(),
             bilder: Bildtaste::default(),
-            flaeche: Editorflaeche::default(),
         };
         assert_eq!(
             helfer.highlight(" /access read", 13),
@@ -743,7 +828,6 @@ mod tests {
                 backends: Vec::new(),
                 effort_stufen: Vec::new(),
                 bilder: Bildtaste::default(),
-                flaeche: Editorflaeche::default(),
             };
             assert_eq!(helfer.highlight(text, text.len()), "vornach");
         }

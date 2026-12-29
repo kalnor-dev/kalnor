@@ -40,11 +40,9 @@ impl Entwurf {
                 return Cmd::Repaint;
             }
         };
-        // Getippte Marken bleiben Text. Auch nach dem Löschen wird eine Nummer
-        // in diesem Entwurf nicht erneut vergeben.
         let marke = loop {
             self.letzte_nummer += 1;
-            let kandidat = format!("[Bild #{}]", self.letzte_nummer);
+            let kandidat = format!("[Image #{}]", self.letzte_nummer);
             if !zeile.contains(&kandidat) {
                 break kandidat;
             }
@@ -100,6 +98,24 @@ impl Bildtaste {
         }
     }
 
+    /// Aktive sichtbare Marken für die Hervorhebung im Composer.
+    pub(super) fn marken(&self) -> Vec<String> {
+        let zustand = self.entwurf();
+        zustand
+            .as_ref()
+            .filter(|e| !e.pausiert)
+            .map(|e| e.bilder.iter().map(|(m, _)| m.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Verwirft alle angehängten temporären Bilddateien dieses Entwurfs.
+    pub(super) fn leeren(&self) {
+        if let Some(e) = self.entwurf().as_mut() {
+            e.bilder.clear();
+            e.fehler = None;
+        }
+    }
+
     /// Dieselbe Clipboard-Operation wie die Rustyline-Bindung, mit sichtbarem Fehler.
     pub(super) fn einfuegen(&self, zeile: &str) -> Result<String, String> {
         let mut stand = self.entwurf();
@@ -110,14 +126,6 @@ impl Bildtaste {
                 .fehler
                 .take()
                 .unwrap_or_else(|| "Could not insert image.".into())),
-        }
-    }
-
-    pub(super) fn meldung(&self, meldung: Option<String>) {
-        if let Some(e) = self.entwurf().as_mut()
-            && meldung.is_some()
-        {
-            e.fehler = meldung;
         }
     }
 
@@ -139,7 +147,11 @@ impl Bildtaste {
             .fehler
             .take()
             .map(|text| format!("  {text}"))
-            .or_else(|| zeile.is_empty().then(|| "Frag Kalnor …".to_owned()))
+            .or_else(|| {
+                zeile
+                    .is_empty()
+                    .then(|| "Ask Kalnor… (/help, /clear, /cls)".to_owned())
+            })
     }
 
     /// Markiert im Editor nur Referenzen mit einer Datei in diesem Entwurf.
@@ -181,23 +193,23 @@ mod tests {
     fn nummern_und_dateien_sind_an_den_sichtbaren_entwurf_gebunden() {
         let mut entwurf = Entwurf::default();
         assert_eq!(
-            entwurf.einfuegen("[Bild #1]", bild),
-            Cmd::Insert(1, "[Bild #2] ".into())
+            entwurf.einfuegen("[Image #1]", bild),
+            Cmd::Insert(1, "[Image #2] ".into())
         );
-        entwurf.abgleichen("x [Bild #2]", 1);
+        entwurf.abgleichen("x [Image #2]", 1);
         let geloescht = entwurf.bilder[0].1.path().to_owned();
-        entwurf.abgleichen("x [Bild #2", 1);
+        entwurf.abgleichen("x [Image #2", 1);
         assert!(!geloescht.exists());
         assert_eq!(
             entwurf.einfuegen("", bild),
-            Cmd::Insert(1, "[Bild #3] ".into())
+            Cmd::Insert(1, "[Image #3] ".into())
         );
         assert_eq!(
-            entwurf.einfuegen("[Bild #3]", bild),
-            Cmd::Insert(1, "[Bild #4] ".into())
+            entwurf.einfuegen("[Image #3]", bild),
+            Cmd::Insert(1, "[Image #4] ".into())
         );
         let erstes = entwurf.bilder[1].1.path().to_owned();
-        let bilder = entwurf.uebernehmen("Ä [Bild #4] [Bild #2] [Bild #3] [Bild #3]");
+        let bilder = entwurf.uebernehmen("Ä [Image #4] [Image #2] [Image #3] [Image #3]");
         assert_eq!(bilder.len(), 2);
         assert_eq!(bilder[0].path(), erstes);
     }
@@ -206,14 +218,14 @@ mod tests {
     fn verlaufswechsel_leerer_zwischenspeicher_und_grenze() {
         let mut entwurf = Entwurf::default();
         assert_eq!(
-            entwurf.einfuegen("Text", || Err("kein PNG".into())),
+            entwurf.einfuegen("Text", || Err("no PNG".into())),
             Cmd::Repaint
         );
         assert!(entwurf.bilder.is_empty());
         let mut zeile = String::new();
         for nr in 1..=MAX_BILD_ANHAENGE {
             let Cmd::Insert(_, marke) = entwurf.einfuegen(&zeile, bild) else {
-                panic!("Bild {nr}")
+                panic!("Image {nr}")
             };
             zeile.push_str(&marke);
             assert!(entwurf.fehler.is_none());

@@ -9,8 +9,10 @@ pub enum Slash {
     Image,
     /// Vorbelegte Folgeaufträge oder eine leere interaktive Sammlung.
     Queue(Vec<String>),
-    /// Startet eine neue Unterhaltung.
+    /// Startet eine neue Unterhaltung und leert die Ansicht (`/clear`, `/new`).
     New,
+    /// Leert nur die sichtbare Bildschirmansicht; Gespräch bleibt erhalten (`/cls`, `/clean`).
+    Cls,
     /// Zeigt die letzten Läufe (optional gefiltert nach Anzahl oder Suchbegriff).
     Runs(Option<String>),
     /// Zeigt den aktuellen Status der Unterhaltung und Sitzung.
@@ -47,12 +49,20 @@ pub enum Slash {
 
 /// Name, Argument-Hinweis und Kurzbeschreibung fuer `/help` und die Vervollstaendigung.
 pub const BEFEHLE: &[(&str, &str, &str)] = &[
-    ("/model", "[id]", "Select model (no arg: list)"),
-    ("/backend", "[name]", "Select backend (no arg: list)"),
+    (
+        "/model",
+        "[id]",
+        "Select model (no arg: interactive picker)",
+    ),
+    (
+        "/backend",
+        "[name]",
+        "Select backend (no arg: interactive picker)",
+    ),
     ("/access", "none|read|write|exec", "Tool access level"),
     (
         "/reasoning",
-        "[Stufe|off]",
+        "[level|off]",
         "Show or set reasoning effort (alias /effort)",
     ),
     ("/changes", "", "Show open workcopy changes"),
@@ -60,16 +70,25 @@ pub const BEFEHLE: &[(&str, &str, &str)] = &[
     ("/discard", "[yes]", "Discard changes"),
     ("/cost", "", "Usage for this conversation and today"),
     ("/status", "", "Backend, model, access, directory, quota"),
-    ("/new", "", "Neue Unterhaltung beginnen"),
-    ("/runs", "[Lauf-ID]", "List and open saved runs"),
+    (
+        "/clear",
+        "",
+        "Start a new conversation and clear screen (alias /new)",
+    ),
+    (
+        "/cls",
+        "",
+        "Clear screen only; keep current conversation (aliases /clean, /redraw)",
+    ),
+    ("/runs", "[run-id]", "List and open saved runs"),
     (
         "/mcp",
-        "[NAMEN|none|write NAMEN]",
+        "[NAMES|none|write NAMES]",
         "Select MCP servers (no arg: list)",
     ),
     (
         "/skills",
-        "[all|none|NAMEN]",
+        "[all|none|NAMES]",
         "Select skills (no arg: list)",
     ),
     ("/image", "", "Attach PNG from clipboard"),
@@ -78,7 +97,7 @@ pub const BEFEHLE: &[(&str, &str, &str)] = &[
         "[one prompt per line]",
         "Queue and run up to ten follow-up prompts",
     ),
-    ("/help", "", "This overview"),
+    ("/help", "", "Show this overview"),
     ("/exit", "", "Exit session (alias /quit)"),
 ];
 
@@ -115,7 +134,7 @@ pub enum Analyse {
 /// Zerlegt eine Eingabezeile.
 ///
 /// Ein Slash-Befehl ist `/name` als erstes Wort aus Buchstaben. Pfade wie
-/// `/etc/hosts lies das` und `//text` bleiben Auftraege.
+/// `/etc/hosts read this` und `//text` bleiben Auftraege.
 #[must_use]
 pub fn analysieren(zeile: &str) -> Analyse {
     let text = zeile.trim();
@@ -176,7 +195,8 @@ pub fn analysieren(zeile: &str) -> Analyse {
     match name {
         "help" | "h" => keine(Slash::Help),
         "image" => keine(Slash::Image),
-        "new" => keine(Slash::New),
+        "clear" | "new" => keine(Slash::New),
+        "cls" | "clean" | "redraw" => keine(Slash::Cls),
         "runs" => eines(&[], Slash::Runs),
         "status" => keine(Slash::Status),
         "cost" => keine(Slash::Cost),
@@ -207,7 +227,7 @@ pub fn hilfe_text() -> String {
         }
     }
     text.push_str(
-        "\nKeys\n\n  Tab         Complete input\n  Alt+Enter   New line\n  Ctrl+V      Paste image at cursor\n  Ctrl+C      Cancel run\n  Ctrl+D      Exit session\n\n         Attachments and text\n\n  @path       Attach file or folder\n  //text      Send prompt with leading /\n",
+        "\nKeys\n\n  Tab         Complete command or argument\n  Up/Down     Browse input history (or pick in overlays)\n  PgUp/PgDn   Scroll conversation\n  Alt+Enter   New line\n  Ctrl+L      Force atomic screen redraw\n  Ctrl+V      Paste image at cursor\n  Ctrl+W      Delete word left\n  Ctrl+C      Clear draft / cancel run\n  Ctrl+D      Exit session\n  F4          Toggle voice dictation\n\nAttachments and text\n\n  @path       Attach file or folder\n  //text      Send prompt with leading /\n",
     );
     text
 }
@@ -227,6 +247,10 @@ mod tests {
     fn einfache_befehle() {
         assert_eq!(befehl("/help"), Slash::Help);
         assert_eq!(befehl("  /new  "), Slash::New);
+        assert_eq!(befehl("/clear"), Slash::New);
+        assert_eq!(befehl("/cls"), Slash::Cls);
+        assert_eq!(befehl("/clean"), Slash::Cls);
+        assert_eq!(befehl("/redraw"), Slash::Cls);
         assert_eq!(befehl("/quit"), Slash::Quit);
         assert_eq!(befehl("/changes"), Slash::Changes);
         assert_eq!(befehl("/cost"), Slash::Cost);
@@ -268,8 +292,8 @@ mod tests {
     fn queue_erhaelt_reihenfolge_und_setzt_ein_limit() {
         assert_eq!(befehl("/queue"), Slash::Queue(vec![]));
         assert_eq!(
-            befehl("/queue erster Auftrag\n\n /new "),
-            Slash::Queue(vec!["erster Auftrag".into(), "/new".into()])
+            befehl("/queue first prompt\n\n /new "),
+            Slash::Queue(vec!["first prompt".into(), "/new".into()])
         );
         for anzahl in [9, 10] {
             let zeile = format!("/queue{}", "\nα".repeat(anzahl));
@@ -288,6 +312,8 @@ mod tests {
             "/backend gpt",
             "/reasoning ultra",
             "/new now",
+            "/clear now",
+            "/cls extra",
             "/model a b",
             "/apply sure",
             "/bogus",
@@ -298,13 +324,7 @@ mod tests {
 
     #[test]
     fn pfade_und_text_bleiben_auftraege() {
-        for zeile in [
-            "lies die Datei",
-            "/etc/hosts erklären",
-            "/ allein",
-            "/1",
-            "/",
-        ] {
+        for zeile in ["read this file", "/etc/hosts explain", "/ alone", "/1", "/"] {
             assert_eq!(
                 analysieren(zeile),
                 Analyse::Auftrag(zeile.to_owned()),
@@ -312,8 +332,8 @@ mod tests {
             );
         }
         assert_eq!(
-            analysieren("//help mich"),
-            Analyse::Auftrag("/help mich".to_owned())
+            analysieren("//help me"),
+            Analyse::Auftrag("/help me".to_owned())
         );
     }
 
