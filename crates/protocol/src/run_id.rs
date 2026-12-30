@@ -1,20 +1,20 @@
-//! Lauf-IDs: `run_` gefolgt von 32 Hex-Zeichen aus kryptografischem Betriebssystem-Zufall.
+//! Run IDs: `run_` followed by 32 hex chars from OS cryptographic randomness.
 
 use std::fmt;
 
 const PRAEFIX: &str = "run_";
 const HEX_LAENGE: usize = 32;
 
-/// Eine gueltige Lauf-ID. Das Format ist `run_[0-9a-f]{32}`.
+/// A valid run ID. Format is `run_[0-9a-f]{32}`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct RunId(String);
 
-/// Fehler beim Erzeugen oder Pruefen einer Lauf-ID.
+/// Error generating or validating a run ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RunIdFehler {
-    /// Die Zeichenkette entspricht nicht `run_[0-9a-f]{32}`.
+    /// The string does not match `run_[0-9a-f]{32}`.
     Format(String),
-    /// Die Betriebssystem-Entropiequelle ist nicht verfuegbar.
+    /// The OS entropy source is unavailable.
     Entropie(String),
 }
 
@@ -30,12 +30,11 @@ impl fmt::Display for RunIdFehler {
 impl std::error::Error for RunIdFehler {}
 
 impl RunId {
-    /// Erzeugt eine neue Lauf-ID aus kryptografischem Betriebssystem-Zufall.
+    /// Generates a new run ID from OS cryptographic randomness.
     ///
     /// # Errors
     ///
-    /// Liefert [`RunIdFehler::Entropie`], wenn die Betriebssystem-Entropiequelle
-    /// fehlschlaegt.
+    /// Returns [`RunIdFehler::Entropie`] if the OS entropy source fails.
     pub fn neu() -> Result<Self, RunIdFehler> {
         let mut bytes = [0_u8; HEX_LAENGE / 2];
         getrandom::fill(&mut bytes).map_err(|fehler| RunIdFehler::Entropie(fehler.to_string()))?;
@@ -46,12 +45,12 @@ impl RunId {
         Ok(RunId(format!("{PRAEFIX}{hex}")))
     }
 
-    /// Prueft das Format und uebernimmt die Zeichenkette.
+    /// Validates the format and wraps the string.
     ///
     /// # Errors
     ///
-    /// Liefert [`RunIdFehler::Format`], wenn `wert` nicht `run_[0-9a-f]{32}`
-    /// entspricht.
+    /// Returns [`RunIdFehler::Format`] if `wert` does not match
+    /// `run_[0-9a-f]{32}`.
     pub fn parse(wert: &str) -> Result<Self, RunIdFehler> {
         if ist_gueltig(wert) {
             Ok(RunId(wert.to_owned()))
@@ -60,7 +59,7 @@ impl RunId {
         }
     }
 
-    /// Liefert die Lauf-ID als Zeichenkette.
+    /// Returns the run ID as a string slice.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

@@ -1,4 +1,4 @@
-//! Vertragspruefung gegen die eingebetteten Schemas plus Zusatzregeln.
+//! Contract validation against the embedded schemas plus extra semantic rules.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,16 +27,16 @@ const REVISION: &str = include_str!("../../../schemas/revision.schema.json");
 
 type Validierer = BTreeMap<&'static str, jsonschema::Validator>;
 
-/// Fehler der Vertragspruefung.
+/// Error from contract validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VertragsFehler {
-    /// Der Vertragsname ist unbekannt.
+    /// The contract name is unknown.
     UnbekannterVertrag(String),
-    /// Der Vertrag liess sich nicht bauen.
+    /// The contract validator could not be built.
     Aufbau(String),
-    /// Das Dokument verletzt das Schema.
+    /// The document violates the schema.
     Schema(String),
-    /// Das Dokument verletzt eine Zusatzregel.
+    /// The document violates an additional semantic rule.
     Semantisch(String),
 }
 
@@ -53,15 +53,14 @@ impl fmt::Display for VertragsFehler {
 
 impl std::error::Error for VertragsFehler {}
 
-/// Prueft ein Dokument gegen den benannten Vertrag.
+/// Validates a document against the named contract.
 ///
 /// # Errors
 ///
-/// Liefert [`VertragsFehler::Aufbau`], wenn die eingebetteten Schemas nicht
-/// gebaut werden koennen, [`VertragsFehler::UnbekannterVertrag`] bei einem
-/// unbekannten Vertragsnamen, [`VertragsFehler::Schema`] bei einer
-/// Schemaverletzung sowie [`VertragsFehler::Semantisch`] bei einer verletzten
-/// Zusatzregel.
+/// Returns [`VertragsFehler::Aufbau`] if the embedded schemas cannot be built,
+/// [`VertragsFehler::UnbekannterVertrag`] for an unknown contract name,
+/// [`VertragsFehler::Schema`] for a schema violation, and
+/// [`VertragsFehler::Semantisch`] for a violated semantic rule.
 pub fn pruefe_vertrag(name: &str, wert: &Value) -> Result<(), VertragsFehler> {
     validierer(name)?.validate(wert).map_err(|fehler| {
         VertragsFehler::Schema(format!(
@@ -167,7 +166,7 @@ fn pruefe_event(wert: &Value) -> Result<(), VertragsFehler> {
     Ok(())
 }
 
-/// `ts` wird als RFC 3339 geparst; nur UTC mit `Z` ist erlaubt.
+/// `ts` is parsed as RFC 3339; only UTC timestamps ending in `Z` are allowed.
 fn pruefe_ts(wert: &Value) -> Result<(), VertragsFehler> {
     let ts = wert
         .get("ts")
@@ -181,7 +180,7 @@ fn pruefe_ts(wert: &Value) -> Result<(), VertragsFehler> {
     }
 }
 
-/// `signal` und `exit_code` schliessen sich gegenseitig aus.
+/// `signal` and `exit_code` are mutually exclusive.
 fn pruefe_run_finished(payload: &Value) -> Result<(), VertragsFehler> {
     let signal_null = payload.get("signal").is_none_or(Value::is_null);
     let exit_code_null = payload.get("exit_code").is_none_or(Value::is_null);
@@ -193,8 +192,8 @@ fn pruefe_run_finished(payload: &Value) -> Result<(), VertragsFehler> {
     Ok(())
 }
 
-/// `signal` und `exit_code` schliessen sich gegenseitig aus; ein Prozess ohne
-/// beides ist nur bei `timed_out` zulaessig.
+/// `signal` and `exit_code` are mutually exclusive; omitting both is only
+/// allowed when `timed_out` is true.
 fn pruefe_check_result(payload: &Value) -> Result<(), VertragsFehler> {
     let signal_null = payload.get("signal").is_none_or(Value::is_null);
     let exit_code_null = payload.get("exit_code").is_none_or(Value::is_null);
@@ -384,14 +383,13 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
     Ok(())
 }
 
-/// Prueft nur den Modell-Teil eines Reviews (`plan_covers_request`, `criteria`,
-/// `findings`) gegen `#/$defs/model_output` von `chain_review`.
+/// Validates only the model-produced portion of a review (`plan_covers_request`,
+/// `criteria`, `findings`) against `#/$defs/model_output` of `chain_review`.
 ///
 /// # Errors
 ///
-/// Liefert [`VertragsFehler::Aufbau`], wenn der Teil-Validator nicht gebaut
-/// werden kann, oder [`VertragsFehler::Schema`], wenn `wert` dem Schema nicht
-/// entspricht.
+/// Returns [`VertragsFehler::Aufbau`] if the sub-validator cannot be built, or
+/// [`VertragsFehler::Schema`] if `wert` does not conform to the schema.
 pub fn pruefe_chain_review_modell(wert: &Value) -> Result<(), VertragsFehler> {
     static CACHE: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
     let ergebnis = CACHE.get_or_init(|| {
@@ -417,8 +415,8 @@ pub fn pruefe_chain_review_modell(wert: &Value) -> Result<(), VertragsFehler> {
     })
 }
 
-/// Unabhaengigkeit von Umsetzer und Reviewer: anderes Backend, oder dasselbe
-/// Backend mit zwei verschiedenen, ausdruecklich genannten Modellen.
+/// Independence between implementer and reviewer: either a different backend,
+/// or the same backend with two distinct, explicitly specified models.
 #[must_use]
 pub fn chain_unabhaengig(
     builder_backend: &str,
@@ -514,15 +512,15 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
     Ok(())
 }
 
-/// Prueft einen Review gegen seinen Vorgaenger in der Review-Kette.
+/// Validates a review against its predecessor in the review chain.
 ///
-/// `prev_review_hash` muss der kanonische Hash des Vorgaengers sein und
-/// `round` muss genau eins groesser als die Vorgaengerrunde sein.
+/// `prev_review_hash` must be the canonical hash of the predecessor and
+/// `round` must be exactly one greater than the predecessor round.
 ///
 /// # Errors
 ///
-/// Liefert [`VertragsFehler::Semantisch`], wenn `round` oder
-/// `prev_review_hash` fehlt, ueberlaeuft oder nicht zum Vorgaenger passt.
+/// Returns [`VertragsFehler::Semantisch`] if `round` or `prev_review_hash` is
+/// missing, overflows, or does not match the predecessor.
 pub fn pruefe_review_kette(review: &Value, vorgaenger: &Value) -> Result<(), VertragsFehler> {
     let round = review
         .get("round")
@@ -599,8 +597,8 @@ mod tests {
         assert_eq!(pruefe_vertrag("event", &wert), Ok(()));
     }
 
-    /// Contract 0.23.0: `tool_result` traegt optional `images` (nur Verweise); alte Ergebnisse
-    /// ohne das Feld bleiben gueltig und ein base64-Feld oder ein fremder Typ nicht.
+    /// Contract 0.23.0: `tool_result` optionally carries `images` (references only); old
+    /// results without the field remain valid, while a base64 field or unknown MIME type fails.
     #[test]
     fn tool_result_mit_bildverweisen() {
         let ereignis = |payload: serde_json::Value| {
@@ -633,13 +631,13 @@ mod tests {
         let mut leer = basis;
         leer["images"] = json!([]);
         assert!(pruefe_vertrag("event", &ereignis(leer)).is_err());
-        // Rust-Typ: Hin und zurueck, ohne Bild bleibt das Feld weg (byte-gleich zu 0.22.0).
+        // Rust type round-trip; without images the field stays omitted (byte-identical to 0.22.0).
         let gelesen: crate::Ereignis = serde_json::from_value(ereignis(mit.clone())).unwrap();
         assert_eq!(serde_json::to_value(&gelesen).unwrap(), ereignis(mit));
     }
 
-    /// Contract 0.24.0: `changes_applied` traegt optional `partial: bool`; ohne das Feld
-    /// bleiben Altereignisse und vollstaendige Uebernahmen gueltig und byte-gleich.
+    /// Contract 0.24.0: `changes_applied` optionally carries `partial: bool`; without the field,
+    /// older events and full applies remain valid and byte-identical.
     #[test]
     fn changes_applied_partial_ist_additiv_und_schema_gueltig() {
         let ereignis = |payload: serde_json::Value| {
@@ -695,7 +693,7 @@ mod tests {
             "findings": []
         });
         assert_eq!(super::pruefe_chain_review_modell(&gut), Ok(()));
-        // Hostfelder gehoeren nicht in die Modellausgabe.
+        // Host fields do not belong in the model output.
         let mut mit_host = gut.clone();
         mit_host["verdict"] = json!("pass");
         assert!(super::pruefe_chain_review_modell(&mit_host).is_err());

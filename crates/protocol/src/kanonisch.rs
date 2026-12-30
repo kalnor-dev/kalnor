@@ -1,17 +1,17 @@
-//! Kanonische Form und SHA-256 fuer Ereignisse und Werte.
+//! Canonical form and SHA-256 for events and values.
 
 use std::fmt;
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-/// 64 Nullen: `prev_hash` des ersten Ereignisses eines Laufs.
+/// 64 zeros: `prev_hash` of the first event of a run.
 pub const GENESIS_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-/// Fehler beim Erzeugen der kanonischen Form.
+/// Error producing the canonical form.
 #[derive(Debug)]
 pub enum KanonischFehler {
-    /// JSON liess sich nicht serialisieren.
+    /// JSON could not be serialized.
     Serialisierung(String),
 }
 
@@ -31,27 +31,27 @@ impl From<serde_json::Error> for KanonischFehler {
     }
 }
 
-/// Kanonische Form eines Werts: Schluessel sortiert, kompakt.
+/// Canonical form of a value: sorted keys, compact.
 ///
 /// # Errors
 ///
-/// Liefert [`KanonischFehler::Serialisierung`], wenn sich `wert` nicht als JSON
-/// serialisieren laesst.
+/// Returns [`KanonischFehler::Serialisierung`] if `wert` cannot be serialized
+/// as JSON.
 pub fn kanonisch(wert: &Value) -> Result<String, KanonischFehler> {
     Ok(serde_json::to_string(wert)?)
 }
 
-/// SHA-256 (hex) eines Werts in kanonischer Form.
+/// SHA-256 (hex) of a value in canonical form.
 ///
 /// # Errors
 ///
-/// Liefert [`KanonischFehler::Serialisierung`], wenn sich `wert` nicht als JSON
-/// serialisieren laesst.
+/// Returns [`KanonischFehler::Serialisierung`] if `wert` cannot be serialized
+/// as JSON.
 pub fn hash_wert(wert: &Value) -> Result<String, KanonischFehler> {
     Ok(sha256_hex(kanonisch(wert)?.as_bytes()))
 }
 
-/// SHA-256 als Hex-Zeichenkette.
+/// SHA-256 as a lowercase hex string.
 #[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)

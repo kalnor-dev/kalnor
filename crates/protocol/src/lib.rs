@@ -1,8 +1,8 @@
-//! Schicht `protokoll`: Ereignisprotokoll, kanonische Form, Hash-Kette,
-//! Vertragspruefung und Lebenszyklus-Tabelle.
+//! Layer `protokoll`: event log, canonical form, hash chain,
+//! contract validation, and lifecycle table.
 //!
-//! Der Kern ist deterministisch: Kein `unsafe`, keine Floats in Ereignissen,
-//! Geld in ganzzahligen Mikro-USD.
+//! The core is deterministic: no `unsafe`, no floats in events,
+//! money in integer micro-USD.
 
 pub mod ereignis;
 pub mod kanonisch;
@@ -21,7 +21,7 @@ pub use ereignis::{
 pub use run_id::{RunId, RunIdFehler};
 pub use wert::Wert;
 
-/// DOM-Anker einer vom Nutzer in den Auftrag übernommenen Browserauswahl.
+/// DOM anchor of a browser selection attached to the task by the user.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct BrowserAnker {

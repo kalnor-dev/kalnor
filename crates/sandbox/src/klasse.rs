@@ -1,4 +1,4 @@
-//! Vertraulichkeitsklassen mit Ordnung und der Pruefung "Backend darf Klasse".
+//! Confidentiality classes with ordering and the "backend may process class" check.
 
 use std::fmt;
 
@@ -6,64 +6,64 @@ use serde::{Deserialize, Serialize};
 
 use crate::trifecta::{Trifecta, TrifectaFehler};
 
-/// Vertraulichkeitsklasse; die Ableitungs-Reihenfolge ist die Staerke der
-/// Einschraenkung (api-extern < abo-cli < local-only).
+/// Confidentiality class; the derived ordering represents the strength of the
+/// restriction (`api-extern < abo-cli < local-only`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Vertraulichkeitsklasse {
-    /// Daten duerfen zu beliebigen externen APIs.
+    /// Data may be sent to arbitrary external APIs.
     ApiExtern,
-    /// Daten duerfen zur abonnierten CLI/API.
+    /// Data may be sent to the subscribed CLI/API.
     AboCli,
-    /// Daten bleiben auf diesem Rechner.
+    /// Data stays on this machine.
     LocalOnly,
 }
 
 impl Vertraulichkeitsklasse {
-    /// Prueft, ob ein Backend dieser Klasse die Datenklasse verarbeiten darf.
+    /// Checks whether a backend of this class is allowed to process the given data class.
     #[must_use]
     pub fn darf_klasse(self, daten: Self) -> bool {
         self >= daten
     }
 }
 
-/// Deklaration eines Auftrags; daraus stammen die Trifecta-Faktoren.
+/// Declaration of a task; the trifecta factors are derived from this.
 ///
-/// Die Klasse kommt aus der Projekt-/Auftragskonfiguration. Fehlt sie,
-/// gilt `abo-cli` als Gesamtplan-Vorgabe und das Ergebnis meldet
+/// The class comes from project or task configuration. If missing,
+/// `abo-cli` applies as the overall default and the result reports
 /// `nachfragen`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Auftragsdeklaration {
-    /// Explizite Vertraulichkeitsklasse; fehlt sie, gilt `AboCli` mit Rueckfrage.
+    /// Explicit confidentiality class; if omitted, `AboCli` applies with confirmation required.
     pub klasse: Option<Vertraulichkeitsklasse>,
-    /// True, wenn der Auftrag private oder schuetzenswerte Daten verarbeitet.
+    /// True if the task processes private or sensitive data.
     pub daten_privat: bool,
-    /// True, wenn alle verarbeiteten Inhalte vertrauenswuerdig sind.
+    /// True if all processed content is trusted.
     pub inhalt_vertrauenswuerdig: bool,
-    /// True, wenn ein technischer Exfiltrationsweg besteht.
+    /// True if a technical exfiltration path exists.
     pub exfiltrationsweg: bool,
 }
 
-/// Ergebnis der Zulaessigkeitspruefung.
+/// Outcome of the eligibility check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entscheidung {
-    /// Backend und Datenklasse passen ohne weitere Rueckfrage zusammen.
+    /// Backend and data class match with no further confirmation required.
     Erlaubt,
-    /// Keine explizite Datenklasse gesetzt; Rueckfrage vor Ausfuehrung noetig.
+    /// No explicit data class set; user confirmation required before execution.
     Nachfragen,
 }
 
-/// Fehler der Zulaessigkeitspruefung.
+/// Error returned by the eligibility check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZulaessigkeitsFehler {
-    /// Die Klasse des Backends ist niedriger als die geforderte Datenklasse.
+    /// The backend class is lower than the required data class.
     BackendNichtStrengGenug {
-        /// Klasse des gewaehlten Backends.
+        /// Class of the selected backend.
         backend: Vertraulichkeitsklasse,
-        /// Geforderte Datenklasse des Auftrags.
+        /// Required data class of the task.
         daten: Vertraulichkeitsklasse,
     },
-    /// Alle drei Trifecta-Risikofaktoren treffen gleichzeitig zu.
+    /// All three trifecta risk factors apply simultaneously.
     Trifecta(TrifectaFehler),
 }
 
@@ -81,16 +81,16 @@ impl fmt::Display for ZulaessigkeitsFehler {
 
 impl std::error::Error for ZulaessigkeitsFehler {}
 
-/// Prueft, ob ein Backend fuer eine Auftragsdeklaration zulaessig ist.
+/// Checks whether a backend is permitted for a task declaration.
 ///
-/// Der Klassenvergleich nutzt die deklarierte Klasse (Fallback `abo-cli`);
-/// anschliessend wird die Trifecta-Regel geprueft.
+/// The class comparison uses the declared class (falling back to `abo-cli`);
+/// afterwards the trifecta rule is evaluated.
 ///
 /// # Errors
 ///
-/// Liefert [`ZulaessigkeitsFehler::BackendNichtStrengGenug`], wenn die
-/// Backendklasse schwaecher als die Datenklasse ist, oder
-/// [`ZulaessigkeitsFehler::Trifecta`], wenn alle drei Risikofaktoren zutreffen.
+/// Returns [`ZulaessigkeitsFehler::BackendNichtStrengGenug`] if the
+/// backend class is weaker than the data class, or
+/// [`ZulaessigkeitsFehler::Trifecta`] if all three risk factors apply.
 pub fn backend_zulaessig(
     backend_klasse: Vertraulichkeitsklasse,
     auftrag: &Auftragsdeklaration,

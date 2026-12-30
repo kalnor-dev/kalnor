@@ -1,19 +1,18 @@
-//! Zentraler Geheimnisfilter fuer alles, was Kalnor dauerhaft schreibt oder
-//! anzeigt.
+//! Central secret filter for everything Kalnor persists or displays.
 //!
-//! Wichtig: Der Filter wirkt nur auf Persistenz (Ledger, Rohstrom) und
-//! Anzeige (Web). Was an das Modell geht (Modell-Historie, Werkzeugergebnisse
-//! an die Schleife) und was in Projektdateien steht (Arbeitskopie, Diffs,
-//! Hashes), bleibt unveraendert, sonst bricht die Arbeit.
+//! Important: the filter only applies to persistence (ledger, raw stream) and
+//! display (web). What goes to the model (model history, tool results returned
+//! to the loop) and what is stored in project files (working copy, diffs,
+//! hashes) remains unchanged, otherwise work would break.
 //!
-//! Zwei Quellen werden geschwaerzt:
-//! 1. Werte bekannter Schluesselvariablen der Umgebung, wortgenau
+//! Two sources are redacted:
+//! 1. Values of known environment key variables, verbatim
 //!    (`[geschwärzt:NAME]`);
-//! 2. gaengige Muster (API-Schluessel-Praefixe, PEM-Privatschluessel,
-//!    Bearer-Tokens, `NAME=wert`-Zuweisungen mit Geheimnisnamen).
+//! 2. common patterns (API key prefixes, PEM private keys,
+//!    Bearer tokens, `NAME=value` assignments with secret names).
 //!
-//! Der MCP-Client nutzt dieselben Grundfunktionen (`schwaerzen`,
-//! `schwaerzen_wert`) fuer die Geheimnisse seiner Server.
+//! The MCP client uses the same core functions (`schwaerzen`,
+//! `schwaerzen_wert`) for its server secrets.
 pub mod crypto;
 pub mod env_codec;
 pub mod fs_atomic;
@@ -21,21 +20,21 @@ pub mod net;
 
 use serde_json::Value;
 
-/// Kleinste Laenge eines expliziten Werts, der geschwaerzt wird.
+/// Minimum length of an explicit value to be redacted.
 pub const SCHWAERZEN_MIN: usize = 8;
-/// Kleinste Laenge eines Umgebungswerts (kuerzere sind zu unspezifisch).
+/// Minimum length of an environment value (shorter values are too generic).
 pub const UMGEBUNG_MIN: usize = 12;
 
-/// Kleinste Laenge des Schluessels eines aktiven Laufs (ausdrueckliches Paar Variable/Wert);
-/// kuerzer als [`UMGEBUNG_MIN`], weil kurze LAN- und Proxy-Schluessel vorkommen.
+/// Minimum length of an active run's key (explicit variable/value pair);
+/// shorter than [`UMGEBUNG_MIN`] because short LAN and proxy keys occur.
 pub const AKTIV_MIN: usize = 6;
 
-/// Schluessel des aktiven Laufs (Prozess-global), siehe [`aktiven_schluessel_merken`].
+/// Key of the active run (process-global), see [`aktiven_schluessel_merken`].
 static AKTIV: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 
-/// Merkt den Schluessel des aktiven Laufs als Paar (Variable, Wert): er wird ab
-/// [`AKTIV_MIN`] Zeichen in `filtern`, `filtern_wert` und [`StromFilter`] geschwaerzt,
-/// auch wenn die Umgebungsregel (zu kurz) ihn nicht erfasst.
+/// Records the active run's key as a (variable, value) pair: starting at
+/// [`AKTIV_MIN`] characters it is redacted in `filtern`, `filtern_wert`, and
+/// [`StromFilter`], even when the environment rule (too short) skips it.
 pub fn aktiven_schluessel_merken(name: &str, wert: &str) {
     if wert.chars().count() < AKTIV_MIN {
         return;
@@ -47,22 +46,22 @@ pub fn aktiven_schluessel_merken(name: &str, wert: &str) {
     }
 }
 
-/// Registriert ein konfiguriertes Geheimnis (ab [`AKTIV_MIN`] Zeichen) im Prozess-Filter,
-/// damit `kalnor web` und andere Anzeigepfade auch benutzerdefinierte Tokens ohne Standard-Praefix
-/// zuverlaessig schwaerzen.
+/// Registers a configured secret (at least [`AKTIV_MIN`] characters) in the
+/// process filter so `kalnor web` and other display paths also reliably redact
+/// custom tokens without a standard prefix.
 pub fn registriere_geheimnis(name: &str, wert: &str) {
     aktiven_schluessel_merken(name, wert);
 }
 
-/// Aktive Werte haben bereits die eigene Mindestlaenge durchlaufen. Alle
-/// Treffer gemeinsam sortieren, damit ein kurzer aktiver Wert nicht nur den
-/// Mittelteil eines laengeren Umgebungswertes ersetzt.
+/// Active values have already passed their own minimum length check. Sort all
+/// matches together so a short active value does not redact only the middle of
+/// a longer environment value.
 fn alle_werte(text: &str, geheim: &[(String, String)]) -> String {
     let aktiv = AKTIV.lock().ok();
     werte_ersetzen(text, geheim, aktiv.as_deref().map_or(&[], Vec::as_slice))
 }
 
-/// Namen von Schluesselvariablen, die immer geschwaerzt werden.
+/// Key variable names that are always redacted.
 const BEKANNTE_NAMEN: &[&str] = &[
     "DEEPSEEK_API_KEY",
     "KIMI_API_KEY",
@@ -72,11 +71,11 @@ const BEKANNTE_NAMEN: &[&str] = &[
     "AWS_SECRET_ACCESS_KEY",
     "FAL_AI",
 ];
-/// Namensendungen, die eine Umgebungsvariable als Geheimnis kennzeichnen.
+/// Name suffixes that identify an environment variable as a secret.
 const ENDUNGEN: &[&str] = &["_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_PASSWD"];
 
-/// Ersetzt jeden Wert (mindestens 8 Zeichen) durch `[geschwärzt:NAME]`;
-/// laengere Werte zuerst.
+/// Replaces every value (at least 8 characters) with `[geschwärzt:NAME]`;
+/// longer values first.
 pub fn schwaerzen(text: &str, geheim: &[(String, String)]) -> String {
     werte_ersetzen(text, geheim, &[])
 }
@@ -100,7 +99,7 @@ fn werte_ersetzen(text: &str, geheim: &[(String, String)], aktiv: &[(String, Str
     aus
 }
 
-/// Schwaerzt alle Texte in einem JSON-Wert (Schluessel, Werte und Zahlen).
+/// Redacts all strings in a JSON value (keys, values, and numbers).
 pub fn schwaerzen_wert(wert: &Value, geheim: &[(String, String)]) -> Value {
     match wert {
         Value::String(t) => Value::String(schwaerzen(t, geheim)),
@@ -111,7 +110,7 @@ pub fn schwaerzen_wert(wert: &Value, geheim: &[(String, String)]) -> Value {
                 .collect(),
         ),
         Value::Number(n) => {
-            // Zahlen, deren Dezimaldarstellung ein Geheimnis ist oder enthaelt.
+            // Numbers whose decimal representation is or contains a secret.
             let text = n.to_string();
             for (name, w) in geheim {
                 if w.chars().count() >= SCHWAERZEN_MIN && text.contains(w.as_str()) {
@@ -124,7 +123,7 @@ pub fn schwaerzen_wert(wert: &Value, geheim: &[(String, String)]) -> Value {
     }
 }
 
-/// Ist `name` der Name einer Schluesselvariable?
+/// Returns whether `name` is the name of a secret variable.
 #[must_use]
 pub fn geheimer_name(name: &str) -> bool {
     BEKANNTE_NAMEN.contains(&name)
@@ -132,8 +131,8 @@ pub fn geheimer_name(name: &str) -> bool {
         || matches!(name, "API_KEY" | "TOKEN" | "SECRET")
 }
 
-/// Werte der Schluesselvariablen aus einer Variablenliste (mindestens 12
-/// Zeichen, ohne Leerraum, kein absoluter Pfad).
+/// Values of secret variables from a variable list (at least 12 characters,
+/// no whitespace, not an absolute path).
 pub fn geheimnisse_aus<I>(variablen: I) -> Vec<(String, String)>
 where
     I: IntoIterator<Item = (String, String)>,
@@ -149,7 +148,7 @@ where
         .collect()
 }
 
-/// Werte der Schluesselvariablen der aktuellen Umgebung.
+/// Values of secret variables from the current environment.
 pub fn umgebungs_geheimnisse() -> Vec<(String, String)> {
     geheimnisse_aus(
         std::env::vars_os()
@@ -157,7 +156,7 @@ pub fn umgebungs_geheimnisse() -> Vec<(String, String)> {
     )
 }
 
-/// Gesamtfilter fuer Freitext: Umgebungswerte, dann Muster.
+/// Full filter for free text: environment values first, then patterns.
 pub fn filtern(text: &str) -> String {
     if text.len() < AKTIV_MIN {
         return text.to_owned();
@@ -165,21 +164,21 @@ pub fn filtern(text: &str) -> String {
     muster_schwaerzen(&alle_werte(text, &umgebungs_geheimnisse()))
 }
 
-/// Anzeigefilter fuer Antworten und Codeblock-Downloads: schwaerzt registrierte
-/// Geheimnisse ([`registriere_geheimnis`]), Umgebungswerte und Geheimnismuster.
+/// Display filter for responses and code block downloads: redacts registered
+/// secrets ([`registriere_geheimnis`]), environment values, and secret patterns.
 #[must_use]
 pub fn filtere_anzeige(text: &str) -> String {
     filtern(text)
 }
 
-/// Gesamtfilter fuer einen JSON-Wert (Strings und Schluessel). Zahlen und
-/// andere Nicht-Texte bleiben unveraendert (kein Typwechsel). Die Umgebung
-/// wird nur einmal gelesen.
+/// Full filter for a JSON value (strings and keys). Numbers and other
+/// non-text values remain unchanged (no type change). The environment is read
+/// only once.
 pub fn filtern_wert(wert: &Value) -> Value {
     filtern_wert_mit(wert, &umgebungs_geheimnisse())
 }
 
-/// Wie `filtern_wert`, mit vorgegebener Geheimnisliste.
+/// Like `filtern_wert`, using an explicit secret list.
 pub fn filtern_wert_mit(wert: &Value, geheim: &[(String, String)]) -> Value {
     match wert {
         Value::String(t) => Value::String(muster_schwaerzen(&alle_werte(t, geheim))),
@@ -187,8 +186,8 @@ pub fn filtern_wert_mit(wert: &Value, geheim: &[(String, String)]) -> Value {
         Value::Object(m) => Value::Object(
             m.iter()
                 .map(|(k, w)| {
-                    // Strukturiert: ein Geheimnisname als Schluessel schwaerzt
-                    // einen plausiblen String-Wert (Wertregeln wie bei Zuweisungen).
+                    // Structured: a secret name as a key redacts a plausible
+                    // string value (same value rules as assignments).
                     let wert = match w {
                         Value::String(t)
                             if schluessel_ist_geheimnis(k)
@@ -208,10 +207,10 @@ pub fn filtern_wert_mit(wert: &Value, geheim: &[(String, String)]) -> Value {
     }
 }
 
-/// Filtert den Text eines JSON-Dokuments, ohne es umzubauen: nur der Inhalt
-/// der String-Literale wird gefiltert, Reihenfolge der Schluessel, Zahlen und
-/// Leerraum bleiben bytegenau. Unveraenderte Literale behalten ihre
-/// Schreibweise. Ungueltige Literale bleiben unveraendert.
+/// Filters the text of a JSON document without restructuring it: only the
+/// contents of string literals are filtered; key order, numbers, and
+/// whitespace remain byte-for-byte intact. Unchanged literals keep their
+/// original spelling. Invalid literals remain unchanged.
 pub fn filtern_json_text(text: &str) -> String {
     let geheim = umgebungs_geheimnisse();
     let b = text.as_bytes();
@@ -262,7 +261,7 @@ fn lauf(bytes: &[u8], ab: usize, ok: impl Fn(u8) -> bool) -> usize {
     i
 }
 
-/// Treffer: (Beginn des Geheimnisses, Ende, Art).
+/// Match: (start of secret, end, kind).
 type Treffer = (usize, usize, &'static str);
 
 fn hat_ziffer(b: &[u8]) -> bool {
@@ -271,7 +270,7 @@ fn hat_ziffer(b: &[u8]) -> bool {
 
 fn praefix_treffer(b: &[u8], i: usize) -> Option<Treffer> {
     let rest = &b[i..];
-    // Schluessel tragen mindestens eine Ziffer (kein `task-assessment-...`).
+    // Keys contain at least one digit (not `task-assessment-...`).
     let token = |p: usize, ok: fn(u8) -> bool, min: usize, ziffer: bool| {
         let ende = lauf(b, i + p, ok);
         (ende - (i + p) >= min && (!ziffer || hat_ziffer(&b[i + p..ende]))).then_some(ende)
@@ -307,7 +306,7 @@ fn praefix_treffer(b: &[u8], i: usize) -> Option<Treffer> {
     None
 }
 
-/// `Bearer <Token>` und `Authorization: Basic <Token>`.
+/// `Bearer <token>` and `Authorization: Basic <token>`.
 fn bearer_treffer(b: &[u8], i: usize) -> Option<Treffer> {
     let kopf = b.get(i..i + 6)?;
     let basic = kopf.eq_ignore_ascii_case(b"basic ");
@@ -317,7 +316,7 @@ fn bearer_treffer(b: &[u8], i: usize) -> Option<Treffer> {
     let start = i + if basic { 6 } else { 7 };
     let ende = lauf(b, start, |c| alnum(c) || b"._~+/=-".contains(&c));
     if basic {
-        // Nur direkt hinter `Authorization:`, sonst ist es ein normales Wort.
+        // Only directly after `Authorization:`, otherwise it is an ordinary word.
         let davor = std::str::from_utf8(&b[..i]).ok()?;
         let davor = davor.trim_end_matches([' ', ':', '"', '\'', '\\']);
         if !davor.to_ascii_lowercase().ends_with("authorization") {
@@ -332,28 +331,27 @@ fn base64_zeichen(c: u8) -> bool {
     alnum(c) || c == b'+' || c == b'/' || c == b'='
 }
 
-/// Stand eines Privatschluessel-Blocks nach `pem_fortsetzung`.
+/// State of a private key block after `pem_fortsetzung`.
 #[derive(PartialEq, Clone, Copy)]
 enum PemStand {
-    /// `-----END ...-----` gefunden.
+    /// Found `-----END ...-----`.
     MitEnd,
-    /// Eine Zeile, die nicht zum Block gehoert, beendete ihn ohne END.
+    /// A line not belonging to the block terminated it without END.
     OhneEnd,
-    /// Der Text endete mitten im Block.
+    /// The text ended in the middle of the block.
     Offen,
 }
 
-/// Setzt einen Privatschluessel-Block ab `ab` fort (nach dem Kopf oder in
-/// einer Folgezeile): nur zusammenhaengende Basis64-Zeilen (und
-/// `Name: Wert`-Kopfzeilen verschluesselter Schluessel; `\n` echt oder als
-/// Escape getrennt) bis `-----END ...-----`. Liefert das Ende des Blocks und
-/// den Stand.
+/// Continues a private key block from `ab` (after the header or on a
+/// continuation line): only contiguous Base64 lines (and `Name: Value` header
+/// lines of encrypted keys; separated by real or escaped `\n`) up to
+/// `-----END ...-----`. Returns the end offset of the block and its state.
 fn pem_fortsetzung(text: &str, ab: usize) -> (usize, PemStand) {
     let b = text.as_bytes();
     let mut pos = ab;
     let mut ende = ab;
     loop {
-        // Trenner ueberspringen (echte und escapte Zeilenenden).
+        // Skip line separators (real and escaped newlines).
         loop {
             match b.get(pos) {
                 Some(b'\n' | b'\r') => pos += 1,
@@ -399,8 +397,8 @@ fn pem_treffer(text: &str, i: usize, offen: &mut bool) -> Option<Treffer> {
         return None;
     }
     let nach_kopf = i + 11 + kopf_ende + 5;
-    // Nur zusammenhaengende Basis64-Zeilen bis zum zugehoerigen END; sonst
-    // wie ohne END (Kopf plus die Basis64-Zeilen davor).
+    // Only contiguous Base64 lines up to the matching END; otherwise treat
+    // as without END (header plus preceding Base64 lines).
     let (e, stand) = pem_fortsetzung(text, nach_kopf);
     *offen = stand == PemStand::Offen;
     Some((i, e.max(nach_kopf), "privater-schluessel"))
@@ -415,7 +413,7 @@ const NAMEN_ENDEN: [&str; 7] = [
     "CREDENTIAL",
     "CREDENTIALS",
 ];
-/// Namensteile vor `KEY`, die keinen Zugangsschluessel meinen.
+/// Name prefixes before `KEY` that do not denote an access key.
 const KEY_AUSNAHMEN: [&str; 6] = ["PRIMARY", "SORT", "CACHE", "PUBLIC", "FOREIGN", "PARTITION"];
 
 fn ist_platzhalter(wert: &str) -> bool {
@@ -437,8 +435,8 @@ fn ist_platzhalter(wert: &str) -> bool {
         || wert.bytes().all(|c| c == wert.as_bytes()[0])
 }
 
-/// Wertregel: Ziffer und Buchstabe gemischt oder mindestens 16 Zeichen, kein
-/// Platzhalter.
+/// Value rule: mixed digit and letter or at least 16 characters, not a
+/// placeholder.
 fn wert_plausibel(wert: &[u8]) -> bool {
     let text = std::str::from_utf8(wert).unwrap_or("");
     if text.len() < 8 || ist_platzhalter(text) {
@@ -449,9 +447,9 @@ fn wert_plausibel(wert: &[u8]) -> bool {
     (ziffer && buchstabe) || wert.len() >= 16
 }
 
-/// Namensregel fuer Zuweisungen und JSON-Schluessel: letzter Namensteil
-/// `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD` oder `CREDENTIAL(S)`; ein
-/// alleinstehendes `key` zaehlt nicht, `*_KEY` nicht nach `PRIMARY_`,
+/// Name rule for assignments and JSON keys: last segment is
+/// `KEY`, `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, or `CREDENTIAL(S)`; a
+/// standalone `key` does not match, nor does `*_KEY` after `PRIMARY_`,
 /// `SORT_`, `CACHE_`, `PUBLIC_`, `FOREIGN_`, `PARTITION_`.
 fn schluessel_ist_geheimnis(name: &str) -> bool {
     let name = name.to_ascii_uppercase().replace('-', "_");
@@ -468,12 +466,12 @@ fn schluessel_ist_geheimnis(name: &str) -> bool {
     true
 }
 
-/// `NAME=wert`, `name: wert`, `--api-key=wert`, `"password": "wert"` mit
-/// Geheimnisnamen (Gross- oder Kleinschreibung, `-` wie `_`). Leerraum um
-/// `=` ist nicht erlaubt (Code), hinter `:` schon (YAML, JSON).
+/// `NAME=value`, `name: value`, `--api-key=value`, `"password": "value"` with
+/// secret names (case-insensitive, `-` treated as `_`). Whitespace around
+/// `=` is not allowed (code), while after `:` it is (YAML, JSON).
 fn zuweisung_treffer(b: &[u8], i: usize) -> Option<Treffer> {
     let name_ende = lauf(b, i, |c| alnum(c) || c == b'_' || c == b'-');
-    // Billige Vorpruefung auf den letzten Namensteil, bevor etwas alloziert wird.
+    // Cheap precheck on the last name segment before allocating anything.
     let roh = &b[i..name_ende];
     let teil_start = roh
         .iter()
@@ -509,20 +507,20 @@ fn zuweisung_treffer(b: &[u8], i: usize) -> Option<Treffer> {
     let start = lauf(b, p, |c| matches!(c, b'"' | b'\'' | b'\\'));
     let ende = lauf(b, start, |c| alnum(c) || b"+/_~-=".contains(&c));
     let wert = &b[start..ende];
-    // Pfade und Funktionsaufrufe sind keine Geheimnisse.
+    // Paths and function calls are not secrets.
     if wert.first() == Some(&b'/') || b.get(ende) == Some(&b'(') {
         return None;
     }
-    // Hinter `:` (Typannotation, YAML, JSON): nur Werte mit Ziffer oder in
-    // Anfuehrungszeichen (`token: CancellationToken` ist ein Typ).
+    // After `:` (type annotation, YAML, JSON): only values with a digit or in
+    // quotes (`token: CancellationToken` is a type).
     if trenner == b':' && !hat_ziffer(wert) && start == p {
         return None;
     }
     wert_plausibel(wert).then_some((start, ende, "zuweisung"))
 }
 
-/// Wortgrenze vor Position `i`: kein Buchstabe, keine Ziffer, kein `_` davor;
-/// ein JSON-Escape (`\n`, `\r`, `\t`, `\"`) davor zaehlt als Grenze.
+/// Word boundary before position `i`: no letter, digit, or `_` before it;
+/// a JSON escape (`\n`, `\r`, `\t`, `\"`) before it counts as a boundary.
 fn wortgrenze(b: &[u8], i: usize) -> bool {
     if i == 0 {
         return true;
@@ -534,14 +532,14 @@ fn wortgrenze(b: &[u8], i: usize) -> bool {
     i >= 2 && b[i - 2] == b'\\' && matches!(v, b'n' | b'r' | b't')
 }
 
-/// Schwaerzt gaengige Geheimnismuster in `text`.
+/// Redacts common secret patterns in `text`.
 pub fn muster_schwaerzen(text: &str) -> String {
     let mut offen = false;
     muster_schwaerzen_mit(text, &mut offen)
 }
 
-/// Wie `muster_schwaerzen`; `offen` haelt einen Privatschluessel-Block ueber
-/// mehrere Aufrufe (zeilenweise Verarbeitung).
+/// Like `muster_schwaerzen`; `offen` tracks an open private key block across
+/// multiple calls (line-by-line processing).
 pub fn muster_schwaerzen_mit(text: &str, offen: &mut bool) -> String {
     let b = text.as_bytes();
     let mut aus = String::new();
@@ -550,7 +548,7 @@ pub fn muster_schwaerzen_mit(text: &str, offen: &mut bool) -> String {
     if *offen {
         let (ende, stand) = pem_fortsetzung(text, 0);
         *offen = stand == PemStand::Offen;
-        // Folgezeilen eines offenen Blocks werden ersatzlos entfernt.
+        // Continuation lines of an open block are dropped without replacement.
         kopiert = ende;
         i = ende;
     }
@@ -586,8 +584,8 @@ pub fn muster_schwaerzen_mit(text: &str, offen: &mut bool) -> String {
     aus
 }
 
-/// Zeilenweiser Filter mit Zustand fuer Stroeme (Rohstrom): haelt die
-/// Umgebungsliste und einen offenen Privatschluessel-Block ueber Aufrufe.
+/// Stateful line-by-line filter for streams (raw stream): keeps the
+/// environment list and any open private key block across calls.
 pub struct StromFilter {
     geheim: Vec<(String, String)>,
     pem_offen: bool,
@@ -600,7 +598,7 @@ impl Default for StromFilter {
 }
 
 impl StromFilter {
-    /// Liest die Umgebung einmal.
+    /// Reads the environment once.
     pub fn neu() -> Self {
         Self {
             geheim: umgebungs_geheimnisse(),
@@ -608,7 +606,7 @@ impl StromFilter {
         }
     }
 
-    /// Liest aktive Schluessel je Abschnitt neu, auch nach spaeterer Registrierung.
+    /// Re-reads active keys on every chunk, including after later registration.
     pub fn text(&mut self, text: &str) -> String {
         if text.is_empty() {
             return String::new();
@@ -617,10 +615,10 @@ impl StromFilter {
         muster_schwaerzen_mit(&ersetzt, &mut self.pem_offen)
     }
 
-    /// Gibt den sicheren Teil einer ueberlangen, noch offenen Zeile zurueck.
-    /// Ein moeglicher Schluesselanfang und ein unvollstaendiges UTF-8-Zeichen
-    /// bleiben in `puffer`. Erst ganze Werte ersetzen, damit ein Suffix, das
-    /// selbst ein Praefix ist, keinen vollstaendigen Treffer zerschneidet.
+    /// Returns the safe portion of an overlong, still-open line.
+    /// A potential key prefix and any incomplete UTF-8 sequence stay in
+    /// `puffer`. Replace full values first so a suffix that is also a prefix
+    /// cannot split a complete match.
     pub fn offener_block(&mut self, puffer: &mut Vec<u8>) -> Vec<u8> {
         let roh = std::mem::take(puffer);
         let Some(letzter) = roh.utf8_chunks().last() else {
@@ -647,7 +645,7 @@ impl StromFilter {
                 .unwrap_or(0);
             (text, rest)
         };
-        // Ein UTF-8-Praefix, das mit einem gueltigen Text endet, ist vollstaendig.
+        // A UTF-8 prefix that ends with valid text is complete.
         let (frei, halten) = text.split_at(text.len() - rest);
         aus.extend_from_slice(muster_schwaerzen_mit(frei, &mut self.pem_offen).as_bytes());
         puffer.extend_from_slice(halten.as_bytes());
@@ -655,8 +653,8 @@ impl StromFilter {
         aus
     }
 
-    /// Filtert Bytes: gueltige UTF-8-Abschnitte einzeln, ungueltige Bytes
-    /// bleiben unveraendert.
+    /// Filters bytes: valid UTF-8 chunks individually, invalid bytes remain
+    /// unchanged.
     pub fn bytes(&mut self, bytes: &[u8]) -> Vec<u8> {
         let mut aus = Vec::with_capacity(bytes.len());
         for stueck in bytes.utf8_chunks() {
@@ -669,32 +667,33 @@ impl StromFilter {
     }
 }
 
-/// Anzahl vollstaendiger Woerter, die [`DeltaFilter`] zurueckhaelt: Muster wie
-/// `Bearer <token>` oder `NAME = "wert"` reichen ueber mehrere Woerter.
+/// Number of complete words held back by [`DeltaFilter`]: patterns like
+/// `Bearer <token>` or `NAME = "value"` span multiple words.
 const HALT_WOERTER: usize = 3;
-/// Hoechstlaenge des Haltepuffers in Bytes; ein Text ohne Leerraum wird davor in Stuecken
-/// freigegeben (kein unbegrenztes Zurueckhalten).
+/// Maximum hold-buffer size in bytes; text without whitespace is flushed in
+/// chunks before exceeding this limit (no unbounded buffering).
 const HALT_MAX: usize = 4096;
-/// Bytes, die beim Zwangsfreigeben des Puffers zurueckbleiben.
+/// Bytes retained when forcibly flushing the buffer.
 const HALT_REST: usize = 512;
-/// Ersatz in der Live-Anzeige fuer ein Token, das nirgends sicher getrennt werden kann.
+/// Live-display replacement for a token that cannot be split safely anywhere.
 const LANGES_TOKEN: &str = "[gekürzt: langes Token]";
 
-/// Zeichen, die in Schluesseln und Tokens vorkommen (Zwangsfreigabe schneidet nicht hindurch).
+/// Characters allowed in keys and tokens (forced flush never cuts inside them).
 fn ist_token_zeichen(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '+' | '/' | '=' | '~' | '.' | '-')
 }
 
-/// Filter fuer Textdeltas eines Stroms (Live-Anzeige): wendet dieselben Regeln an wie
-/// [`filtern`] (Umgebungswerte, aktiver Laufschluessel, Muster), haelt aber die letzten
-/// Woerter zurueck, damit ein ueber Chunkgrenzen zerlegtes Geheimnis nie unzerlegt
-/// herausgeht. Die Verkettung aller Ausgaben (`push` und `ende`) entspricht dem Ergebnis
-/// von [`filtern`] auf dem Gesamttext; Ausnahme ist ein einzelnes Token ohne sicheren Schnitt
-/// nach mehr als 4 KiB, das die Live-Anzeige durch `[gekürzt: langes Token]` ersetzt.
+/// Filter for stream text deltas (live display): applies the same rules as
+/// [`filtern`] (environment values, active run key, patterns), but holds back
+/// the last words so a secret split across chunk boundaries is never emitted
+/// unredacted. The concatenation of all outputs (`push` and `ende`) matches
+/// [`filtern`] on the full text; the only exception is a single token with no
+/// safe split point past 4 KiB, which the live display replaces with
+/// `[gekürzt: langes Token]`.
 pub struct DeltaFilter {
     filter: StromFilter,
     puffer: String,
-    /// Ein zu langes Token wird gerade verworfen (Rest bis zum naechsten Nicht-Token-Zeichen).
+    /// Currently discarding an overlong token (remainder up to the next non-token character).
     verwerfe_token: bool,
 }
 
@@ -704,7 +703,7 @@ impl Default for DeltaFilter {
     }
 }
 
-/// Ohne Inhalte: Puffer und Geheimnisliste erscheinen nie in einer Debug-Ausgabe.
+/// Omits contents: buffer and secret list never appear in `Debug` output.
 impl std::fmt::Debug for DeltaFilter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DeltaFilter")
@@ -714,12 +713,12 @@ impl std::fmt::Debug for DeltaFilter {
 }
 
 impl DeltaFilter {
-    /// Liest die Umgebung einmal.
+    /// Reads the environment once.
     pub fn neu() -> Self {
         Self::mit(umgebungs_geheimnisse())
     }
 
-    /// Mit vorgegebener Geheimnisliste (Tests).
+    /// Uses an explicit secret list (tests).
     pub fn mit(geheim: Vec<(String, String)>) -> Self {
         Self {
             filter: StromFilter {
@@ -731,9 +730,9 @@ impl DeltaFilter {
         }
     }
 
-    /// Schiebt `grenze` vor jeden Privatschluessel-Block, den sie durchschneiden wuerde:
-    /// nie innerhalb einer `-----BEGIN ...-----`-Zeile, und ein Block ohne `-----END`
-    /// bleibt ganz im Puffer (bis zur Zwangsgrenze).
+    /// Pulls `grenze` back before any private key block it would cut through:
+    /// never inside a `-----BEGIN ...-----` line, and a block without
+    /// `-----END` stays completely in the buffer (up to the forced limit).
     fn pem_schutz(&self, mut grenze: usize) -> usize {
         for (p, _) in self.puffer.match_indices("-----BEGIN") {
             let nach = p + "-----BEGIN".len();
@@ -745,7 +744,7 @@ impl DeltaFilter {
             if grenze <= p {
                 continue;
             }
-            // Der Block bleibt ganz im Puffer, bis auch die `-----END ...-----`-Zeile da ist.
+            // Keep the whole block in the buffer until the `-----END ...-----` line arrives.
             let block_ende = self.puffer[kopf_ende..].find("-----END").and_then(|e| {
                 let nach_end = kopf_ende + e + "-----END".len();
                 self.puffer[nach_end..]
@@ -760,9 +759,9 @@ impl DeltaFilter {
         grenze
     }
 
-    /// Byte-Position, bis zu der der Puffer freigegeben werden darf.
+    /// Byte offset up to which the buffer may be released.
     fn freigabe_grenze(&self) -> usize {
-        // Wortanfaenge: Nicht-Leerraum nach Leerraum oder am Anfang.
+        // Word starts: non-whitespace after whitespace or at offset 0.
         let mut starts: Vec<usize> = Vec::new();
         let mut vorher_leer = true;
         for (i, c) in self.puffer.char_indices() {
@@ -772,7 +771,7 @@ impl DeltaFilter {
             }
             vorher_leer = leer;
         }
-        // Nicht zwischen Stichwort und Wert schneiden (`Bearer tok`, `NAME = wert`, `"k": "v"`).
+        // Do not split between keyword and value (`Bearer tok`, `NAME = value`, `"k": "v"`).
         let wort = |k: usize| -> &str {
             let ende = starts.get(k + 1).copied().unwrap_or(self.puffer.len());
             self.puffer[starts[k]..ende].trim_end()
@@ -780,7 +779,7 @@ impl DeltaFilter {
         let erlaubt = |k: usize| -> bool {
             let davor = wort(k - 1);
             let danach = wort(k);
-            // Zeichen vor dem Stichwort (`"Bearer`, `("Bearer`, `(Basic`, Backtick) zaehlen nicht.
+            // Characters before the keyword (`"Bearer`, `("Bearer`, `(Basic`, backtick) do not count.
             let klein = davor.to_ascii_lowercase();
             !(davor.ends_with([':', '='])
                 || klein.ends_with("bearer")
@@ -799,8 +798,8 @@ impl DeltaFilter {
         }
         grenze = self.pem_schutz(grenze);
         if self.puffer.len() > HALT_MAX {
-            // Zwangsfreigabe: auf das letzte Zeichen ausserhalb der Token-Zeichen
-            // zurueckweichen, nie mitten durch ein Token schneiden.
+            // Forced flush: back off to the last character outside token
+            // characters; never cut through the middle of a token.
             let mut zwang = self.puffer.len() - HALT_REST;
             while !self.puffer.is_char_boundary(zwang) {
                 zwang -= 1;
@@ -816,12 +815,12 @@ impl DeltaFilter {
         grenze
     }
 
-    /// Nimmt ein Delta an und liefert den inzwischen sicheren, gefilterten Teil.
+    /// Accepts a delta and returns the filtered portion that is now safe to emit.
     pub fn push(&mut self, delta: &str) -> String {
         let mut delta = delta;
         let mut aus = String::new();
         if self.verwerfe_token {
-            // Rest eines zu langen Tokens: bis zum ersten Nicht-Token-Zeichen verwerfen.
+            // Remainder of an overlong token: discard until the first non-token character.
             match delta.find(|c: char| !ist_token_zeichen(c)) {
                 Some(i) => {
                     delta = &delta[i..];
@@ -837,8 +836,8 @@ impl DeltaFilter {
             aus.push_str(&self.filter.text(&frei));
         }
         if self.puffer.len() > HALT_MAX {
-            // Ein einziges langes Token ohne sicheren Schnitt: in der Live-Anzeige pauschal
-            // ersetzt (das Ledger bekommt den ganz gefilterten Text).
+            // Single overlong token without a safe split point: replace it as a
+            // whole in the live display (the ledger receives the fully filtered text).
             let ende = self
                 .puffer
                 .find(|c: char| !ist_token_zeichen(c))
@@ -850,7 +849,7 @@ impl DeltaFilter {
         aus
     }
 
-    /// Gibt den Rest frei (Ende des Segments).
+    /// Flushes the remaining buffer (end of segment).
     pub fn ende(&mut self) -> String {
         let rest = std::mem::take(&mut self.puffer);
         self.filter.text(&rest)
@@ -861,7 +860,7 @@ impl DeltaFilter {
 mod tests {
     #[test]
     fn aktiver_schluessel_wird_ab_sechs_zeichen_geschwaerzt() {
-        // Kuerzer als UMGEBUNG_MIN: die Umgebungsregel erfasst ihn nicht.
+        // Shorter than UMGEBUNG_MIN: the environment rule does not capture it.
         let kurz = "kz-Qx7r9";
         assert!(
             geheimnisse_aus([("KURZ_API_KEY".to_owned(), kurz.to_owned())]).is_empty(),
@@ -898,7 +897,7 @@ mod tests {
             "Der Schluessel ist {wert} und dazu Authorization: Bearer {} fertig, mehr Text danach\nnoch eine Zeile",
             tok(30)
         );
-        // An jeder Grenze zerlegt (zeichenweise) und in Stuecken zu 7 Zeichen.
+        // Split at every boundary (char-by-char) and in 7-character chunks.
         for breite in [1_usize, 3, 7, 50] {
             let mut f = DeltaFilter::mit(geheim.clone());
             let mut aus = String::new();
@@ -914,7 +913,7 @@ mod tests {
         }
     }
 
-    /// Referenz: der Gesamtfilter auf dem ganzen Text (wie das Ledger ihn anwendet).
+    /// Reference: the full filter on the entire text (as applied by the ledger).
     fn referenz(text: &str, geheim: &[(String, String)]) -> String {
         muster_schwaerzen(&alle_werte(text, geheim))
     }
@@ -930,8 +929,8 @@ mod tests {
         aus
     }
 
-    /// Eigenschaft: fuer jede Zerlegungsbreite ist die zusammengesetzte Ausgabe gleich dem
-    /// Gesamtfilter auf dem Gesamttext (Pflicht fuer Geheimnisse bis zur Zwangsgrenze).
+    /// Property: for every split width, the concatenated output equals the
+    /// full filter on the entire text (required for secrets up to the forced limit).
     #[test]
     fn delta_filter_gleicht_dem_gesamtfilter_fuer_jede_zerlegung() {
         let wert = "QwErTy0123456789ZxCv";
@@ -979,7 +978,7 @@ mod tests {
     #[test]
     fn delta_filter_zwangsfreigabe_schneidet_kein_token_durch() {
         let sk = "sk-0123456789abcdefghijABCDEFGHIJ";
-        // Der Schluessel liegt an jeder Stelle um die 4-KiB-Grenze; Leerraum davor und danach.
+        // Place the key at every offset around the 4 KiB boundary; whitespace before and after.
         for vor in (3500usize..3600).step_by(9) {
             let text = format!("{} ,{sk}, {}", "x".repeat(vor), "y".repeat(2000));
             let f = zerlegt(&text, 1, &[]);
@@ -998,7 +997,7 @@ mod tests {
                 "{vor}"
             );
         }
-        // Ein einziges langes Token ohne Schnitt: pauschal ersetzt, der Rest verworfen.
+        // Single overlong token without a split point: replaced wholesale, remainder discarded.
         let lang = format!("anfang {} ende", "A1b2".repeat(3000));
         let f = zerlegt(&lang, 7, &[]);
         assert!(f.starts_with("anfang "), "{f}");
@@ -1147,7 +1146,7 @@ mod tests {
             "{aus}"
         );
         assert!(aus.starts_with("{\"plan\":1}\n"));
-        // Escapte Zeilenenden (JSON-Text).
+        // Escaped line endings (JSON text).
         let e = r#"{"t":"-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA1234\nabc=","u":"ok"}"#;
         let aus = muster_schwaerzen(e);
         assert!(!aus.contains("MIIEow"), "{aus}");
@@ -1277,7 +1276,7 @@ mod tests {
         );
         assert!(!t.contains("abcd1234efgh5678") || t.contains("\"key\":\"abcd1234efgh5678\""));
         assert_eq!(aus["list"][0]["client_secret"], "[geschwärzt:zuweisung]");
-        // Pfade, Platzhalter und alleinstehendes `key` bleiben.
+        // Paths, placeholders, and standalone `key` remain untouched.
         assert_eq!(aus["token"], "/pfad/zur/datei");
         assert_eq!(aus["api_key"], "your-api-key-here");
         assert_eq!(aus["key"], "abcd1234efgh5678");
@@ -1310,7 +1309,7 @@ mod tests {
             aus.contains("mehr text") && aus.contains("-----END CERTIFICATE-----"),
             "{aus}"
         );
-        // Verschluesselter Schluessel mit Kopfzeilen.
+        // Encrypted key with header lines.
         let v = "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,ABCD\n\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\nrest";
         let aus = muster_schwaerzen(v);
         assert_eq!(aus, "[geschwärzt:privater-schluessel]\nrest");

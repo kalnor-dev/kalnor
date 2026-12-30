@@ -1,4 +1,4 @@
-//! Ereignis-Umschlag und typisierte Payloads des Ereignisprotokolls.
+//! Event envelope and typed payloads of the event log.
 
 use std::collections::BTreeMap;
 
@@ -7,28 +7,28 @@ use serde_json::Value;
 
 use crate::wert::Wert;
 
-/// Ereignis-Umschlag: ein einzelner Eintrag der Hash-Kette. Der Typ steckt
-/// nur in der Payload-Variante; ein unpassendes Paar ist nicht darstellbar.
+/// Event envelope: a single entry in the hash chain. The type lives only in
+/// the payload variant; a mismatched pair is unrepresentable.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ereignis {
-    /// Schemaversion des Ereignisumschlags.
+    /// Schema version of the event envelope.
     pub schema_version: u64,
-    /// Lauf-ID der zugehoerigen Ereigniskette.
+    /// Run ID of the associated event chain.
     pub run_id: String,
-    /// Laufende Sequenznummer ab `0`.
+    /// Zero-based sequential event number.
     pub seq: u64,
-    /// Zeitstempel des Ereignisses (RFC 3339 UTC).
+    /// Timestamp of the event (RFC 3339 UTC).
     pub ts: String,
-    /// Erzeugender Akteur des Ereignisses.
+    /// Actor that produced the event.
     pub actor_id: String,
-    /// Typisierter Ereignisinhalt; bestimmt den Feldwert `type`.
+    /// Typed event content; determines the `type` field value.
     pub payload: Payload,
-    /// SHA-256-Hash des kanonischen Vorgaengerereignisses (oder Genesis-Hash).
+    /// SHA-256 hash of the canonical predecessor event (or genesis hash).
     pub prev_hash: String,
 }
 
 impl Ereignis {
-    /// Ereignistyp, abgeleitet aus dem Payload.
+    /// Event type derived from the payload.
     #[must_use]
     pub fn typ(&self) -> EreignisTyp {
         self.payload.typ()
@@ -143,23 +143,23 @@ fn payload_fuer_typ(typ: EreignisTyp, payload: Value) -> Result<Payload, serde_j
     Ok(ergebnis)
 }
 
-/// Neues Ereignis ohne die vom Speicher vergebenen Felder.
+/// New event without the fields assigned by storage.
 ///
-/// `run_id`, `seq` und `prev_hash` setzt ausschliesslich der Speicher.
+/// `run_id`, `seq`, and `prev_hash` are set exclusively by the store.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NeuesEreignis {
-    /// Schemaversion des Ereignisumschlags.
+    /// Schema version of the event envelope.
     pub schema_version: u64,
-    /// Zeitstempel des Ereignisses (RFC 3339 UTC).
+    /// Timestamp of the event (RFC 3339 UTC).
     pub ts: String,
-    /// Erzeugender Akteur des Ereignisses.
+    /// Actor that produced the event.
     pub actor_id: String,
-    /// Typisierter Ereignisinhalt.
+    /// Typed event content.
     pub payload: Payload,
 }
 
 impl NeuesEreignis {
-    /// Ereignistyp, abgeleitet aus dem Payload.
+    /// Event type derived from the payload.
     #[must_use]
     pub fn typ(&self) -> EreignisTyp {
         self.payload.typ()
@@ -191,124 +191,124 @@ impl Serialize for NeuesEreignis {
     }
 }
 
-/// Die Ereignistypen des Vertrags.
+/// Event types defined by the contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EreignisTyp {
-    /// `run_started`: Start eines Laufs.
+    /// `run_started`: start of a run.
     RunStarted,
-    /// `assistant_text`: Textausgabe des Modells.
+    /// `assistant_text`: text output from the model.
     AssistantText,
-    /// `tool_call`: Aufruf eines Werkzeugs.
+    /// `tool_call`: invocation of a tool.
     ToolCall,
-    /// `tool_result`: Ergebnis eines Werkzeugaufrufs.
+    /// `tool_result`: result of a tool invocation.
     ToolResult,
-    /// `usage`: Token-Zaehler und Kosten.
+    /// `usage`: token counters and cost.
     Usage,
-    /// `rate_limit`: Beobachtetes Ratenlimit.
+    /// `rate_limit`: observed rate limit.
     RateLimit,
-    /// `quota_observed`: Abgefragter Kontingentstatus.
+    /// `quota_observed`: queried quota status.
     QuotaObserved,
-    /// `run_finished`: Ende des Laufprozesses.
+    /// `run_finished`: end of the run process.
     RunFinished,
-    /// `unknown`: Unbekannte Rohzeile eines Backends.
+    /// `unknown`: unrecognized raw line from a backend.
     Unknown,
-    /// `routing_decision`: Auswahl eines Backends/Modells.
+    /// `routing_decision`: selection of a backend/model.
     RoutingDecision,
-    /// `task_submitted`: Eingereichter Auftragstext.
+    /// `task_submitted`: submitted task prompt.
     TaskSubmitted,
-    /// `run_resolved`: Lebenszyklus-Entscheidung fuer einen Lauf.
+    /// `run_resolved`: lifecycle decision for a run.
     RunResolved,
-    /// `changes_applied`: Aus der Arbeitskopie uebernommene Aenderungen.
+    /// `changes_applied`: changes applied from the working copy.
     ChangesApplied,
-    /// `changes_discarded`: Verworfene Aenderungen der Arbeitskopie.
+    /// `changes_discarded`: discarded working-copy changes.
     ChangesDiscarded,
-    /// `approval_requested`: Angefragte menschliche Freigabe.
+    /// `approval_requested`: requested human approval.
     ApprovalRequested,
-    /// `approval_decided`: Getroffene Freigabeentscheidung.
+    /// `approval_decided`: recorded approval decision.
     ApprovalDecided,
-    /// `chain_started`: Start einer Auftragskette.
+    /// `chain_started`: start of a task chain.
     ChainStarted,
-    /// `chain_step_started`: Start eines Kettenschritts.
+    /// `chain_step_started`: start of a chain step.
     ChainStepStarted,
-    /// `chain_step_finished`: Ende eines Kettenschritts.
+    /// `chain_step_finished`: end of a chain step.
     ChainStepFinished,
-    /// `chain_plan_accepted`: Angenommener Kettenplan.
+    /// `chain_plan_accepted`: accepted chain plan.
     ChainPlanAccepted,
-    /// `chain_plan_rejected`: Abgelehnter Kettenplan.
+    /// `chain_plan_rejected`: rejected chain plan.
     ChainPlanRejected,
-    /// `check_result`: Ergebnis eines Pruefbefehls.
+    /// `check_result`: result of a check command.
     CheckResult,
-    /// `review_recorded`: Aufgezeichnetes Ketten-Review.
+    /// `review_recorded`: recorded chain review.
     ReviewRecorded,
-    /// `chain_ready`: Abschlussurteil einer Kette.
+    /// `chain_ready`: final verdict of a chain.
     ChainReady,
-    /// `chain_wait`: Wartezeit nach einem Anbieterfehler.
+    /// `chain_wait`: wait period after a provider failure.
     ChainWait,
-    /// `chain_step_reset`: Zuruecksetzen der Arbeitskopie vor Wiederholung.
+    /// `chain_step_reset`: working-copy reset before a retry.
     ChainStepReset,
 }
 
-/// Typisierter Payload; die Variante entspricht dem Ereignistyp.
+/// Typed payload; the variant matches the event type.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
-    /// Payload fuer `run_started`.
+    /// Payload for `run_started`.
     RunStarted(LaufGestartet),
-    /// Payload fuer `assistant_text`.
+    /// Payload for `assistant_text`.
     AssistantText(AssistentText),
-    /// Payload fuer `tool_call`.
+    /// Payload for `tool_call`.
     ToolCall(WerkzeugAufruf),
-    /// Payload fuer `tool_result`.
+    /// Payload for `tool_result`.
     ToolResult(WerkzeugErgebnis),
-    /// Payload fuer `usage`.
+    /// Payload for `usage`.
     Usage(Nutzung),
-    /// Payload fuer `rate_limit`.
+    /// Payload for `rate_limit`.
     RateLimit(Ratenlimit),
-    /// Payload fuer `quota_observed`.
+    /// Payload for `quota_observed`.
     QuotaObserved(QuotaBeobachtet),
-    /// Payload fuer `run_finished`.
+    /// Payload for `run_finished`.
     RunFinished(LaufBeendet),
-    /// Payload fuer `unknown`.
+    /// Payload for `unknown`.
     Unknown(Unbekannt),
-    /// Payload fuer `routing_decision`.
+    /// Payload for `routing_decision`.
     RoutingDecision(RoutingEntscheidung),
-    /// Payload fuer `task_submitted`.
+    /// Payload for `task_submitted`.
     TaskSubmitted(AuftragEingereicht),
-    /// Payload fuer `run_resolved`.
+    /// Payload for `run_resolved`.
     RunResolved(LaufAufgeloest),
-    /// Payload fuer `changes_applied`.
+    /// Payload for `changes_applied`.
     ChangesApplied(AenderungenAngewandt),
-    /// Payload fuer `changes_discarded`.
+    /// Payload for `changes_discarded`.
     ChangesDiscarded(AenderungenVerworfen),
-    /// Payload fuer `approval_requested`.
+    /// Payload for `approval_requested`.
     ApprovalRequested(FreigabeAngefragt),
-    /// Payload fuer `approval_decided`.
+    /// Payload for `approval_decided`.
     ApprovalDecided(FreigabeEntschieden),
-    /// Payload fuer `chain_started`.
+    /// Payload for `chain_started`.
     ChainStarted(KetteGestartet),
-    /// Payload fuer `chain_step_started`.
+    /// Payload for `chain_step_started`.
     ChainStepStarted(KetteSchrittGestartet),
-    /// Payload fuer `chain_step_finished`.
+    /// Payload for `chain_step_finished`.
     ChainStepFinished(KetteSchrittBeendet),
-    /// Payload fuer `chain_plan_accepted`.
+    /// Payload for `chain_plan_accepted`.
     ChainPlanAccepted(KettePlanAngenommen),
-    /// Payload fuer `chain_plan_rejected`.
+    /// Payload for `chain_plan_rejected`.
     ChainPlanRejected(KettePlanAbgelehnt),
-    /// Payload fuer `check_result`.
+    /// Payload for `check_result`.
     CheckResult(PruefErgebnis),
-    /// Payload fuer `review_recorded`.
+    /// Payload for `review_recorded`.
     ReviewRecorded(ReviewAufgezeichnet),
-    /// Payload fuer `chain_ready`.
+    /// Payload for `chain_ready`.
     ChainReady(KetteBereit),
-    /// Payload fuer `chain_wait`.
+    /// Payload for `chain_wait`.
     ChainWait(KetteWartet),
-    /// Payload fuer `chain_step_reset`.
+    /// Payload for `chain_step_reset`.
     ChainStepReset(KetteSchrittZurueckgesetzt),
 }
 
 impl Payload {
-    /// Ereignistyp dieser Variante.
+    /// Event type of this variant.
     #[must_use]
     pub fn typ(&self) -> EreignisTyp {
         match self {
@@ -342,204 +342,204 @@ impl Payload {
     }
 }
 
-/// Protokollierte Abfrage eines Kontingents; Werte enthalten ausschliesslich
-/// normalisierte, geheimnisfreie Anbieterfelder.
+/// Logged quota query; values contain only normalized, secret-free provider
+/// fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QuotaBeobachtet {
-    /// Backend-ID des abgefragten Anbieters.
+    /// Backend ID of the queried provider.
     pub backend: String,
-    /// Art der beobachteten Kontingentdaten.
+    /// Kind of observed quota data.
     pub kind: QuotaArt,
-    /// Normalisierte, geheimnisfreie Anbieterwerte.
+    /// Normalized, secret-free provider values.
     pub values: Value,
-    /// Herkunft der Beobachtung.
+    /// Source of the observation.
     pub source: String,
-    /// Beobachtungszeitpunkt in Unix-Sekunden.
+    /// Observation time in Unix seconds.
     pub observed_at: u64,
 }
 
-/// Art einer beobachteten Kontingentangabe.
+/// Kind of observed quota reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum QuotaArt {
-    /// Guthabenstand.
+    /// Account balance.
     Balance,
-    /// Zeitfenster-Kontingent.
+    /// Time-window quota.
     Window,
 }
 
-/// Payload von `task_submitted`; bewahrt den Auftrag woertlich.
+/// Payload of `task_submitted`; preserves the prompt verbatim.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuftragEingereicht {
-    /// Woertlicher Auftragstext.
+    /// Verbatim task prompt.
     pub prompt: String,
-    /// Vorgaenger-Lauf dieser Unterhaltung; fehlt beim ersten Auftrag.
+    /// Predecessor run of this conversation; absent on the first task.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_run_id: Option<String>,
-    /// Zugriffsstufe des Laufs; fehlt bei Ereignissen vor contract 0.11.
+    /// Access level of the run; absent in events before contract 0.11.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<ZugriffArt>,
 }
 
-/// Zugriffsstufe eines Laufs im `task_submitted`-Ereignis.
+/// Access level of a run in the `task_submitted` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ZugriffArt {
-    /// Kein Dateizugriff.
+    /// No file access.
     #[serde(rename = "none")]
     Kein,
-    /// Nur lesende Werkzeuge.
+    /// Read-only tools.
     #[serde(rename = "read")]
     Lesen,
-    /// Zusaetzlich schreibende Werkzeuge.
+    /// Additionally allows write tools.
     #[serde(rename = "write")]
     Schreiben,
-    /// Zusaetzlich Befehlsausfuehrung.
+    /// Additionally allows command execution.
     #[serde(rename = "execute")]
     Ausfuehren,
 }
 
-/// Payload von `changes_applied`.
+/// Payload of `changes_applied`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AenderungenAngewandt {
-    /// Sitzungs- bzw. Arbeitskopieschluessel.
+    /// Session or working-copy key.
     pub session_id: String,
-    /// Anzahl neu angelegter Dateien.
+    /// Number of newly created files.
     pub files_new: u64,
-    /// Anzahl geaenderter Dateien.
+    /// Number of modified files.
     pub files_changed: u64,
-    /// Anzahl geloeschter Dateien.
+    /// Number of deleted files.
     pub files_deleted: u64,
-    /// Summe der uebernommenen Bytes.
+    /// Total bytes applied.
     pub bytes: u64,
-    /// Anzahl bewusst ueberschriebener Konflikte.
+    /// Number of intentionally overridden conflicts.
     pub conflicts_overridden: u64,
-    /// Dateiliste der Uebernahme (contract 0.17.0, additiv); alte Ereignisse
-    /// haben sie nicht.
+    /// File list of the apply operation (contract 0.17.0, additive); absent in
+    /// older events.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<Vec<DateiEintrag>>,
-    /// True, wenn nach einer Teiluebernahme noch offene Aenderungen in der
-    /// Arbeitskopie verbleiben (contract 0.24.0, additiv); fehlt bei
-    /// vollstaendiger Uebernahme und Altereignissen.
+    /// True when pending changes remain in the working copy after a partial
+    /// apply (contract 0.24.0, additive); absent on full applies and older
+    /// events.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partial: Option<bool>,
 }
 
-/// Eine Datei in `changes_applied`/`changes_discarded` (contract 0.17.0).
-/// `kind` ist `new`, `changed` oder `deleted`.
+/// A file entry in `changes_applied`/`changes_discarded` (contract 0.17.0).
+/// `kind` is `new`, `changed`, or `deleted`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DateiEintrag {
-    /// Relativer Dateipfad innerhalb der Arbeitskopie.
+    /// Relative file path within the working copy.
     pub path: String,
-    /// Art der Aenderung (`new`, `changed` oder `deleted`).
+    /// Change kind (`new`, `changed`, or `deleted`).
     pub kind: String,
-    /// Dateigroesse in Bytes.
+    /// File size in bytes.
     pub size: u64,
 }
 
-/// Payload von `changes_discarded`.
+/// Payload of `changes_discarded`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AenderungenVerworfen {
-    /// Sitzungs- bzw. Arbeitskopieschluessel.
+    /// Session or working-copy key.
     pub session_id: String,
-    /// Anzahl verworfener Dateien.
+    /// Number of discarded files.
     pub files: u64,
-    /// Dateiliste der verworfenen Aenderungen (contract 0.17.0, additiv).
+    /// File list of the discarded changes (contract 0.17.0, additive).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<Vec<DateiEintrag>>,
 }
 
-/// Payload von `approval_requested` (contract 0.16.0): ein Werkzeugaufruf
-/// wartet auf die Freigabe durch einen Menschen; der Lauf steht in `waiting_input`.
+/// Payload of `approval_requested` (contract 0.16.0): a tool call awaits
+/// human approval while the run is in `waiting_input`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FreigabeAngefragt {
-    /// Eindeutige ID der Freigabeanfrage.
+    /// Unique ID of the approval request.
     pub approval_id: String,
-    /// `call_id` des zugehoerigen `tool_call`.
+    /// `call_id` of the associated `tool_call`.
     pub call_id: String,
-    /// Name des MCP-Servers.
+    /// Name of the MCP server.
     pub server: String,
-    /// Name des aufgerufenen Werkzeugs.
+    /// Name of the invoked tool.
     pub tool: String,
-    /// Uebergebene Werkzeugparameter.
+    /// Tool parameters passed in.
     pub input: Value,
 }
 
-/// Entscheidung zu einer Freigabe.
+/// Approval decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FreigabeEntscheidung {
-    /// Werkzeugaufruf erlauben.
+    /// Allow the tool call.
     Allow,
-    /// Werkzeugaufruf ablehnen.
+    /// Deny the tool call.
     Deny,
 }
 
-/// Payload von `approval_decided` (contract 0.16.0).
+/// Payload of `approval_decided` (contract 0.16.0).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FreigabeEntschieden {
-    /// ID der entschiedenen Freigabeanfrage.
+    /// ID of the decided approval request.
     pub approval_id: String,
-    /// Getroffene Entscheidung.
+    /// Decision taken.
     pub decision: FreigabeEntscheidung,
-    /// Wer entschieden hat: `terminal`, `cli`, `web`, `timeout` oder `policy`.
+    /// Who decided: `terminal`, `cli`, `web`, `timeout`, or `policy`.
     pub decided_by: String,
 }
 
-/// Payload von `run_started`.
+/// Payload of `run_started`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaufGestartet {
-    /// Backend-ID des Laufs.
+    /// Backend ID of the run.
     pub backend: String,
-    /// Anbieter-Sitzungs-ID, falls bekannt.
+    /// Provider session ID, if known.
     pub session_id: Wert<String>,
-    /// Verwendetes Modell, falls bekannt.
+    /// Model used, if known.
     pub model: Wert<String>,
-    /// Arbeitsverzeichnis des Laufs, falls bekannt.
+    /// Working directory of the run, if known.
     pub cwd: Wert<String>,
-    /// Lokaler Server (Backend `local`), z. B. `strata`; fehlt vor contract 0.14.
+    /// Local server (`local` backend), e.g., `strata`; absent before contract 0.14.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
-    /// Art des lokalen Servers (`ollama`, `strata`, `lmstudio`, `llamacpp`, `openai`).
+    /// Kind of local server (`ollama`, `strata`, `lmstudio`, `llamacpp`, `openai`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_kind: Option<String>,
-    /// Reasoning-Stufe des Laufs (`--reasoning`), damit Folgeauftraege sie erben; fehlt vor contract 0.15.
+    /// Reasoning level of the run (`--reasoning`) so follow-up tasks inherit it; absent before contract 0.15.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<String>,
-    /// Gewaehlte MCP-Server des Laufs (nur Provider-Backends, nur wenn gewaehlt).
+    /// Selected MCP servers for the run (provider backends only, only when selected).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp: Option<Vec<String>>,
-    /// Server mit erlaubten schreibenden Werkzeugen.
+    /// Servers with write tools allowed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_write: Option<Vec<String>>,
-    /// `--mcp-allow-risk` war gesetzt.
+    /// Whether `--mcp-allow-risk` was set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_risk: Option<bool>,
-    /// Skill-Auswahl: `all`, `none` oder eine Liste von Namen.
+    /// Skill selection: `all`, `none`, or a list of names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<Value>,
-    /// Arbeitskopie-ID (`wc_` plus 32 Hex) eines Schrittlaufs einer Kette
-    /// (contract 0.18.0); fehlt sonst. Aufloesung der Arbeitskopie: zuerst
-    /// diese ID, sonst `session_id` (siehe [`LaufGestartet::arbeitskopie_schluessel`]).
+    /// Working-copy ID (`wc_` plus 32 hex chars) of a chain step run
+    /// (contract 0.18.0); absent otherwise. Working-copy lookup prefers this
+    /// ID, then `session_id` (see [`LaufGestartet::arbeitskopie_schluessel`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workcopy_id: Option<String>,
-    /// Tatsaechlich gesetzter Effort (`low|medium|high|xhigh|max`, contract 0.18.0);
-    /// fehlt, wenn keiner gesetzt war.
+    /// Effective effort (`low|medium|high|xhigh|max`, contract 0.18.0);
+    /// absent when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
 }
 
 impl LaufGestartet {
-    /// Schluessel der Arbeitskopie dieses Laufs: `workcopy_id`, sonst die
-    /// bekannte, nicht leere `session_id`. Die einzige Stelle, die das
-    /// entscheidet (`changes`, `apply`, `discard`, Vorschau, Ergebnisse).
+    /// Working-copy key for this run: `workcopy_id`, otherwise the known,
+    /// non-empty `session_id`. Single source of truth for this lookup
+    /// (`changes`, `apply`, `discard`, preview, results).
     #[must_use]
     pub fn arbeitskopie_schluessel(&self) -> Option<&str> {
         self.workcopy_id
@@ -554,439 +554,440 @@ impl LaufGestartet {
     }
 }
 
-/// Rolle einer Kette (Backend und Modell); `model` ist `null`, wenn das
-/// Standardmodell des Backends gilt.
+/// Chain role (backend and model); `model` is `null` when the backend's
+/// default model applies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KettenRolle {
-    /// Backend-ID fuer diese Rolle.
+    /// Backend ID for this role.
     pub backend: String,
-    /// Modellname oder `None` fuer das Backend-Standardmodell.
+    /// Model name or `None` for the backend default model.
     pub model: Option<String>,
-    /// Optionale Effort-Stufe.
+    /// Optional effort level.
     pub effort: Option<String>,
 }
 
-/// Rollenbelegung einer Kette (contract 0.18.0).
+/// Role assignment of a chain (contract 0.18.0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KettenRollen {
-    /// Rolle fuer den Plan-Schritt.
+    /// Role for the plan step.
     pub plan: KettenRolle,
-    /// Rolle fuer den Umsetzungs-Schritt.
+    /// Role for the implementation step.
     pub implement: KettenRolle,
-    /// Rolle fuer den Review-Schritt.
+    /// Role for the review step.
     pub review: KettenRolle,
 }
 
-/// Router-Grundlage einer Kette im Modus `--route auto` (contract 0.19.0, additiv):
-/// Politik, Ordnermerkmale, Kontingent-Snapshot und Messwerte, mit denen der Router
-/// beim Start rechnet. Fehlt im Modus `fixed`.
+/// Router basis of a chain in `--route auto` mode (contract 0.19.0, additive):
+/// policy, directory features, quota snapshot, and measurements used by the
+/// router at startup. Absent in `fixed` mode.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KettenRouter {
-    /// `embedded` oder `override`.
+    /// `embedded` or `override`.
     pub policy_source: String,
-    /// Kanonischer Hash der Politik (`router.v1.json`).
+    /// Canonical hash of the policy (`router.v1.json`).
     pub policy_sha256: String,
-    /// Eintraege des Basis-Baums (ohne Ignoriertes).
+    /// Entries in the base tree (excluding ignored files).
     pub repo_files: u64,
-    /// Summe der Groessen regulaerer Dateien des Basis-Baums.
+    /// Total size of regular files in the base tree.
     pub repo_bytes: u64,
-    /// `snapshot` oder `not_queried`.
+    /// `snapshot` or `not_queried`.
     pub quota_source: String,
-    /// Kontingentstatus je Backend (`ok`, `low`, `empty`, `exhausted`, `unknown`).
+    /// Quota status per backend (`ok`, `low`, `empty`, `exhausted`, `unknown`).
     pub quota_status: BTreeMap<String, String>,
-    /// Zahl der Ketten, aus denen die Messwerte stammen.
+    /// Number of chains from which measurements were collected.
     pub measured_chains: u64,
-    /// Budget auf den API-Gegenwert in Mikro-USD; `null` ohne Budget.
+    /// API-equivalent budget in micro-USD; `null` when unbounded.
     pub budget_equiv_micro_usd: Option<u64>,
 }
 
-/// Payload von `chain_started` (contract 0.18.0; `router` ab 0.19.0, optional).
+/// Payload of `chain_started` (contract 0.18.0; `router` optional from 0.19.0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KetteGestartet {
-    /// ID der gemeinsamen Arbeitskopie.
+    /// ID of the shared working copy.
     pub workcopy_id: String,
-    /// SHA-256 des Pruefbefehlsatzes.
+    /// SHA-256 of the check command set.
     pub check_set_sha256: String,
-    /// SHA-256 des Basis-Dateibaums.
+    /// SHA-256 of the base file tree.
     pub base_tree_sha256: String,
-    /// Konfigurierte Rollenbelegung.
+    /// Configured role assignment.
     pub roles: KettenRollen,
-    /// Vertraulichkeitsklasse: `local`, `subscription` oder `external`.
+    /// Confidentiality class: `local`, `subscription`, or `external`.
     pub class: String,
-    /// Optionales Budget in Mikro-USD.
+    /// Optional budget in micro-USD.
     pub budget_micro_usd: Option<u64>,
-    /// Maximal erlaubte Reparaturrunden.
+    /// Maximum allowed repair rounds.
     pub max_repairs: u64,
-    /// Nur im Modus `--route auto` (contract 0.19.0).
+    /// Present only in `--route auto` mode (contract 0.19.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub router: Option<KettenRouter>,
 }
 
-/// Schritt einer Kette.
+/// Step of a chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KettenSchritt {
-    /// Planungsschritt.
+    /// Planning step.
     Plan,
-    /// Umsetzungsschritt.
+    /// Implementation step.
     Implement,
-    /// Host-Pruefbefehle.
+    /// Host check commands.
     Check,
-    /// Unabhaengiges Review.
+    /// Independent review.
     Review,
-    /// Reparaturschritt nach Befunden.
+    /// Repair step after findings.
     Repair,
 }
 
-/// Payload von `chain_step_started` (contract 0.18.0). `step_run_id` und
-/// `grant_sha256` sind beim Schritt `check` `null`.
+/// Payload of `chain_step_started` (contract 0.18.0). `step_run_id` and
+/// `grant_sha256` are `null` for the `check` step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KetteSchrittGestartet {
-    /// Gestarteter Kettenschritt.
+    /// Started chain step.
     pub step: KettenSchritt,
-    /// Versuchsnummer des Schritts.
+    /// Attempt number of the step.
     pub attempt: u64,
-    /// Lauf-ID des Schrittlaufs; `None` bei `check`.
+    /// Run ID of the step run; `None` for `check`.
     pub step_run_id: Option<String>,
-    /// SHA-256 der Schrittfreigabe; `None` bei `check`.
+    /// SHA-256 of the step grant; `None` for `check`.
     pub grant_sha256: Option<String>,
-    /// Tatsaechliche Rolle des Schrittlaufs (wie die Schrittfreigabe); nur im Modus
-    /// `--route auto` und nie beim Schritt `check` (contract 0.19.0).
+    /// Effective role of the step run (matching the step grant); only in
+    /// `--route auto` mode and never for the `check` step (contract 0.19.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_spec: Option<KettenRolle>,
 }
 
-/// Ergebnis eines Kettenschritts.
+/// Outcome of a chain step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KettenAusgang {
-    /// Schritt erfolgreich abgeschlossen.
+    /// Step completed successfully.
     Ok,
-    /// Ausgabe entsprach nicht dem Vertrag.
+    /// Output did not satisfy the contract.
     InvalidOutput,
-    /// Unzulaessiger Dateipfad wurde beruehrt.
+    /// Disallowed file path was touched.
     PathViolation,
-    /// Mindestens ein Pruefbefehl schlug fehl.
+    /// At least one check command failed.
     CheckFailed,
-    /// Laufzeit- oder Anbieterfehler.
+    /// Runtime or provider error.
     Error,
-    /// Zeitlimit ueberschritten.
+    /// Time limit exceeded.
     Timeout,
-    /// Schritt wurde abgebrochen.
+    /// Step was cancelled.
     Cancelled,
 }
 
-/// Payload von `chain_step_finished` (contract 0.18.0).
+/// Payload of `chain_step_finished` (contract 0.18.0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KetteSchrittBeendet {
-    /// Beendeter Kettenschritt.
+    /// Finished chain step.
     pub step: KettenSchritt,
-    /// Versuchsnummer des Schritts.
+    /// Attempt number of the step.
     pub attempt: u64,
-    /// Lauf-ID des Schrittlaufs; `None` bei `check`.
+    /// Run ID of the step run; `None` for `check`.
     pub step_run_id: Option<String>,
-    /// SHA-256 der Schrittfreigabe; `None` bei `check`.
+    /// SHA-256 of the step grant; `None` for `check`.
     pub grant_sha256: Option<String>,
-    /// Ergebnis des Schritts.
+    /// Outcome of the step.
     pub outcome: KettenAusgang,
-    /// SHA-256 des entstandenen Kandidaten, falls vorhanden.
+    /// SHA-256 of the produced candidate, if any.
     pub candidate_sha256: Option<String>,
-    /// Beim Schritt `check`: die vor dem Pruefen aus der Arbeitskopie entfernten
-    /// ignorierten Eintraege (hoechstens 100; nur wenn es welche gab).
+    /// For the `check` step: ignored entries removed from the working copy
+    /// before checking (at most 100; present only when non-empty).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ignored_removed: Option<Vec<String>>,
-    /// Wie bei `chain_step_started` (contract 0.19.0).
+    /// Same as in `chain_step_started` (contract 0.19.0).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_spec: Option<KettenRolle>,
-    /// Fehlerklasse des Schrittlaufs (contract 0.21.0, additiv); nur bei einem Ausfall mit
-    /// bekannter Klasse, fehlt sonst.
+    /// Failure class of the step run (contract 0.21.0, additive); present only
+    /// on a failure with a known class.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure_class: Option<FehlerKlasse>,
 }
 
-/// Payload von `chain_wait` (contract 0.22.0): die Kette wartet nach einem Ausfall der Klasse
-/// `class` des Backends `backend` bis `until`, dann folgt derselbe Eintrag noch einmal.
+/// Payload of `chain_wait` (contract 0.22.0): the chain waits after a failure
+/// of class `class` on backend `backend` until `until`, then retries the same
+/// entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KetteWartet {
-    /// Betroffener Kettenschritt.
+    /// Affected chain step.
     pub step: KettenSchritt,
-    /// Versuchsnummer des Schritts.
+    /// Attempt number of the step.
     pub attempt: u64,
-    /// Backend-ID des ausgefallenen Anbieters.
+    /// Backend ID of the failed provider.
     pub backend: String,
-    /// Fehlerklasse des Ausfalls.
+    /// Failure class.
     pub class: FehlerKlasse,
-    /// Ende der Wartezeit, RFC 3339 UTC.
+    /// End of the wait period, RFC 3339 UTC.
     pub until: String,
 }
 
-/// Payload von `chain_step_reset` (contract 0.22.0): die Arbeitskopie des gescheiterten
-/// Umsetzers wurde vor dem neuen Versuch verworfen; `files` zaehlt die verworfenen Dateien.
+/// Payload of `chain_step_reset` (contract 0.22.0): the failed implementer's
+/// working copy was discarded before retrying; `files` counts discarded files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KetteSchrittZurueckgesetzt {
-    /// Betroffener Kettenschritt.
+    /// Affected chain step.
     pub step: KettenSchritt,
-    /// Versuchsnummer des Schritts.
+    /// Attempt number of the step.
     pub attempt: u64,
-    /// Anzahl verworfener Dateien.
+    /// Number of discarded files.
     pub files: u64,
 }
 
-/// Payload von `chain_plan_accepted` (contract 0.18.0); `plan` ist das
-/// gepruefte PlanTicket, `plan_sha256` dessen kanonischer Hash.
+/// Payload of `chain_plan_accepted` (contract 0.18.0); `plan` is the
+/// validated PlanTicket and `plan_sha256` is its canonical hash.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KettePlanAngenommen {
-    /// Kanonischer SHA-256-Hash des angenommenen Plans.
+    /// Canonical SHA-256 hash of the accepted plan.
     pub plan_sha256: String,
-    /// Vertragsgeprueftes `PlanTicket`-Dokument.
+    /// Contract-validated `PlanTicket` document.
     pub plan: Value,
 }
 
-/// Payload von `chain_plan_rejected` (contract 0.18.0); `reason` ist gekuerzt.
+/// Payload of `chain_plan_rejected` (contract 0.18.0); `reason` is truncated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KettePlanAbgelehnt {
-    /// Gekuerzte Begruendung der Ablehnung.
+    /// Truncated rejection reason.
     pub reason: String,
 }
 
-/// Payload von `check_result` (contract 0.18.0).
+/// Payload of `check_result` (contract 0.18.0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PruefErgebnis {
-    /// Bezeichnung des Pruefbefehls.
+    /// Label of the check command.
     pub label: String,
-    /// SHA-256 des ausgefuehrten Argumentvektors.
+    /// SHA-256 of the executed argument vector.
     pub argv_sha256: String,
-    /// Exit-Code des Befehls, sofern regulaer beendet.
+    /// Process exit code, if exited normally.
     pub exit_code: Option<i64>,
-    /// Abbruchsignal, falls per Signal beendet.
+    /// Termination signal, if killed by signal.
     pub signal: Option<String>,
-    /// True, wenn der Befehl das Zeitlimit ueberschritten hat.
+    /// True if the command exceeded the time limit.
     pub timed_out: bool,
-    /// SHA-256 der erfassten Ausgabe.
+    /// SHA-256 of the captured output.
     pub output_sha256: String,
-    /// True, wenn die Ausgabe gekuerzt wurde.
+    /// True if the output was truncated.
     pub truncated: bool,
-    /// Laufzeit des Pruefbefehls in Millisekunden.
+    /// Duration of the check command in milliseconds.
     pub duration_ms: u64,
-    /// SHA-256 des geprueften Kandidaten.
+    /// SHA-256 of the checked candidate.
     pub candidate_sha256: String,
 }
 
-/// Payload von `review_recorded` (contract 0.18.0); `review` ist ein
-/// `chain_review`-Dokument (host- und vertragsgeprueft).
+/// Payload of `review_recorded` (contract 0.18.0); `review` is a
+/// `chain_review` document (host- and contract-validated).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReviewAufgezeichnet {
-    /// Host- und vertragsgeprueftes `chain_review`-Dokument.
+    /// Host- and contract-validated `chain_review` document.
     pub review: Value,
 }
 
-/// Urteil der Kette in `chain_ready`.
+/// Chain verdict in `chain_ready`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum KettenUrteil {
-    /// Alle Pruefbefehle und das Review sind gruen.
+    /// All check commands and the review passed.
     Pass,
-    /// Review ist sauber, ohne konfigurierte Pruefbefehle.
+    /// Review is clean with no configured check commands.
     PassUnchecked,
-    /// Es verbleiben offene Maengel oder Pruefungsfehler.
+    /// Open defects or check failures remain.
     ChangesRemaining,
 }
 
-/// Payload von `chain_ready` (contract 0.18.0). `note` benennt bei
-/// `changes_remaining` den Grund (etwa einen unvollstaendigen Plan).
+/// Payload of `chain_ready` (contract 0.18.0). For `changes_remaining`,
+/// `note` states the reason (for example, an incomplete plan).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KetteBereit {
-    /// Abschlussurteil der Kette.
+    /// Final verdict of the chain.
     pub verdict: KettenUrteil,
-    /// SHA-256 des erzeugten Kandidaten.
+    /// SHA-256 of the produced candidate.
     pub candidate_sha256: String,
-    /// Geaenderte Pfade im Kandidaten.
+    /// Changed paths in the candidate.
     pub changed_paths: Vec<String>,
-    /// Anzahl durchgefuehrter Reparaturrunden.
+    /// Number of repair rounds executed.
     pub repairs: u64,
-    /// Optionaler Hinweis, insbesondere bei `changes_remaining`.
+    /// Optional note, especially for `changes_remaining`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
 
-/// Payload von `assistant_text`.
+/// Payload of `assistant_text`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssistentText {
-    /// Ausgegebener Text des Modells.
+    /// Text output from the model.
     pub text: String,
-    /// True, wenn der Text der sichtbare Teil einer abgebrochenen Antwort ist (Strom nach
-    /// dem ersten Inhalt abgerissen, Lauf abgebrochen); contract 0.25.0, additiv. Fehlt bei
-    /// vollstaendigen Antworten und Altereignissen.
+    /// True when the text is the visible portion of an interrupted response
+    /// (stream dropped after first content, run aborted); contract 0.25.0,
+    /// additive. Absent on complete responses and older events.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub partial: Option<bool>,
 }
 
-/// Payload von `tool_call`; `input` ist ein freies Objekt.
+/// Payload of `tool_call`; `input` is an arbitrary JSON object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WerkzeugAufruf {
-    /// Eindeutige Aufruf-ID zur Zuordnung zum Ergebnis.
+    /// Unique call ID to match with the result.
     pub call_id: String,
-    /// Name des aufgerufenen Werkzeugs.
+    /// Name of the invoked tool.
     pub name: String,
-    /// Freies Parameterobjekt des Werkzeugaufrufs.
+    /// Free-form parameter object for the tool call.
     pub input: Value,
 }
 
-/// Payload von `tool_result`.
+/// Payload of `tool_result`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WerkzeugErgebnis {
-    /// Zugehoerige `call_id` aus `tool_call`.
+    /// Matching `call_id` from `tool_call`.
     pub call_id: String,
-    /// Textausgabe des Werkzeugs.
+    /// Text output of the tool.
     pub output: String,
-    /// Kennzeichen, ob das Werkzeug einen Fehler meldete.
+    /// Flag indicating whether the tool reported an error.
     pub is_error: Wert<bool>,
-    /// Exit-Code des Werkzeugs, falls zutreffend.
+    /// Exit code of the tool, if applicable.
     pub exit_code: Wert<i64>,
-    /// Contract 0.23.0: Bilder, die das Gateway aus dem Ergebnis an das Modell weitergegeben
-    /// hat. Nur Verweise, nie die Bilddaten. Fehlt bei Ergebnissen ohne Bild.
+    /// Contract 0.23.0: images forwarded by the gateway from the result to the
+    /// model. References only, never image bytes. Absent when no images exist.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<BildVerweis>,
 }
 
-/// Verweis auf ein abgelegtes Bild eines Werkzeugergebnisses (contract 0.23.0).
+/// Reference to a stored image from a tool result (contract 0.23.0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BildVerweis {
-    /// Nummer des Bildes im Lauf (ab 1).
+    /// One-based image index within the run.
     pub n: u32,
-    /// Pfad der Datei relativ zum Datenordner (`bilder/<run_id>/<n>.<png|jpg|webp>`).
+    /// File path relative to the data directory (`bilder/<run_id>/<n>.<png|jpg|webp>`).
     pub path: String,
-    /// SHA-256 der Datei (Hex).
+    /// SHA-256 of the file (hex).
     pub sha256: String,
-    /// Groesse der Datei in Bytes.
+    /// File size in bytes.
     pub size: u64,
-    /// `image/png`, `image/jpeg` oder `image/webp`.
+    /// `image/png`, `image/jpeg`, or `image/webp`.
     pub mime: String,
 }
 
-/// Token-Zaehler und Kosten eines `usage`-Ereignisses.
+/// Token counters and cost of a `usage` event.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Nutzung {
-    /// Eingabe-Tokens.
+    /// Input tokens.
     pub input_tokens: Wert<u64>,
-    /// Ausgabe-Tokens.
+    /// Output tokens.
     pub output_tokens: Wert<u64>,
-    /// Aus dem Cache gelesene Tokens.
+    /// Tokens read from cache.
     pub cache_read_tokens: Wert<u64>,
-    /// In den Cache geschriebene Tokens.
+    /// Tokens written to cache.
     pub cache_write_tokens: Wert<u64>,
-    /// Reasoning-Tokens.
+    /// Reasoning tokens.
     pub reasoning_tokens: Wert<u64>,
-    /// Kosten in Mikro-USD.
+    /// Cost in micro-USD.
     pub cost_micro_usd: Wert<u64>,
-    /// Beteiligte Modellnamen.
+    /// Model names involved.
     pub models: Vec<String>,
-    /// Normalisierter Anbieter der physischen Anfrage.
+    /// Normalized provider of the physical request.
     pub provider: String,
-    /// Anbieter-Request-ID, falls gemeldet; Grundlage des `dedupe_key`.
+    /// Provider request ID, if reported; basis for `dedupe_key`.
     pub provider_request_id: Wert<String>,
-    /// Usage-Rohobjekt des Backends, unveraendert.
+    /// Raw usage object from the backend, unmodified.
     pub raw: Value,
-    /// Dauer der physischen Anfrage beim Anbieter in Millisekunden; fehlt,
-    /// wenn sie nicht gemessen wurde.
+    /// Duration of the physical request at the provider in milliseconds;
+    /// absent if not measured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<Wert<u64>>,
 }
 
-/// Payload von `rate_limit`.
+/// Payload of `rate_limit`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ratenlimit {
-    /// Gemeldeter Limitstatus.
+    /// Reported limit status.
     pub status: RatenlimitStatus,
-    /// Name des Zeitfensters, falls bekannt.
+    /// Window name, if known.
     pub window: Wert<String>,
-    /// Auslastung des Zeitfensters in Promille, falls bekannt.
+    /// Window utilization in permille, if known.
     pub utilization: Wert<u64>,
-    /// Reset-Zeitpunkt in Unix-Sekunden, falls bekannt.
+    /// Reset time in Unix seconds, if known.
     pub resets_at: Wert<u64>,
 }
 
-/// Status eines `rate_limit`-Ereignisses.
+/// Status of a `rate_limit` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RatenlimitStatus {
-    /// Anfrage erlaubt.
+    /// Request allowed.
     Allowed,
-    /// Anfrage erlaubt, Grenze naht.
+    /// Request allowed, limit approaching.
     AllowedWarning,
-    /// Anfrage wegen Ratenlimit abgelehnt.
+    /// Request rejected due to rate limit.
     Rejected,
-    /// Status nicht bekannt.
+    /// Status unknown.
     Unknown,
 }
 
-/// Payload von `run_finished`.
+/// Payload of `run_finished`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaufBeendet {
-    /// Endstatus des Laufs.
+    /// Final status of the run.
     pub status: LaufEndStatus,
-    /// Exit-Code des Prozesses, falls vorhanden.
+    /// Process exit code, if any.
     pub exit_code: Option<i64>,
-    /// Abbruchsignal, falls vorhanden.
+    /// Termination signal, if any.
     pub signal: Option<String>,
-    /// Zusaetzliche Statusmeldung, falls bekannt.
+    /// Additional status detail, if known.
     pub detail: Wert<String>,
-    /// Vom Backend gemeldete Laufkosten in Mikro-USD, an der Grenze ganzzahlig
-    /// gerundet. Fehlt, wenn kein `result` mit `total_cost_usd` vorlag.
+    /// Backend-reported run cost in micro-USD, rounded to an integer at the
+    /// boundary. Absent when no `result` with `total_cost_usd` was present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reported_cost_micro_usd: Option<Wert<u64>>,
-    /// Strukturierte Fehlerursache (contract 0.20.0, additiv). Nur bei `error` und
-    /// `rate_limited`; fehlt bei allen anderen Ausgaengen und in aelteren Laeufen.
+    /// Structured failure cause (contract 0.20.0, additive). Present only for
+    /// `error` and `rate_limited`; absent for other outcomes and older runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<LaufFehler>,
 }
 
-/// Fehlerklasse eines gescheiterten Laufs (contract 0.20.0). Eine Klasse je Lauf.
+/// Failure class of a failed run (contract 0.20.0). One class per run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FehlerKlasse {
-    /// Ueberlast, 5xx, Netzfehler, Antwort-Timeout.
+    /// Overload, 5xx, network error, response timeout.
     Overloaded,
-    /// Rate-Limit (429), nach kurzer Wartezeit wieder moeglich.
+    /// Rate limit (429), retryable after a short wait.
     RateLimited,
-    /// Abo- oder Tagesfenster erschoepft; Reset erst zur Reset-Zeit.
+    /// Subscription or daily window exhausted; resets at reset time.
     QuotaWindow,
-    /// Guthaben leer oder Zahlungsproblem.
+    /// Balance exhausted or billing issue.
     Billing,
-    /// Schluessel ungueltig oder nicht berechtigt (401, 403).
+    /// Invalid key or unauthorized (401, 403).
     Auth,
-    /// Eingabe laenger als das Kontextfenster des Modells.
+    /// Input longer than the model's context window.
     ContextLength,
-    /// Ablehnung durch eine Inhaltsregel des Anbieters.
+    /// Rejected by a provider content policy.
     Policy,
-    /// Anfrage vom Anbieter als ungueltig abgelehnt (uebrige 4xx).
+    /// Request rejected as invalid by provider (other 4xx).
     InvalidRequest,
-    /// Alles uebrige.
+    /// Everything else.
     Other,
 }
 
 impl FehlerKlasse {
-    /// Alle Klassen in fester Reihenfolge.
+    /// All classes in fixed order.
     pub const ALLE: [FehlerKlasse; 9] = [
         FehlerKlasse::Overloaded,
         FehlerKlasse::RateLimited,
@@ -999,7 +1000,7 @@ impl FehlerKlasse {
         FehlerKlasse::Other,
     ];
 
-    /// Name im Vertrag (snake_case).
+    /// Name in the contract (snake_case).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -1031,36 +1032,36 @@ impl FehlerKlasse {
         }
     }
 
-    /// Liest den Vertragsnamen.
+    /// Parses the contract name.
     #[must_use]
     pub fn aus_name(name: &str) -> Option<FehlerKlasse> {
         FehlerKlasse::ALLE.into_iter().find(|k| k.name() == name)
     }
 }
 
-/// Strukturierte Fehlerursache in `run_finished.failure` (contract 0.20.0). Enthaelt nie
-/// Freitext des Anbieters: `code` ist ein kurzer, bereinigter Fehlercode.
+/// Structured failure cause in `run_finished.failure` (contract 0.20.0). Never
+/// contains free-form provider text: `code` is a short, sanitized error code.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaufFehler {
-    /// Klassifizierte Fehlerart.
+    /// Classified failure kind.
     pub class: FehlerKlasse,
-    /// Backend bzw. Anbieter-ID (`claude`, `codex`, `deepseek`, ...).
+    /// Backend or provider ID (`claude`, `codex`, `deepseek`, ...).
     pub provider: String,
-    /// Angefordertes Modell.
+    /// Requested model.
     pub model: Wert<String>,
-    /// HTTP-Statuscode der fehlgeschlagenen Antwort, falls bekannt.
+    /// HTTP status code of the failed response, if known.
     pub http_status: Wert<u16>,
-    /// Fehlercode des Anbieters (`[A-Za-z0-9_.:-]`, hoechstens 48 Zeichen).
+    /// Provider error code (`[A-Za-z0-9_.:-]`, at most 48 characters).
     pub code: Wert<String>,
-    /// Vom Anbieter genannte Wartezeit in Millisekunden.
+    /// Wait time requested by the provider in milliseconds.
     pub retry_after_ms: Wert<u64>,
-    /// Reset-Zeitpunkt in Unix-Sekunden (wie `rate_limit.resets_at`).
+    /// Reset time in Unix seconds (same as `rate_limit.resets_at`).
     pub resets_at: Wert<u64>,
 }
 
 impl LaufFehler {
-    /// Fehlerursache mit nur Klasse und Anbieter; alles andere `unknown`.
+    /// Failure cause with only class and provider; all other fields `unknown`.
     #[must_use]
     pub fn neu(class: FehlerKlasse, provider: &str) -> LaufFehler {
         LaufFehler {
@@ -1074,10 +1075,11 @@ impl LaufFehler {
         }
     }
 
-    /// Bereinigt einen Anbieter-Fehlercode fuer das Ereignis; alles Unpassende ist
-    /// `unknown`, damit kein Freitext ins Ledger gelangt. Konservativ gegen Schluessel: Codes
-    /// mit Schluesselpraefix (`sk-`, `sk_`, `key-`, `Bearer`) oder ueber 48 Zeichen werden
-    /// verworfen; echte Anbietercodes sind kurze Bezeichner.
+    /// Sanitizes a provider error code for the event; anything invalid becomes
+    /// `unknown` so no free text reaches the ledger. Conservative against keys:
+    /// codes starting with key prefixes (`sk-`, `sk_`, `key-`, `Bearer`) or
+    /// exceeding 48 characters are dropped; genuine provider codes are short
+    /// identifiers.
     #[must_use]
     pub fn code_bereinigt(roh: Option<&str>) -> Wert<String> {
         match roh {
@@ -1098,85 +1100,85 @@ impl LaufFehler {
     }
 }
 
-/// Endstatus eines `run_finished`-Ereignisses.
+/// Terminal status of a `run_finished` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LaufEndStatus {
-    /// Regulaer abgeschlossen.
+    /// Completed normally.
     Completed,
-    /// Mit Fehler beendet.
+    /// Finished with error.
     Error,
-    /// Durch Ratenlimit gestoppt.
+    /// Stopped by rate limit.
     RateLimited,
-    /// Von aussen beendet.
+    /// Terminated externally.
     Killed,
-    /// Zeitlimit ueberschritten.
+    /// Time limit exceeded.
     Timeout,
-    /// Verwaist nach Prozessverlust.
+    /// Orphaned after process loss.
     Orphaned,
-    /// Unerwartet abgestuerzt.
+    /// Crashed unexpectedly.
     Crashed,
-    /// Endstatus unbekannt.
+    /// Final status unknown.
     Unknown,
 }
 
-/// Payload von `unknown`; bewahrt die Rohzeile.
+/// Payload of `unknown`; preserves the raw line.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Unbekannt {
-    /// Backend-ID, das die Zeile lieferte.
+    /// Backend ID that produced the line.
     pub backend: String,
-    /// Grund, warum die Zeile nicht zugeordnet wurde.
+    /// Reason the line could not be mapped.
     pub reason: String,
-    /// Unveraenderte Rohzeile.
+    /// Unmodified raw line.
     pub raw_line: String,
 }
 
-/// Payload von `run_resolved`; protokolliert eine Lebenszyklus-Entscheidung.
+/// Payload of `run_resolved`; records a lifecycle decision.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LaufAufgeloest {
-    /// Neuer Aufloesungszustand des Laufs.
+    /// New resolution state of the run.
     pub state: Aufloesungszustand,
-    /// Begruendung der Entscheidung.
+    /// Reason for the decision.
     pub reason: String,
 }
 
-/// Zielzustand eines `run_resolved`-Ereignisses. Nur Zustaende, die per
-/// Entscheidung statt per Prozessende erreicht werden.
+/// Target state of a `run_resolved` event. Contains only states reached by
+/// decision rather than process exit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Aufloesungszustand {
-    /// Regulaer abgebrochen.
+    /// Cancelled normally.
     Cancelled,
-    /// Durch den Betreiber abgebrochen.
+    /// Cancelled by the operator.
     CancelledByOperator,
-    /// Als verwaist markiert.
+    /// Marked as orphaned.
     Tombstoned,
-    /// Durch einen Nachfolgelauf ersetzt.
+    /// Replaced by a follow-up run.
     Superseded,
 }
 
-/// Anlass einer Routing-Entscheidung einer Kette (contract 0.21.0).
+/// Reason for a chain routing decision (contract 0.21.0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RoutingAnlass {
-    /// Erste Wahl der Rolle.
+    /// Initial role selection.
     Initial,
-    /// Planer, Versuch 2 nach ungueltiger Ausgabe.
+    /// Planner attempt 2 after invalid output.
     PlanRetry,
-    /// Reparatur eine Stufe hoeher.
+    /// Repair escalated one tier higher.
     Escalation,
-    /// Derselbe Eintrag noch einmal.
+    /// Same entry retried once more.
     Repeat,
-    /// Ausweichen nach einem Fehler auf einen anderen Eintrag derselben Stufe.
+    /// Fallback after a failure to another entry at the same tier.
     Sidestep,
-    /// Fortsetzen nach einem Neustart.
+    /// Resuming after a restart.
     Resume,
 }
 
 impl RoutingAnlass {
-    /// Name im Vertrag (snake_case).
+    /// Name in the contract (snake_case).
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -1190,99 +1192,99 @@ impl RoutingAnlass {
     }
 }
 
-/// Der Ausfall, auf den eine Entscheidung folgt (contract 0.21.0).
+/// The failure that triggered a routing decision (contract 0.21.0).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NachAusfall {
-    /// Schrittlauf, der gescheitert ist.
+    /// Step run that failed.
     pub step_run_id: String,
-    /// Klasse des Ausfalls.
+    /// Class of the failure.
     pub class: FehlerKlasse,
 }
 
-/// Payload von `routing_decision`. `basis` ist `null` bei einer fest vorgegebenen
-/// (gepinnten) Rolle einer Kette (contract 0.19.0). `reason` und `after_failure`
-/// kommen mit contract 0.21.0 und nur bei Entscheidungen des Ketten-Routers.
+/// Payload of `routing_decision`. `basis` is `null` for a pinned chain role
+/// (contract 0.19.0). `reason` and `after_failure` were added in contract
+/// 0.21.0 and appear only on chain-router decisions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoutingEntscheidung {
-    /// Schritt der Routing-Entscheidung.
+    /// Step for the routing decision.
     pub step: Schritt,
-    /// Aufgabentyp fuer die Auswahl.
+    /// Task type used for selection.
     pub task_type: String,
-    /// In Betracht gezogene Kandidaten.
+    /// Candidates considered.
     pub candidates: Vec<String>,
-    /// Ausgeschlossene Kandidaten samt Grund.
+    /// Excluded candidates with reasons.
     pub filtered_out: Vec<GefilterterKandidat>,
-    /// Ausgewaehlter Kandidat, falls vorhanden.
+    /// Selected candidate, if any.
     pub chosen: Option<String>,
-    /// Ganzzahlige Punktwerte je Kandidat.
+    /// Integer score per candidate.
     pub scores: BTreeMap<String, u64>,
-    /// Bewertungsgrundlage; `None` bei gepinnter Kettenrolle.
+    /// Scoring basis; `None` for a pinned chain role.
     pub basis: Option<Grundlage>,
-    /// Version oder Hash der Routing-Politik.
+    /// Version or hash of the routing policy.
     pub policy_version: String,
-    /// Anlass der Wahl (contract 0.21.0); fehlt bei Einzelaeufen und aelteren Ketten.
+    /// Reason for the choice (contract 0.21.0); absent for single runs and older chains.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<RoutingAnlass>,
-    /// Ausfall, auf den die Wahl folgt (contract 0.21.0); Pflicht bei `sidestep`.
+    /// Failure prompting this choice (contract 0.21.0); required for `sidestep`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_failure: Option<NachAusfall>,
 }
 
-/// Plan-Schritt eines `routing_decision`-Ereignisses.
+/// Plan step of a `routing_decision` event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Schritt {
-    /// Kontextsammlung.
+    /// Context gathering.
     Context,
-    /// Planung.
+    /// Planning.
     Plan,
-    /// Umsetzung.
+    /// Implementation.
     Implement,
-    /// Pruefung.
+    /// Check.
     Check,
     /// Review.
     Review,
-    /// Reparatur einer Kette (contract 0.19.0).
+    /// Chain repair (contract 0.19.0).
     Repair,
-    /// Verdichtung.
+    /// Compaction.
     Compact,
-    /// Einbettung.
+    /// Embedding.
     Embed,
-    /// Bildanalyse.
+    /// Vision analysis.
     Vision,
-    /// Bewertung.
+    /// Grading.
     Grade,
     /// Linting.
     Lint,
-    /// Orchestrierung.
+    /// Orchestration.
     Orchestrate,
-    /// Bildgenerierung.
+    /// Image generation.
     Image,
-    /// Videogenerierung.
+    /// Video generation.
     Video,
-    /// Audiogenerierung.
+    /// Audio generation.
     Audio,
 }
 
-/// Ein herausgefilterter Kandidat.
+/// A candidate excluded by filtering.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GefilterterKandidat {
-    /// Name des ausgeschlossenen Kandidaten.
+    /// Name of the excluded candidate.
     pub candidate: String,
-    /// Grund des Ausschlusses.
+    /// Reason for exclusion.
     pub reason: String,
 }
 
-/// Grundlage der Bewertung einer Routing-Entscheidung.
+/// Scoring basis for a routing decision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Grundlage {
-    /// Entscheidung beruht auf gemessenen Kettenwerten.
+    /// Decision is based on measured chain metrics.
     Measured,
-    /// Entscheidung nutzt die ungemessene Startreihenfolge.
+    /// Decision uses the unmeasured initial start order.
     UnmeasuredStartOrder,
 }
 
@@ -1385,10 +1387,10 @@ mod tests {
         assert_eq!(serde_json::to_value(&ereignis).unwrap(), json);
     }
 
-    /// Contract 0.19.0 ist additiv: Ereignisse von 0.18.0 (ohne `router`, ohne
-    /// `role_spec`, `basis` gesetzt) lesen sich unveraendert und werden ohne die neuen
-    /// Felder zurueckgeschrieben; Ketten im Modus fixed bleiben damit byte-gleich und fuer
-    /// aeltere Leser lesbar. Umgekehrt lesen sich die neuen Felder verlustfrei.
+    /// Contract 0.19.0 is additive: events from 0.18.0 (without `router`, without
+    /// `role_spec`, with `basis` set) read unchanged and serialize without the
+    /// new fields, keeping `fixed`-mode chains byte-identical and readable by
+    /// older readers. Conversely, the new fields round-trip losslessly.
     #[test]
     fn ketten_ereignisse_0_19_sind_additiv_zu_0_18() {
         let umschlag = |typ: &str, payload: serde_json::Value| {
@@ -1434,7 +1436,7 @@ mod tests {
             let e: Ereignis = serde_json::from_value(dokument.clone()).unwrap();
             assert_eq!(serde_json::to_value(&e).unwrap(), dokument, "{typ}");
         }
-        // Neue Felder: Router-Grundlage, Rolle je Schritt, Reparatur mit basis null.
+        // New fields: router basis, role per step, repair with basis null.
         let mut start_neu = start_alt;
         start_neu["router"] = serde_json::json!({
             "policy_source": "embedded", "policy_sha256": "a".repeat(64),
@@ -1521,8 +1523,9 @@ mod tests {
         assert!(serde_json::from_value::<Ereignis>(json).is_err());
     }
 
-    /// Contract 0.20.0 ist additiv: `run_finished` von 0.19.0 (ohne `failure`) liest sich
-    /// unveraendert und wird ohne das Feld zurueckgeschrieben; `failure` laeuft verlustfrei.
+    /// Contract 0.20.0 is additive: `run_finished` from 0.19.0 (without `failure`)
+    /// reads unchanged and serializes without the field; `failure` round-trips
+    /// losslessly.
     #[test]
     fn run_finished_failure_0_20_ist_additiv_zu_0_19() {
         let umschlag = |payload: serde_json::Value| {
@@ -1561,9 +1564,10 @@ mod tests {
         assert_eq!(serde_json::to_value(&gelesen).unwrap(), neu);
     }
 
-    /// Contract 0.21.0 ist additiv: `routing_decision` und `chain_step_finished` von 0.20.0
-    /// (ohne `reason`, `after_failure`, `failure_class`) lesen sich unveraendert und werden
-    /// ohne die Felder zurueckgeschrieben; die neuen Felder laufen verlustfrei.
+    /// Contract 0.21.0 is additive: `routing_decision` and `chain_step_finished`
+    /// from 0.20.0 (without `reason`, `after_failure`, `failure_class`) read
+    /// unchanged and serialize without those fields; the new fields round-trip
+    /// losslessly.
     #[test]
     fn ausweichen_0_21_ist_additiv_zu_0_20() {
         let umschlag = |typ: &str, payload: serde_json::Value| {
@@ -1645,8 +1649,9 @@ mod tests {
         }
     }
 
-    /// Contract 0.22.0: `chain_wait` und `chain_step_reset` sind neue Typen; Ketten ohne sie
-    /// bleiben unveraendert, die neuen Payloads laufen verlustfrei und lehnen fremde Felder ab.
+    /// Contract 0.22.0: `chain_wait` and `chain_step_reset` are new event types;
+    /// chains without them stay unchanged, and the new payloads round-trip
+    /// losslessly while rejecting unknown fields.
     #[test]
     fn ausfallpfad_0_22_ereignisse_laufen_verlustfrei() {
         let umschlag = |typ: &str, payload: serde_json::Value| {

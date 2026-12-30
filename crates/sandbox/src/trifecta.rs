@@ -1,11 +1,11 @@
-//! Trifecta-Pruefung: hoechstens zwei der drei Risikofaktoren.
+//! Trifecta check: at most two of the three risk factors may apply.
 
 use std::fmt;
 
-/// Fehler der Trifecta-Pruefung.
+/// Error from the Trifecta check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrifectaFehler {
-    /// Alle drei Faktoren treffen zu.
+    /// All three factors apply.
     AlleDrei,
 }
 
@@ -19,19 +19,19 @@ impl fmt::Display for TrifectaFehler {
 
 impl std::error::Error for TrifectaFehler {}
 
-/// Drei Risikofaktoren; hoechstens zwei duerfen zutreffen.
+/// Three risk factors; at most two may apply simultaneously.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trifecta {
-    /// Die Daten sind privat.
+    /// The data is private.
     pub daten_privat: bool,
-    /// Der Inhalt ist nicht vertrauenswuerdig.
+    /// The content is untrusted.
     pub inhalt_unvertraut: bool,
-    /// Es besteht ein Exfiltrationsweg.
+    /// An exfiltration path exists.
     pub exfiltrationsweg: bool,
 }
 
 impl Trifecta {
-    /// Zaehlt die zutreffenden Faktoren.
+    /// Counts how many risk factors apply.
     #[must_use]
     pub fn anzahl(self) -> u8 {
         u8::from(self.daten_privat)
@@ -39,18 +39,18 @@ impl Trifecta {
             + u8::from(self.exfiltrationsweg)
     }
 
-    /// Liefert `true`, wenn die Kombination erlaubt ist.
+    /// Returns `true` if the combination is permitted.
     #[must_use]
     pub fn erlaubt(self) -> bool {
         self.anzahl() < 3
     }
 
-    /// Prueft die Kombination und liefert bei drei Faktoren einen Fehler.
+    /// Checks the combination and returns an error when all three factors apply.
     ///
     /// # Errors
     ///
-    /// Liefert [`TrifectaFehler::AlleDrei`], wenn alle drei Risikofaktoren
-    /// gleichzeitig gesetzt sind.
+    /// Returns [`TrifectaFehler::AlleDrei`] when all three risk factors are set
+    /// simultaneously.
     pub fn pruefe(self) -> Result<(), TrifectaFehler> {
         if self.erlaubt() {
             Ok(())

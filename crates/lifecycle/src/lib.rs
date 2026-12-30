@@ -1,9 +1,8 @@
-//! Schicht `lebenszyklus`: Ablaeufe auf dem gemeinsamen `LaufSpeicher`.
+//! Layer `lebenszyklus`: workflows on top of the shared `LaufSpeicher`.
 //!
-//! Abschluss, Recovery und Aufloesen schreiben Ereignis und Uebergang in
-//! derselben SQLite-Transaktion. Eine Wiederholung nach Erfolg ist
-//! idempotent: Der Speicher erkennt den bereits erreichten Zustand und
-//! schreibt nichts doppelt.
+//! Completion, recovery, and resolution write the event and transition in the
+//! same SQLite transaction. Retrying after success is idempotent: the store
+//! detects the already-reached state and does not write duplicates.
 
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -17,29 +16,29 @@ use kalnor_protocol::ereignis::{
 use kalnor_protocol::lebenszyklus::Lebenszyklus;
 use kalnor_protocol::{NeuesEreignis, Payload, RunId};
 
-/// Fehler der Lebenszyklus-Ablaeufe.
+/// Errors produced by lifecycle workflows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LebenszyklusFehler {
-    /// Fehler im Ereignis-Speicher.
+    /// Event store error.
     Event(EventStoreFehler),
-    /// Fehler im Zustands-Speicher.
+    /// State store error.
     Zustand(ZustandsFehler),
-    /// Fehler in der kombinierten Lauf-Speicher-Operation.
+    /// Error in the combined run store operation.
     Lauf(LaufFehler),
-    /// Der Lauf ist nicht im Zustand `unknown`.
+    /// The run is not in the `unknown` state.
     NichtUnbekannt {
-        /// Betroffene Lauf-ID.
+        /// Affected run ID.
         run_id: String,
-        /// Vorgefundener Zustand des Laufs.
+        /// Current state found for the run.
         ist: String,
     },
-    /// Der Zielzustand ist kein Aufloesungszustand.
+    /// The target state is not a valid resolution state.
     KeinAufloesungszustand(String),
-    /// Der Aufloesungsgrund ist leer.
+    /// The resolution reason is empty.
     LeererGrund,
-    /// Recovery konnte den Lease nicht rechtzeitig uebernehmen.
+    /// Recovery could not acquire the lease in time.
     LeaseZeitUeberschritten {
-        /// Betroffene Lauf-ID.
+        /// Affected run ID.
         run_id: String,
     },
 }
@@ -93,35 +92,35 @@ impl From<LaufFehler> for LebenszyklusFehler {
     }
 }
 
-/// Auftrag zum Aufloesen eines Laufs im Zustand `unknown`.
+/// Request to resolve a run in the `unknown` state.
 pub struct Aufloesung<'a> {
-    /// Zielzustand aus den erlaubten Aufloesungszustaenden.
+    /// Target state from the allowed resolution states.
     pub ziel: &'a str,
-    /// Nicht-leere Begruendung der Entscheidung.
+    /// Non-empty rationale for the decision.
     pub grund: &'a str,
-    /// Lease-Owner fuer die atomare Umschreibung.
+    /// Lease owner for the atomic update.
     pub owner: &'a str,
-    /// Lease-Dauer in Millisekunden.
+    /// Lease duration in milliseconds.
     pub lease_ms: u64,
-    /// Akteur im erzeugten `run_resolved`-Ereignis.
+    /// Actor recorded in the generated `run_resolved` event.
     pub actor_id: &'a str,
-    /// Zeitstempel im erzeugten Ereignis (RFC 3339 UTC).
+    /// Timestamp recorded in the generated event (RFC 3339 UTC).
     pub ts: &'a str,
 }
 
-/// Ergebnis eines Recovery-Aufrufs.
+/// Outcome of a recovery call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecoveryErgebnis {
-    /// Nichts geaendert: Der Lauf war bereits `unknown` oder beendet.
+    /// Nothing changed: the run was already `unknown` or terminal.
     Unveraendert,
-    /// Verwaister Lauf atomar mit einem `run_finished` (Status `orphaned`)
-    /// nach `unknown` ueberfuehrt.
+    /// Orphaned run atomically moved to `unknown` with a `run_finished` event
+    /// (status `orphaned`).
     Wiederhergestellt,
-    /// Nie gestarteter Lauf (`queued`) mit Grund nach `cancelled` ueberfuehrt.
+    /// Never-started run (`queued`) moved to `cancelled` with a reason.
     QueuedAbgebrochen,
 }
 
-/// Ablaeufe auf dem gemeinsamen Lauf-Speicher.
+/// Lifecycle workflows over the shared run store.
 pub struct Ablaeufe<'a, L: ?Sized> {
     lauf: &'a L,
 }
@@ -130,19 +129,19 @@ impl<'a, L> Ablaeufe<'a, L>
 where
     L: LaufSpeicher + ?Sized,
 {
-    /// Baut die Ablaeufe aus einem Verweis auf den Lauf-Speicher.
+    /// Constructs workflows from a reference to the run store.
     #[must_use]
     pub fn neu(lauf: &'a L) -> Self {
         Self { lauf }
     }
 
-    /// Legt einen Lauf an und startet ihn (`queued -> starting -> running`).
+    /// Creates and starts a run (`queued -> starting -> running`).
     ///
     /// # Errors
     ///
-    /// Liefert [`LebenszyklusFehler::Event`], [`LebenszyklusFehler::Zustand`]
-    /// oder [`LebenszyklusFehler::Lauf`], wenn Anlegen, Ereignisanhang,
-    /// Lease-Uebernahme oder Zustandsuebergang fehlschlaegt.
+    /// Returns [`LebenszyklusFehler::Event`], [`LebenszyklusFehler::Zustand`],
+    /// or [`LebenszyklusFehler::Lauf`] if creation, event append, lease
+    /// acquisition, or state transition fails.
     pub fn starten(
         &self,
         run_id: &RunId,
@@ -170,14 +169,14 @@ where
         Ok(lease)
     }
 
-    /// Schliesst einen Lauf ab. Ereignis und Uebergang sind atomar; ein
-    /// zweiter Aufruf mit bereits erreichtem Terminalzustand ist idempotent.
+    /// Completes a run. Event and transition are atomic; a second call with
+    /// the already-reached terminal state is idempotent.
     ///
     /// # Errors
     ///
-    /// Liefert [`LebenszyklusFehler::Zustand`] bei abweichendem Terminalzustand
-    /// oder ungueltigem Lease sowie [`LebenszyklusFehler::Event`] oder
-    /// [`LebenszyklusFehler::Lauf`] bei Speicherfehlern.
+    /// Returns [`LebenszyklusFehler::Zustand`] on a mismatched terminal state
+    /// or invalid lease, and [`LebenszyklusFehler::Event`] or
+    /// [`LebenszyklusFehler::Lauf`] on storage errors.
     pub fn abschliessen(
         &self,
         run_id: &RunId,
@@ -217,12 +216,12 @@ where
         Ok(ergebnis)
     }
 
-    /// Verlaengert einen gehaltenen Lease waehrend eines Laufs.
+    /// Renews a held lease during a run.
     ///
     /// # Errors
     ///
-    /// Liefert [`LebenszyklusFehler::Zustand`], wenn der Lease nicht gehalten
-    /// wird oder die Verlaengerung fehlschlaegt.
+    /// Returns [`LebenszyklusFehler::Zustand`] if the lease is not held or
+    /// renewal fails.
     pub fn lease_erneuern(
         &self,
         run_id: &RunId,
@@ -233,24 +232,23 @@ where
         Ok(self.lauf.lease_erneuern(run_id, owner, epoche, lease_ms)?)
     }
 
-    /// Recovery fuer verwaiste Laeufe.
+    /// Recovery for orphaned runs.
     ///
-    /// Ein Lauf im Zustand `queued` wurde nie gestartet und wird mit Grund
-    /// nach `cancelled` ueberfuehrt; der Grund steckt in einem `run_resolved`-
-    /// Ereignis, das zusammen mit dem Uebergang atomar geschrieben wird.
-    /// Fuer `starting`, `running` und `waiting_input` wird genau ein
-    /// `run_finished` mit Status `orphaned` angehaengt und der Zustand
-    /// atomar auf `unknown` gesetzt. `unknown` und terminale Zustaende
-    /// bleiben unveraendert. `toter_owner` ist der nachweislich tote Lease-
-    /// Owner; nur dessen Lease darf gebrochen werden. Bei `None` oder einem
-    /// lebenden/unbekannten Owner wird nie gebrochen.
+    /// A run in state `queued` was never started and is transitioned to
+    /// `cancelled` with a reason stored in a `run_resolved` event written
+    /// atomically alongside the transition. For `starting`, `running`, and
+    /// `waiting_input`, exactly one `run_finished` with status `orphaned` is
+    /// appended and the state is atomically set to `unknown`. `unknown` and
+    /// terminal states remain unchanged. `toter_owner` identifies a provably
+    /// dead lease owner; only that owner's lease may be broken. When `None`
+    /// or when the owner is live or unknown, the lease is never broken.
     ///
     /// # Errors
     ///
-    /// Liefert [`LebenszyklusFehler::LeaseZeitUeberschritten`], wenn der Lease
-    /// innerhalb der Frist nicht uebernommen werden konnte, sowie
-    /// [`LebenszyklusFehler::Zustand`] oder [`LebenszyklusFehler::Lauf`] bei
-    /// Speicherfehlern.
+    /// Returns [`LebenszyklusFehler::LeaseZeitUeberschritten`] if the lease
+    /// could not be acquired before the deadline, and
+    /// [`LebenszyklusFehler::Zustand`] or [`LebenszyklusFehler::Lauf`] on
+    /// storage errors.
     pub fn recover(
         &self,
         run_id: &RunId,
@@ -364,15 +362,15 @@ where
         }
     }
 
-    /// Loest einen Lauf im Zustand `unknown` in einen Aufloesungszustand auf.
+    /// Resolves a run in state `unknown` to a resolution state.
     ///
     /// # Errors
     ///
-    /// Liefert [`LebenszyklusFehler::LeererGrund`] bei leerem Grund,
-    /// [`LebenszyklusFehler::KeinAufloesungszustand`] bei unzulaessigem Ziel,
-    /// [`LebenszyklusFehler::NichtUnbekannt`] wenn der Lauf nicht `unknown`
-    /// ist, sowie [`LebenszyklusFehler::Zustand`] oder
-    /// [`LebenszyklusFehler::Lauf`] bei Speicherfehlern.
+    /// Returns [`LebenszyklusFehler::LeererGrund`] if the reason is empty,
+    /// [`LebenszyklusFehler::KeinAufloesungszustand`] for a disallowed target,
+    /// [`LebenszyklusFehler::NichtUnbekannt`] if the run is not `unknown`, and
+    /// [`LebenszyklusFehler::Zustand`] or [`LebenszyklusFehler::Lauf`] on
+    /// storage errors.
     pub fn aufloesen(
         &self,
         run_id: &RunId,
@@ -472,12 +470,12 @@ where
     }
 }
 
-/// Bildet einen `run_finished`-Status auf genau einen Lauf-Zustand ab.
+/// Maps a `run_finished` status to exactly one run state.
 ///
-/// `killed` heisst Abbruch durch den Bediener (`kalnor kill`, Signal an den
-/// Supervisor) und wird `cancelled`. Erzwungenes Ende aus anderen Gruenden ist
-/// `timeout` oder `crashed`. `rate_limited` wird `failed`: Der Auftrag ist
-/// nicht erledigt und braucht einen neuen Versuch, abgebrochen hat niemand.
+/// `killed` means operator cancellation (`kalnor kill`, signal to the
+/// supervisor) and maps to `cancelled`. Forced termination for other reasons
+/// is `timeout` or `crashed`. `rate_limited` maps to `failed`: the task is not
+/// done and needs a retry; nobody canceled it.
 #[must_use]
 pub fn ziel_aus_status(status: LaufEndStatus) -> &'static str {
     match status {
@@ -827,7 +825,7 @@ mod tests {
                 gestartet(),
             )
             .unwrap();
-        // Lease bleibt gehalten; nur der nachweislich tote Owner darf ihn brechen.
+        // Lease stays held; only the provably dead owner may break it.
         let ergebnis = ablauf
             .recover(
                 &run_id(),

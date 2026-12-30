@@ -1,4 +1,4 @@
-//! Synchroner, begrenzter MCP-Client fuer explizit freigegebene Server.
+//! Synchronous, bounded MCP client for explicitly approved servers.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
@@ -12,43 +12,43 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// Grenzen der Werkzeug-Entdeckung (`tools/list`).
+/// Tool discovery limits (`tools/list`).
 pub const ENTDECKUNG_SEITEN_MAX: usize = 50;
-/// Maximale Gesamtanzahl entdeckter Werkzeuge je Server.
+/// Maximum total number of discovered tools per server.
 pub const ENTDECKUNG_WERKZEUGE_MAX: usize = 1000;
-/// Maximale serialisierte Gesamtgroesse aller `tools/list`-Antworten in Bytes.
+/// Maximum total serialized size of all `tools/list` responses in bytes.
 pub const ENTDECKUNG_BYTES_MAX: usize = 4 * 1024 * 1024;
 pub use kalnor_security::{SCHWAERZEN_MIN, schwaerzen, schwaerzen_wert};
-/// Hoechstgroesse einer Anfrage an einen Server.
+/// Maximum size of a request sent to a server.
 pub const NACHRICHT_MAX: usize = 1024 * 1024;
-/// Hoechstgroesse einer Antwort eines Servers: gross genug fuer ein Bild je Ergebnis
-/// (5 MiB roh, base64 rund 6,7 MiB; das Gateway lehnt groessere Bilder ab).
+/// Maximum size of a response from a server: large enough for one image per
+/// result (5 MiB raw, ~6.7 MiB base64; the gateway rejects larger images).
 pub const ANTWORT_MAX: usize = 8 * 1024 * 1024;
-/// Bevorzugte MCP-Protokollversion.
+/// Preferred MCP protocol version.
 pub const PROTOKOLL: &str = "2026-07-28";
-/// Aelteste unterstuetzte Rueckfall-Protokollversion.
+/// Oldest supported fallback protocol version.
 pub const RUECKFALL: &str = "2025-06-18";
-/// Antwortet ein Server mit dieser Version (Playwright-MCP, Stand 2026-11), arbeitet der Client mit ihr:
-/// `tools/list` und `tools/call` sind gegenueber `RUECKFALL` unveraendert.
+/// If a server responds with this version (Playwright MCP as of 2026-11), the
+/// client uses it: `tools/list` and `tools/call` are unchanged from `RUECKFALL`.
 pub const ZWISCHENVERSION: &str = "2025-11-25";
-/// Fehler des synchronen MCP-Clients.
+/// Error returned by the synchronous MCP client.
 #[derive(Debug)]
 pub enum Fehler {
-    /// Ein-/Ausgabefehler beim Transport.
+    /// Transport I/O error.
     Io(std::io::Error),
-    /// Fehler beim Parsen oder Serialisieren von JSON.
+    /// JSON parsing or serialization error.
     Json(serde_json::Error),
-    /// Verletzung des MCP-/JSON-RPC-Protokolls oder Server-Fehlerantwort.
+    /// MCP/JSON-RPC protocol violation or server error response.
     Protokoll(String),
-    /// Fehler beim HTTP-/SSE-Transport.
+    /// HTTP/SSE transport error.
     Http(String),
-    /// Die gesetzte Frist wurde ueberschritten.
+    /// The configured timeout elapsed.
     Frist,
-    /// Der Aufruf wurde ueber [`AbbruchHandle`] abgebrochen.
+    /// The call was canceled via [`AbbruchHandle`].
     Abgebrochen,
-    /// Anfrage oder Antwort ueberschreitet die Groessengrenzen.
+    /// Request or response exceeded the size limits.
     ZuGross,
-    /// Der Serverprozess oder die Verbindung wurde beendet.
+    /// The server process or connection closed.
     Beendet,
 }
 impl fmt::Display for Fehler {
@@ -78,19 +78,19 @@ impl From<serde_json::Error> for Fehler {
         Self::Json(e)
     }
 }
-/// Gemeinsam nutzbares Abbruchsignal fuer laufende MCP-Anfragen.
+/// Shared cancellation signal for active MCP requests.
 #[derive(Clone, Default)]
 pub struct AbbruchHandle(Arc<AtomicBool>);
 impl AbbruchHandle {
-    /// Erzeugt ein neues, nicht abgebrochenes Handle.
+    /// Creates a new, non-canceled handle.
     pub fn neu() -> Self {
         Self::default()
     }
-    /// Signalisiert einen Abbruch fuer alle beobachtenden Aufrufe.
+    /// Signals cancellation to all observing calls.
     pub fn abbrechen(&self) {
         self.0.store(true, Ordering::SeqCst);
     }
-    /// Prueft, ob bereits abgebrochen wurde.
+    /// Checks whether cancellation has already been signaled.
     pub fn abgebrochen(&self) -> bool {
         self.0.load(Ordering::SeqCst)
     }
@@ -147,17 +147,17 @@ impl ElicitationResponse {
 /// Callback invoked synchronously when an MCP server sends `elicitation/create`.
 pub type ElicitationHandler = Arc<dyn Fn(&ElicitationRequest) -> ElicitationResponse + Send + Sync>;
 
-/// Zeitgrenzen und optionaler Trampolin-Handschlag fuer den MCP-Client.
+/// Timeouts and optional trampoline handshake for the MCP client.
 #[derive(Clone)]
 pub struct Optionen {
-    /// Frist je Anfrage oder gemeinsamem Ablauf.
+    /// Timeout per request or shared operation.
     pub frist: Duration,
-    /// Wartezeit beim geordneten Beenden eines stdio-Servers.
+    /// Grace period when shutting down a stdio server.
     pub beenden_frist: Duration,
-    /// Zeile, die ein vorgeschaltetes Trampolin vor dem Start des Servers auf
-    /// stdout schreibt; sie wird gelesen, geprueft und verworfen.
+    /// Line written to stdout by a wrapping trampoline before starting the
+    /// server; it is read, verified, and discarded.
     pub handschlag: Option<String>,
-    /// Optionaler Handler fuer MCP-Elicitation (`elicitation/create`).
+    /// Optional handler for MCP elicitation (`elicitation/create`).
     pub elicitation: Option<ElicitationHandler>,
 }
 impl Default for Optionen {
@@ -170,23 +170,23 @@ impl Default for Optionen {
         }
     }
 }
-/// Beschreibung eines vom MCP-Server angebotenen Werkzeugs.
+/// Description of a tool exposed by an MCP server.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Werkzeug {
-    /// Eindeutiger Werkzeugname.
+    /// Unique tool name.
     pub name: String,
-    /// Optionale Beschreibung des Werkzeugs.
+    /// Optional tool description.
     #[serde(rename = "description", default)]
     pub beschreibung: Option<String>,
-    /// JSON-Schema der erwarteten Eingabeparameter.
+    /// JSON Schema for the expected input parameters.
     #[serde(rename = "inputSchema")]
     pub eingabe_schema: Value,
-    /// Optionale MCP-Annotationen (z. B. `readOnlyHint`).
+    /// Optional MCP annotations (e.g., `readOnlyHint`).
     #[serde(default)]
     pub annotations: Value,
 }
 impl Werkzeug {
-    /// True, wenn der Server `annotations.readOnlyHint == true` meldet.
+    /// True if the server reports `annotations.readOnlyHint == true`.
     pub fn nur_lesen(&self) -> bool {
         self.annotations
             .get("readOnlyHint")
@@ -213,7 +213,7 @@ enum Transport {
         session: Option<String>,
     },
 }
-/// Synchroner MCP-Client fuer stdio- und HTTP-/SSE-Server.
+/// Synchronous MCP client for stdio and HTTP/SSE servers.
 pub struct Client {
     transport: Transport,
     optionen: Optionen,
@@ -225,14 +225,15 @@ pub struct Client {
     geheim: Vec<(String, String)>,
 }
 impl Client {
-    /// Der Aufrufer setzt bereinigte Umgebung, Argumente und gegebenenfalls das cgroup-Trampolin.
-    /// Der Client beendet sein direktes Kind. Isolation und Aufraeumen des
-    /// gesamten Prozessbaums liegen beim Aufrufer.
+    /// The caller configures the sanitized environment, arguments, and optional
+    /// cgroup trampoline. The client terminates its direct child process;
+    /// isolation and cleanup of the full process tree are the caller's
+    /// responsibility.
     ///
     /// # Errors
     ///
-    /// Liefert [`Fehler::Io`], wenn der Kindprozess nicht gestartet werden
-    /// kann, oder [`Fehler::Beendet`], wenn stdin/stdout/stderr fehlen.
+    /// Returns [`Fehler::Io`] if the child process cannot be spawned, or
+    /// [`Fehler::Beendet`] if stdin/stdout/stderr pipes are unavailable.
     pub fn stdio(
         command: &mut Command,
         optionen: Optionen,
@@ -275,12 +276,12 @@ impl Client {
             geheim: Vec::new(),
         })
     }
-    /// Erzeugt einen HTTP-/SSE-MCP-Client ohne zusaetzliche Header.
+    /// Creates an HTTP/SSE MCP client without extra headers.
     pub fn http(url: impl Into<String>, optionen: Optionen, abbruch: AbbruchHandle) -> Self {
         Self::http_mit_headern(url, Vec::new(), optionen, abbruch)
     }
 
-    /// HTTP-/SSE-MCP-Client mit zusaetzlichen HTTP-Headern (z. B. `Authorization`).
+    /// Creates an HTTP/SSE MCP client with extra HTTP headers (e.g., `Authorization`).
     pub fn http_mit_headern(
         url: impl Into<String>,
         headers: Vec<(String, String)>,
@@ -302,7 +303,7 @@ impl Client {
             geheim: Vec::new(),
         }
     }
-    /// Liefert den bisher gesammelten stderr-Diagnosetext (nur bei stdio).
+    /// Returns the stderr diagnostic output captured so far (stdio only).
     pub fn diagnose(&self) -> String {
         match &self.transport {
             Transport::Stdio { diagnose, .. } => diagnose
@@ -312,22 +313,22 @@ impl Client {
             _ => String::new(),
         }
     }
-    /// Fuehrt den MCP-Handschlag (`initialize` und `notifications/initialized`) aus.
+    /// Performs the MCP handshake (`initialize` and `notifications/initialized`).
     ///
     /// # Errors
     ///
-    /// Liefert alle Fehler von [`Client::initialisieren_bis`].
+    /// Returns any error from [`Client::initialisieren_bis`].
     pub fn initialisieren(&mut self) -> Result<(), Fehler> {
         self.initialisieren_bis(None)
     }
-    /// Wie `initialisieren`, mit gemeinsamer Frist (`ende`) fuer `initialize` und
-    /// `notifications/initialized`; jede Nachricht bekommt nur die Restzeit.
+    /// Like `initialisieren`, with a shared deadline (`ende`) for `initialize`
+    /// and `notifications/initialized`; each message receives only the remaining time.
     ///
     /// # Errors
     ///
-    /// Liefert [`Fehler::Frist`], [`Fehler::Abgebrochen`],
+    /// Returns [`Fehler::Frist`], [`Fehler::Abgebrochen`],
     /// [`Fehler::Protokoll`], [`Fehler::Http`], [`Fehler::Io`],
-    /// [`Fehler::Json`], [`Fehler::ZuGross`] oder [`Fehler::Beendet`].
+    /// [`Fehler::Json`], [`Fehler::ZuGross`], or [`Fehler::Beendet`].
     pub fn initialisieren_bis(&mut self, ende: Option<Instant>) -> Result<(), Fehler> {
         let normal = self.optionen.frist;
         let r = self.initialisieren_schritte(ende);
@@ -377,37 +378,36 @@ impl Client {
         self.bereit = true;
         Ok(())
     }
-    /// Werte, die in Fehlermeldungen des Servers geschwaerzt werden.
+    /// Values to redact in error messages returned by the server.
     pub fn geheim_setzen(&mut self, geheim: Vec<(String, String)>) {
         self.geheim = geheim;
     }
-    /// Setzt die Frist fuer die folgenden Anfragen (z. B. nach `initialize`).
+    /// Sets the timeout for subsequent requests (e.g., after `initialize`).
     pub fn frist_setzen(&mut self, frist: Duration) {
         self.optionen.frist = frist;
     }
-    /// Liefert die ausgehandelte MCP-Protokollversion.
+    /// Returns the negotiated MCP protocol version.
     pub fn protokollversion(&self) -> &str {
         &self.version
     }
-    /// Ruft alle Werkzeuge ueber `tools/list` ab.
+    /// Fetches all tools via `tools/list`.
     ///
     /// # Errors
     ///
-    /// Liefert alle Fehler von [`Client::werkzeuge_bis`].
+    /// Returns any error from [`Client::werkzeuge_bis`].
     pub fn werkzeuge(&mut self) -> Result<Vec<Werkzeug>, Fehler> {
         self.werkzeuge_bis(None)
     }
-    /// Wie `werkzeuge`, mit gemeinsamer Frist (`ende`) fuer alle Seiten und den
-    /// Grenzen `ENTDECKUNG_SEITEN_MAX`, `ENTDECKUNG_WERKZEUGE_MAX` und
+    /// Like `werkzeuge`, with a shared deadline (`ende`) across all pages and
+    /// enforcing `ENTDECKUNG_SEITEN_MAX`, `ENTDECKUNG_WERKZEUGE_MAX`, and
     /// `ENTDECKUNG_BYTES_MAX`.
     ///
     /// # Errors
     ///
-    /// Liefert [`Fehler::Protokoll`] bei fehlendem `initialize`,
-    /// ueberschrittenen Grenzen oder ungueltigem Cursor sowie
-    /// [`Fehler::Frist`], [`Fehler::Abgebrochen`], [`Fehler::Http`],
-    /// [`Fehler::Io`], [`Fehler::Json`], [`Fehler::ZuGross`] oder
-    /// [`Fehler::Beendet`].
+    /// Returns [`Fehler::Protokoll`] when `initialize` has not run, limits
+    /// are exceeded, or a cursor is invalid, as well as [`Fehler::Frist`],
+    /// [`Fehler::Abgebrochen`], [`Fehler::Http`], [`Fehler::Io`],
+    /// [`Fehler::Json`], [`Fehler::ZuGross`], or [`Fehler::Beendet`].
     pub fn werkzeuge_bis(&mut self, ende: Option<Instant>) -> Result<Vec<Werkzeug>, Fehler> {
         self.pruefe_bereit()?;
         let normal = self.optionen.frist;
@@ -454,14 +454,14 @@ impl Client {
             }
         }
     }
-    /// Ruft ein Werkzeug ueber `tools/call` auf.
+    /// Invokes a tool via `tools/call`.
     ///
     /// # Errors
     ///
-    /// Liefert [`Fehler::Protokoll`] bei fehlendem `initialize` oder
-    /// JSON-RPC-Fehler sowie [`Fehler::Frist`], [`Fehler::Abgebrochen`],
+    /// Returns [`Fehler::Protokoll`] when `initialize` has not run or on a
+    /// JSON-RPC error, as well as [`Fehler::Frist`], [`Fehler::Abgebrochen`],
     /// [`Fehler::Http`], [`Fehler::Io`], [`Fehler::Json`],
-    /// [`Fehler::ZuGross`] oder [`Fehler::Beendet`].
+    /// [`Fehler::ZuGross`], or [`Fehler::Beendet`].
     pub fn aufrufen(&mut self, name: &str, argumente: &Value) -> Result<Value, Fehler> {
         self.pruefe_bereit()?;
         self.anfrage("tools/call", json!({"name":name,"arguments":argumente}))
@@ -604,7 +604,7 @@ impl Client {
             }
         }
     }
-    /// Beendet den Client und (bei stdio) den gestarteten Kindprozess geordnet.
+    /// Gracefully shuts down the client and (for stdio) the spawned child process.
     pub fn beenden(&mut self) {
         self.beendet = true;
         self.bereit = false;
@@ -810,13 +810,14 @@ fn lese_zeile(reader: &mut impl BufRead) -> Result<Vec<u8>, Fehler> {
     }
 }
 
-/// Sendet eine MCP-Nachricht per Streamable HTTP ohne Weiterleitungen.
-/// Der Aufrufer liefert eine freigegebene URL und begrenztes JSON. Er verwaltet
-/// die vom Server ausgegebene Sitzungskennung zwischen den Aufrufen.
+/// Sends an MCP message over Streamable HTTP without following redirects.
+/// The caller provides an approved URL and bounded JSON, and manages the
+/// server-issued session ID between calls.
 ///
 /// # Errors
-/// Transportfehler, ungueltige Antworten und ueberschrittene Groessenlimits
-/// brechen ab. An einer externen Grenze sind die Fehler zu redigieren.
+///
+/// Transport errors, invalid responses, and exceeded size limits abort the
+/// call. Errors must be redacted at external boundaries.
 pub fn http_post(
     url: &str,
     session: Option<&str>,
@@ -828,11 +829,12 @@ pub fn http_post(
     http_post_mit_headern(url, &[], session, version, text, antwort, frist)
 }
 
-/// Sendet eine MCP-Nachricht per Streamable HTTP/SSE mit zusaetzlichen Headern.
+/// Sends an MCP message over Streamable HTTP/SSE with extra headers.
 ///
 /// # Errors
-/// Transportfehler, ungueltige Header/Antworten und ueberschrittene Groessenlimits
-/// brechen ab.
+///
+/// Transport errors, invalid headers or responses, and exceeded size limits
+/// abort the call.
 pub fn http_post_mit_headern(
     url: &str,
     headers: &[(String, String)],

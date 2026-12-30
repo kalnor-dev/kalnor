@@ -52,6 +52,17 @@ Please read [docs/architektur.md](docs/architektur.md) and [AGENTS.md](AGENTS.md
 - All **user-facing UI texts** (Web workspace and Desktop shell) must ship with **complete English (default) and German (`en` + `de`)** translations in the same pull request.
 - Existing legacy German internal Rust identifiers are being migrated incrementally; do not introduce new German code identifiers.
 
+### English Migration Status & Frozen Compatibility Names
+
+- **English-documented crates and tooling:** `kalnor-security`, `kalnor-protocol`, `kalnor-sandbox`, `kalnor-mcp`, `kalnor-lifecycle`, `scripts/`, `AGENTS.md`, and `CONTRIBUTING.md`.
+- **Migrated incrementally on touch (Boy-Scout rule):** `kalnor-workcopy`, `kalnor-desktop`, `kalnor-ledger`, `kalnor-runner`, `kalnor-provider`, and `kalnor`.
+- **Frozen compatibility identifiers** (do NOT rename without dual-read migration):
+  - Redaction marker: `[geschwärzt:...]`
+  - On-disk data/workspace directories: `roh/`, `roh-text/`, `oben/`, `arbeit/`, `sperre`, `$HOME/Kalnor/Allgemein`
+  - Environment variables: `KALNOR_CGROUP_PFLICHT`, `KALNOR_BWRAP_PFLICHT`
+  - Serialized policy/UI values & icon IDs: `"erlaubt"`, `"gesperrt"`, `"preiswert"`, `"i-zone-arbeit"`
+  - Legacy German CSS custom properties (33 tokens, e.g. `--flaeche-2`)
+
 ## Privacy, Security & Licensing
 
 - Never commit `.env` files, API keys, tokens, personal paths, or real user data.

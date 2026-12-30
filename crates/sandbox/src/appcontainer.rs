@@ -1,105 +1,105 @@
-//! Windows AppContainer- und Job-Object-Policy-Engine.
+//! Windows AppContainer and Job Object policy engine.
 //!
-//! Uebersetzt einen [`SandboxPlan`] in einen deterministischen [`AppContainerPlan`]
-//! mit NTFS-ACL-Eintraegen, Job-Object-Grenzen (`kill_on_close`, kein Breakaway) und
-//! minimalen AppContainer-Capabilities. Die eigentliche Win32-Ausfuehrung uebernimmt
-//! der Windows-Supervisor (`win-custody`).
+//! Translates a [`SandboxPlan`] into a deterministic [`AppContainerPlan`]
+//! with NTFS ACL entries, Job Object limits (`kill_on_close`, no breakaway), and
+//! minimal AppContainer capabilities. Actual Win32 execution is handled by
+//! the Windows supervisor (`win-custody`).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::plattform::{SandboxNetz, SandboxPlan, SandboxPlanFehler, pfad_ueberlappt};
 
-/// Maximale Laenge eines AppContainer-Profilnamens.
+/// Maximum length of an AppContainer profile name.
 pub const MAX_PROFIL_NAME_LEN: usize = 64;
-/// Verbindliches Namenspraefix fuer Kalnor-AppContainer-Profile.
+/// Mandatory name prefix for Kalnor AppContainer profiles.
 pub const PROFIL_NAME_PRAEFIX: &str = "kalnor.";
 
-/// NTFS-Zugriffsart fuer einen AppContainer-ACL-Eintrag.
+/// NTFS access type for an AppContainer ACL entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AclZugriff {
-    /// Nur Lesezugriff.
+    /// Read-only access.
     Read,
-    /// Lese- und Ausfuehrungszugriff.
+    /// Read and execute access.
     ReadExecute,
-    /// Lese- und Schreibzugriff (ohne Ausfuehrungsrecht).
+    /// Read and write access (without execute permission).
     ReadWrite,
-    /// Explizite Verweigerung.
+    /// Explicit deny.
     Deny,
 }
 
-/// Einzelner NTFS-ACL-Eintrag im [`AppContainerPlan`].
+/// Single NTFS ACL entry in [`AppContainerPlan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AclEintrag {
-    /// Zielpfad auf dem lokalen NTFS-Laufwerk.
+    /// Target path on the local NTFS drive.
     pub pfad: PathBuf,
-    /// Zugeordnete Zugriffsart.
+    /// Assigned access type.
     pub zugriff: AclZugriff,
 }
 
-/// Verbindliche Prozessgrenzen fuer das Windows Job Object.
+/// Mandatory process limits for the Windows Job Object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobGrenzen {
-    /// Beendet alle Kindprozesse automatisch beim Schliessen des Job-Handles.
+    /// Automatically terminates all child processes when the job handle is closed.
     pub kill_on_close: bool,
-    /// Verbietet das Ausbrechen aus dem Job Object (`false` erzwungen).
+    /// Forbids breaking away from the Job Object (`false` enforced).
     pub breakaway_erlaubt: bool,
-    /// Maximale Prozessanzahl im Job.
+    /// Maximum number of processes in the job.
     pub max_prozesse: u32,
-    /// Maximales Speicherlimit in Bytes.
+    /// Maximum memory limit in bytes.
     pub max_speicher_bytes: u64,
 }
 
-/// Netzwerkpolitik eines AppContainer-Laufs.
+/// Network policy for an AppContainer run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppContainerNetz {
-    /// Kein Netzwerk (keine Capabilities).
+    /// No network access (no capabilities).
     KeinNetz,
-    /// Ausschliesslich Loopback-Proxy (keine Capabilities, gezielte Loopback-Ausnahme).
+    /// Loopback proxy only (no capabilities, targeted loopback exemption).
     NurLoopbackProxy {
-        /// Port des Loopback-Proxys.
+        /// Port of the loopback proxy.
         port: u16,
     },
-    /// Ausgehendes Internet ueber die Capability `internetClient`.
+    /// Outbound internet via the `internetClient` capability.
     InternetClient,
 }
 
-/// Validierter Windows-Isolationsplan fuer AppContainer und Job Object.
+/// Validated Windows isolation plan for AppContainer and Job Object.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppContainerPlan {
-    /// Eindeutiger Profilname (`kalnor.*`, max. 64 Zeichen).
+    /// Unique profile name (`kalnor.*`, max. 64 characters).
     pub profil_name: String,
-    /// Geordnete ACL-Eintraege (`Deny` zuerst, danach minimale Grants).
+    /// Ordered ACL entries (`Deny` first, followed by minimal grants).
     pub acl: Vec<AclEintrag>,
-    /// Job-Object-Grenzen.
+    /// Job Object limits.
     pub job: JobGrenzen,
-    /// Netzwerkpolitik.
+    /// Network policy.
     pub netz: AppContainerNetz,
-    /// Minimal notwendige AppContainer-Capabilities.
+    /// Minimal required AppContainer capabilities.
     pub capabilities: Vec<&'static str>,
 }
 
-/// Fehler beim Erzeugen eines [`AppContainerPlan`].
+/// Error returned while constructing an [`AppContainerPlan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AppContainerFehler {
-    /// Der zugrunde liegende [`SandboxPlan`] ist ungueltig.
+    /// The underlying [`SandboxPlan`] is invalid.
     Plan(SandboxPlanFehler),
-    /// Der AppContainer-Profilname entspricht nicht den Hygiene-Regeln.
+    /// The AppContainer profile name violates naming hygiene rules.
     ProfilNameUngueltig(String),
-    /// Ein Pfad ist unter Windows unsicher (z. B. UNC oder `\\?\`/`\\.\`-Geraetepfad).
+    /// A path is unsafe on Windows (for example UNC or `\\?\`/`\\.\` device path).
     UnsichererWindowsPfad(PathBuf),
-    /// Ein freigegebener Pfad kollidiert (case-insensitive) mit einem verbotenen Pfad.
+    /// An allowed path collides (case-insensitively) with a forbidden path.
     VerbotenerPfadInFreigabe {
-        /// Der kollidierende freigegebene Pfad.
+        /// The colliding allowed path.
         pfad: PathBuf,
-        /// Der betroffene verbotene Pfad.
+        /// The affected forbidden path.
         verboten: PathBuf,
     },
-    /// Eine Maske liegt innerhalb einer Freigabe und kann nicht sicher isoliert werden.
+    /// A mask lies inside an allowed path and cannot be safely isolated.
     MaskeInFreigabe {
-        /// Die betroffene Freigabe.
+        /// The affected allowed path.
         quelle: PathBuf,
-        /// Der zu maskierende Unterpfad.
+        /// The subpath to be masked.
         pfad: PathBuf,
     },
 }
@@ -143,11 +143,11 @@ impl fmt::Display for AppContainerFehler {
 impl std::error::Error for AppContainerFehler {}
 
 impl AppContainerPlan {
-    /// Baut einen fail-closed geprueften [`AppContainerPlan`] aus einem [`SandboxPlan`].
+    /// Builds a fail-closed validated [`AppContainerPlan`] from a [`SandboxPlan`].
     ///
     /// # Errors
-    /// Gibt [`AppContainerFehler`] zurueck bei ungueltigem Profilnamen, UNC-/Geraetepfaden,
-    /// case-insensitive Kollisionen mit verbotenen Pfaden oder nicht isolierbaren Masken.
+    /// Returns [`AppContainerFehler`] on invalid profile names, UNC/device paths,
+    /// case-insensitive collisions with forbidden paths, or non-isolatable masks.
     pub fn bauen(profil_name: &str, plan: &SandboxPlan) -> Result<Self, AppContainerFehler> {
         pruefe_profil_name(profil_name)?;
         plan.pruefen()?;
@@ -174,7 +174,7 @@ impl AppContainerPlan {
             }
         }
 
-        // Fail-closed: eine Maske innerhalb einer NTFS-Freigabe wird nie still ignoriert.
+        // Fail-closed: a mask inside an NTFS grant is never silently ignored.
         for quelle in &freigegeben {
             for maske in &plan.maskiert {
                 if pfad_ueberlappt(quelle, maske, true) {
