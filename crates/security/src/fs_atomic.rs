@@ -47,6 +47,8 @@ pub fn atomic_write_new(path: &Path, data: &[u8], mode: u32) -> io::Result<()> {
     {
         fs::File::open(parent)?.sync_all()?;
     }
+    #[cfg(not(unix))]
+    let _ = parent;
     Ok(())
 }
 
@@ -123,6 +125,8 @@ pub fn atomic_write_mode(path: &Path, data: &[u8], mode: u32) -> io::Result<()> 
     {
         fs::File::open(parent)?.sync_all()?;
     }
+    #[cfg(not(unix))]
+    let _ = parent;
     Ok(())
 }
 

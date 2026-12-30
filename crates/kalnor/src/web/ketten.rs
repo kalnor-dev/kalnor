@@ -1165,7 +1165,7 @@ async fn kette_kind_starten(
         tokio::process::Child,
         tokio::process::ChildStderr,
     ),
-    Response,
+    super::ApiError,
 > {
     let platz = match zustand.kinder.belegen() {
         Ok(platz) => platz,
@@ -1176,10 +1176,7 @@ async fn kette_kind_starten(
                 "Too many running child processes",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::TOO_MANY_REQUESTS,
-                MELDUNG_ZU_VIELE_KINDER,
-            ));
+            return Err(json_fehler(StatusCode::TOO_MANY_REQUESTS, MELDUNG_ZU_VIELE_KINDER).into());
         }
     };
     let programm = match start_programm() {
@@ -1196,7 +1193,8 @@ async fn kette_kind_starten(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_START_FEHLGESCHLAGEN,
-            ));
+            )
+            .into());
         }
     };
     let mut befehl = baue_ketten_befehl(&programm, &zustand.daten, plan);
@@ -1214,7 +1212,8 @@ async fn kette_kind_starten(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_START_FEHLGESCHLAGEN,
-            ));
+            )
+            .into());
         }
     };
     let Some(stderr) = kind.stderr.take() else {
@@ -1230,7 +1229,8 @@ async fn kette_kind_starten(
         return Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
             MELDUNG_START_FEHLGESCHLAGEN,
-        ));
+        )
+        .into());
     };
     Ok((platz, kind, stderr))
 }
