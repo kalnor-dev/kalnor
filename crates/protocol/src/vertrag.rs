@@ -318,10 +318,10 @@ fn pruefe_review(wert: &Value) -> Result<(), VertragsFehler> {
     let vor_hash_null = wert.get("prev_review_hash").is_some_and(Value::is_null);
     if round == 1 {
         if !vor_hash_null {
-            return Err(semantisch("Runde 1 braucht prev_review_hash null"));
+            return Err(semantisch("round 1 requires prev_review_hash null"));
         }
     } else if vor_hash_null {
-        return Err(semantisch("Runde > 1 braucht prev_review_hash"));
+        return Err(semantisch("round > 1 requires prev_review_hash"));
     }
 
     let verdict = wert
@@ -442,10 +442,10 @@ fn pruefe_chain_review(wert: &Value) -> Result<(), VertragsFehler> {
         .ok_or_else(|| semantisch("round is missing"))?;
     let vor_null = feld("prev_review_sha256")?.is_null();
     if round == 1 && !vor_null {
-        return Err(semantisch("Runde 1 braucht prev_review_sha256 null"));
+        return Err(semantisch("round 1 requires prev_review_sha256 null"));
     }
     if round > 1 && vor_null {
-        return Err(semantisch("Runde > 1 braucht prev_review_sha256"));
+        return Err(semantisch("round > 1 requires prev_review_sha256"));
     }
     let kriterien = feld("criteria")?
         .as_array()
@@ -534,7 +534,7 @@ pub fn pruefe_review_kette(review: &Value, vorgaenger: &Value) -> Result<(), Ver
         .ok_or_else(|| semantisch("previous round is missing"))?;
     let soll_round = vor_round
         .checked_add(1)
-        .ok_or_else(|| semantisch("Vorgaenger-round ueberlaeuft"))?;
+        .ok_or_else(|| semantisch("previous round overflows"))?;
     if round != soll_round {
         return Err(semantisch("round must equal previous round + 1"));
     }
@@ -561,17 +561,17 @@ fn pruefe_revision(wert: &Value) -> Result<(), VertragsFehler> {
         .ok_or_else(|| semantisch("new_revision is missing"))?;
     let soll = erwartet
         .checked_add(1)
-        .ok_or_else(|| semantisch("expected_revision ueberlaeuft"))?;
+        .ok_or_else(|| semantisch("expected_revision overflows"))?;
     if neu != soll {
         return Err(semantisch("new_revision must equal expected_revision + 1"));
     }
     let vor_hash_null = wert.get("previous_sha256").is_some_and(Value::is_null);
     if erwartet == 0 {
         if !vor_hash_null {
-            return Err(semantisch("Erstellung braucht previous_sha256 null"));
+            return Err(semantisch("creation requires previous_sha256 null"));
         }
     } else if vor_hash_null {
-        return Err(semantisch("Update braucht previous_sha256"));
+        return Err(semantisch("update requires previous_sha256"));
     }
     Ok(())
 }

@@ -4,7 +4,7 @@
 //! Server und eine feste Werkzeugliste mit je festen Argumenten; alles andere wird nicht
 //! angeboten und beim Aufruf hart abgelehnt (`aufruf_pruefen`).
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, ToSocketAddrs};
 
 use serde_json::Value;
 
@@ -72,7 +72,7 @@ pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
             }
             Some("select") => {
                 if !objekt.get("index").is_some_and(Value::is_u64) {
-                    return Err("Recherche-Modus: browser_tabs select braucht index".to_owned());
+                    return Err("Research mode: browser_tabs select requires index".to_owned());
                 }
             }
             _ => {
@@ -97,24 +97,14 @@ pub fn aufruf_pruefen(werkzeug: &str, argumente: &Value) -> Result<(), String> {
 /// DNS-Rebinding fangen das nicht ab).
 fn url_pruefen(url: &str) -> Result<(), String> {
     let fehl = |t: &str| Err(format!("Research mode: URL not allowed: {t}"));
-    if url.len() > 2048 || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if url.len() > 2048 {
         return fehl("characters or length");
     }
-    let lower = url.to_ascii_lowercase();
-    let rest = if let Some(r) = lower.strip_prefix("https://") {
-        r
-    } else if let Some(r) = lower.strip_prefix("http://") {
-        r
-    } else {
-        return fehl("only http:// and https:// allowed");
-    };
-    let autoritaet = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if autoritaet.contains('@') {
-        return fehl("credentials not allowed in URL");
-    }
-    let host = host_aus(autoritaet).ok_or("Research mode: URL not allowed: host")?;
+    let auth = kalnor_security::net::parse_authority(url)
+        .map_err(|err| format!("Research mode: URL not allowed: {err}"))?;
+    let host = auth.host.as_str();
     if let Ok(ip) = host.parse::<IpAddr>() {
-        return if oeffentlich(ip) {
+        return if !kalnor_security::net::is_private_ip(ip) {
             Ok(())
         } else {
             fehl("non-public address")
@@ -141,48 +131,14 @@ fn url_pruefen(url: &str) -> Result<(), String> {
         return fehl("hostname could not be resolved");
     };
     let adressen: Vec<_> = adressen.collect();
-    if adressen.is_empty() || adressen.iter().any(|a| !oeffentlich(a.ip())) {
+    if adressen.is_empty()
+        || adressen
+            .iter()
+            .any(|a| kalnor_security::net::is_private_ip(a.ip()))
+    {
         return fehl("hostname resolves to a non-public address");
     }
     Ok(())
-}
-
-fn host_aus(autoritaet: &str) -> Option<&str> {
-    if let Some(rest) = autoritaet.strip_prefix('[') {
-        let (ip, _) = rest.split_once(']')?;
-        return Some(ip);
-    }
-    let host = autoritaet.rsplit_once(':').map_or(autoritaet, |(h, _)| h);
-    (!host.is_empty()).then_some(host)
-}
-
-fn oeffentlich(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => oeffentlich_v4(v4),
-        IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return oeffentlich_v4(v4);
-            }
-            let erste = v6.segments()[0];
-            !(v6.is_loopback()
-                || v6.is_unspecified()
-                || v6 == Ipv6Addr::LOCALHOST
-                || erste & 0xfe00 == 0xfc00
-                || erste & 0xffc0 == 0xfe80)
-        }
-    }
-}
-
-fn oeffentlich_v4(ip: Ipv4Addr) -> bool {
-    let o = ip.octets();
-    !(ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_broadcast()
-        || ip.is_multicast()
-        || o[0] == 0
-        || (o[0] == 100 && (64..128).contains(&o[1])))
 }
 
 #[cfg(test)]
@@ -257,6 +213,12 @@ mod tests {
             "http://[::1]/",
             "http://[fd00::1]/",
             "http://[::ffff:127.0.0.1]/",
+            "http://[::127.0.0.1]/",
+            "http://[64:ff9b::10.0.0.1]/",
+            "http://[2002:7f00:0001::1]/",
+            "http://[ff02::1]/",
+            "http://240.0.0.1/",
+            r"https://example.com\@127.0.0.1/",
             "http://nas/",
             "http://drucker.lan/",
             "https://a b.example.com/",

@@ -2,13 +2,9 @@
 
 use std::collections::BTreeMap;
 #[cfg(target_os = "linux")]
-use std::fs::{self, File};
+use std::fs;
 #[cfg(target_os = "linux")]
-use std::io::Write;
-#[cfg(target_os = "linux")]
-use std::os::unix::fs::PermissionsExt;
-#[cfg(target_os = "linux")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -85,29 +81,17 @@ pub fn meta_laden(pfad: &Path) -> Result<Meta, ArbeitskopieFehler> {
     Ok(meta)
 }
 
-/// Schreibt `meta.json` atomar mit Rechten 0600.
+/// Atomically writes `meta.json` with mode `0o600` on Unix.
 ///
 /// # Errors
 ///
-/// Liefert [`ArbeitskopieFehler::Bedienung`], wenn `pfad` keinen Elternordner
-/// hat, [`ArbeitskopieFehler::Json`] bei Serialisierungsfehlern oder
-/// [`ArbeitskopieFehler::Io`] bei Datei- oder Umbenennungsfehlern.
+/// Returns [`ArbeitskopieFehler::Json`] on serialization failure or
+/// [`ArbeitskopieFehler::Io`] if writing, syncing, or renaming fails (including
+/// when `pfad` lacks a parent directory or targets a symlink).
 #[cfg(target_os = "linux")]
 pub fn meta_schreiben(pfad: &Path, meta: &Meta) -> Result<(), ArbeitskopieFehler> {
-    let ordner = pfad.parent().ok_or_else(|| {
-        ArbeitskopieFehler::Bedienung("meta.json has no parent directory".to_owned())
-    })?;
-    let tmp: PathBuf = ordner.join(".meta.json.tmp");
     let text = serde_json::to_string(meta)?;
-    {
-        let mut datei = File::create(&tmp).map_err(io)?;
-        datei
-            .set_permissions(fs::Permissions::from_mode(0o600))
-            .map_err(io)?;
-        datei.write_all(text.as_bytes()).map_err(io)?;
-        datei.sync_all().map_err(io)?;
-    }
-    fs::rename(&tmp, pfad).map_err(io)
+    kalnor_security::fs_atomic::atomic_write(pfad, text.as_bytes()).map_err(io)
 }
 
 #[cfg(test)]

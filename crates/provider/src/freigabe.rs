@@ -5,8 +5,8 @@
 //! Entscheider schreiben nur eine Entscheidungsdatei, die der erste Entscheider
 //! atomar gewinnt.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -109,17 +109,13 @@ pub fn id_gueltig(wert: &str) -> bool {
     })
 }
 
-/// Erzeugt eine neue Freigabe-ID aus `/dev/urandom`.
+/// Generates a new approval ID (`apr_` plus 16 lowercase hex chars from the OS CSPRNG).
 ///
 /// # Errors
 ///
-/// Liefert `ProviderFehler`, wenn `/dev/urandom` nicht geoeffnet oder gelesen
-/// werden kann.
+/// Returns `ProviderFehler` if the OS CSPRNG fails.
 pub fn neue_id() -> Result<String, ProviderFehler> {
-    let mut datei = File::open("/dev/urandom")?;
-    let mut bytes = [0_u8; HEX_LAENGE / 2];
-    datei.read_exact(&mut bytes)?;
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let hex = kalnor_security::crypto::random_hex(HEX_LAENGE / 2)?;
     Ok(format!("{PRAEFIX}{hex}"))
 }
 
@@ -213,28 +209,9 @@ pub fn entscheiden(
     }
     let ziel = ordner.join(format!("{approval_id}.decision"));
     let inhalt = serde_json::json!({"decision": entscheidung, "decided_by": von, "decided_at_ms": jetzt_ms()}).to_string();
-    // Erst vollstaendig in eine eindeutige Temp-Datei schreiben (Zufallsname,
-    // `create_new`), dann atomar per Hardlink veroeffentlichen: der Leser sieht
-    // nie eine halbe Datei, der erste Entscheider gewinnt, und zwei
-    // Entscheidungen im selben Prozess teilen sich nie einen Inode.
-    let mut zufall = [0_u8; 8];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut zufall))
-        .map_err(io)?;
-    let hex: String = zufall.iter().map(|b| format!("{b:02x}")).collect();
-    let temp = ordner.join(format!("{approval_id}.{hex}.tmp"));
-    let mut datei = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temp)
-        .map_err(io)?;
-    datei.write_all(inhalt.as_bytes()).map_err(io)?;
-    datei.sync_all().map_err(io)?;
-    drop(datei);
-    let ergebnis = fs::hard_link(&temp, &ziel);
-    let _ = fs::remove_file(&temp);
-    match ergebnis {
+    // Atomically publish via unpredictable temp file + hard link so the first
+    // decision wins without partial reads or overwrites.
+    match kalnor_security::fs_atomic::atomic_write_new(&ziel, inhalt.as_bytes(), 0o600) {
         Ok(()) => Ok(()),
         Err(f) if f.kind() == std::io::ErrorKind::AlreadyExists => {
             Err(FreigabeFehler::SchonEntschieden)

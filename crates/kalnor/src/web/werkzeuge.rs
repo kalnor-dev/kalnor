@@ -398,7 +398,7 @@ pub(super) async fn freigabe_entscheiden(
 pub(super) async fn recherche_lesen() -> Response {
     match tokio::task::spawn_blocking(allgemein::recherche_erlaubt).await {
         Ok(an) => Json(json!({"enabled": an})).into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error"),
     }
 }
 
@@ -549,7 +549,7 @@ pub(super) async fn desktop_lesen() -> Response {
     .await
     {
         Ok(w) => Json(w).into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error"),
     }
 }
 
@@ -580,7 +580,7 @@ pub(super) async fn desktop_installiert_lesen() -> Response {
     .await;
     match r {
         Ok(w) => Json(w).into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error"),
     }
 }
 
@@ -663,7 +663,7 @@ fn apps_einstufen(
 /// mit Einstufung `blocked` samt `reason` und `stage` (`fest`, `vorgabe`, `eigene`, `allowlist`). Nur lesend.
 pub(super) async fn desktop_apps_lesen() -> Response {
     let Ok(d) = tokio::task::spawn_blocking(desktop_sicht).await else {
-        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+        return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
     };
     let (verfuegbar, apps, grund) = match fenster_laden().await {
         Ok(liste) => (
@@ -738,7 +738,7 @@ fn tabelle_pruefen(
 /// Eine vorhandene, aber ungueltige Datei wird nie ueberschrieben. Ergebnis: Namen der geaenderten Felder.
 fn desktop_schreiben(f: &DesktopEinstellung) -> Result<Vec<&'static str>, Abgelehnt> {
     use kalnor_desktop::sperre::vorgabe_treffer;
-    let io: Abgelehnt = (StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+    let io: Abgelehnt = (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
     let ordner = crate::konfig::konfig_verzeichnis().ok_or(io)?;
     let ziel = ordner.join("desktop.v1.json");
     let mut wert = if ziel.exists() {
@@ -857,7 +857,7 @@ pub(super) async fn desktop_setzen(
             };
             json_fehler(status, &text)
         }
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error"),
     }
 }
 
@@ -899,7 +899,7 @@ pub(super) async fn recherche_setzen(
             );
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, grund)
         }
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error"),
     }
 }
 
@@ -939,7 +939,7 @@ pub(super) async fn desktop_stand_lesen(AxumPfad(id): AxumPfad<String>) -> Respo
             .into_response()
         }
         Ok(None) => Json(json!({"active": false})).into_response(),
-        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler"),
+        Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error"),
     }
 }
 
@@ -984,7 +984,7 @@ pub(super) async fn desktop_stoppen(
         }
         Ok(Err(_)) | Err(_) => {
             audit_lokal(&zustand, "desktop_stop", "failed", &id, None);
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
         }
     }
     audit_lokal(&zustand, "desktop_stop", "ok", &id, None);
@@ -1047,7 +1047,7 @@ pub(super) async fn target_stoppen(
         }
         Ok(Err(_)) | Err(_) => {
             audit_lokal(&zustand, "target_stop", "failed", &id, None);
-            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Serverfehler");
+            return json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Internal server error");
         }
     }
     audit_lokal(&zustand, "target_stop", "ok", &id, None);

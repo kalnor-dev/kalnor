@@ -300,8 +300,6 @@ pub(super) fn terminal_erlaubt() -> bool {
 /// Schreibt `terminal_enabled` in `web.v1.json` (0600, atomar ueber eine Nachbardatei) und
 /// laesst alle anderen Felder unveraendert.
 pub(super) fn terminal_setzen(an: bool) -> Result<(), String> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
     let ordner = crate::konfig::konfig_verzeichnis()
         .ok_or_else(|| "Cannot determine configuration directory".to_owned())?;
     std::fs::create_dir_all(&ordner).map_err(|fehler| format!("{DATEI} not writable: {fehler}"))?;
@@ -318,20 +316,10 @@ pub(super) fn terminal_setzen(an: bool) -> Result<(), String> {
         return Err(format!("Invalid {DATEI}: expected an object"));
     };
     objekt.insert("terminal_enabled".to_owned(), serde_json::Value::Bool(an));
-    let neu = ordner.join(format!("{DATEI}.neu"));
-    let _ = std::fs::remove_file(&neu);
-    let mut ziel = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&neu)
-        .map_err(|fehler| format!("{DATEI} not writable: {fehler}"))?;
-    let text = serde_json::to_string_pretty(&wert).map_err(|fehler| fehler.to_string())?;
-    ziel.write_all(text.as_bytes())
-        .and_then(|()| ziel.write_all(b"\n"))
-        .and_then(|()| ziel.sync_all())
-        .map_err(|fehler| format!("{DATEI} not writable: {fehler}"))?;
-    std::fs::rename(&neu, &datei).map_err(|fehler| format!("{DATEI} not writable: {fehler}"))
+    let mut text = serde_json::to_string_pretty(&wert).map_err(|fehler| fehler.to_string())?;
+    text.push('\n');
+    kalnor_security::fs_atomic::atomic_write(&datei, text.as_bytes())
+        .map_err(|fehler| format!("{DATEI} not writable: {fehler}"))
 }
 
 #[cfg(test)]

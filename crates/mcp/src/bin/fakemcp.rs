@@ -189,12 +189,12 @@ fn pruefe_initialisiert(v: &Value, initialisiert: &mut bool) -> std::io::Result<
         .is_some_and(|m| m.starts_with("tools/"))
         && !*initialisiert
     {
-        return Err(std::io::Error::other("initialized fehlt"));
+        return Err(std::io::Error::other("initialized missing"));
     }
     Ok(())
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let arg = std::env::args().nth(1).ok_or("Konfiguration fehlt")?;
+    let arg = std::env::args().nth(1).ok_or("configuration missing")?;
     let text = if arg.starts_with('{') {
         arg
     } else {

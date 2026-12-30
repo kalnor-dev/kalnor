@@ -1704,6 +1704,7 @@ dependencies = [
 name = "kalnor-workcopy"
 version = "0.1.0"
 dependencies = [
+ "kalnor-security",
  "rustix",
  "serde",
  "serde_json",

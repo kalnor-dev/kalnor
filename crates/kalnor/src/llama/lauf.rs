@@ -1130,7 +1130,7 @@ fn bereitschaft_abwarten(
     };
     loop {
         if ist_abgebrochen() {
-            return Err((Kategorie::Abgebrochen, "abgebrochen".to_owned()));
+            return Err((Kategorie::Abgebrochen, "cancelled".to_owned()));
         }
         if let Ok(Some(status)) = kind.try_wait() {
             return Err((
@@ -1140,7 +1140,7 @@ fn bereitschaft_abwarten(
         }
         if bereit() {
             if ist_abgebrochen() {
-                return Err((Kategorie::Abgebrochen, "abgebrochen".to_owned()));
+                return Err((Kategorie::Abgebrochen, "cancelled".to_owned()));
             }
             if Instant::now() >= ende {
                 return Err(frist_fehler());

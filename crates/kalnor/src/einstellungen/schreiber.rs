@@ -525,7 +525,7 @@ pub(crate) fn lies_stand(konfig_ordner: &Path) -> Result<Stand, SchreibFehler> {
             sha: None,
             server: Ok(None),
         }),
-        Err(f) => Err(io_fehler(Kat::WriteFailed, "Lesen", &f)),
+        Err(f) => Err(io_fehler(Kat::WriteFailed, "read", &f)),
     }
 }
 

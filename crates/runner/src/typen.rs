@@ -160,9 +160,9 @@ pub enum Grund {
 impl fmt::Display for Grund {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Grund::Beendet => f.write_str("beendet"),
+            Grund::Beendet => f.write_str("exited"),
             Grund::Timeout => f.write_str("timeout"),
-            Grund::Abgebrochen => f.write_str("abgebrochen"),
+            Grund::Abgebrochen => f.write_str("cancelled"),
             Grund::Fehler(text) => write!(f, "error: {text}"),
         }
     }
@@ -306,9 +306,9 @@ pub enum Leben {
 impl fmt::Display for Leben {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Leben::Tot => f.write_str("tot"),
-            Leben::Lebt => f.write_str("lebt"),
-            Leben::Unbekannt => f.write_str("unbekannt"),
+            Leben::Tot => f.write_str("dead"),
+            Leben::Lebt => f.write_str("alive"),
+            Leben::Unbekannt => f.write_str("unknown"),
         }
     }
 }
@@ -348,13 +348,13 @@ pub enum RecoveryAktion {
 impl fmt::Display for RecoveryAktion {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RecoveryAktion::Beendet => f.write_str("beendet"),
-            RecoveryAktion::CgroupVerschwunden => f.write_str("cgroup verschwunden"),
-            RecoveryAktion::NichtsZuTun => f.write_str("nichts zu tun"),
-            RecoveryAktion::Ueberlebende { anzahl } => write!(f, "ueberlebende: {anzahl}"),
-            RecoveryAktion::Rest => f.write_str("rest"),
-            RecoveryAktion::SupervisorLebt => f.write_str("supervisor_lebt"),
-            RecoveryAktion::Unbekannt => f.write_str("unbekannt"),
+            RecoveryAktion::Beendet => f.write_str("exited"),
+            RecoveryAktion::CgroupVerschwunden => f.write_str("cgroup gone"),
+            RecoveryAktion::NichtsZuTun => f.write_str("nothing to do"),
+            RecoveryAktion::Ueberlebende { anzahl } => write!(f, "survivors: {anzahl}"),
+            RecoveryAktion::Rest => f.write_str("remnant"),
+            RecoveryAktion::SupervisorLebt => f.write_str("supervisor_alive"),
+            RecoveryAktion::Unbekannt => f.write_str("unknown"),
         }
     }
 }

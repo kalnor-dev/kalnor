@@ -390,7 +390,7 @@ pub(super) fn projekt_anlegen(ort: &Ort, body: &Map<String, Value>) -> Ergebnis<
             return Err(Fehl::konflikt("Too many projects"));
         }
         let mut p = Projekt {
-            id: projekt_id_neu(ps),
+            id: projekt_id_neu(ps)?,
             name: String::new(),
             icon: "folder".to_owned(),
             folder: None,

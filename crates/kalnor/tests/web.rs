@@ -10085,7 +10085,7 @@ fn ketten_start_uebersetzt_exit_codes_des_kindes_in_antworten() {
     for (code, status, grund, enthaelt) in [
         (5, 409, "chain_reserved", ""),
         (2, 400, "", "Invalid input"),
-        (1, 500, "", "Start fehlgeschlagen"),
+        (1, 500, "", "Start failed"),
     ] {
         let (verzeichnis, daten, cwd, home) = neues_umfeld();
         let bin = fake_start(
@@ -20537,7 +20537,7 @@ fn theme_packages_http_preserve_data_and_guard_mutations() {
     let catalog_path = "/api/settings/themes";
     let initial = json_antwort(get_cookie(&server, &cookie, catalog_path));
     assert_eq!(initial["themes"].as_array().unwrap().len(), 20);
-    assert_eq!(initial["icons"].as_object().unwrap().len(), 64);
+    assert_eq!(initial["icons"].as_object().unwrap().len(), 65);
     assert!(!data.join("theme-packs.json").exists());
 
     let mut pack = json_antwort(get_cookie(
@@ -20545,7 +20545,7 @@ fn theme_packages_http_preserve_data_and_guard_mutations() {
         &cookie,
         "/api/settings/themes/kalnor-lime-dark/export",
     ));
-    assert_eq!(pack["icons"].as_object().unwrap().len(), 64);
+    assert_eq!(pack["icons"].as_object().unwrap().len(), 65);
     pack["id"] = serde_json::json!("user-http-dark");
     pack["name"] = serde_json::json!("Eigene Farben <img onerror=alert(1)>");
     let import_path = "/api/settings/themes/import";
