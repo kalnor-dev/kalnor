@@ -1,8 +1,8 @@
-//! Lokaler MCP-Testserver; Konfiguration als JSON im ersten Argument.
+//! Local MCP test server; configuration is passed as JSON in the first argument.
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-/// base64 ohne Abhaengigkeit (nur fuer den Testserver).
+/// base64 without external dependencies (test server only).
 fn base64(daten: &[u8]) -> String {
     const Z: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut aus = String::with_capacity(daten.len().div_ceil(3) * 4);
@@ -22,8 +22,9 @@ fn base64(daten: &[u8]) -> String {
     aus
 }
 
-/// `"bild": {"mime", "kopf": "png"|"gif"|"html", "laenge"}`: ein Ergebnis mit Text und
-/// einem Bild aus `kopf` und Fuellbytes (7) bis `laenge` Bytes; kein Platz im Argument.
+/// `"bild": {"mime", "kopf": "png"|"gif"|"html", "laenge"}`: result with text
+/// and an image built from `kopf` plus padding bytes (7) up to `laenge` bytes;
+/// too large to pass inline in the argument.
 fn bild_ergebnis(bild: &Value) -> Value {
     let mut daten: Vec<u8> = match bild["kopf"].as_str() {
         Some("gif") => b"GIF89a".to_vec(),
@@ -48,7 +49,7 @@ fn antwort(v: &Value, config: &Value) -> Option<Value> {
         }
         "tools/list" => {
             if let Some(namen) = config["werkzeuge"].as_array() {
-                // Eigene Werkzeugliste ohne readOnlyHint (wie die schreibenden Browser-Werkzeuge).
+                // Custom tool list without readOnlyHint (like write-capable browser tools).
                 let tools: Vec<Value> = namen
                     .iter()
                     .filter_map(Value::as_str)
@@ -99,7 +100,7 @@ fn antwort(v: &Value, config: &Value) -> Option<Value> {
                 {
                     let mut zeile =
                         json!({"tool": v["params"]["name"], "arguments": v["params"]["arguments"]});
-                    // Desktop-Sitzung: was Kalnor dem Server per Umgebung vorgibt.
+                    // Desktop session: values Kalnor passes to the server via environment variables.
                     if let Ok(app) = std::env::var("KALNOR_DESKTOP_SESSION_APP") {
                         zeile["sitzung"] = json!({
                             "app": app,

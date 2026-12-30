@@ -1,49 +1,49 @@
-//! Lese-Sandbox: baut aus einer Beschreibung die `bwrap`-Argumentliste,
-//! damit ein Kindprozess nur sieht, was er sehen darf.
+//! Read sandbox: builds the `bwrap` argument list from a specification so that
+//! a child process only sees what it is allowed to see.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
-/// Fehler beim Bau der `bwrap`-Argumente.
+/// Error while building the `bwrap` arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LeseSandboxFehler {
-    /// Der Host unterstuetzt die Linux-Isolation mit bwrap nicht.
+    /// The host does not support Linux isolation with bwrap.
     PlattformNichtUnterstuetzt,
-    /// Ein Pfad ist nicht absolut.
+    /// A path is not absolute.
     NichtAbsolut(PathBuf),
-    /// Ein Pfad enthaelt eine `..`-Komponente.
+    /// A path contains a `..` component.
     ElternKomponente(PathBuf),
-    /// Das Arbeitsverzeichnis ist `/`.
+    /// The working directory is `/`.
     ArbeitsverzeichnisWurzel,
-    /// Das Arbeitsverzeichnis ist `home` selbst.
+    /// The working directory is `home` itself.
     ArbeitsverzeichnisIstHome(PathBuf),
-    /// Ein eingeblendeter Pfad liegt in einem verbotenen Pfad oder enthaelt einen.
+    /// An exposed path lies inside a forbidden path or contains one.
     VerbotenerPfad {
-        /// Der eingeblendete Pfad.
+        /// The exposed path.
         pfad: PathBuf,
-        /// Der verbotene Pfad, der getroffen wurde.
+        /// The forbidden path that was hit.
         verboten: PathBuf,
     },
-    /// Ein auszublendender Pfad liegt in einer schreibbar und direkt gebundenen Quelle (kein
-    /// Overlay): ein Lauf koennte den Elternordner der Maske umbenennen und an seiner Stelle
-    /// einen eigenen Baum anlegen.
+    /// A path to hide lies inside a directly bound writable source (not an
+    /// overlay): a run could rename the mask's parent directory and create its
+    /// own tree in its place.
     MaskeInSchreibbarerQuelle {
-        /// Die schreibbar gebundene Quelle.
+        /// The writable bound source.
         quelle: PathBuf,
-        /// Der auszublendende Pfad darin.
+        /// The path to hide inside it.
         pfad: PathBuf,
     },
-    /// Die obere Schicht des lesenden Overlays liegt im Arbeitsverzeichnis (Datenordner im
-    /// Arbeitsordner): das Overlay wuerde ueberlappen (`Overlay directories may not overlap`).
+    /// The upper layer of the read-only overlay lies inside the working directory
+    /// (data directory inside workspace): the overlay would overlap
+    /// (`Overlay directories may not overlap`).
     OverlayImArbeitsverzeichnis {
-        /// Die obere Schicht der Arbeitskopie.
+        /// The upper layer of the working copy.
         oben: PathBuf,
-        /// Das Arbeitsverzeichnis.
+        /// The working directory.
         arbeitsverzeichnis: PathBuf,
     },
-    /// Es konnte kein sicheres, leeres Verzeichnis fuer die zweite untere Overlay-Schicht
-    /// bereitgestellt werden.
+    /// Could not provide a safe, empty directory for the second lower overlay layer.
     LeereSchicht(String),
 }
 
@@ -103,93 +103,91 @@ impl fmt::Display for LeseSandboxFehler {
 
 impl std::error::Error for LeseSandboxFehler {}
 
-/// Groesse des `/tmp`-tmpfs (1 GiB).
+/// Size of the `/tmp` tmpfs (1 GiB).
 pub const TMP_GROESSE: u64 = 1024 * 1024 * 1024;
-/// Groesse des Home-tmpfs (2 GiB).
+/// Size of the home tmpfs (2 GiB).
 pub const HOME_GROESSE: u64 = 2 * 1024 * 1024 * 1024;
-/// Groesse von `/dev/shm` (256 MiB); `/dev` selbst ist danach nur lesbar.
+/// Size of `/dev/shm` (256 MiB); `/dev` itself is remounted read-only afterward.
 pub const SHM_GROESSE: u64 = 256 * 1024 * 1024;
-/// Groesse des `/etc`-tmpfs der schmalen Sicht (1 MiB; es traegt nur Mountpunkte).
+/// Size of the `/etc` tmpfs for the narrow view (1 MiB; holds only mount points).
 pub const ETC_GROESSE: u64 = 1024 * 1024;
-/// Groesse einer ausblendenden Flaeche (sie ist leer und wird sofort schreibgeschuetzt).
+/// Size of a masking tmpfs (empty and immediately remounted read-only).
 pub const MASKE_GROESSE: u64 = 1024 * 1024;
 
-/// Zusaetzliche Haertung des aeusseren `bwrap`-Aufrufs. Der Standard (alles
-/// aus) entspricht dem bisherigen Verhalten und gilt fuer Backends, die
-/// selbst Namespaces brauchen.
+/// Additional hardening for the outer `bwrap` invocation. The default (all
+/// disabled) matches the previous behavior and applies to backends that need
+/// their own namespaces.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Haertung {
-    /// `--unshare-user --disable-userns`: im Kind sind keine weiteren
-    /// User-Namespaces moeglich.
+    /// `--unshare-user --disable-userns`: disallow further user namespaces in the child.
     pub userns_sperren: bool,
-    /// `--new-session`: eigene Terminal-Sitzung (kein Zugriff auf das
-    /// steuernde Terminal).
+    /// `--new-session`: dedicated terminal session (no access to the controlling terminal).
     pub neue_sitzung: bool,
-    /// `--seccomp <fd>`: Deskriptor, ueber den bwrap das seccomp-Programm
-    /// liest (siehe [`crate::seccomp`]). Der Filter gilt fuer das Kind und
-    /// vererbt sich auf alles darunter, auch auf ein inneres bwrap.
+    /// `--seccomp <fd>`: file descriptor from which bwrap reads the seccomp program
+    /// (see [`crate::seccomp`]). The filter applies to the child and is inherited
+    /// by all descendants, including an inner bwrap.
     pub seccomp_fd: Option<u32>,
 }
 
-/// Beschreibung einer Lese-Sandbox auf Basis von `bwrap`.
+/// Specification of a read sandbox based on `bwrap`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeseSandbox {
-    /// Home-Verzeichnis; wird per tmpfs verdeckt.
+    /// Home directory; masked by a tmpfs.
     pub home: PathBuf,
-    /// Arbeitsverzeichnis des Kindes.
+    /// Working directory of the child process.
     pub arbeitsverzeichnis: PathBuf,
-    /// Ob das Arbeitsverzeichnis schreibbar eingeblendet wird.
+    /// Whether the working directory is mounted writable.
     pub arbeitsverzeichnis_schreibbar: bool,
-    /// Zusaetzlich nur lesend eingeblendete Pfade.
+    /// Additional read-only mounted paths.
     pub nur_lesen: Vec<PathBuf>,
-    /// Zusaetzlich schreibbar eingeblendete Pfade.
+    /// Additional writable mounted paths.
     pub lesen_schreiben: Vec<PathBuf>,
-    /// Pfade, die nie sichtbar sein duerfen (`~/.ssh`, `~/.gnupg` immer dabei).
+    /// Paths that must never be visible (`~/.ssh` and `~/.gnupg` are always included).
     pub verboten: Vec<PathBuf>,
-    /// Ob das Netz geteilt wird.
+    /// Whether the network namespace is shared.
     pub netz: bool,
-    /// Statt des Projekts ein leeres tmpfs am Arbeitsverzeichnis (Stufe `none`:
-    /// das Modell bekommt weder Dateien noch Projektdoku wie `AGENTS.md` zu sehen).
+    /// Mount an empty tmpfs at the working directory instead of the project (level
+    /// `none`: the model sees neither files nor project docs such as `AGENTS.md`).
     pub arbeitsverzeichnis_leer: bool,
-    /// Obere Schicht einer Overlay-Projektion; `arbeitsverzeichnis` ist die Basis.
+    /// Upper layer of an overlay projection; `arbeitsverzeichnis` is the lower base.
     pub overlay_oben: Option<PathBuf>,
-    /// Overlay-Arbeitsverzeichnis; `Some` macht die Projektion schreibbar,
-    /// `None` bei gesetzter oberer Schicht nur lesend (`--ro-overlay`).
+    /// Overlay work directory; `Some` makes the projection writable,
+    /// `None` with an upper layer set makes it read-only (`--ro-overlay`).
     pub overlay_arbeit: Option<PathBuf>,
-    /// Nur die feste `/etc`-Auswahlliste einblenden statt ganz `/etc`.
+    /// Mount only the fixed `/etc` allowlist instead of all of `/etc`.
     pub etc_schmal: bool,
-    /// Zusaetzlich nur lesend eingeblendete Toolchain-Pfade (Ausfuehren-Stufe).
+    /// Additional read-only toolchain paths (execute level).
     pub toolchain: Vec<PathBuf>,
-    /// Schreibbare Binds mit anderem Ziel: (Quelle im Host, Ziel in der Huelle).
-    /// Fuer die Sitzungsablage von claude (`~/.claude/projects`).
+    /// Writable binds with a different target: (host source, container target).
+    /// Used for claude's session store (`~/.claude/projects`).
     pub abbildungen: Vec<(PathBuf, PathBuf)>,
-    /// Nur lesende Binds mit anderem Ziel: (Quelle im Host, Ziel in der Huelle).
-    /// Erzeugt `--ro-bind <Quelle> <Ziel>`.
+    /// Read-only binds with a different target: (host source, container target).
+    /// Emits `--ro-bind <source> <target>`.
     pub abbildungen_ro: Vec<(PathBuf, PathBuf)>,
-    /// Alternative Host-Quelle fuer das Arbeitsverzeichnis (z. B. ein Git-Worktree unter
-    /// `KALNOR_DATA/git-worktrees/<id>/baum`). Wirksam ohne Overlay und wenn
+    /// Alternative host source for the working directory (e.g., a Git worktree under
+    /// `KALNOR_DATA/git-worktrees/<id>/baum`). Effective without an overlay and when
     /// `!arbeitsverzeichnis_leer`.
     pub arbeitsverzeichnis_quelle: Option<PathBuf>,
-    /// Nur-lesende Binds im Arbeitsverzeichnis: (Quelle im Host, Ziel im Kind unter
-    /// `arbeitsverzeichnis`). Werden NACH dem Arbeitsverzeichnis-Mount und VOR den Masken
-    /// eingehaengt (z. B. `bwrap-gitfile` -> `<cwd>/.git`).
+    /// Read-only binds inside the working directory: (host source, child target under
+    /// `arbeitsverzeichnis`). Mounted AFTER the working directory mount and BEFORE masks
+    /// (e.g., `bwrap-gitfile` -> `<cwd>/.git`).
     pub arbeitsverzeichnis_ro: Vec<(PathBuf, PathBuf)>,
-    /// Geschuetzte Pfade (Datenordner, Konfiguration, Registry-Repo mit `secrets/`, ...), die in
-    /// der Huelle nie sichtbar sein duerfen. Liegt einer davon in einer eingeblendeten Quelle
-    /// (Arbeitsverzeichnis, Binds, Toolchain, `/usr`, `/etc`), wird er dort per leerer,
-    /// schreibgeschuetzter Flaeche ausgeblendet (Verzeichnis: leeres `tmpfs` nur lesend; Datei:
-    /// `/dev/null`). Anders als bei [`Self::verboten`] ist das hier nie ein Fehler; ob eine Quelle
-    /// selbst in einem geschuetzten Pfad liegt, prueft der Aufrufer.
+    /// Protected paths (data directory, config, registry repo with `secrets/`, etc.)
+    /// that must never be visible inside the sandbox. If one lies inside an exposed
+    /// source (working directory, binds, toolchain, `/usr`, `/etc`), it is masked with
+    /// an empty read-only surface (directory: empty read-only `tmpfs`; file:
+    /// `/dev/null`). Unlike [`Self::verboten`], this is never an error; the caller
+    /// checks whether a source itself lies inside a protected path.
     pub ausblenden: Vec<PathBuf>,
 }
 
-/// Bevorzugtes leeres Host-Verzeichnis als zweite untere Overlay-Schicht (bwrap verlangt
-/// mindestens zwei Quellen; dieselbe Quelle doppelt ist als Ueberlappung verboten).
-/// Fehlt `/var/empty` (etwa unter Debian/Ubuntu), wird zur Laufzeit ein verifiziertes
-/// leeres `0555`-Verzeichnis im Besitz des aktuellen Nutzers bereitgestellt.
+/// Preferred empty host directory as the second lower overlay layer (bwrap requires
+/// at least two sources; passing the same source twice is rejected as overlapping).
+/// If `/var/empty` is missing (e.g., on Debian/Ubuntu), a verified empty `0555`
+/// directory owned by the current user is prepared at runtime.
 const LEERE_SCHICHT: &str = "/var/empty";
 
-/// Feste Auswahl an `/etc`-Pfaden fuer die Ausfuehren-Stufe.
+/// Fixed selection of `/etc` entries for the execute level.
 const ETC_AUSWAHL: [&str; 11] = [
     "passwd",
     "group",
@@ -214,13 +212,13 @@ fn pruefe_form(pfad: &Path) -> Result<(), LeseSandboxFehler> {
     Ok(())
 }
 
-/// Kanonischer Pfad, wenn er existiert, sonst der gegebene.
+/// Canonical path if it exists, otherwise the given path.
 fn kanonisch(pfad: &Path) -> PathBuf {
     std::fs::canonicalize(pfad).unwrap_or_else(|_| pfad.to_path_buf())
 }
 
-/// Ob `pfad` und `verboten` sich beruehren: `pfad` liegt in `verboten` oder ist gleich (roh oder
-/// kanonisch); mit `auch_umgekehrt` auch, wenn `verboten` in `pfad` liegt.
+/// Whether `pfad` and `verboten` overlap: `pfad` is inside or equal to `verboten`
+/// (raw or canonical); with `auch_umgekehrt`, also if `verboten` is inside `pfad`.
 fn beruehrt(pfad: &Path, verboten: &Path, auch_umgekehrt: bool) -> bool {
     let (p_kanon, v_kanon) = (kanonisch(pfad), kanonisch(verboten));
     [pfad, p_kanon.as_path()].iter().any(|p| {
@@ -230,13 +228,14 @@ fn beruehrt(pfad: &Path, verboten: &Path, auch_umgekehrt: bool) -> bool {
     })
 }
 
-/// Pfade in der Huelle, die auszublenden sind: je eingeblendeter Quelle jeder vorhandene
-/// geschuetzte Pfad, der (kanonisch) echt darin liegt. Das Ziel ist die Quelle plus der
-/// kanonische Rest: So liegt die Maske dort, wo der Pfad im gebundenen Baum erscheint, auch
-/// wenn die Quelle selbst ueber einen Symlink genannt ist, und Symlinks im Baum, die auf den
-/// geschuetzten Pfad zeigen, laufen in der Huelle auf die Maske. Ein nicht vorhandener Pfad
-/// braucht keine Maske (bwrap koennte sie auch nicht anlegen, ohne in die Quelle zu schreiben).
-/// Rueckgabe: (Ziel, ist Ordner); enthaltene Ziele eines bereits ausgeblendeten Ordners entfallen.
+/// Paths inside the sandbox to mask: for each exposed source, every existing
+/// protected path that lies (canonically) strictly inside it. The target is the
+/// source plus the canonical remainder so the mask lands where the path appears
+/// in the bound tree even when the source is referenced through a symlink, and
+/// symlinks in the tree pointing at the protected path resolve to the mask inside
+/// the sandbox. Non-existent paths need no mask (bwrap could not create them
+/// without writing into the source).
+/// Returns `(target, is_dir)`; entries nested under an already masked directory are omitted.
 fn masken_berechnen(
     quellen: &[PathBuf],
     geschuetzt: &[&PathBuf],
@@ -247,7 +246,7 @@ fn masken_berechnen(
         for g in geschuetzt {
             let g_kanon = kanonisch(g);
             if g_kanon == q_kanon {
-                // Die Quelle selbst ist geschuetzt: nichts zum Ausblenden, sondern ein Fehler.
+                // The source itself is protected: an error rather than something to mask.
                 return Err(LeseSandboxFehler::VerbotenerPfad {
                     pfad: q.clone(),
                     verboten: (*g).clone(),
@@ -275,7 +274,7 @@ fn masken_berechnen(
     Ok(ergebnis)
 }
 
-/// Haengt ein tmpfs mit fester Obergrenze an.
+/// Appends a tmpfs mount with a fixed upper size limit.
 fn tmpfs(args: &mut Vec<OsString>, groesse: u64, pfad: &Path) {
     args.push("--size".into());
     args.push(groesse.to_string().into());
@@ -290,12 +289,12 @@ fn bind(args: &mut Vec<OsString>, flag: &str, pfad: &Path) {
 }
 
 impl LeseSandbox {
-    /// Baut die `bwrap`-Argumente inklusive `--` und dem Zielprogramm, ohne
-    /// zusaetzliche Haertung.
+    /// Builds the `bwrap` arguments including `--` and the target program, without
+    /// additional hardening.
     ///
     /// # Errors
     ///
-    /// Liefert alle Fehler von [`LeseSandbox::bwrap_argumente_mit`].
+    /// Returns all errors from [`LeseSandbox::bwrap_argumente_mit`].
     pub fn bwrap_argumente(
         &self,
         programm: &Path,
@@ -304,19 +303,19 @@ impl LeseSandbox {
         self.bwrap_argumente_mit(Haertung::default(), programm, argumente)
     }
 
-    /// Baut die `bwrap`-Argumente inklusive `--` und dem Zielprogramm mit der
-    /// gewaehlten Haertung.
+    /// Builds the `bwrap` arguments including `--` and the target program with the
+    /// requested hardening.
     ///
     /// # Errors
     ///
-    /// Liefert [`LeseSandboxFehler::PlattformNichtUnterstuetzt`] ausserhalb von
-    /// Linux, [`LeseSandboxFehler::ArbeitsverzeichnisWurzel`] oder
-    /// [`LeseSandboxFehler::ArbeitsverzeichnisIstHome`] bei unzulaessigem
-    /// Arbeitsverzeichnis, [`LeseSandboxFehler::VerbotenerPfad`] bei
-    /// Pfadverletzungen, [`LeseSandboxFehler::MaskeInSchreibbarerQuelle`] oder
-    /// [`LeseSandboxFehler::OverlayImArbeitsverzeichnis`] bei unsicheren
-    /// Ueberlappungen, [`LeseSandboxFehler::LeereSchicht`] falls keine leere
-    /// Overlay-Schicht bereitgestellt werden kann sowie Pfadform-Fehler aus der Validierung.
+    /// Returns [`LeseSandboxFehler::PlattformNichtUnterstuetzt`] outside Linux,
+    /// [`LeseSandboxFehler::ArbeitsverzeichnisWurzel`] or
+    /// [`LeseSandboxFehler::ArbeitsverzeichnisIstHome`] for an invalid working
+    /// directory, [`LeseSandboxFehler::VerbotenerPfad`] on path violations,
+    /// [`LeseSandboxFehler::MaskeInSchreibbarerQuelle`] or
+    /// [`LeseSandboxFehler::OverlayImArbeitsverzeichnis`] for unsafe overlaps,
+    /// [`LeseSandboxFehler::LeereSchicht`] if no empty overlay layer can be
+    /// provided, and path-format errors from validation.
     pub fn bwrap_argumente_mit(
         &self,
         haertung: Haertung,
@@ -371,7 +370,7 @@ impl LeseSandbox {
         let alle_geschuetzt: Vec<&PathBuf> = verboten.iter().chain(&self.ausblenden).collect();
         let masken = masken_berechnen(&quellen, &alle_geschuetzt)?;
         self.pruefe_schreibbare_masken(&alle_geschuetzt)?;
-        // Lesendes Overlay mit der Arbeitskopie im Arbeitsverzeichnis ueberlappt.
+        // Read-only overlay with the working copy inside the working directory overlaps.
         if let (Some(oben), None) = (&self.overlay_oben, &self.overlay_arbeit)
             && !self.arbeitsverzeichnis_leer
             && kanonisch(oben).starts_with(&arbeit_kanon)
@@ -1119,7 +1118,7 @@ mod tests {
         assert_eq!(meta.mode() & 0o777, 0o555);
         assert!(std::fs::read_dir(&pfad).unwrap().next().is_none());
 
-        // Wenn eine Datei hineingelegt wurde, raeumt die Aufloesung sie ab und setzt wieder 0555.
+        // If a file was placed inside, resolution clears it and restores 0555.
         std::fs::set_permissions(&pfad, std::fs::Permissions::from_mode(0o700)).unwrap();
         std::fs::write(pfad.join("fremd.txt"), "x").unwrap();
         let erneut = leere_schicht_aufloesen(
@@ -1135,7 +1134,7 @@ mod tests {
             0o555
         );
 
-        // Ueberlappung mit der Quelle weicht auf den naechsten sicheren Kandidaten aus.
+        // Overlapping with the source falls back to the next safe candidate.
         let ausweich =
             leere_schicht_aufloesen(Path::new("/nicht/da/var/empty"), Some(&rt), &[rt.as_path()])
                 .unwrap();
@@ -1146,7 +1145,7 @@ mod tests {
             0o555
         );
 
-        // Symlink als Container-Ordner wird abgewiesen.
+        // A symlink container directory is rejected.
         let ziel = tmp.path().join("symlink-ziel");
         std::fs::create_dir_all(&ziel).unwrap();
         let link_container = tmp.path().join("link-kalnor");
@@ -1290,8 +1289,8 @@ mod tests {
      {
         let mut sb = basis();
         sb.verboten = vec!["/nicht/da/daten".into()];
-        // Overlay-Quellen und die Quelle einer Abbildung liegen im verbotenen Datenordner,
-        // sind in der Huelle aber nie als Pfad sichtbar.
+        // Overlay sources and the source of a mapping lie inside the forbidden data
+        // directory, but are never exposed as paths inside the sandbox.
         sb.overlay_oben = Some("/nicht/da/daten/worktrees/s/oben".into());
         sb.overlay_arbeit = Some("/nicht/da/daten/worktrees/s/arbeit".into());
         sb.abbildungen = vec![(
@@ -1309,13 +1308,13 @@ mod tests {
                 ]
             })
             .expect("Abbildung fehlt");
-        // Die Abbildung kommt nach dem Verdecken von home.
+        // The mapping comes after masking home.
         let home = a
             .windows(2)
             .position(|w| w == ["--tmpfs", "/nicht/da/home"])
             .unwrap();
         assert!(i > home);
-        // Ein Ziel im verbotenen Pfad bleibt verboten, ebenso eine Quelle unter ~/.ssh.
+        // A target inside a forbidden path remains forbidden, as does a source under ~/.ssh.
         sb.abbildungen = vec![("/nicht/da/x".into(), "/nicht/da/daten/ziel".into())];
         assert!(matches!(
             sb.bwrap_argumente(Path::new("/usr/bin/true"), &[]),
@@ -1340,7 +1339,7 @@ mod tests {
         sb.ausblenden = vec![w.join("repo"), geheim.clone(), datei, w.join("fehlt")];
         let a = s(&sb.bwrap_argumente(Path::new("/x"), &[]).unwrap());
         let repo = w.join("repo").to_string_lossy().into_owned();
-        // Nur die Wurzel des Repos wird maskiert (Unterpfade stecken darin), erst nach dem Overlay.
+        // Only the repo root is masked (subpaths lie inside it), after the overlay.
         assert_eq!(a.iter().filter(|x| **x == repo).count(), 2, "{a:?}");
         let tmpfs_pos = a.windows(2).position(|x| x == ["--tmpfs", &repo]).unwrap();
         let overlay = a.iter().position(|x| x == "--ro-overlay").unwrap();
@@ -1350,7 +1349,7 @@ mod tests {
             !a.iter()
                 .any(|x| x.contains("secrets") || x.contains("fehlt"))
         );
-        // Arbeitsverzeichnis im geschuetzten Pfad bleibt abgelehnt.
+        // Working directory inside a protected path remains rejected.
         sb.arbeitsverzeichnis = geheim.clone();
         sb.verboten = vec![w.join("repo")];
         assert!(sb.bwrap_argumente(Path::new("/x"), &[]).is_err());
@@ -1390,7 +1389,7 @@ mod tests {
         assert!(i_mcp > home);
         assert!(i_bus > tmp);
 
-        // Relativer Pfad oder Elternkomponente werden abgelehnt.
+        // Relative paths and parent components are rejected.
         sb.abbildungen_ro = vec![("relativ/mcp.json".into(), "/tmp/x".into())];
         assert!(matches!(
             sb.bwrap_argumente(Path::new("/usr/bin/true"), &[]),
@@ -1401,7 +1400,7 @@ mod tests {
             sb.bwrap_argumente(Path::new("/usr/bin/true"), &[]),
             Err(LeseSandboxFehler::ElternKomponente(_))
         ));
-        // Ziel im verbotenen Pfad und Quelle in ~/.ssh / ~/.gnupg bleiben verboten.
+        // Targets inside forbidden paths and sources under ~/.ssh / ~/.gnupg remain forbidden.
         sb.abbildungen_ro = vec![("/nicht/da/x".into(), "/nicht/da/daten/ziel".into())];
         assert!(matches!(
             sb.bwrap_argumente(Path::new("/usr/bin/true"), &[]),
@@ -1417,14 +1416,14 @@ mod tests {
             sb.bwrap_argumente(Path::new("/usr/bin/true"), &[]),
             Err(LeseSandboxFehler::VerbotenerPfad { .. })
         ));
-        // Quelle im allgemeinen verbotenen Pfad wird ebenfalls abgelehnt.
+        // A source inside a general forbidden path is also rejected.
         sb.abbildungen_ro = vec![("/nicht/da/daten/geheim".into(), "/tmp/x".into())];
         assert!(matches!(
             sb.bwrap_argumente(Path::new("/usr/bin/true"), &[]),
             Err(LeseSandboxFehler::VerbotenerPfad { .. })
         ));
-        // Ziel ausserhalb von home und /tmp (inkl. /tmp_evil, /etc, /tmp selbst, home selbst)
-        // wird hart abgelehnt.
+        // Targets outside home and /tmp (incl. /tmp_evil, /etc, /tmp itself, home itself)
+        // are strictly rejected.
         for verbotenes_ziel in ["/etc/passwd", "/tmp_evil/bus", "/tmp", "/nicht/da/home"] {
             sb.abbildungen_ro = vec![("/nicht/da/runtime/bus".into(), verbotenes_ziel.into())];
             assert!(
@@ -1486,7 +1485,7 @@ mod tests {
             .expect("venv-Bind fehlt");
         assert!(ro_git > bind_wt && ro_venv > bind_wt, "{a:?}");
 
-        // Relativer Pfad in arbeitsverzeichnis_quelle abgelehnt.
+        // Relative path in arbeitsverzeichnis_quelle is rejected.
         let mut bad = sb.clone();
         bad.arbeitsverzeichnis_quelle = Some("relativ/baum".into());
         assert!(matches!(
@@ -1494,7 +1493,7 @@ mod tests {
             Err(LeseSandboxFehler::NichtAbsolut(_))
         ));
 
-        // Quelle unter ~/.ssh abgelehnt.
+        // Source under ~/.ssh is rejected.
         let mut ssh_q = sb.clone();
         ssh_q.arbeitsverzeichnis_quelle = Some("/nicht/da/home/.ssh/wt".into());
         assert!(matches!(
@@ -1502,7 +1501,7 @@ mod tests {
             Err(LeseSandboxFehler::VerbotenerPfad { .. })
         ));
 
-        // Ziel ausserhalb arbeitsverzeichnis abgelehnt.
+        // Target outside arbeitsverzeichnis is rejected.
         for ziel in ["/etc/passwd", "/nicht/da/arbeit", "/tmp/git"] {
             let mut bad_ziel = sb.clone();
             bad_ziel.arbeitsverzeichnis_ro = vec![("/nicht/da/x".into(), ziel.into())];

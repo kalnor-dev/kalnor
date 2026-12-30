@@ -1,5 +1,5 @@
-//! Schicht `sandbox`: Vertraulichkeitsklassen, Trifecta-Pruefung und
-//! Laden der Vertraulichkeits-Konfiguration.
+//! `sandbox` layer: confidentiality classes, trifecta check, and
+//! loading of the confidentiality configuration.
 
 pub mod appcontainer;
 pub mod egress_bridge;

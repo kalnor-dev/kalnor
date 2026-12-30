@@ -1,25 +1,25 @@
-//! `Wert<T>` haelt entweder einen bekannten Wert oder das Literal `"unknown"`.
-//! Unbekannt bleibt unbekannt: nie `0`, nie `null`.
+//! `Wert<T>` holds either a known value or the literal `"unknown"`.
+//! Unknown stays unknown: never `0`, never `null`.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// Ein gemeldeter Wert oder `"unknown"`.
+/// A reported value or `"unknown"`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Wert<T> {
-    /// Der Backend hat den Wert gemeldet.
+    /// The backend reported the value.
     Bekannt(T),
-    /// Der Backend hat keinen Wert gemeldet.
+    /// The backend did not report a value.
     Unbekannt,
 }
 
 impl<T> Wert<T> {
-    /// Liefert `true`, wenn der Wert bekannt ist.
+    /// Returns `true` if the value is known.
     #[must_use]
     pub fn ist_bekannt(&self) -> bool {
         matches!(self, Wert::Bekannt(_))
     }
 
-    /// Liefert den inneren Wert als Referenz, falls bekannt.
+    /// Returns a reference to the inner value if known.
     #[must_use]
     pub fn bekannt(&self) -> Option<&T> {
         match self {

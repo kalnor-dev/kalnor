@@ -1,8 +1,10 @@
-//! macOS Seatbelt (`sandbox-exec`) SBPL-Profilgenerator und Argument-Validator.
+//! macOS Seatbelt (`sandbox-exec`) SBPL profile generator and argument validator.
 //!
-//! Erzeugt strikte `deny-default`-Profile fuer `sandbox-exec -f <profil> -- <programm> ...`.
-//! Da in SBPL die letzte passende Regel gewinnt, stehen alle `deny`-Eintraege fuer
-//! `verbotene_pfade`, `maskiert` und sensitive Home-Unterordner ausdruecklich am Ende.
+//! Generates strict `deny-default` profiles for
+//! `sandbox-exec -f <profile> -- <program> ...`.
+//! Because the last matching rule wins in SBPL, all `deny` entries for
+//! `verbotene_pfade`, `maskiert`, and sensitive home subdirectories are
+//! explicitly placed at the end.
 
 use std::ffi::OsString;
 use std::fmt::{self, Write as _};
@@ -10,19 +12,19 @@ use std::path::{Path, PathBuf};
 
 use crate::plattform::{SandboxNetz, SandboxPlan, SandboxPlanFehler, pfade_gleich};
 
-/// Einzig zulaessiges Wrapper-Binary fuer macOS Seatbelt.
+/// The only permitted wrapper binary for macOS Seatbelt.
 pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
-/// Fehler beim Erzeugen eines macOS-Seatbelt-Profils oder dessen Aufrufargumenten.
+/// Error while generating a macOS Seatbelt profile or its invocation arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeatbeltFehler {
-    /// Der zugrunde liegende [`SandboxPlan`] ist ungueltig.
+    /// The underlying [`SandboxPlan`] is invalid.
     Plan(SandboxPlanFehler),
-    /// Ein Pfad enthaelt Zeichen, die nicht sicher in SBPL kodiert werden koennen.
+    /// A path contains characters that cannot be encoded safely in SBPL.
     UngueltigerPfad(String),
-    /// Profil- oder Programm-Pfad ist nicht absolut oder beginnt mit `-`.
+    /// The profile or program path is not absolute or starts with `-`.
     ProfilPfadUngueltig(PathBuf),
-    /// Seatbelt-Ausfuehrung ist nur unter macOS verfuegbar.
+    /// Seatbelt execution is only available on macOS.
     PlattformNichtUnterstuetzt,
 }
 
@@ -53,7 +55,7 @@ impl fmt::Display for SeatbeltFehler {
 
 impl std::error::Error for SeatbeltFehler {}
 
-/// Erzeugtes, fail-closed geprueftes SBPL-Profil fuer `sandbox-exec`.
+/// Generated, fail-closed validated SBPL profile for `sandbox-exec`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeatbeltProfil {
     sbpl: String,
@@ -78,11 +80,11 @@ const SYSTEM_READ_LITERALS: [&str; 5] = [
 const SENSITIVE_HOME_ORDNER: [&str; 4] = ["Library/Keychains", ".ssh", ".aws", ".gnupg"];
 
 impl SeatbeltProfil {
-    /// Baut ein striktes `deny-default`-SBPL-Profil aus einem [`SandboxPlan`].
+    /// Builds a strict `deny-default` SBPL profile from a [`SandboxPlan`].
     ///
     /// # Errors
-    /// Gibt [`SeatbeltFehler`] zurueck, wenn `plan.pruefen()` fehlschlaegt oder ein
-    /// Pfad Steuerzeichen enthaelt.
+    /// Returns [`SeatbeltFehler`] if `plan.pruefen()` fails or a path contains
+    /// control characters.
     pub fn bauen(plan: &SandboxPlan) -> Result<Self, SeatbeltFehler> {
         plan.pruefen()?;
 
@@ -109,7 +111,7 @@ impl SeatbeltProfil {
         }
         let _ = writeln!(sbpl, "(allow file-write* (literal \"/dev/null\"))");
 
-        // Leserechte fuer explizit freigegebene Pfade.
+        // Read permissions for explicitly exposed paths.
         for pfad in plan.alle_freigegebenen_pfade() {
             let _ = writeln!(
                 sbpl,
@@ -118,7 +120,7 @@ impl SeatbeltProfil {
             );
         }
 
-        // Schreibrechte ausschliesslich fuer Temp, `schreibbar` und ggf. Staging-Workspace.
+        // Write permissions solely for temp, `schreibbar`, and optional staging workspace.
         for pfad in plan.alle_schreibbaren_pfade() {
             let _ = writeln!(
                 sbpl,
@@ -127,14 +129,14 @@ impl SeatbeltProfil {
             );
         }
 
-        // Ausfuehrungsrechte ausschliesslich fuer explizite Programme/Toolchains.
+        // Execute permissions solely for explicit programs/toolchains.
         for pfad in &plan.ausfuehrbar {
             let lit = sbpl_literal(pfad)?;
             let _ = writeln!(sbpl, "(allow process-exec (literal \"{lit}\"))");
             let _ = writeln!(sbpl, "(allow process-exec (subpath \"{lit}\"))");
         }
 
-        // Netzwerkpolitik.
+        // Network policy.
         match plan.netz {
             SandboxNetz::Aus => {
                 let _ = writeln!(sbpl, "(deny network*)");
@@ -151,7 +153,7 @@ impl SeatbeltProfil {
             }
         }
 
-        // Abschliessende Sperren (in SBPL gewinnt die letzte passende Regel).
+        // Trailing denials (in SBPL, the last matching rule wins).
         let home_freigegeben = plan
             .alle_freigegebenen_pfade()
             .into_iter()
@@ -191,18 +193,18 @@ impl SeatbeltProfil {
         Ok(Self { sbpl })
     }
 
-    /// Der erzeugte SBPL-Profiltext.
+    /// The generated SBPL profile text.
     #[must_use]
     pub fn sbpl(&self) -> &str {
         &self.sbpl
     }
 
-    /// Baut die feste Argumentliste fuer `/usr/bin/sandbox-exec`:
+    /// Builds the fixed argument list for `/usr/bin/sandbox-exec`:
     /// `["-f", profil_pfad, "--", programm, ...programm_args]`.
     ///
     /// # Errors
-    /// Gibt [`SeatbeltFehler::ProfilPfadUngueltig`] zurueck, wenn `profil_pfad`
-    /// oder `programm` leer, relativ oder mit `-` beginnend ist.
+    /// Returns [`SeatbeltFehler::ProfilPfadUngueltig`] if `profil_pfad` or
+    /// `programm` is empty, relative, or starts with `-`.
     pub fn argumente(
         profil_pfad: &Path,
         programm: &Path,
@@ -289,7 +291,7 @@ mod tests {
         assert!(sbpl.contains("(deny network*)"));
         assert!(!sbpl.contains("(allow network"));
 
-        // Alle Deny-Regeln stehen NACH dem letzten Allow (SBPL last-match-wins).
+        // All deny rules appear AFTER the last allow (SBPL last-match-wins).
         let letztes_allow = sbpl.rfind("(allow ").unwrap();
         for muster in [
             "(deny file-read* file-write* (subpath \"/Users/alice\"))",

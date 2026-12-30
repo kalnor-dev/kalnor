@@ -1,13 +1,13 @@
-//! Synchroner Host-Allowlist HTTP-Egress-Proxy mit SSRF-Schutz und Parent-Credential-Injection.
+//! Synchronous host-allowlist HTTP egress proxy with SSRF protection and parent credential injection.
 //!
-//! Laeuft im vertrauten Elternprozess auf `127.0.0.1:0` ohne neue Crate-Abhaengigkeiten.
-//! Unterstuetzt:
-//! 1. `CONNECT host:port HTTP/1.1` mit Host-Allowlist, Port-Allowlist und SSRF-Sperre auf allen
-//!    aufgeloesten IPs (inklusive IPv4-mapped IPv6).
-//! 2. Plain-HTTP Forward-Proxy (`METHOD http://host[:port]/path HTTP/1.1`) mit denselben Pruefungen.
-//! 3. Parent-Credential-Reverse-Proxy (`/upstream/<route>/...`): entfernt Kind-Auth-Header
-//!    (`Authorization`, `Proxy-Authorization`, `x-api-key`, `api-key`) und delegiert an den
-//!    [`CredentialHandler`] des Elternprozesses.
+//! Runs in the trusted parent process on `127.0.0.1:0` with no extra crate dependencies.
+//! Supports:
+//! 1. `CONNECT host:port HTTP/1.1` with host allowlist, port allowlist, and SSRF blocking on all
+//!    resolved IPs (including IPv4-mapped IPv6).
+//! 2. Plain-HTTP forward proxy (`METHOD http://host[:port]/path HTTP/1.1`) with the same checks.
+//! 3. Parent credential reverse proxy (`/upstream/<route>/...`): strips child auth headers
+//!    (`Authorization`, `Proxy-Authorization`, `x-api-key`, `api-key`) and delegates to the
+//!    parent process [`CredentialHandler`].
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -27,12 +27,12 @@ use std::time::Duration;
 const MAX_KOPF_BYTES: usize = 64 * 1024;
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 
-/// Fehler beim Start oder Konfigurieren des Egress-Proxys.
+/// Error returned when starting or configuring the egress proxy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EgressFehler {
-    /// Der angegebene Hostname ist leer, zu lang oder enthaelt unzulaessige Zeichen.
+    /// The supplied hostname is empty, too long, or contains disallowed characters.
     UngueltigerHost(String),
-    /// Das Binden des Loopback-TCP- oder Unix-Domain-Sockets schlug fehl.
+    /// Binding the loopback TCP or Unix domain socket failed.
     Bind(String),
 }
 
@@ -47,18 +47,18 @@ impl fmt::Display for EgressFehler {
 
 impl std::error::Error for EgressFehler {}
 
-/// Host-/Port-Allowlist und Verbindungslimits fuer den Egress-Proxy.
+/// Host/port allowlist and connection limits for the egress proxy.
 #[derive(Debug, Clone)]
 pub struct EgressPolitik {
-    /// Zugelassene Ziel-Hostnamen in Kleinschreibung.
+    /// Allowed target hostnames in lowercase.
     pub erlaubte_hosts: BTreeSet<String>,
-    /// Zugelassene Ziel-Ports.
+    /// Allowed target ports.
     pub erlaubte_ports: BTreeSet<u16>,
-    /// Erlaubt ausnahmsweise private oder Loopback-Zieladressen.
+    /// Exceptionally allows private or loopback target addresses.
     pub private_ziele_erlaubt: bool,
-    /// Maximale Anzahl gleichzeitiger Client-Verbindungen.
+    /// Maximum number of concurrent client connections.
     pub max_verbindungen: usize,
-    /// Verbindungs- sowie Lese-/Schreib-Timeout je Proxy-Verbindung.
+    /// Connect, read, and write timeout per proxy connection.
     pub verbindung_timeout: Duration,
 }
 
@@ -75,7 +75,7 @@ impl Default for EgressPolitik {
 }
 
 impl EgressPolitik {
-    /// Allowlist fuer Claude Code im Abo-Betrieb.
+    /// Allowlist for Claude Code in subscription mode.
     #[must_use]
     pub fn fuer_claude() -> Self {
         let mut p = Self::default();
@@ -85,7 +85,7 @@ impl EgressPolitik {
         p
     }
 
-    /// Allowlist fuer Codex CLI im Abo-Betrieb.
+    /// Allowlist for Codex CLI in subscription mode.
     #[must_use]
     pub fn fuer_codex() -> Self {
         let mut p = Self::default();
@@ -95,7 +95,7 @@ impl EgressPolitik {
         p
     }
 
-    /// Allowlist fuer Antigravity CLI (`agy`).
+    /// Allowlist for Antigravity CLI (`agy`).
     #[must_use]
     pub fn fuer_agy() -> Self {
         let mut p = Self::default();
@@ -112,12 +112,12 @@ impl EgressPolitik {
         p
     }
 
-    /// Fuegt einen Host nach Validierung (keine Wildcards, Leerzeichen, Pfade) hinzu.
+    /// Adds a host after validation (no wildcards, whitespace, or paths).
     ///
     /// # Errors
     ///
-    /// Liefert [`EgressFehler::UngueltigerHost`], wenn `host` leer, zu lang,
-    /// mit Wildcard oder mit unzulaessigen Zeichen angegeben ist.
+    /// Returns [`EgressFehler::UngueltigerHost`] if `host` is empty, too long,
+    /// contains a wildcard, or includes disallowed characters.
     pub fn host_hinzufuegen(&mut self, host: &str) -> Result<(), EgressFehler> {
         let norm = validiere_host(host)?;
         self.erlaubte_hosts.insert(norm);
@@ -140,48 +140,48 @@ fn validiere_host(host: &str) -> Result<String, EgressFehler> {
     Ok(sauber.to_ascii_lowercase())
 }
 
-/// Protokolleintrag ueber eine gepruefte Egress-Verbindung.
+/// Audit record for an evaluated egress connection.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EgressEreignis {
-    /// HTTP-Methode (z. B. `CONNECT`, `GET`, `POST`).
+    /// HTTP method (for example `CONNECT`, `GET`, `POST`).
     pub methode: String,
-    /// Gepruefter Ziel-Host oder Zieltext.
+    /// Checked target host or target text.
     pub host: String,
-    /// Gepruefter Ziel-Port (`0`, falls vor dem Parsing abgelehnt).
+    /// Checked target port (`0` if rejected before parsing).
     pub port: u16,
-    /// True, wenn die Verbindung zugelassen wurde.
+    /// True if the connection was allowed.
     pub erlaubt: bool,
-    /// Kurzbeschreibung der Entscheidung.
+    /// Short description of the decision.
     pub grund: String,
 }
 
-/// Anfrage an einen im Elternprozess registrierten Credential-Handler (`/upstream/<route>/...`).
+/// Request passed to a parent-registered credential handler (`/upstream/<route>/...`).
 #[derive(Debug, Clone)]
 pub struct ProxyAnfrage {
-    /// HTTP-Methode der Anfrage.
+    /// HTTP method of the request.
     pub methode: String,
-    /// Origin-Form-Pfad inklusive Query-String.
+    /// Origin-form path including query string.
     pub pfad: String,
-    /// Wert des `Host`-Headers, falls vorhanden.
+    /// Value of the `Host` header, if present.
     pub host: String,
-    /// Bereinigte HTTP-Header ohne Kind-Authentifizierungsheader.
+    /// Sanitized HTTP headers without child authentication headers.
     pub header: Vec<(String, String)>,
-    /// Gelesener Request-Body.
+    /// Read request body.
     pub body: Vec<u8>,
 }
 
-/// Antwort eines Credential-Handlers an den Kindprozess.
+/// Response returned by a credential handler to the child process.
 #[derive(Debug, Clone)]
 pub struct ProxyAntwort {
-    /// HTTP-Statuscode der Antwort.
+    /// HTTP status code of the response.
     pub status: u16,
-    /// Antwort-Header.
+    /// Response headers.
     pub header: Vec<(String, String)>,
-    /// Antwort-Body.
+    /// Response body.
     pub body: Vec<u8>,
 }
 
-/// Callback im Elternprozess, der Credentials fuer `/upstream/...` injiziert.
+/// Parent-process callback that injects credentials for `/upstream/...`.
 pub type CredentialHandler =
     Arc<dyn Fn(ProxyAnfrage) -> Result<ProxyAntwort, String> + Send + Sync>;
 
@@ -262,7 +262,7 @@ impl Write for ClientStream {
     }
 }
 
-/// Laufender Loopback- oder Unix-Socket-Egress-Proxy mit geordnetem `Drop`.
+/// Running loopback or Unix-socket egress proxy with orderly `Drop`.
 pub struct EgressProxy {
     adresse: SocketAddr,
     #[cfg(unix)]
@@ -303,7 +303,7 @@ fn spawn_client_worker(
 }
 
 impl EgressProxy {
-    /// Startet den Proxy ohne Credential-Handler.
+    /// Starts the proxy without a credential handler.
     ///
     /// # Errors
     /// Returns [`EgressFehler::Bind`] if the loopback TCP listener cannot be bound.
@@ -311,7 +311,7 @@ impl EgressProxy {
         Self::starten_intern(politik, None)
     }
 
-    /// Startet den Proxy mit Credential-Handler fuer `/upstream/<route>/...`.
+    /// Starts the proxy with a credential handler for `/upstream/<route>/...`.
     ///
     /// # Errors
     /// Returns [`EgressFehler::Bind`] if the loopback TCP listener cannot be bound.
@@ -463,13 +463,13 @@ impl EgressProxy {
         })
     }
 
-    /// HTTP-Proxy-URL (`http://127.0.0.1:<port>`).
+    /// HTTP proxy URL (`http://127.0.0.1:<port>`).
     #[must_use]
     pub fn url(&self) -> String {
         format!("http://{}", self.adresse)
     }
 
-    /// Loopback-Socketadresse.
+    /// Loopback socket address.
     #[must_use]
     pub fn adresse(&self) -> SocketAddr {
         self.adresse
@@ -482,7 +482,7 @@ impl EgressProxy {
         self.unix_socket.as_deref()
     }
 
-    /// Alle bisher protokollierten Egress-Entscheidungen.
+    /// All egress decisions logged so far.
     #[must_use]
     pub fn ereignisse(&self) -> Vec<EgressEreignis> {
         self.ereignisse
@@ -491,7 +491,7 @@ impl EgressProxy {
             .unwrap_or_default()
     }
 
-    /// Alle abgelehnten Egress-Versuche.
+    /// All rejected egress attempts.
     #[must_use]
     pub fn geblockte_ereignisse(&self) -> Vec<EgressEreignis> {
         self.ereignisse()
@@ -545,8 +545,8 @@ fn vermerke(
     }
 }
 
-/// Prueft ob eine IP (inkl. IPv4-mapped IPv6 wie `::ffff:127.0.0.1`) ein privates/lokales/
-/// Link-Local/Metadata-Ziel ist.
+/// Checks whether an IP (including IPv4-mapped IPv6 such as `::ffff:127.0.0.1`) is a
+/// private, loopback, link-local, or metadata address.
 #[must_use]
 pub fn ist_privates_ziel(ip: IpAddr) -> bool {
     kalnor_security::net::is_private_ip(ip)
@@ -914,12 +914,12 @@ fn verarbeite_verbindung(
     let Some(body) = lese_http_body(&mut client, &vorlauf, req.content_length) else {
         return;
     };
-    // Origin-Form `/upstream/<route>/...` -> Parent Credential Injection!
+    // Origin-form `/upstream/<route>/...` -> parent credential injection.
     if req.ziel.starts_with("/upstream/") {
         verarbeite_upstream(&mut client, req, body, ereignisse, handler);
         return;
     }
-    // Plain-HTTP Forward-Proxy: `http://host[:port]/path`
+    // Plain-HTTP forward proxy: `http://host[:port]/path`
     if let Some(rest) = req.ziel.strip_prefix("http://") {
         verarbeite_forward_http(
             &mut client,
@@ -1005,7 +1005,7 @@ mod tests {
 
     #[test]
     fn connect_allowlist_ssrf_schutz_und_blocked_events() {
-        // Echo-Server auf Loopback starten.
+        // Start echo server on loopback.
         let echo = TcpListener::bind("127.0.0.1:0").unwrap();
         let echo_port = echo.local_addr().unwrap().port();
         let echo_stop = Arc::new(AtomicBool::new(false));
@@ -1025,7 +1025,7 @@ mod tests {
             }
         });
 
-        // 1) Mit private_ziele_erlaubt=false muss CONNECT 127.0.0.1 & localhost hart 403 liefern (SSRF).
+        // 1) With private_ziele_erlaubt=false, CONNECT 127.0.0.1 and localhost must hard-fail with 403 (SSRF).
         let mut p_ssrf = EgressPolitik::default();
         p_ssrf.host_hinzufuegen("127.0.0.1").unwrap();
         p_ssrf.host_hinzufuegen("localhost").unwrap();
@@ -1053,7 +1053,7 @@ mod tests {
                 .all(|e| e.grund == "ssrf_private_address_blocked")
         );
 
-        // 2) Nicht erlaubter Host -> 403 + Audit-Eintrag; erlaubter Host -> 200 Tunnel + Echo.
+        // 2) Disallowed host -> 403 + audit entry; allowed host -> 200 tunnel + echo.
         let mut p_ok = EgressPolitik {
             private_ziele_erlaubt: true,
             ..EgressPolitik::default()
@@ -1122,7 +1122,7 @@ mod tests {
                 .map(|(_, v)| v.clone())
                 .collect();
             gesehen_cl.lock().unwrap().extend(auth_header);
-            // Injiziert erst hier das echte Secret fuer den Upstream.
+            // Inject the real secret for the upstream only here.
             Ok(ProxyAntwort {
                 status: 200,
                 header: vec![("Content-Type".to_owned(), "application/json".to_owned())],

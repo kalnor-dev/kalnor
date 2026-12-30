@@ -1,19 +1,18 @@
-//! Seccomp-Filter fuer die aeussere Sandbox (bwrap `--seccomp <fd>`).
+//! Seccomp filter for the outer sandbox (bwrap `--seccomp <fd>`).
 //!
-//! Das Programm ist klassisches BPF (`struct sock_filter`: `code: u16`,
-//! `jt: u8`, `jf: u8`, `k: u32`, native Byte-Reihenfolge) und wird in sicherem
-//! Rust erzeugt. Ablauf: Architektur pruefen (fremde Architektur:
-//! `SECCOMP_RET_KILL_PROCESS`), auf x86_64 die x32-ABI (Syscall-Nummer mit Bit
-//! `0x40000000`) abweisen, dann die Syscall-Nummer gegen die Sperrliste
-//! vergleichen (Treffer: `SECCOMP_RET_ERRNO | EPERM`), sonst
-//! `SECCOMP_RET_ALLOW`.
+//! The program is classic BPF (`struct sock_filter`: `code: u16`, `jt: u8`,
+//! `jf: u8`, `k: u32`, native byte order) generated in safe Rust. Flow: check
+//! the architecture (foreign architecture: `SECCOMP_RET_KILL_PROCESS`), on
+//! x86_64 reject the x32 ABI (syscall number with bit `0x40000000`), then
+//! compare the syscall number against the denylist (match:
+//! `SECCOMP_RET_ERRNO | EPERM`), otherwise `SECCOMP_RET_ALLOW`.
 //!
-//! Das ist eine Sperrliste, kein vollstaendiger Schutz: Alles, was nicht
-//! genannt ist, bleibt erlaubt. Gesperrt sind der Schluesselbund des Kernels
-//! (die Sitzung des Hosts ist sonst aus der Sandbox erreichbar), das Laden von
-//! Kernel-Code und Modulen, eBPF, Perf-Ereignisse und `userfaultfd`.
-//! `clone`, `unshare`, `mount`, `pivot_root` bleiben erlaubt, weil die innere
-//! Sandbox (zweites bwrap) sie braucht; der Filter vererbt sich auf sie.
+//! This is a denylist, not complete confinement: anything not listed remains
+//! allowed. Blocked syscalls cover the kernel keyring (otherwise the host's
+//! session keyring is reachable from inside the sandbox), loading kernel code
+//! and modules, eBPF, perf events, and `userfaultfd`. `clone`, `unshare`,
+//! `mount`, and `pivot_root` remain allowed because the inner sandbox (second
+//! bwrap) requires them; the filter is inherited across it.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -25,16 +24,16 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Fehler beim Erzeugen des Filters.
+/// Error while building the filter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SeccompFehler {
-    /// Der Host kann den Linux-Filter nicht anwenden.
+    /// The host cannot apply the Linux filter.
     PlattformNichtUnterstuetzt,
-    /// Fuer diese Architektur gibt es keine Syscall-Tabelle.
+    /// No syscall table exists for this architecture.
     ArchitekturUnbekannt(String),
-    /// Die Sprungweite passt nicht in ein BPF-Feld (zu viele Eintraege).
+    /// Jump offset does not fit into a BPF field (too many entries).
     ZuGross,
-    /// Die Programmdatei liess sich nicht anlegen.
+    /// The program file could not be created.
     Io(String),
 }
 
@@ -57,7 +56,7 @@ impl fmt::Display for SeccompFehler {
 
 impl std::error::Error for SeccompFehler {}
 
-/// Architekturen mit Syscall-Tabelle.
+/// Architectures with a syscall table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Architektur {
     /// x86_64 (`AUDIT_ARCH_X86_64`).
@@ -67,7 +66,7 @@ pub enum Architektur {
 }
 
 impl Architektur {
-    /// Architektur dieses Builds, falls unterstuetzt.
+    /// Architecture of this build, if supported.
     #[must_use]
     pub fn aktuell() -> Option<Architektur> {
         match std::env::consts::ARCH {
@@ -77,7 +76,7 @@ impl Architektur {
         }
     }
 
-    /// Wert von `seccomp_data.arch` (`AUDIT_ARCH_*`, linux/audit.h):
+    /// Value of `seccomp_data.arch` (`AUDIT_ARCH_*`, linux/audit.h):
     /// `EM_* | __AUDIT_ARCH_64BIT (0x80000000) | __AUDIT_ARCH_LE (0x40000000)`.
     #[must_use]
     pub fn audit_wert(self) -> u32 {
@@ -89,7 +88,7 @@ impl Architektur {
         }
     }
 
-    /// Gesperrte Syscalls als (Name, Nummer).
+    /// Blocked syscalls as `(name, number)`.
     #[must_use]
     pub fn gesperrt(self) -> &'static [(&'static str, u32)] {
         match self {
@@ -99,9 +98,9 @@ impl Architektur {
     }
 }
 
-/// Gesperrte Syscalls auf x86_64. Quelle: Kernel-Tabelle
-/// `arch/x86/entry/syscalls/syscall_64.tbl`, bei Entwicklung geprueft gegen
-/// `/usr/include/asm/unistd_64.h` (`__NR_*`).
+/// Blocked syscalls on x86_64. Source: kernel table
+/// `arch/x86/entry/syscalls/syscall_64.tbl`, verified at development time
+/// against `/usr/include/asm/unistd_64.h` (`__NR_*`).
 pub const GESPERRT_X86_64: [(&str, u32); 11] = [
     ("add_key", 248),
     ("request_key", 249),
@@ -116,9 +115,9 @@ pub const GESPERRT_X86_64: [(&str, u32); 11] = [
     ("userfaultfd", 323),
 ];
 
-/// Gesperrte Syscalls auf aarch64. Quelle: generische Tabelle
-/// `include/uapi/asm-generic/unistd.h` (aarch64 nutzt sie ohne Aenderung),
-/// geprueft gegen `/usr/include/asm-generic/unistd.h` (`__NR_*`).
+/// Blocked syscalls on aarch64. Source: generic table
+/// `include/uapi/asm-generic/unistd.h` (used unmodified by aarch64), verified
+/// against `/usr/include/asm-generic/unistd.h` (`__NR_*`).
 pub const GESPERRT_AARCH64: [(&str, u32); 11] = [
     ("add_key", 217),
     ("request_key", 218),
@@ -133,35 +132,35 @@ pub const GESPERRT_AARCH64: [(&str, u32); 11] = [
     ("userfaultfd", 282),
 ];
 
-/// Bit der x32-ABI in der Syscall-Nummer (x86_64, `__X32_SYSCALL_BIT`).
+/// x32 ABI bit in the syscall number (x86_64, `__X32_SYSCALL_BIT`).
 pub const X32_BIT: u32 = 0x4000_0000;
 
-// BPF-Befehlscodes (linux/bpf_common.h).
+// BPF instruction opcodes (linux/bpf_common.h).
 const BPF_LD_W_ABS: u16 = 0x20; // BPF_LD | BPF_W | BPF_ABS
 const BPF_JMP_JEQ_K: u16 = 0x15; // BPF_JMP | BPF_JEQ | BPF_K
 const BPF_JMP_JGE_K: u16 = 0x35; // BPF_JMP | BPF_JGE | BPF_K
 const BPF_RET_K: u16 = 0x06; // BPF_RET | BPF_K
 
-// Rueckgabewerte (linux/seccomp.h).
+// Return values (linux/seccomp.h).
 /// `SECCOMP_RET_KILL_PROCESS`.
 pub const RET_KILL_PROCESS: u32 = 0x8000_0000;
-/// `SECCOMP_RET_ERRNO` mit `EPERM` (1).
+/// `SECCOMP_RET_ERRNO` with `EPERM` (1).
 pub const RET_EPERM: u32 = 0x0005_0000 | 1;
 /// `SECCOMP_RET_ALLOW`.
 pub const RET_ALLOW: u32 = 0x7fff_0000;
 
-// Offsets in `struct seccomp_data`.
+// Offsets within `struct seccomp_data`.
 const OFFSET_NR: u32 = 0;
 const OFFSET_ARCH: u32 = 4;
 
-/// Ein klassischer BPF-Befehl (`struct sock_filter`).
+/// A classic BPF instruction (`struct sock_filter`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Befehl {
-    /// Befehlscode.
+    /// Opcode.
     pub code: u16,
-    /// Sprung bei Treffer.
+    /// Jump offset when true.
     pub jt: u8,
-    /// Sprung bei Fehltreffer.
+    /// Jump offset when false.
     pub jf: u8,
     /// Operand.
     pub k: u32,
@@ -186,17 +185,16 @@ fn sprung(von: usize, nach: usize) -> Result<u8, SeccompFehler> {
     u8::try_from(nach - von - 1).map_err(|_| SeccompFehler::ZuGross)
 }
 
-/// Baut die Befehle fuer `arch`.
+/// Builds the BPF instructions for `arch`.
 ///
 /// # Errors
 ///
-/// Liefert [`SeccompFehler::ZuGross`], wenn ein BPF-Sprungoffset nicht in ein
-/// `u8` passt.
+/// Returns [`SeccompFehler::ZuGross`] if a BPF jump offset does not fit in a `u8`.
 pub fn befehle(arch: Architektur) -> Result<Vec<Befehl>, SeccompFehler> {
     let liste = arch.gesperrt();
     let x32 = arch == Architektur::X86_64;
-    // Aufbau: 0 ld arch | 1 jeq arch | 2 ld nr | [3 jge x32] | je Syscall ein
-    // jeq | ALLOW | DENY | KILL.
+    // Layout: 0 ld arch | 1 jeq arch | 2 ld nr | [3 jge x32] | one jeq per
+    // syscall | ALLOW | DENY | KILL.
     let kopf = if x32 { 4 } else { 3 };
     let allow = kopf + liste.len();
     let deny = allow + 1;
@@ -212,7 +210,7 @@ pub fn befehle(arch: Architektur) -> Result<Vec<Befehl>, SeccompFehler> {
     ));
     p.push(Befehl::neu(BPF_LD_W_ABS, 0, 0, OFFSET_NR));
     if x32 {
-        // Alle Nummern mit gesetztem x32-Bit (>= 0x40000000) abweisen.
+        // Reject all numbers with the x32 bit set (>= 0x40000000).
         p.push(Befehl::neu(BPF_JMP_JGE_K, sprung(3, deny)?, 0, X32_BIT));
     }
     for (index, (_, nummer)) in liste.iter().enumerate() {
@@ -230,24 +228,23 @@ pub fn befehle(arch: Architektur) -> Result<Vec<Befehl>, SeccompFehler> {
     Ok(p)
 }
 
-/// Programm fuer `arch` als Bytefolge `struct sock_filter[]` (nativ).
+/// Program for `arch` as a native byte sequence of `struct sock_filter[]`.
 ///
 /// # Errors
 ///
-/// Liefert [`SeccompFehler::ZuGross`], wenn ein BPF-Sprungoffset nicht in ein
-/// `u8` passt.
+/// Returns [`SeccompFehler::ZuGross`] if a BPF jump offset does not fit in a `u8`.
 pub fn programm_fuer(arch: Architektur) -> Result<Vec<u8>, SeccompFehler> {
     Ok(befehle(arch)?.iter().flat_map(|b| b.bytes()).collect())
 }
 
-/// Programm fuer die Architektur dieses Builds; auf anderen Architekturen ein
-/// Fehler mit klarer Meldung (kein Start ohne Filter).
+/// Program for the architecture of this build; returns an explicit error on
+/// other architectures (refuses to launch without a filter).
 ///
 /// # Errors
 ///
-/// Liefert [`SeccompFehler::PlattformNichtUnterstuetzt`] ausserhalb von Linux,
-/// [`SeccompFehler::ArchitekturUnbekannt`] fuer nicht abgedeckte Architekturen
-/// oder [`SeccompFehler::ZuGross`] bei zu langem Filterprogramm.
+/// Returns [`SeccompFehler::PlattformNichtUnterstuetzt`] outside Linux,
+/// [`SeccompFehler::ArchitekturUnbekannt`] for unsupported architectures, or
+/// [`SeccompFehler::ZuGross`] if the filter program is too large.
 pub fn programm() -> Result<Vec<u8>, SeccompFehler> {
     if !cfg!(target_os = "linux") {
         return Err(SeccompFehler::PlattformNichtUnterstuetzt);
@@ -260,41 +257,41 @@ pub fn programm() -> Result<Vec<u8>, SeccompFehler> {
     }
 }
 
-/// Deskriptor, ueber den bwrap das Programm erhaelt (`--seccomp 3`).
+/// File descriptor through which bwrap receives the program (`--seccomp 3`).
 pub const SECCOMP_FD: u32 = 3;
 
-/// Shell-Skript des Starters: oeffnet die Programmdatei auf Deskriptor 3 und
-/// ersetzt sich dann durch den eigentlichen Aufruf (`$@`). Argumente gehen nie
-/// durch die Shell-Auswertung, nur als `$1` und `$@`.
+/// Launcher shell script: opens the program file on descriptor 3 and replaces
+/// itself with the target command (`$@`). Arguments are never parsed by the
+/// shell; they are only passed through as `$1` and `$@`.
 const STARTER: &str = "exec 3<\"$1\" || exit 70; shift; exec \"$@\"";
 
 #[cfg(target_os = "linux")]
 static ZAEHLER: AtomicU64 = AtomicU64::new(0);
 
-/// Temporaere Programmdatei fuer bwrap `--seccomp`.
+/// Temporary program file for bwrap `--seccomp`.
 ///
-/// Warum eine Datei und ein Shell-Starter: bwrap braucht einen *vererbten*
-/// Deskriptor. Sicheres Rust kann einem Kindprozess ausser stdin, stdout und
-/// stderr keinen Deskriptor vererben (dafuer braeuchte es `unsafe`:
-/// `pre_exec` oder `fcntl` ohne CLOEXEC), und diese drei gehoeren dem
-/// Werkzeug-Protokoll. Der Starter (`/usr/bin/sh`) oeffnet die Datei selbst
-/// auf Deskriptor 3 und startet bwrap per `exec` (gleiche PID, die
-/// cgroup-Zuordnung des Trampolins bleibt). Die Datei liegt mit Modus 0600 und
-/// `O_EXCL` im privaten Laufverzeichnis, ihr Inhalt ist ohnehin nicht
-/// geheim; sie wird beim Freigeben entfernt.
+/// Why a file and a shell launcher: bwrap expects an *inherited* descriptor.
+/// Safe Rust cannot inherit any descriptor into a child process besides stdin,
+/// stdout, and stderr (doing so would require `unsafe` via `pre_exec` or
+/// `fcntl` without `CLOEXEC`), and those three belong to the tool protocol.
+/// The launcher (`/usr/bin/sh`) opens the file itself on descriptor 3 and
+/// runs bwrap via `exec` (preserving the PID so the trampoline's cgroup
+/// placement stays intact). The file is created with mode `0600` and `O_EXCL`
+/// in the private runtime directory; its content is not secret, and it is
+/// removed on drop.
 #[derive(Debug)]
 pub struct SeccompDatei {
     pfad: PathBuf,
 }
 
 impl SeccompDatei {
-    /// Legt die Programmdatei fuer die Architektur dieses Builds in
-    /// `verzeichnis` an. Auf nicht unterstuetzten Plattformen ein Fehler.
+    /// Creates the program file for this build's architecture in
+    /// `verzeichnis`. Returns an error on unsupported platforms.
     ///
     /// # Errors
     ///
-    /// Liefert Fehler von [`programm`] oder [`SeccompFehler::Io`], wenn die
-    /// Datei nicht exklusiv angelegt oder geschrieben werden kann.
+    /// Returns errors from [`programm`] or [`SeccompFehler::Io`] if the file
+    /// cannot be created exclusively or written.
     #[cfg(target_os = "linux")]
     pub fn anlegen(verzeichnis: &Path, kennung: &str) -> Result<SeccompDatei, SeccompFehler> {
         let programm = programm()?;
@@ -322,21 +319,21 @@ impl SeccompDatei {
         Ok(SeccompDatei { pfad })
     }
 
-    /// Meldet die fehlende Linux-Isolation, bevor eine Datei angelegt wird.
+    /// Reports missing Linux isolation before creating any file.
     #[cfg(not(target_os = "linux"))]
     pub fn anlegen(_: &Path, _: &str) -> Result<SeccompDatei, SeccompFehler> {
         Err(SeccompFehler::PlattformNichtUnterstuetzt)
     }
 
-    /// Pfad der Programmdatei.
+    /// Path of the program file.
     #[must_use]
     pub fn pfad(&self) -> &Path {
         &self.pfad
     }
 
-    /// Verpackt den bwrap-Aufruf in den Starter: liefert Programm und
-    /// Argumente, die statt `bwrap bwrap_argumente...` auszufuehren sind. Die
-    /// `bwrap_argumente` muessen `--seccomp 3` ([`SECCOMP_FD`]) enthalten.
+    /// Wraps the bwrap invocation in the launcher: returns the program and
+    /// arguments to execute instead of `bwrap bwrap_argumente...`. The
+    /// `bwrap_argumente` must contain `--seccomp 3` ([`SECCOMP_FD`]).
     #[must_use]
     pub fn aufruf(&self, bwrap: &Path, bwrap_argumente: &[OsString]) -> (PathBuf, Vec<OsString>) {
         let mut a: Vec<OsString> = vec![
@@ -361,7 +358,7 @@ impl Drop for SeccompDatei {
 mod tests {
     use super::*;
 
-    /// Minimaler Interpreter fuer genau die verwendeten Befehle.
+    /// Minimal interpreter covering exactly the instructions used here.
     fn lauf(programm: &[Befehl], arch: u32, nr: u32) -> u32 {
         let mut a: u32 = 0;
         let mut pc = 0;
@@ -414,7 +411,7 @@ mod tests {
                     "{arch:?} {name}"
                 );
             }
-            // Nicht gesperrte Nummern, auch Nachbarn der gesperrten, laufen durch.
+            // Non-blocked numbers, including neighbors of blocked ones, pass through.
             let gesperrt: Vec<u32> = arch.gesperrt().iter().map(|(_, nr)| *nr).collect();
             for nr in 0..512_u32 {
                 if !gesperrt.contains(&nr) {
@@ -459,12 +456,12 @@ mod tests {
             } else {
                 Architektur::X86_64
             };
-            // 0x4000_0003 ist AUDIT_ARCH_I386.
+            // 0x4000_0003 is AUDIT_ARCH_I386.
             for fremd in [0_u32, 0x4000_0003, andere.audit_wert()] {
                 assert_eq!(lauf(&p, fremd, 0), RET_KILL_PROCESS, "{arch:?} {fremd:#x}");
             }
         }
-        // Die jeweils andere Architektur ist fuer jeden Filter fremd.
+        // The other architecture is foreign to each filter.
         let x = befehle(Architektur::X86_64).unwrap();
         assert_eq!(
             lauf(&x, Architektur::Aarch64.audit_wert(), 250),
@@ -476,7 +473,7 @@ mod tests {
     fn x32_abi_wird_auf_x86_64_abgewiesen() {
         let p = befehle(Architektur::X86_64).unwrap();
         let wert = Architektur::X86_64.audit_wert();
-        // Weder ein gesperrter noch ein harmloser Syscall ueber die x32-ABI.
+        // Neither a blocked nor a benign syscall is permitted via the x32 ABI.
         for nr in [
             X32_BIT,
             X32_BIT | 250,
@@ -486,7 +483,7 @@ mod tests {
         ] {
             assert_eq!(lauf(&p, wert, nr), RET_EPERM, "{nr:#x}");
         }
-        // Auf aarch64 gibt es die Pruefung nicht (die Nummern sind dort klein).
+        // No x32 check exists on aarch64 (syscall numbers are small there).
         assert_eq!(befehle(Architektur::Aarch64).unwrap().len(), 3 + 11 + 3);
     }
 
@@ -495,13 +492,13 @@ mod tests {
         let roh = programm_fuer(Architektur::X86_64).unwrap();
         assert_eq!(roh.len() % 8, 0);
         assert_eq!(roh.len() / 8, befehle(Architektur::X86_64).unwrap().len());
-        // Erster Befehl: ld [4].
+        // First instruction: ld [4].
         assert_eq!(&roh[0..2], &BPF_LD_W_ABS.to_ne_bytes());
         assert_eq!(&roh[4..8], &OFFSET_ARCH.to_ne_bytes());
         assert!(roh.len() / 8 <= 4096, "BPF_MAXINSNS");
     }
 
-    /// Liest `#define __NR_<name> <zahl>` aus einer Kernel-Header-Datei.
+    /// Reads `#define __NR_<name> <number>` from a kernel header file.
     #[cfg(target_os = "linux")]
     fn nr_aus_header(text: &str, name: &str) -> Option<u32> {
         let ziel = format!("__NR_{name}");

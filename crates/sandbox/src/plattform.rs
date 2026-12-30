@@ -1,32 +1,32 @@
-//! Gemeinsamer Plattformvertrag fuer die Laufzeit-Isolation unter Linux, macOS und Windows.
+//! Shared platform contract for runtime isolation on Linux, macOS, and Windows.
 //!
-//! Beschreibt einen plattformunabhaengigen [`SandboxPlan`] sowie verbindliche
-//! Pruefregeln (fail-closed), die vor der Uebersetzung in `bwrap`, macOS Seatbelt
-//! (`seatbelt`) oder Windows AppContainer (`appcontainer`) greifen.
+//! Describes a platform-independent [`SandboxPlan`] and mandatory fail-closed
+//! validation rules that apply before lowering to `bwrap`, macOS Seatbelt
+//! (`seatbelt`), or Windows AppContainer (`appcontainer`).
 
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// Mindestwert fuer das Speicherlimit eines isolierten Laufs (16 MiB).
+/// Minimum memory limit for an isolated run (16 MiB).
 pub const MIN_SPEICHER_BYTES: u64 = 16 * 1024 * 1024;
-/// Standardwert fuer die maximale Prozessanzahl eines isolierten Laufs.
+/// Default maximum process count for an isolated run.
 pub const STANDARD_MAX_PROZESSE: u32 = 64;
-/// Standardwert fuer das Speicherlimit eines isolierten Laufs (4 GiB).
+/// Default memory limit for an isolated run (4 GiB).
 pub const STANDARD_MAX_SPEICHER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// Unterstuetzte Betriebssystem-Isolationsmechanismen.
+/// Supported operating-system isolation mechanisms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxPlattform {
-    /// Linux-Isolation mit Bubblewrap (`bwrap`), `seccomp` und `cgroup v2`.
+    /// Linux isolation with Bubblewrap (`bwrap`), `seccomp`, and `cgroup v2`.
     LinuxBwrap,
-    /// macOS-Isolation mit Seatbelt (`sandbox-exec`, SBPL deny-default).
+    /// macOS isolation with Seatbelt (`sandbox-exec`, SBPL deny-default).
     MacosSeatbelt,
-    /// Windows-Isolation mit AppContainer-Token, NTFS-ACLs und Job Objects.
+    /// Windows isolation with AppContainer tokens, NTFS ACLs, and Job Objects.
     WindowsAppContainer,
 }
 
 impl SandboxPlattform {
-    /// Liefert die Isolationsplattform des laufenden Betriebssystems.
+    /// Returns the isolation platform of the current operating system.
     #[must_use]
     pub const fn aktuell() -> Option<Self> {
         if cfg!(target_os = "linux") {
@@ -40,7 +40,7 @@ impl SandboxPlattform {
         }
     }
 
-    /// Stabiler Bezeichner fuer Protokolle und Diagnosen.
+    /// Stable identifier for logs and diagnostics.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -51,81 +51,81 @@ impl SandboxPlattform {
     }
 }
 
-/// Netzwerkmodus innerhalb der Sandbox.
+/// Network mode inside the sandbox.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxNetz {
-    /// Kein Netzwerkzugriff.
+    /// No network access.
     Aus,
-    /// Ausschliesslich ausgehende Verbindungen zum Loopback-Egress-Proxy auf `port`.
+    /// Outbound connections only to the loopback egress proxy on `port`.
     NurLoopbackProxy {
-        /// TCP-Port des Loopback-Proxys (`1..=65535`).
+        /// TCP port of the loopback proxy (`1..=65535`).
         port: u16,
     },
-    /// Unbeschraenkter Netzwerkzugriff (nur bei expliziter Freigabe).
+    /// Unrestricted network access (only with explicit approval).
     Voll,
 }
 
-/// Plattformunabhaengige Beschreibung einer Fail-Closed-Sandbox.
+/// Platform-independent specification of a fail-closed sandbox.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxPlan {
-    /// Arbeitsverzeichnis des Laufs.
+    /// Working directory of the run.
     pub arbeitsverzeichnis: PathBuf,
-    /// `true` nur fuer eine isolierte schreibbare Staging-Kopie.
+    /// `true` only for an isolated writable staging copy.
     pub arbeitsverzeichnis_schreibbar: bool,
-    /// Home-Verzeichnis des Host-Benutzers (wird standardmaessig nicht freigegeben).
+    /// Host user's home directory (not exposed by default).
     pub home: PathBuf,
-    /// Isoliertes, schreibbares Temp-Verzeichnis fuer diesen Lauf.
+    /// Isolated writable temp directory for this run.
     pub temp_verzeichnis: PathBuf,
-    /// Zusaetzliche nur lesbare Pfade.
+    /// Additional read-only paths.
     pub nur_lesen: Vec<PathBuf>,
-    /// Zusaetzliche schreibbare Pfade.
+    /// Additional writable paths.
     pub schreibbar: Vec<PathBuf>,
-    /// Explizit ausfuehrbare Programme oder Toolchain-Wurzeln.
+    /// Explicitly executable programs or toolchain roots.
     pub ausfuehrbar: Vec<PathBuf>,
-    /// Verbotene Pfade (Geheimnisse, Ledger, Host-Konfigurationen).
+    /// Forbidden paths (secrets, ledger, host configuration).
     pub verbotene_pfade: Vec<PathBuf>,
-    /// Unterpfade innerhalb lesender Mounts, die gesperrt bzw. maskiert werden muessen.
+    /// Subpaths inside read mounts that must be blocked or masked.
     pub maskiert: Vec<PathBuf>,
-    /// Gewuenschter Netzwerkmodus.
+    /// Requested network mode.
     pub netz: SandboxNetz,
-    /// Maximale Anzahl gleichzeitiger Prozesse (`>= 1`).
+    /// Maximum number of concurrent processes (`>= 1`).
     pub max_prozesse: u32,
-    /// Maximales Speicherlimit in Bytes (`>= MIN_SPEICHER_BYTES`).
+    /// Maximum memory limit in bytes (`>= MIN_SPEICHER_BYTES`).
     pub max_speicher_bytes: u64,
 }
 
-/// Fehler bei der Validierung eines [`SandboxPlan`].
+/// Error while validating a [`SandboxPlan`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SandboxPlanFehler {
-    /// Ein Pflicht- oder Listenpfad ist leer.
+    /// A required or list path is empty.
     PfadLeer(&'static str),
-    /// Ein Pfad ist nicht absolut (weder POSIX `/...` noch Windows-Laufwerk `C:\...`).
+    /// A path is not absolute (neither POSIX `/...` nor Windows drive `C:\...`).
     NichtAbsolut(&'static str, PathBuf),
-    /// Ein Pfad enthaelt eine `..`-Komponente.
+    /// A path contains a `..` component.
     ElternKomponente(&'static str, PathBuf),
-    /// Ein Pfad enthaelt verbotene Steuerzeichen (`\0`, `\r`, `\n`).
+    /// A path contains forbidden control characters (`\0`, `\r`, `\n`).
     Steuerzeichen(&'static str, PathBuf),
-    /// Das Arbeitsverzeichnis darf nicht die Dateisystemwurzel sein.
+    /// The working directory must not be the filesystem root.
     ArbeitsverzeichnisWurzel,
-    /// Das Arbeitsverzeichnis darf nicht das Home-Verzeichnis selbst sein.
+    /// The working directory must not be the home directory itself.
     ArbeitsverzeichnisIstHome(PathBuf),
-    /// Ein freigegebener Pfad kollidiert mit einem verbotenen Pfad.
+    /// An exposed path collides with a forbidden path.
     VerbotenerPfad {
-        /// Der kollidierende freigegebene Pfad.
+        /// The colliding exposed path.
         pfad: PathBuf,
-        /// Der betroffene verbotene Pfad.
+        /// The affected forbidden path.
         verboten: PathBuf,
     },
-    /// Eine Maske liegt innerhalb eines direkt schreibbaren Pfades.
+    /// A mask lies inside a directly writable path.
     MaskeInSchreibbaremPfad {
-        /// Der schreibbare Quellpfad.
+        /// The writable source path.
         quelle: PathBuf,
-        /// Die maskierte Unterstruktur.
+        /// The masked subpath.
         pfad: PathBuf,
     },
-    /// Der Loopback-Proxy-Port ist 0.
+    /// The loopback proxy port is 0.
     UngueltigerProxyPort,
-    /// Ein Ressourcenlimit unterschreitet das Sicherheitsminimum.
+    /// A resource limit is below the safety minimum.
     UngueltigeGrenze(&'static str),
 }
 
@@ -193,7 +193,7 @@ impl fmt::Display for SandboxPlanFehler {
 impl std::error::Error for SandboxPlanFehler {}
 
 impl SandboxPlan {
-    /// Erzeugt einen restriktiven Basisplan ohne Netzwerk und mit schreibgeschuetztem Workspace.
+    /// Creates a restrictive base plan with no network and a read-only workspace.
     #[must_use]
     pub fn neu(arbeitsverzeichnis: PathBuf, home: PathBuf, temp_verzeichnis: PathBuf) -> Self {
         Self {
@@ -212,11 +212,11 @@ impl SandboxPlan {
         }
     }
 
-    /// Prueft alle Sicherheitsinvarianten des Plans (fail-closed).
+    /// Validates all security invariants of the plan (fail-closed).
     ///
     /// # Errors
-    /// Gibt [`SandboxPlanFehler`] zurueck, sobald ein Pfad, eine Ueberlappung,
-    /// der Proxy-Port oder ein Ressourcenlimit die Invarianten verletzt.
+    /// Returns [`SandboxPlanFehler`] whenever a path, overlap, proxy port, or
+    /// resource limit violates the invariants.
     pub fn pruefen(&self) -> Result<(), SandboxPlanFehler> {
         pruefe_einzelpfad("arbeitsverzeichnis", &self.arbeitsverzeichnis)?;
         pruefe_einzelpfad("home", &self.home)?;
@@ -284,7 +284,7 @@ impl SandboxPlan {
         Ok(())
     }
 
-    /// Liefert alle lesend, schreibend oder ausfuehrbar freigegebenen Pfade.
+    /// Returns all paths exposed for reading, writing, or execution.
     #[must_use]
     pub fn alle_freigegebenen_pfade(&self) -> Vec<&PathBuf> {
         let mut pfade = vec![&self.arbeitsverzeichnis, &self.temp_verzeichnis];
@@ -294,7 +294,7 @@ impl SandboxPlan {
         pfade
     }
 
-    /// Liefert alle direkt schreibbaren Pfade.
+    /// Returns all directly writable paths.
     #[must_use]
     pub fn alle_schreibbaren_pfade(&self) -> Vec<&PathBuf> {
         let mut pfade = vec![&self.temp_verzeichnis];
@@ -306,8 +306,8 @@ impl SandboxPlan {
     }
 }
 
-/// Prueft, ob ein Pfad entweder POSIX-absolut (`/…`) oder Windows-Laufwerks-absolut
-/// (`C:\…` bzw. `C:/…`) ist. Ermoeglicht Windows-Pfadtests auch unter Linux.
+/// Checks whether a path is either POSIX-absolute (`/..`) or Windows drive-absolute
+/// (`C:\..` or `C:/..`). Enables Windows path tests on Linux as well.
 #[must_use]
 pub fn ist_plausibel_absolut(pfad: &Path) -> bool {
     let text = pfad.to_string_lossy();
@@ -322,14 +322,14 @@ pub fn ist_plausibel_absolut(pfad: &Path) -> bool {
     {
         return true;
     }
-    // UNC-Pfade (\\server\share) gelten hier als absolut, werden von AppContainer
-    // aber explizit als unsicher abgewiesen.
+    // UNC paths (\\server\share) count as absolute here, but AppContainer
+    // explicitly rejects them as unsafe.
     bytes.starts_with(b"\\\\")
 }
 
-/// Prueft, ob `a` und `b` identisch sind oder einer der beiden ein Vorfahre des anderen ist.
+/// Checks whether `a` and `b` are identical or one is an ancestor of the other.
 ///
-/// Mit `case_insensitive = true` wird Gross-/Kleinschreibung ignoriert (Windows NTFS).
+/// With `case_insensitive = true`, ASCII case is ignored (Windows NTFS).
 #[must_use]
 pub fn pfad_ueberlappt(a: &Path, b: &Path, case_insensitive: bool) -> bool {
     let ka = pfad_komponenten(a, case_insensitive);
@@ -340,7 +340,7 @@ pub fn pfad_ueberlappt(a: &Path, b: &Path, case_insensitive: bool) -> bool {
     ka.starts_with(&kb) || kb.starts_with(&ka)
 }
 
-/// Prueft komponentenweise Pfadgleichheit (optional ohne Gross-/Kleinschreibung).
+/// Checks component-wise path equality (optionally case-insensitive).
 #[must_use]
 pub fn pfade_gleich(a: &Path, b: &Path, case_insensitive: bool) -> bool {
     pfad_komponenten(a, case_insensitive) == pfad_komponenten(b, case_insensitive)
@@ -371,7 +371,7 @@ fn ist_wurzel(pfad: &Path) -> bool {
     if komp.is_empty() {
         return true;
     }
-    // Windows-Laufwerkswurzel z. B. ["c:"] oder ["C:"].
+    // Windows drive root, e.g. ["c:"] or ["C:"].
     komp.len() == 1 && komp[0].len() == 2 && komp[0].as_bytes()[1] == b':'
 }
 

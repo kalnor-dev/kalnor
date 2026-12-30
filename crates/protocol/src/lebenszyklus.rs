@@ -1,4 +1,4 @@
-//! Eingebettete Lebenszyklus-Tabelle aus `schemas/lifecycle.json`.
+//! Embedded lifecycle table from `schemas/lifecycle.json`.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -6,28 +6,28 @@ use std::sync::OnceLock;
 
 use serde::Deserialize;
 
-/// Lebenszyklus-Tabelle mit erlaubten Uebergaengen.
+/// Lifecycle table listing allowed state transitions.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Lebenszyklus {
-    /// Schemaversion der Lebenszyklus-Tabelle.
+    /// Schema version of the lifecycle table.
     #[serde(rename = "schema_version")]
     pub schema_version: u64,
-    /// Startzustand eines neuen Laufs.
+    /// Initial state of a new run.
     pub initial: String,
-    /// Alle gueltigen Zustaende.
+    /// All valid states.
     pub states: Vec<String>,
-    /// Zustaende, die per Entscheidung statt per Prozessende erreicht werden.
+    /// States reached by explicit decision rather than process exit.
     pub resolution_states: Vec<String>,
-    /// Endzustaende ohne ausgehende Uebergaenge.
+    /// Terminal states with no outgoing transitions.
     pub terminal: Vec<String>,
-    /// Erlaubte Folge-Zustaende je Ausgangszustand.
+    /// Allowed target states per source state.
     pub transitions: BTreeMap<String, Vec<String>>,
 }
 
-/// Fehler beim Laden der eingebetteten Lebenszyklus-Tabelle.
+/// Error loading the embedded lifecycle table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LebenszyklusFehler {
-    /// Die eingebettete Tabelle liess sich nicht parsen.
+    /// The embedded table could not be parsed.
     Parsen(String),
 }
 
@@ -42,12 +42,12 @@ impl fmt::Display for LebenszyklusFehler {
 impl std::error::Error for LebenszyklusFehler {}
 
 impl Lebenszyklus {
-    /// Eingebettete Tabelle; wird einmalig geparst.
+    /// Embedded table; parsed once.
     ///
     /// # Errors
     ///
-    /// Liefert [`LebenszyklusFehler::Parsen`], wenn das eingebettete
-    /// `schemas/lifecycle.json` nicht geparst werden kann.
+    /// Returns [`LebenszyklusFehler::Parsen`] if the embedded
+    /// `schemas/lifecycle.json` cannot be parsed.
     pub fn eingebettet() -> Result<&'static Lebenszyklus, LebenszyklusFehler> {
         static TABELLE: OnceLock<Result<Lebenszyklus, LebenszyklusFehler>> = OnceLock::new();
         TABELLE
@@ -56,7 +56,7 @@ impl Lebenszyklus {
             .map_err(LebenszyklusFehler::clone)
     }
 
-    /// Prueft, ob der Uebergang von `von` nach `nach` erlaubt ist.
+    /// Checks whether transitioning from `von` to `nach` is allowed.
     #[must_use]
     pub fn uebergang_erlaubt(&self, von: &str, nach: &str) -> bool {
         self.transitions
@@ -70,12 +70,12 @@ fn parsen() -> Result<Lebenszyklus, LebenszyklusFehler> {
         .map_err(|fehler| LebenszyklusFehler::Parsen(fehler.to_string()))
 }
 
-/// Abfrage "Uebergang erlaubt" fuer die eingebettete Tabelle.
+/// "Transition allowed" query against the embedded table.
 ///
 /// # Errors
 ///
-/// Liefert [`LebenszyklusFehler::Parsen`], wenn die eingebettete Tabelle nicht
-/// geparst werden kann.
+/// Returns [`LebenszyklusFehler::Parsen`] if the embedded table cannot be
+/// parsed.
 pub fn uebergang_erlaubt(von: &str, nach: &str) -> Result<bool, LebenszyklusFehler> {
     Ok(Lebenszyklus::eingebettet()?.uebergang_erlaubt(von, nach))
 }

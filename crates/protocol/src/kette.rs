@@ -1,4 +1,4 @@
-//! Pruefung der Hash-Kette eines Laufs.
+//! Validation of a run's hash chain.
 
 use std::fmt;
 
@@ -7,43 +7,43 @@ use serde_json::Value;
 use crate::kanonisch::{GENESIS_HASH, hash_wert};
 use crate::vertrag::pruefe_vertrag;
 
-/// Fehler bei der Kettenpruefung.
+/// Error during chain validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum KettenFehler {
-    /// Die Kette ist leer.
+    /// The chain is empty.
     Leer,
-    /// `seq` passt nicht zur Position (Luecke oder Umordnung).
+    /// `seq` does not match its position (gap or reordering).
     Sequenz {
-        /// Index in der Ereignisfolge.
+        /// Index in the event sequence.
         position: usize,
-        /// Erwartete Sequenznummer.
+        /// Expected sequence number.
         erwartet: u64,
-        /// Tatsaechlich vorgefundene Sequenznummer.
+        /// Actual sequence number found.
         ist: u64,
     },
-    /// Die `run_id` wechselt mitten in der Kette.
+    /// `run_id` changes in the middle of the chain.
     RunIdWechsel {
-        /// Index des ersten Ereignisses mit abweichender `run_id`.
+        /// Index of the first event with a differing `run_id`.
         position: usize,
     },
-    /// Das erste Ereignis traegt nicht den Genesis-Hash.
+    /// The first event does not carry the genesis hash.
     FalschesGenesis {
-        /// Index des geprueften Starteintrags (immer `0`).
+        /// Index of the checked starting entry (always `0`).
         position: usize,
     },
-    /// Der `prev_hash` passt nicht zum Vorgaenger (Aenderung).
+    /// `prev_hash` does not match its predecessor (tampering).
     HashStimmtNicht {
-        /// Index des Ereignisses mit nicht passendem `prev_hash`.
+        /// Index of the event with a mismatched `prev_hash`.
         position: usize,
     },
-    /// Ein Element verletzt den Ereignis-Vertrag.
+    /// An entry violates the event contract.
     Vertrag {
-        /// Index des ungueltigen Ereignisses.
+        /// Index of the invalid event.
         position: usize,
-        /// Fehlerbeschreibung der Vertragspruefung.
+        /// Error message from contract validation.
         text: String,
     },
-    /// Die kanonische Form liess sich nicht erzeugen.
+    /// The canonical form could not be produced.
     Kanonisch(String),
 }
 
@@ -75,20 +75,19 @@ impl fmt::Display for KettenFehler {
 
 impl std::error::Error for KettenFehler {}
 
-/// Prueft, ob die rohen Ereigniswerte eine gueltige Kette bilden.
+/// Checks whether the raw event values form a valid chain.
 ///
-/// Gehasht wird der gegen den Vertrag validierte Rohwert, nie eine
-/// Neuserialisierung; so gehen unbekannte Felder nicht still verloren.
+/// Hashing uses the raw value validated against the contract, never a
+/// re-serialization, so unknown fields are not silently dropped.
 ///
 /// # Errors
 ///
-/// Liefert [`KettenFehler::Leer`] bei leerer Eingabe, [`KettenFehler::Vertrag`]
-/// bei Schema- oder Zusatzregelverstoessen, [`KettenFehler::Sequenz`] bei
-/// Luecken oder Umordnungen, [`KettenFehler::RunIdWechsel`] bei wechselnder
-/// `run_id`, [`KettenFehler::FalschesGenesis`] oder
-/// [`KettenFehler::HashStimmtNicht`] bei gebrochener Hash-Verkettung sowie
-/// [`KettenFehler::Kanonisch`], wenn ein Vorgaenger nicht kanonisiert werden
-/// kann.
+/// Returns [`KettenFehler::Leer`] for empty input, [`KettenFehler::Vertrag`]
+/// for schema or semantic rule violations, [`KettenFehler::Sequenz`] for gaps
+/// or reordering, [`KettenFehler::RunIdWechsel`] when `run_id` changes,
+/// [`KettenFehler::FalschesGenesis`] or [`KettenFehler::HashStimmtNicht`] for
+/// broken hash chaining, and [`KettenFehler::Kanonisch`] when a predecessor
+/// cannot be canonicalized.
 pub fn pruefe_kette(ereignisse: &[Value]) -> Result<(), KettenFehler> {
     if ereignisse.is_empty() {
         return Err(KettenFehler::Leer);

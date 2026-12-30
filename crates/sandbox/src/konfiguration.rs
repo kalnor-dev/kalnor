@@ -1,4 +1,4 @@
-//! Laden der Vertraulichkeits-Konfiguration.
+//! Loading of the confidentiality configuration.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -9,12 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::klasse::Vertraulichkeitsklasse;
 
-/// Fehler beim Laden der Konfiguration.
+/// Error returned while loading the configuration.
 #[derive(Debug)]
 pub enum KonfigurationsFehler {
-    /// Die Datei liess sich nicht lesen.
+    /// The file could not be read.
     Io(std::io::Error),
-    /// Der Text liess sich nicht parsen.
+    /// The text could not be parsed.
     Json(String),
 }
 
@@ -42,10 +42,10 @@ impl From<std::io::Error> for KonfigurationsFehler {
     }
 }
 
-/// Vertraulichkeits-Konfiguration im Format von `config/confidentiality.json`.
+/// Confidentiality configuration in the format of `config/confidentiality.json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Konfiguration {
-    /// Optionale Standardklasse, wenn kein Projekt- oder Auftragseintrag greift.
+    /// Optional default class when no project or task entry matches.
     #[serde(
         default,
         rename = "default_class",
@@ -53,10 +53,10 @@ pub struct Konfiguration {
         skip_serializing_if = "Option::is_none"
     )]
     pub standard_klasse: Option<Vertraulichkeitsklasse>,
-    /// Vertraulichkeitsklassen je Projektname oder `<parent>/<name>`.
+    /// Confidentiality classes keyed by project name or `<parent>/<name>`.
     #[serde(default, rename = "projects", with = "klassen")]
     pub projekte: BTreeMap<String, Vertraulichkeitsklasse>,
-    /// Vertraulichkeitsklassen je Auftragsname.
+    /// Confidentiality classes keyed by task name.
     #[serde(default, rename = "tasks", with = "klassen")]
     pub auftraege: BTreeMap<String, Vertraulichkeitsklasse>,
 }
@@ -129,41 +129,41 @@ mod klassen {
 }
 
 impl Konfiguration {
-    /// Parst die Konfiguration aus JSON-Text.
+    /// Parses the configuration from JSON text.
     ///
     /// # Errors
     ///
-    /// Liefert [`KonfigurationsFehler::Json`], wenn `text` kein gueltiges JSON
-    /// im erwarteten Format ist.
+    /// Returns [`KonfigurationsFehler::Json`] if `text` is not valid JSON
+    /// in the expected format.
     pub fn laden(text: &str) -> Result<Self, KonfigurationsFehler> {
         serde_json::from_str(text).map_err(|fehler| KonfigurationsFehler::Json(fehler.to_string()))
     }
 
-    /// Laedt die Konfiguration aus einer Datei.
+    /// Loads the configuration from a file.
     ///
     /// # Errors
     ///
-    /// Liefert [`KonfigurationsFehler::Io`], wenn `pfad` nicht gelesen werden
-    /// kann, oder [`KonfigurationsFehler::Json`] bei ungueltigem Inhalt.
+    /// Returns [`KonfigurationsFehler::Io`] if `pfad` cannot be read,
+    /// or [`KonfigurationsFehler::Json`] if the content is invalid.
     pub fn datei(pfad: &Path) -> Result<Self, KonfigurationsFehler> {
         let text = fs::read_to_string(pfad)?;
         Self::laden(&text)
     }
 
-    /// Klasse eines Projekts, falls gesetzt.
+    /// Class of a project, if configured.
     #[must_use]
     pub fn klasse_fuer_projekt(&self, projekt: &str) -> Option<Vertraulichkeitsklasse> {
         self.projekte.get(projekt).copied()
     }
 
-    /// Klasse eines Auftrags, falls gesetzt.
+    /// Class of a task, if configured.
     #[must_use]
     pub fn klasse_fuer_auftrag(&self, auftrag: &str) -> Option<Vertraulichkeitsklasse> {
         self.auftraege.get(auftrag).copied()
     }
 
-    /// Bestimmt die spezifischste Projekt- oder Auftragsklasse fuer einen Pfad
-    /// (inklusive `<parent>/<name>` und uebergeordneter Projektordner) samt Quellenhinweis.
+    /// Determines the most specific project or task class for a path
+    /// (including `<parent>/<name>` and ancestor project directories) together with its source key.
     #[must_use]
     pub fn klasse_fuer_pfad(&self, cwd: &Path) -> Option<(Vertraulichkeitsklasse, String)> {
         if let Some(name) = cwd.file_name().and_then(|w| w.to_str())
