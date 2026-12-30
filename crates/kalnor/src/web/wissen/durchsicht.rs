@@ -101,7 +101,7 @@ impl Zustand {
             "erledigt": {"datum": self.datum, "anzahl": self.erledigt},
         });
         let text = serde_json::to_string_pretty(&w).map_err(|e| e.to_string())?;
-        crate::kette::dateien::atomar_schreiben(&ordner.join(DATEI), text.as_bytes())
+        kalnor_security::fs_atomic::atomic_write(&ordner.join(DATEI), text.as_bytes())
             .map_err(|e| e.to_string())
     }
 

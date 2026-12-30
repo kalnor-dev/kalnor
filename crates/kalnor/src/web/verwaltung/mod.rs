@@ -375,7 +375,7 @@ fn datei_schreiben<T: Serialize>(pfad: &Path, wert: &T) -> Ergebnis<()> {
         std::fs::create_dir_all(ordner)
             .map_err(|_| Fehl::intern("Could not write management file"))?;
     }
-    crate::kette::dateien::atomar_schreiben(pfad, text.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(pfad, text.as_bytes())
         .map_err(|_| Fehl::intern("Could not write management file"))
 }
 

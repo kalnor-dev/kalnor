@@ -25,7 +25,7 @@ use kalnor_runner::{Abbruch, LaufCgroup, PidDatei, ProzessStat};
 use kalnor_workcopy::Arbeitskopie;
 use rustix::process::{Pid, Signal, kill_process};
 
-use super::dateien::{atomar_schreiben, ketten_verzeichnis};
+use super::dateien::ketten_verzeichnis;
 use super::freigabe::{
     AusgestellteFreigabe, FreigabeInhalt, freigabe_ausstellen, freigabe_entfernen,
 };
@@ -250,8 +250,11 @@ fn sauber(text: impl Into<String>) -> StartFehler {
 
 /// Schreibt `<schritt>.child` atomar mit fsync (Schreibfehler sind Startfehler).
 fn kind_schreiben(ordner: &Path, name: &str, inhalt: &str) -> Result<(), String> {
-    atomar_schreiben(&ordner.join(format!("{name}.child")), inhalt.as_bytes())
-        .map_err(|f| format!("Cannot write child file {name}.child: {f}"))
+    kalnor_security::fs_atomic::atomic_write(
+        &ordner.join(format!("{name}.child")),
+        inhalt.as_bytes(),
+    )
+    .map_err(|f| format!("Cannot write child file {name}.child: {f}"))
 }
 
 /// Startet das Kind. Der Prompt geht ueber stdin (nach der Nonce-Zeile); ein

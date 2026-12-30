@@ -349,7 +349,7 @@ pub(super) async fn liste(
     let pfad = format!("/api/runs/{id}/preview");
     let (unterhaltung, quelle, gesperrt) = match vorschau_quelle_async(&zustand, &id, &pfad).await {
         Ok(wert) => wert,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     match html_dateien_async(quelle.clone()).await {
         Ok(dateien) => {
@@ -378,7 +378,7 @@ pub(super) async fn starten(
     };
     let (unterhaltung, quelle, gesperrt) = match vorschau_quelle_async(&zustand, &id, &pfad).await {
         Ok(wert) => wert,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     if gesperrt && formular.skripte == Some(true) {
         audit_abgewiesen(&zustand, StatusCode::CONFLICT, "scripts_blocked", &pfad);
@@ -440,7 +440,6 @@ pub(super) async fn starten(
     Json(json!({"url": url, "files": dateien, "scripts": skripte})).into_response()
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn schliessen(
     State(zustand): State<AppState>,
     AxumPfad(id): AxumPfad<String>,
@@ -454,13 +453,10 @@ pub(super) async fn schliessen(
     })
     .await
     .unwrap_or_else(|_| {
-        Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ))
+        Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
     }) {
         Ok(unterhaltung) => unterhaltung,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     zustand.vorschauen.schliessen(&unterhaltung);
     audit_json(
@@ -481,38 +477,36 @@ async fn html_dateien_async(quelle: VorschauQuelle) -> Result<Vec<String>, Vorsc
         .unwrap_or(Err(VorschauFehler::Lesen))
 }
 
-#[allow(clippy::result_large_err)]
 async fn vorschau_quelle_async(
     zustand: &AppState,
     id: &str,
     pfad: &str,
-) -> Result<(String, VorschauQuelle, bool), Response> {
+) -> Result<(String, VorschauQuelle, bool), super::ApiError> {
     let zustand = zustand.clone();
     let id = id.to_owned();
     let pfad = pfad.to_owned();
     tokio::task::spawn_blocking(move || vorschau_quelle(&zustand, &id, &pfad))
         .await
         .unwrap_or_else(|_| {
-            Err(json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                MELDUNG_SERVERFEHLER,
-            ))
+            Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
         })
 }
 
 /// Loest die Unterhaltung zu einer Lauf-ID auf.
-#[allow(clippy::result_large_err)]
-fn vorschau_unterhaltung(zustand: &AppState, id: &str, pfad: &str) -> Result<String, Response> {
+fn vorschau_unterhaltung(
+    zustand: &AppState,
+    id: &str,
+    pfad: &str,
+) -> Result<String, super::ApiError> {
     let (_, kette) = vorschau_kette(zustand, id, pfad)?;
     Ok(kette[0].clone())
 }
 
-#[allow(clippy::result_large_err)]
 fn vorschau_kette(
     zustand: &AppState,
     id: &str,
     pfad: &str,
-) -> Result<(kalnor_ledger::SqliteLedger, Vec<String>), Response> {
+) -> Result<(kalnor_ledger::SqliteLedger, Vec<String>), super::ApiError> {
     let run_id = RunId::parse(id).map_err(|_| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
         json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
@@ -522,10 +516,10 @@ fn vorschau_kette(
         json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
     })?
     else {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
     };
     if ledger.zustand(&run_id).is_err() {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
     }
     let kette = kette_ids(&ledger, &run_id).map_err(|detail| {
         audit_fehler(zustand, "preview", &detail, Some(pfad));
@@ -533,22 +527,18 @@ fn vorschau_kette(
     })?;
     if kette.is_empty() {
         audit_fehler(zustand, "preview", "Conversation is empty", Some(pfad));
-        return Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ));
+        return Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into());
     }
     Ok((ledger, kette))
 }
 
 /// Unterhaltung plus Vorschau-Quelle: Kandidatenstand der Arbeitskopie, ohne
 /// Arbeitskopie der erneut gepruefte echte Ordner.
-#[allow(clippy::result_large_err)]
 fn vorschau_quelle(
     zustand: &AppState,
     id: &str,
     pfad: &str,
-) -> Result<(String, VorschauQuelle, bool), Response> {
+) -> Result<(String, VorschauQuelle, bool), super::ApiError> {
     let (ledger, kette) = vorschau_kette(zustand, id, pfad)?;
     let unterhaltung = kette[0].clone();
     let home = std::env::var_os("HOME")
@@ -598,7 +588,7 @@ fn vorschau_quelle(
                 Err(ArbeitskopieFehler::Fehlt(_)) => {}
                 Err(fehler) => {
                     audit_fehler(zustand, "preview", &fehler.to_string(), Some(pfad));
-                    return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
+                    return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed").into());
                 }
             }
         }
@@ -613,7 +603,7 @@ fn vorschau_quelle(
             "Run has no run_started event"
         };
         audit_abgewiesen(zustand, StatusCode::CONFLICT, grund, pfad);
-        return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
+        return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed").into());
     };
     Ok((unterhaltung, VorschauQuelle::Ordner(cwd), gesperrt))
 }

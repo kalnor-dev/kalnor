@@ -733,7 +733,10 @@ pub fn statuszeile(eingabe: &str, daten: Option<&Path>) -> String {
     text
 }
 
-pub(super) fn statuszeile_protokollieren(daten: &Path, fenster: Vec<Value>) -> Result<(), ()> {
+pub(super) fn statuszeile_protokollieren(
+    daten: &Path,
+    fenster: Vec<Value>,
+) -> Result<(), KontingenteFehler> {
     let marke = daten.join("statusline.stamp");
     let alt = fs::metadata(&marke)
         .and_then(|m| m.modified())
@@ -742,12 +745,13 @@ pub(super) fn statuszeile_protokollieren(daten: &Path, fenster: Vec<Value>) -> R
     if alt.is_some_and(|alter| alter < CACHE_TTL) {
         return Ok(());
     }
-    fs::create_dir_all(daten).map_err(|_| ())?;
+    fs::create_dir_all(daten).map_err(|err| KontingenteFehler::Oeffnen(err.to_string()))?;
     let run = fs::read_to_string(&marke)
         .ok()
         .and_then(|text| RunId::parse(text.trim()).ok())
-        .map_or_else(|| RunId::neu().map_err(|_| ()), Ok)?;
-    let ledger = SqliteLedger::oeffnen(daten.join("ledger.sqlite")).map_err(|_| ())?;
+        .map_or_else(|| RunId::neu().map_err(KontingenteFehler::RunId), Ok)?;
+    let ledger = SqliteLedger::oeffnen(daten.join("ledger.sqlite"))
+        .map_err(|err| KontingenteFehler::Oeffnen(err.to_string()))?;
     let jetzt = unix_now();
     let fenster: Vec<Value> = fenster
         .into_iter()
@@ -768,8 +772,10 @@ pub(super) fn statuszeile_protokollieren(daten: &Path, fenster: Vec<Value>) -> R
             observed_at: jetzt,
         }),
     };
-    ledger.anhaengen(&run, &ereignis).map_err(|_| ())?;
-    fs::write(&marke, run.to_string()).map_err(|_| ())
+    ledger
+        .anhaengen(&run, &ereignis)
+        .map_err(KontingenteFehler::Ledger)?;
+    fs::write(&marke, run.to_string()).map_err(|err| KontingenteFehler::Oeffnen(err.to_string()))
 }
 
 /// Haengt eine Beobachtung als `quota_observed` an das Ledger. Ein Batch verwendet eine neue,

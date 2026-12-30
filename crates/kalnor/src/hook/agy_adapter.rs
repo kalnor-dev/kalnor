@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 
 use super::{archive_guard, flush, geheimnis_schutz, hooks_state_dir, session_start};
 use crate::agy_pre_tool_use;
-use crate::kette::dateien::atomar_schreiben;
 
 const FLUSH_ABSTAND: Duration = Duration::from_secs(15 * 60);
 
@@ -138,7 +137,7 @@ fn stop(data: &Value) -> Value {
     let dir = hooks_state_dir();
     if fs::create_dir_all(&dir).is_ok() {
         let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
-        let _ = atomar_schreiben(&datei, merk.to_string().as_bytes());
+        let _ = kalnor_security::fs_atomic::atomic_write(&datei, merk.to_string().as_bytes());
     }
     if faellig {
         flush_starten(&merk);

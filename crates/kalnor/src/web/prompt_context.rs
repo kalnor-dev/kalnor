@@ -238,7 +238,6 @@ pub(super) fn baue_gespraechskontext(
 }
 
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::result_large_err)]
 pub(super) async fn notizen_fuer_auftrag(
     zustand: &AppState,
     pfad: &str,
@@ -249,7 +248,7 @@ pub(super) async fn notizen_fuer_auftrag(
     klasse: &'static str,
     bestehende_zeichen: usize,
     auto_knowledge: bool,
-) -> Result<(String, bool), Response> {
+) -> Result<(String, bool), super::ApiError> {
     let mut auto_ids = Vec::new();
     if auto_knowledge && notes.len() < 10 {
         let prompt_suche = prompt.clone();
@@ -308,19 +307,15 @@ pub(super) async fn notizen_fuer_auftrag(
             match fallback {
                 Ok(Ok(vorbereitet)) => Ok((vorbereitet.prompt, true)),
                 Ok(Err(fehler)) => {
-                    Err(wissen::notiz_anhaenge::fehlerantwort(zustand, pfad, fehler))
+                    Err(wissen::notiz_anhaenge::fehlerantwort(zustand, pfad, fehler).into())
                 }
-                Err(_) => Err(json_fehler(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    MELDUNG_SERVERFEHLER,
-                )),
+                Err(_) => {
+                    Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
+                }
             }
         }
-        Ok(Err(fehler)) => Err(wissen::notiz_anhaenge::fehlerantwort(zustand, pfad, fehler)),
-        Err(_) => Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        )),
+        Ok(Err(fehler)) => Err(wissen::notiz_anhaenge::fehlerantwort(zustand, pfad, fehler).into()),
+        Err(_) => Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into()),
     }
 }
 

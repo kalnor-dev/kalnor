@@ -526,35 +526,28 @@ impl Kette<'_> {
         wache: &WellenWorktreeWache,
         wave_base_commit: &str,
     ) -> Result<Vec<ParallelesErgebnis>, KettenEnde> {
-        let (daten_wurzel, ledger, programm) = (&self.daten.wurzel, self.ledger(), &self.programm);
-        let (kette_id, klasse, epoche) = (self.run_id.as_str(), self.klasse.as_str(), self.epoche);
-        let (abbruch, preise, frist) = (&self.abbruch, &self.preise, self.frist);
-        let (budget, budget_equiv, kosten_vorher) = (self.budget, self.budget_equiv, self.kosten);
-        let hat_router = self.router.is_some();
+        let wave_ctx = WaveRunCtx {
+            daten_wurzel: &self.daten.wurzel,
+            ledger: self.ledger(),
+            programm: &self.programm,
+            kette_id: self.run_id.as_str(),
+            klasse: self.klasse.as_str(),
+            epoche: self.epoche,
+            abbruch: &self.abbruch,
+            preise: &self.preise,
+            frist: self.frist,
+            budget: self.budget,
+            budget_equiv: self.budget_equiv,
+            kosten_vorher: self.kosten,
+            wache_ref: wache,
+            base_commit_ref: wave_base_commit,
+            hat_router: self.router.is_some(),
+        };
         std::thread::scope(|scope| {
             let handles: Vec<_> = auftraege
                 .into_iter()
                 .map(|auftrag| {
-                    scope.spawn(move || {
-                        parallelen_auftrag_ausfuehren(
-                            auftrag,
-                            daten_wurzel,
-                            ledger,
-                            programm,
-                            kette_id,
-                            klasse,
-                            epoche,
-                            abbruch,
-                            preise,
-                            frist,
-                            budget,
-                            budget_equiv,
-                            kosten_vorher,
-                            wache,
-                            wave_base_commit,
-                            hat_router,
-                        )
-                    })
+                    scope.spawn(move || parallelen_auftrag_ausfuehren(auftrag, &wave_ctx))
                 })
                 .collect();
             handles
@@ -1014,44 +1007,59 @@ struct ParallelesErgebnis {
     ausgang: TicketLaufErgebnis,
 }
 
-#[allow(clippy::too_many_arguments)]
-fn parallelen_auftrag_ausfuehren(
-    auftrag: ParallelerAuftrag,
-    daten_wurzel: &Path,
-    ledger: &kalnor_ledger::SqliteLedger,
-    programm: &Path,
-    kette_id: &str,
-    klasse: &str,
+/// Shared immutable context for executing parallel tickets inside a wave.
+#[derive(Clone, Copy)]
+struct WaveRunCtx<'a> {
+    daten_wurzel: &'a Path,
+    ledger: &'a kalnor_ledger::SqliteLedger,
+    programm: &'a Path,
+    kette_id: &'a str,
+    klasse: &'a str,
     epoche: u64,
-    abbruch: &Abbruch,
-    preise: &kalnor_ledger::preise::PreisTabelle,
+    abbruch: &'a Abbruch,
+    preise: &'a kalnor_ledger::preise::PreisTabelle,
     frist: Instant,
     budget: Option<u64>,
     budget_equiv: Option<u64>,
     kosten_vorher: Kosten,
-    wache_ref: &WellenWorktreeWache,
-    base_commit_ref: &str,
+    wache_ref: &'a WellenWorktreeWache,
+    base_commit_ref: &'a str,
     hat_router: bool,
+}
+
+/// Ticket-specific metadata needed to finalize a parallel wave run.
+struct ParallelTicketMeta<'a> {
+    step_run_id: &'a RunId,
+    ticket_wc_id: &'a str,
+    wt_baum: &'a Path,
+    ticket_id: &'a str,
+    write_paths: &'a [String],
+    wt_idx: usize,
+}
+
+fn parallelen_auftrag_ausfuehren(
+    auftrag: ParallelerAuftrag,
+    wave_ctx: &WaveRunCtx<'_>,
 ) -> ParallelesErgebnis {
     let umgebung = Umgebung {
-        daten: daten_wurzel,
-        ledger,
-        programm,
-        kette: kette_id,
+        daten: wave_ctx.daten_wurzel,
+        ledger: wave_ctx.ledger,
+        programm: wave_ctx.programm,
+        kette: wave_ctx.kette_id,
         cwd: &auftrag.wt_baum,
         workcopy_id: &auftrag.ticket_wc_id,
-        klasse,
-        lease_epoch: epoche,
-        abbruch,
-        preise,
+        klasse: wave_ctx.klasse,
+        lease_epoch: wave_ctx.epoche,
+        abbruch: wave_ctx.abbruch,
+        preise: wave_ctx.preise,
     };
     let grenzen = Grenzen {
-        frist,
-        budget,
-        budget_equiv,
-        vorher: kosten_vorher,
+        frist: wave_ctx.frist,
+        budget: wave_ctx.budget,
+        budget_equiv: wave_ctx.budget_equiv,
+        vorher: wave_ctx.kosten_vorher,
     };
-    let rest = frist.saturating_duration_since(Instant::now());
+    let rest = wave_ctx.frist.saturating_duration_since(Instant::now());
     let wt_baum = auftrag.wt_baum.clone();
     let ticket_wc_id = auftrag.ticket_wc_id.clone();
     let ticket_id = auftrag.ticket.id.clone();
@@ -1078,23 +1086,16 @@ fn parallelen_auftrag_ausfuehren(
             );
         }
     };
-    let (kosten, detail, failure_class, ausgang) = parallelen_auftrag_abschliessen(
-        &umgebung,
-        &mut laeuft,
-        &grenzen,
-        &auftrag.grant.step_run_id,
-        daten_wurzel,
-        kette_id,
-        abbruch,
-        &ticket_wc_id,
-        &wt_baum,
-        &ticket_id,
-        &write_paths,
+    let meta = ParallelTicketMeta {
+        step_run_id: &auftrag.grant.step_run_id,
+        ticket_wc_id: &ticket_wc_id,
+        wt_baum: &wt_baum,
+        ticket_id: &ticket_id,
+        write_paths: &write_paths,
         wt_idx,
-        wache_ref,
-        base_commit_ref,
-        hat_router,
-    );
+    };
+    let (kosten, detail, failure_class, ausgang) =
+        parallelen_auftrag_abschliessen(&umgebung, &mut laeuft, &grenzen, wave_ctx, &meta);
     paralleles_ergebnis_bauen(
         auftrag.ticket.id,
         auftrag.attempt,
@@ -1110,23 +1111,12 @@ fn parallelen_auftrag_ausfuehren(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn parallelen_auftrag_abschliessen(
     umgebung: &Umgebung<'_>,
     laeuft: &mut schritt::Laeuft,
     grenzen: &Grenzen,
-    step_run_id: &RunId,
-    daten_wurzel: &Path,
-    kette_id: &str,
-    abbruch: &Abbruch,
-    ticket_wc_id: &str,
-    wt_baum: &Path,
-    ticket_id: &str,
-    write_paths: &[String],
-    wt_idx: usize,
-    wache_ref: &WellenWorktreeWache,
-    base_commit_ref: &str,
-    hat_router: bool,
+    wave_ctx: &WaveRunCtx<'_>,
+    meta: &ParallelTicketMeta<'_>,
 ) -> (
     Kosten,
     Option<String>,
@@ -1135,14 +1125,14 @@ fn parallelen_auftrag_abschliessen(
 ) {
     let ende = schritt::warten(umgebung, laeuft, grenzen);
     let aufgeraeumt = schritt::aufraeumen(umgebung, laeuft);
-    let ergebnis = schritt::ergebnis_lesen(umgebung.ledger, step_run_id, umgebung.preise);
+    let ergebnis = schritt::ergebnis_lesen(umgebung.ledger, meta.step_run_id, umgebung.preise);
     let fehlerausgabe = schritt::llama_kategorie(laeuft)
         .map_or_else(|| schritt::fehlerausgabe(laeuft), |k| format!("llama:{k}"));
     let failure_class = ergebnis
         .failure
         .as_ref()
         .map(|f| f.class)
-        .filter(|_| hat_router);
+        .filter(|_| wave_ctx.hat_router);
 
     if !aufgeraeumt.cgroup_leer {
         return (
@@ -1155,26 +1145,15 @@ fn parallelen_auftrag_abschliessen(
 
     let ende = if ende == Ende::Beendet
         && ergebnis.zustand != "succeeded"
-        && (abbruch.ist_gesetzt() || abbruch_angefordert(daten_wurzel, kette_id))
+        && (wave_ctx.abbruch.ist_gesetzt()
+            || abbruch_angefordert(wave_ctx.daten_wurzel, wave_ctx.kette_id))
     {
         Ende::Abbruch
     } else {
         ende
     };
 
-    let ausgang = paralleles_ende_auswerten(
-        ende,
-        &ergebnis,
-        &fehlerausgabe,
-        daten_wurzel,
-        ticket_wc_id,
-        wt_baum,
-        ticket_id,
-        write_paths,
-        wt_idx,
-        wache_ref,
-        base_commit_ref,
-    );
+    let ausgang = paralleles_ende_auswerten(ende, &ergebnis, &fehlerausgabe, wave_ctx, meta);
     (ergebnis.kosten, ergebnis.detail, failure_class, ausgang)
 }
 
@@ -1207,20 +1186,14 @@ fn paralleles_ergebnis_bauen(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn paralleles_ende_auswerten(
     ende: Ende,
     ergebnis: &schritt::LaufErgebnis,
     fehlerausgabe: &str,
-    daten_wurzel: &Path,
-    ticket_wc_id: &str,
-    wt_baum: &Path,
-    ticket_id: &str,
-    write_paths: &[String],
-    wt_idx: usize,
-    wache_ref: &WellenWorktreeWache,
-    base_commit_ref: &str,
+    wave_ctx: &WaveRunCtx<'_>,
+    meta: &ParallelTicketMeta<'_>,
 ) -> TicketLaufErgebnis {
+    let ticket_id = meta.ticket_id;
     match ende {
         Ende::Abbruch => TicketLaufErgebnis::Abbruch,
         Ende::KettenZeit => TicketLaufErgebnis::Timeout(
@@ -1235,14 +1208,14 @@ fn paralleles_ende_auswerten(
             format!("Cost in ticket {ticket_id} is unknown while a budget is set"),
         ),
         Ende::Beendet if ergebnis.zustand == "succeeded" => ticket_worktree_uebernehmen(
-            daten_wurzel,
-            ticket_wc_id,
-            wt_baum,
+            wave_ctx.daten_wurzel,
+            meta.ticket_wc_id,
+            meta.wt_baum,
             ticket_id,
-            write_paths,
-            wt_idx,
-            wache_ref,
-            base_commit_ref,
+            meta.write_paths,
+            meta.wt_idx,
+            wave_ctx.wache_ref,
+            wave_ctx.base_commit_ref,
         ),
         Ende::Beendet => match ergebnis.status {
             Some(LaufEndStatus::Timeout) => {

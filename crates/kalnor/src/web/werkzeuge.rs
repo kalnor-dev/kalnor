@@ -813,7 +813,7 @@ fn desktop_schreiben(f: &DesktopEinstellung) -> Result<Vec<&'static str>, Abgele
         ));
     }
     std::fs::create_dir_all(&ordner).map_err(|_| io)?;
-    crate::kette::dateien::atomar_schreiben(&ziel, text.as_bytes()).map_err(|_| io)?;
+    kalnor_security::fs_atomic::atomic_write(&ziel, text.as_bytes()).map_err(|_| io)?;
     Ok(geaendert)
 }
 

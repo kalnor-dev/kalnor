@@ -24,7 +24,7 @@ use kalnor_workcopy::Arbeitskopie;
 use rustix::fs::{CWD, FileType, Mode, OFlags, mknodat};
 use serde::{Deserialize, Serialize};
 
-use super::dateien::{atomar_schreiben, ketten_verzeichnis, ordner_anlegen, zufall_hex};
+use super::dateien::{ketten_verzeichnis, ordner_anlegen};
 use super::pfadregel::{plan_pfad_pruefen, unter_praefix, unterschied_pruefen};
 use super::plan::{Plan, Ticket};
 use crate::git_worktree::GitWorktree;
@@ -487,7 +487,8 @@ pub fn wellen_zustand_schreiben(
     let roh = serde_json::to_string_pretty(zustand).map_err(|f| f.to_string())?;
     let gefiltert = kalnor_security::filtern_json_text(&roh);
     let pfad = ordner.join("waves.json");
-    atomar_schreiben(&pfad, format!("{gefiltert}\n").as_bytes()).map_err(|f| f.to_string())?;
+    kalnor_security::fs_atomic::atomic_write(&pfad, format!("{gefiltert}\n").as_bytes())
+        .map_err(|f| f.to_string())?;
     Ok(pfad)
 }
 
@@ -545,7 +546,8 @@ pub fn wellen_worktree_wurzel_anlegen(
     chain_run_id: &str,
     welle_index: usize,
 ) -> Result<PathBuf, WellenFehler> {
-    let hex = zufall_hex(8).map_err(|f| WellenFehler::Io(f.to_string()))?;
+    let hex =
+        kalnor_security::crypto::random_hex(8).map_err(|f| WellenFehler::Io(f.to_string()))?;
     let mut basis = std::env::temp_dir();
     let daten_kanon = fs::canonicalize(daten_wurzel).unwrap_or_else(|_| daten_wurzel.to_path_buf());
     let basis_kanon = fs::canonicalize(&basis).unwrap_or_else(|_| basis.clone());
@@ -835,8 +837,10 @@ pub fn temp_worktree_namen(
     welle_index: usize,
     label: &str,
 ) -> Result<(String, String), WellenFehler> {
-    let id_hex = zufall_hex(16).map_err(|f| WellenFehler::Io(f.to_string()))?;
-    let kurz = zufall_hex(4).map_err(|f| WellenFehler::Io(f.to_string()))?;
+    let id_hex =
+        kalnor_security::crypto::random_hex(16).map_err(|f| WellenFehler::Io(f.to_string()))?;
+    let kurz =
+        kalnor_security::crypto::random_hex(4).map_err(|f| WellenFehler::Io(f.to_string()))?;
     let sauber_label: String = label
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))

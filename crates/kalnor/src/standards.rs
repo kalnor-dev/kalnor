@@ -445,7 +445,7 @@ fn speichern_in(pfad: &Path, s: &Standards) -> Result<(), String> {
     let mut text = serde_json::to_string_pretty(&wert)
         .map_err(|f| format!("JSON-Formatierung fehlgeschlagen: {f}"))?;
     text.push('\n');
-    crate::kette::dateien::atomar_schreiben(pfad, text.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(pfad, text.as_bytes())
         .map_err(|f| format!("Failed to save {GLOBAL_DATEI}: {f}"))
 }
 

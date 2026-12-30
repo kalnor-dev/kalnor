@@ -29,10 +29,7 @@ use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::dateien::{
-    Owner, OwnerLeben, abbruch_angefordert, atomar_schreiben, ketten_verzeichnis, ordner_anlegen,
-    zufall_hex,
-};
+use super::dateien::{Owner, OwnerLeben, abbruch_angefordert, ketten_verzeichnis, ordner_anlegen};
 
 /// Rollen eines Schrittlaufs.
 pub const ROLLEN: [&str; 4] = ["plan", "implement", "repair", "review"];
@@ -266,14 +263,14 @@ pub fn freigabe_ausstellen(
             "Approval already exists for this step".to_owned(),
         ));
     }
-    let nonce = zufall_hex(NONCE_BYTES)?;
+    let nonce = kalnor_security::crypto::random_hex(NONCE_BYTES)?;
     let datei = Datei {
         inhalt: inhalt.clone(),
         nonce: nonce.clone(),
     };
     let text =
         serde_json::to_vec(&datei).map_err(|fehler| FreigabeFehler::Io(fehler.to_string()))?;
-    atomar_schreiben(&grant, &text)?;
+    kalnor_security::fs_atomic::atomic_write(&grant, &text)?;
     // `std::io::pipe` legt beide Enden mit CLOEXEC an: nur das Leseende, das
     // der Aufrufer ausdruecklich als stdin uebergibt, erreicht das Kind.
     let (leser, mut schreiber) = std::io::pipe()?;

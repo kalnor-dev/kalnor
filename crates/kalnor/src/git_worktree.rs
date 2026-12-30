@@ -473,18 +473,19 @@ fn worktree_name_aus_gitfile(baum: &Path) -> Result<String, GitWorktreeFehler> {
 
 fn bwrap_gitfile_schreiben(pfad: &Path, worktree_name: &str) -> Result<(), GitWorktreeFehler> {
     let inhalt = format!("gitdir: {BWRAP_COMMON_DIR}/worktrees/{worktree_name}\n");
-    atomar_schreiben(pfad, inhalt.as_bytes())
+    Ok(kalnor_security::fs_atomic::atomic_write(
+        pfad,
+        inhalt.as_bytes(),
+    )?)
 }
 
 fn meta_schreiben(pfad: &Path, meta: &WorktreeMeta) -> Result<(), GitWorktreeFehler> {
     let text = serde_json::to_string_pretty(meta)
         .map_err(|e| GitWorktreeFehler::Ungueltig(e.to_string()))?;
-    atomar_schreiben(pfad, text.as_bytes())
-}
-
-fn atomar_schreiben(pfad: &Path, daten: &[u8]) -> Result<(), GitWorktreeFehler> {
-    kalnor_security::fs_atomic::atomic_write(pfad, daten)?;
-    Ok(())
+    Ok(kalnor_security::fs_atomic::atomic_write(
+        pfad,
+        text.as_bytes(),
+    )?)
 }
 
 fn ordner_0700(pfad: &Path) -> Result<(), GitWorktreeFehler> {

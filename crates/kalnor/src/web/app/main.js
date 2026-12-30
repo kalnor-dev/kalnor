@@ -68,3 +68,22 @@ export {
   extractElicitationFields,
 } from "./elicitation.js";
 export { chooseSpeechEngine } from "./sprache.js";
+export {
+  GLOSSAR,
+  GLOSSAR_EN,
+  GLOSSAR_KATEGORIEN,
+  GLOSSAR_KATEGORIEN_EN,
+  glossarFindeBegriff,
+  glossarNormalisiere,
+  glossarSuche,
+} from "./glossary.js";
+export {
+  KV_ALTER,
+  KV_MAX,
+  kettenAbfrage,
+  kettenGruppeName,
+  kettenQuote,
+  kettenSeit,
+  kettenSumme,
+  kettenWert,
+} from "./chain_usage.js";

@@ -5,17 +5,16 @@ use super::*;
 pub(super) async fn starte_lauf_kind(zustand: &AppState, plan: StartPlan, pfad: &str) -> Response {
     match starte_lauf_kind_intern(zustand, plan, pfad).await {
         Ok(id) => (StatusCode::ACCEPTED, Json(json!({"run_id": id}))).into_response(),
-        Err(antwort) => antwort,
+        Err(antwort) => antwort.into_response(),
     }
 }
 
-#[allow(clippy::result_large_err)]
 async fn lauf_gestartet_abschliessen(
     zustand: &AppState,
     plan: &StartPlan,
     pfad: &str,
     id: String,
-) -> Result<String, Response> {
+) -> Result<String, super::ApiError> {
     if plan.local_only {
         let daten = zustand.daten.clone();
         let id_lock = id.clone();
@@ -32,7 +31,8 @@ async fn lauf_gestartet_abschliessen(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Conversation could not be locked as local-only",
-            ));
+            )
+            .into());
         }
         audit_lokal(zustand, "conversation_local_lock", "ok", &id, None);
     }
@@ -43,12 +43,11 @@ async fn lauf_gestartet_abschliessen(
     Ok(id)
 }
 
-#[allow(clippy::result_large_err)]
 fn lauf_start_vorpruefen(
     zustand: &AppState,
     plan: &StartPlan,
     pfad: &str,
-) -> Result<(KinderPlatz, PathBuf), Response> {
+) -> Result<(KinderPlatz, PathBuf), super::ApiError> {
     // Kettenreservierung: Laeufe mit write/exec auf einen reservierten Arbeitsordner
     // starten nicht (`kalnor run` prueft dasselbe; hier die klare Antwort).
     if matches!(plan.zugriff.as_str(), "write" | "exec")
@@ -63,7 +62,8 @@ fn lauf_start_vorpruefen(
                 "code": "chain_reserved"
             })),
         )
-            .into_response());
+            .into_response()
+            .into());
     }
     let platz = match zustand.kinder.belegen() {
         Ok(platz) => platz,
@@ -74,10 +74,7 @@ fn lauf_start_vorpruefen(
                 "Too many running child processes",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::TOO_MANY_REQUESTS,
-                MELDUNG_ZU_VIELE_KINDER,
-            ));
+            return Err(json_fehler(StatusCode::TOO_MANY_REQUESTS, MELDUNG_ZU_VIELE_KINDER).into());
         }
     };
     let programm = match start_programm() {
@@ -94,18 +91,18 @@ fn lauf_start_vorpruefen(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_START_FEHLGESCHLAGEN,
-            ));
+            )
+            .into());
         }
     };
     Ok((platz, programm))
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn starte_lauf_kind_intern(
     zustand: &AppState,
     plan: StartPlan,
     pfad: &str,
-) -> Result<String, Response> {
+) -> Result<String, super::ApiError> {
     let (platz, programm) = lauf_start_vorpruefen(zustand, &plan, pfad)?;
     let mut befehl = baue_befehl(&programm, &zustand.daten, &plan);
     let mut kind = match befehl.spawn() {
@@ -122,7 +119,8 @@ pub(super) async fn starte_lauf_kind_intern(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_START_FEHLGESCHLAGEN,
-            ));
+            )
+            .into());
         }
     };
     if plan.prompt_stdin
@@ -151,7 +149,8 @@ pub(super) async fn starte_lauf_kind_intern(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_START_FEHLGESCHLAGEN,
-            ));
+            )
+            .into());
         }
     };
     let (id_sender, id_empfaenger) = tokio::sync::oneshot::channel::<Result<String, ()>>();
@@ -170,11 +169,12 @@ pub(super) async fn starte_lauf_kind_intern(
 
     match tokio::time::timeout_at(frist, id_empfaenger).await {
         Ok(Ok(Ok(id))) => lauf_gestartet_abschliessen(zustand, &plan, pfad, id).await,
-        Ok(Ok(Err(()))) => Err(folge_konflikt("not_resumable")),
+        Ok(Ok(Err(()))) => Err(folge_konflikt("not_resumable").into()),
         Ok(Err(_)) | Err(_) => Err(json_fehler(
             StatusCode::INTERNAL_SERVER_ERROR,
             MELDUNG_START_FEHLGESCHLAGEN,
-        )),
+        )
+        .into()),
     }
 }
 
@@ -638,12 +638,11 @@ pub(super) async fn kalnor_recover(zustand: &AppState, lauf_id: &str) {
         .await;
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn lauf_beenden_per_kill(
     zustand: &AppState,
     run_id: &RunId,
     id: &str,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     let programm = match aktuelles_programm() {
         Ok(programm) => programm,
         Err(fehler) => {
@@ -651,7 +650,8 @@ pub(super) async fn lauf_beenden_per_kill(
             return Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_AKTION_FEHLGESCHLAGEN,
-            ));
+            )
+            .into());
         }
     };
     let ausgang = tokio::time::timeout(
@@ -676,7 +676,8 @@ pub(super) async fn lauf_beenden_per_kill(
             Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_AKTION_FEHLGESCHLAGEN,
-            ))
+            )
+            .into())
         }
         Ok(Err(fehler)) => {
             audit_abbrechen(
@@ -689,7 +690,8 @@ pub(super) async fn lauf_beenden_per_kill(
             Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_AKTION_FEHLGESCHLAGEN,
-            ))
+            )
+            .into())
         }
         Ok(Ok(ausgabe)) if ausgabe.status.success() => {
             audit_abbrechen(zustand, id, "abgebrochen", None, None);
@@ -707,7 +709,8 @@ pub(super) async fn lauf_beenden_per_kill(
             Err(json_fehler(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 MELDUNG_AKTION_FEHLGESCHLAGEN,
-            ))
+            )
+            .into())
         }
     }
 }
@@ -725,7 +728,7 @@ pub(super) async fn abbrechen(
         }
     };
     if let Err(antwort) = lauf_beenden_per_kill(&zustand, &run_id, &id).await {
-        return antwort;
+        return antwort.into_response();
     }
     let daten = zustand.daten.clone();
     let rid = run_id.clone();

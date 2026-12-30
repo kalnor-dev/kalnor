@@ -3,12 +3,11 @@
 use super::*;
 use crate::web::prompt_context::baue_leseordner_block;
 
-#[allow(clippy::result_large_err)]
 fn nul_pruefen(
     zustand: &AppState,
     pfad: &str,
     felder: &[(&str, Option<&str>)],
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     for (name, wert) in felder {
         if wert.is_some_and(enthaelt_nul) {
             audit_abgewiesen(
@@ -17,23 +16,21 @@ fn nul_pruefen(
                 &format!("{name} contains NUL"),
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                format!("Invalid input: {name}"),
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {name}")).into(),
+            );
         }
     }
     Ok(())
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_cwd_aufloesen(
     zustand: &AppState,
     pfad: &str,
     formular: &StartFormular,
     projekt_kontext: &mut Option<verwaltung::Projekt>,
     home: &Path,
-) -> Result<(PathBuf, Option<PathBuf>), Response> {
+) -> Result<(PathBuf, Option<PathBuf>), super::ApiError> {
     let cwd_roh = formular
         .cwd
         .clone()
@@ -50,7 +47,7 @@ async fn start_lauf_cwd_aufloesen(
                 } else {
                     MELDUNG_ALLGEMEIN_UNGUELTIG
                 };
-                Err(json_fehler(StatusCode::BAD_REQUEST, meldung))
+                Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into())
             }
         },
         Some(wert) => match pruefe_cwd(wert, home, &zustand.daten) {
@@ -75,27 +72,23 @@ async fn start_lauf_cwd_aufloesen(
                 } else {
                     "Invalid input: cwd"
                 };
-                Err(json_fehler(StatusCode::BAD_REQUEST, meldung))
+                Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into())
             }
         },
     }
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_projekt_laden(
     zustand: &AppState,
     pfad: &str,
     project_id: Option<&str>,
-) -> Result<Option<verwaltung::Projekt>, Response> {
+) -> Result<Option<verwaltung::Projekt>, super::ApiError> {
     let Some(pid) = project_id else {
         return Ok(None);
     };
     if !verwaltung::projekt_id_gueltig(pid) {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid project_id", pfad);
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: project_id",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: project_id").into());
     }
     let daten = zustand.daten.clone();
     let pid_suche = pid.to_owned();
@@ -106,14 +99,11 @@ async fn start_lauf_projekt_laden(
         Ok(Ok(Some(p))) => Ok(Some(p)),
         Ok(Ok(None)) => {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Unknown project", pfad);
-            Err(json_fehler(StatusCode::BAD_REQUEST, "Unknown project"))
+            Err(json_fehler(StatusCode::BAD_REQUEST, "Unknown project").into())
         }
         _ => {
             audit_fehler(zustand, "start_lauf", "Could not read projects", Some(pfad));
-            Err(json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                MELDUNG_SERVERFEHLER,
-            ))
+            Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
         }
     }
 }
@@ -127,7 +117,6 @@ struct StartOptionen {
     max_budget_usd: Option<String>,
 }
 
-#[allow(clippy::result_large_err)]
 fn start_lauf_effort_aufloesen(
     zustand: &AppState,
     pfad: &str,
@@ -135,7 +124,7 @@ fn start_lauf_effort_aufloesen(
     backend: Backend,
     verfuegbare_modelle: &[modelle::Modell],
     modell_zum_pruefen: Option<&str>,
-) -> Result<Option<String>, Response> {
+) -> Result<Option<String>, super::ApiError> {
     // Effort: `reasoning` ist bei local ein Alias; Abbildung und Fehler wie `kalnor run`.
     let effort = match backend {
         Backend::Lokal => {
@@ -146,20 +135,18 @@ fn start_lauf_effort_aufloesen(
                 Ok(wert) => wert,
                 Err(_) => {
                     audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid effort", pfad);
-                    return Err(json_fehler(
-                        StatusCode::BAD_REQUEST,
-                        "Invalid input: effort",
-                    ));
+                    return Err(
+                        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort").into(),
+                    );
                 }
             }
         }
         _ => {
             if formular.reasoning.is_some() {
                 audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid reasoning", pfad);
-                return Err(json_fehler(
-                    StatusCode::BAD_REQUEST,
-                    "Invalid input: reasoning",
-                ));
+                return Err(
+                    json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning").into(),
+                );
             }
             formular.effort.clone()
         }
@@ -168,10 +155,7 @@ fn start_lauf_effort_aufloesen(
         && crate::effort::pruefen_modell(backend, formular.modell.as_deref(), stufe).is_err()
     {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid effort", pfad);
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: effort",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort").into());
     }
     if let Some(stufe) = &effort
         && let Some(modell) = modell_zum_pruefen
@@ -179,10 +163,7 @@ fn start_lauf_effort_aufloesen(
         && !eintrag.effort_erlaubt(stufe)
     {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid effort", pfad);
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: effort",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort").into());
     }
     if backend == Backend::Agy {
         formular.modell = modelle::agy_modell_aufloesen(
@@ -207,14 +188,13 @@ fn start_lauf_lokal_reasoning(
         .or_else(|| (reasoning == Some("off")).then(|| "off".to_owned()))
 }
 
-#[allow(clippy::result_large_err)]
 fn pruefe_egress_proxy(
     zustand: &AppState,
     pfad: &str,
     backend: Backend,
     angefragt: Option<bool>,
     geerbt: bool,
-) -> Result<bool, Response> {
+) -> Result<bool, super::ApiError> {
     let ist_cli = matches!(backend, Backend::Claude | Backend::Codex | Backend::Agy);
     match angefragt {
         Some(true) if !ist_cli => {
@@ -227,21 +207,21 @@ fn pruefe_egress_proxy(
             Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "egress_proxy is only supported for CLI backends (claude, codex, agy)",
-            ))
+            )
+            .into())
         }
         Some(wert) => Ok(wert && ist_cli),
         None => Ok(geerbt && ist_cli),
     }
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_reasoning_pruefen(
     zustand: &AppState,
     pfad: &str,
     backend: Backend,
     modell: Option<String>,
     reasoning: Option<String>,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     if let Some(stufe) = reasoning {
         let gueltig = backend == Backend::Lokal
             && tokio::task::spawn_blocking(move || {
@@ -252,16 +232,12 @@ async fn start_lauf_reasoning_pruefen(
             .is_ok_and(|ergebnis| ergebnis.is_ok());
         if !gueltig {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid reasoning", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: reasoning",
-            ));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning").into());
         }
     }
     Ok(())
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_optionen_pruefen(
     zustand: &AppState,
     pfad: &str,
@@ -269,7 +245,7 @@ async fn start_lauf_optionen_pruefen(
     backend: Backend,
     verfuegbare_modelle: &[modelle::Modell],
     modell_zum_pruefen: Option<&str>,
-) -> Result<StartOptionen, Response> {
+) -> Result<StartOptionen, super::ApiError> {
     if let Some(timeout_s) = formular.timeout_s
         && !(1..=86_400).contains(&timeout_s)
     {
@@ -279,10 +255,7 @@ async fn start_lauf_optionen_pruefen(
             "timeout_s must be within 1..86400",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: timeout_s",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: timeout_s").into());
     }
     let effort = start_lauf_effort_aufloesen(
         zustand,
@@ -302,7 +275,7 @@ async fn start_lauf_optionen_pruefen(
                 "Invalid service_tier",
                 pfad,
             );
-            return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into());
         }
     };
     let fallback_model =
@@ -315,7 +288,7 @@ async fn start_lauf_optionen_pruefen(
                     "Invalid fallback_model",
                     pfad,
                 );
-                return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
+                return Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into());
             }
         };
     let max_budget_usd =
@@ -328,7 +301,7 @@ async fn start_lauf_optionen_pruefen(
                     "Invalid max_budget_usd",
                     pfad,
                 );
-                return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
+                return Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into());
             }
         };
     let reasoning =
@@ -345,7 +318,7 @@ async fn start_lauf_optionen_pruefen(
         Ok(agent) => agent,
         Err(meldung) => {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid agent", pfad);
-            return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into());
         }
     };
     Ok(StartOptionen {
@@ -362,7 +335,7 @@ async fn start_lauf_optionen_pruefen(
     })
 }
 
-#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn start_lauf_recherche_pruefen(
     zustand: &AppState,
     pfad: &str,
@@ -371,7 +344,7 @@ fn start_lauf_recherche_pruefen(
     zugriff: &str,
     ist_allgemein: bool,
     werkzeug_wahl: &werkzeuge::WerkzeugWahl,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     if zugriff != "none" {
         audit_abgewiesen(
             zustand,
@@ -382,7 +355,8 @@ fn start_lauf_recherche_pruefen(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Invalid input: research_browser requires access none",
-        ));
+        )
+        .into());
     }
     if let Err((status, grund, meldung)) = recherche_start_pruefen(
         ist_allgemein,
@@ -393,12 +367,11 @@ fn start_lauf_recherche_pruefen(
             || !formular.withheld_notes.is_empty(),
     ) {
         audit_abgewiesen(zustand, status, grund, pfad);
-        return Err(json_fehler(status, meldung));
+        return Err(json_fehler(status, meldung).into());
     }
     Ok(())
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_werkzeuge_pruefen(
     zustand: &AppState,
     pfad: &str,
@@ -407,7 +380,7 @@ async fn start_lauf_werkzeuge_pruefen(
     zugriff: &str,
     cwd: &Path,
     ist_allgemein: bool,
-) -> Result<werkzeuge::WerkzeugWahl, Response> {
+) -> Result<werkzeuge::WerkzeugWahl, super::ApiError> {
     let mut werkzeug_wahl = match werkzeuge::WerkzeugWahl::aus_formular(
         std::mem::take(&mut formular.mcp),
         std::mem::take(&mut formular.mcp_write),
@@ -423,10 +396,9 @@ async fn start_lauf_werkzeuge_pruefen(
                 "Invalid tool selection",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                format!("Invalid input: {feld}"),
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}")).into(),
+            );
         }
     };
     if let Err(feld) = werkzeug_wahl.desktop_setzen(formular.desktop_session.take(), backend) {
@@ -436,10 +408,7 @@ async fn start_lauf_werkzeuge_pruefen(
             "Invalid desktop session",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            format!("Invalid input: {feld}"),
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}")).into());
     }
     if let Err(feld) = werkzeug_wahl.target_setzen(formular.target_session.take(), backend) {
         audit_abgewiesen(
@@ -448,10 +417,7 @@ async fn start_lauf_werkzeuge_pruefen(
             "Invalid target session",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            format!("Invalid input: {feld}"),
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}")).into());
     }
     if matches!(zugriff, "none" | "read") && !werkzeug_wahl.mcp_schreiben.is_empty() {
         audit_abgewiesen(
@@ -463,7 +429,8 @@ async fn start_lauf_werkzeuge_pruefen(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Invalid input: mcp_write requires access write or exec (read is a write ceiling)",
-        ));
+        )
+        .into());
     }
     if formular.research_browser {
         start_lauf_recherche_pruefen(
@@ -487,7 +454,8 @@ async fn start_lauf_werkzeuge_pruefen(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Invalid input: none means no tools (mcp, skills)",
-        ));
+        )
+        .into());
     }
     if let Err(meldung) = werkzeug_wahl.pruefen(backend, cwd).await {
         audit_abgewiesen(
@@ -496,17 +464,16 @@ async fn start_lauf_werkzeuge_pruefen(
             "Tool selection rejected",
             pfad,
         );
-        return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into());
     }
     Ok(werkzeug_wahl)
 }
 
-#[allow(clippy::result_large_err)]
 fn start_lauf_formular_vorpruefen(
     zustand: &AppState,
     pfad: &str,
     formular: &StartFormular,
-) -> Result<Option<Backend>, Response> {
+) -> Result<Option<Backend>, super::ApiError> {
     nul_pruefen(
         zustand,
         pfad,
@@ -528,10 +495,9 @@ fn start_lauf_formular_vorpruefen(
                 "Invalid worktree_branch",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: worktree_branch",
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, "Invalid input: worktree_branch").into(),
+            );
         }
         if !formular.worktree {
             audit_abgewiesen(
@@ -540,22 +506,20 @@ fn start_lauf_formular_vorpruefen(
                 "worktree_branch without worktree",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: worktree_branch",
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, "Invalid input: worktree_branch").into(),
+            );
         }
     }
     match formular.backend.as_deref() {
         Some(wert) => Backend::parsen(Some(wert)).map(Some).map_err(|_| {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Unknown backend", pfad);
-            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend")
+            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend").into()
         }),
         None => Ok(None),
     }
 }
 
-#[allow(clippy::result_large_err)]
 fn start_lauf_modell_und_zugriff(
     zustand: &AppState,
     pfad: &str,
@@ -563,7 +527,7 @@ fn start_lauf_modell_und_zugriff(
     explizites_backend: Option<Backend>,
     projekt_kontext: Option<&verwaltung::Projekt>,
     ist_allgemein: bool,
-) -> Result<(Backend, &'static str, String), Response> {
+) -> Result<(Backend, &'static str, String), super::ApiError> {
     let backend = match explizites_backend {
         Some(backend) => backend,
         None => {
@@ -572,10 +536,9 @@ fn start_lauf_modell_und_zugriff(
                 Some(backend) => backend,
                 None => {
                     audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Unknown backend", pfad);
-                    return Err(json_fehler(
-                        StatusCode::BAD_REQUEST,
-                        "Invalid input: backend",
-                    ));
+                    return Err(
+                        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend").into(),
+                    );
                 }
             }
         }
@@ -591,7 +554,8 @@ fn start_lauf_modell_und_zugriff(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Strict local lock is only available with a local backend.",
-        ));
+        )
+        .into());
     }
     if !auftrag_inhalt_gueltig(&formular.prompt, &formular.attachments) {
         audit_abgewiesen(
@@ -600,10 +564,7 @@ fn start_lauf_modell_und_zugriff(
             "prompt is missing without attachment or exceeds 20000 characters",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: prompt",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt").into());
     }
     if formular.prompt.starts_with('-') {
         audit_abgewiesen(
@@ -612,10 +573,7 @@ fn start_lauf_modell_und_zugriff(
             "prompt starts with '-'",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: prompt",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt").into());
     }
     let zugriff = formular
         .zugriff
@@ -630,10 +588,7 @@ fn start_lauf_modell_und_zugriff(
             "Unknown access mode for backend",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: access",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: access").into());
     }
     if formular.modell.is_none()
         && let Some(projekt) = projekt_kontext
@@ -656,10 +611,7 @@ fn start_lauf_modell_und_zugriff(
         && (modell.is_empty() || modell.starts_with('-') || modell.chars().count() > 128)
     {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid model", pfad);
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: modell",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell").into());
     }
     Ok((backend, klasse, zugriff))
 }
@@ -672,13 +624,12 @@ struct StartAnhangKontext<'a> {
     modell_zum_pruefen: Option<&'a str>,
 }
 
-#[allow(clippy::result_large_err)]
 fn start_lauf_anhaenge_vorbereiten(
     zustand: &AppState,
     pfad: &str,
     formular: &StartFormular,
     ctx: &StartAnhangKontext<'_>,
-) -> Result<anhaenge::Vorbereitet, Response> {
+) -> Result<anhaenge::Vorbereitet, super::ApiError> {
     let vision_ok = if formular.attachments.is_empty() {
         true
     } else if ctx.backend == Backend::Agy && ctx.zugriff == "none" {
@@ -703,18 +654,17 @@ fn start_lauf_anhaenge_vorbereiten(
         } else {
             meldung
         };
-        anhaenge::fehlerantwort(status, meldung, ctx.backend)
+        anhaenge::fehlerantwort(status, meldung, ctx.backend).into()
     })
 }
 
-#[allow(clippy::result_large_err)]
 fn validiere_lese_ordner(
     zustand: &AppState,
     pfad: &str,
     eingaben: &[LeseOrdnerEingabe],
     zugriff: &str,
     home: &Path,
-) -> Result<Vec<crate::huelle::LeseOrdner>, Response> {
+) -> Result<Vec<crate::huelle::LeseOrdner>, super::ApiError> {
     if eingaben.is_empty() {
         return Ok(Vec::new());
     }
@@ -728,7 +678,8 @@ fn validiere_lese_ordner(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Read-only folders require at least read access.",
-        ));
+        )
+        .into());
     }
     let mut roh = Vec::with_capacity(eingaben.len());
     for eintrag in eingaben {
@@ -739,10 +690,7 @@ fn validiere_lese_ordner(
                 "read_dirs contains NUL",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: read_dirs",
-            ));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: read_dirs").into());
         }
         let geprueft = pruefe_cwd(&eintrag.path, home, &zustand.daten).map_err(|grund| {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
@@ -752,11 +700,11 @@ fn validiere_lese_ordner(
     }
     crate::huelle::lese_ordner_validieren(&roh, home, &zustand.daten).map_err(|fehler| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &fehler.to_string(), pfad);
-        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: read_dirs")
+        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: read_dirs").into()
     })
 }
 
-#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 async fn start_lauf_prompt_abschliessen(
     zustand: &AppState,
     pfad: &str,
@@ -769,7 +717,7 @@ async fn start_lauf_prompt_abschliessen(
     backend: Backend,
     klasse: &'static str,
     auto_knowledge: bool,
-) -> Result<(String, bool), Response> {
+) -> Result<(String, bool), super::ApiError> {
     let mut hat_refs = false;
     if !lese_ordner.is_empty() {
         prompt_basis.push_str(&baue_leseordner_block(lese_ordner));
@@ -789,13 +737,14 @@ async fn start_lauf_prompt_abschliessen(
             Ok(Ok(None)) => {}
             Ok(Err((status, code, msg))) => {
                 audit_abgewiesen(zustand, status, msg, pfad);
-                return Err((status, Json(json!({"error": msg, "code": code}))).into_response());
+                return Err((status, Json(json!({"error": msg, "code": code})))
+                    .into_response()
+                    .into());
             }
             Err(_) => {
-                return Err(json_fehler(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    MELDUNG_SERVERFEHLER,
-                ));
+                return Err(
+                    json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into(),
+                );
             }
         }
     }
@@ -825,13 +774,12 @@ async fn start_lauf_prompt_abschliessen(
     Ok((prompt, hat_notizen || hat_projekt_kontext || hat_refs))
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_modell_liste_pruefen(
     zustand: &AppState,
     pfad: &str,
     backend: Backend,
     modell: Option<&str>,
-) -> Result<(Vec<modelle::Modell>, Option<String>), Response> {
+) -> Result<(Vec<modelle::Modell>, Option<String>), super::ApiError> {
     let modell_zum_pruefen = match (modell, backend) {
         (Some(m), Backend::Lokal) => lokal::id_normalisieren(m).ok(),
         (Some(m), _) => Some(m.to_owned()),
@@ -850,51 +798,48 @@ async fn start_lauf_modell_liste_pruefen(
             "Model is not in the backend list",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: modell",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: modell").into());
     }
     Ok((verfuegbare_modelle, modell_zum_pruefen))
 }
 
-#[allow(clippy::result_large_err)]
 fn finalize_start_cwd(
     zustand: &AppState,
     pfad: &str,
     cwd: PathBuf,
     allgemein_wurzel: Option<PathBuf>,
     home: &Path,
-) -> Result<(PathBuf, bool), Response> {
+) -> Result<(PathBuf, bool), super::ApiError> {
     let ist_allgemein = allgemein_wurzel.is_some();
     let final_cwd = allgemein_wurzel.map_or(Ok(cwd), |wurzel| {
-        allgemein::gespraech_anlegen(&wurzel, home, &zustand.daten).map_err(|grund| {
-            audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
-            let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
-                MELDUNG_ALLGEMEIN_GESCHUETZT
-            } else {
-                MELDUNG_ALLGEMEIN_UNGUELTIG
-            };
-            json_fehler(StatusCode::BAD_REQUEST, meldung)
-        })
+        allgemein::gespraech_anlegen(&wurzel, home, &zustand.daten).map_err(
+            |grund| -> super::ApiError {
+                audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, &grund, pfad);
+                let meldung = if grund.starts_with(CWD_GESCHUETZT_PRAEFIX) {
+                    MELDUNG_ALLGEMEIN_GESCHUETZT
+                } else {
+                    MELDUNG_ALLGEMEIN_UNGUELTIG
+                };
+                json_fehler(StatusCode::BAD_REQUEST, meldung).into()
+            },
+        )
     })?;
     Ok((final_cwd, ist_allgemein))
 }
 
-#[allow(clippy::result_large_err)]
 async fn start_lauf_plan_bauen(
     zustand: &AppState,
     pfad: &str,
     mut formular: StartFormular,
     explizites_backend: Option<Backend>,
     mut projekt_kontext: Option<verwaltung::Projekt>,
-) -> Result<StartPlan, Response> {
+) -> Result<StartPlan, super::ApiError> {
     let Some(home) = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from)
     else {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "HOME is not set", pfad);
-        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd"));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: cwd").into());
     };
     let (cwd, allgemein_wurzel) =
         start_lauf_cwd_aufloesen(zustand, pfad, &formular, &mut projekt_kontext, &home).await?;
@@ -1058,12 +1003,12 @@ pub(super) async fn start_lauf(
     };
     let explizites_backend = match start_lauf_formular_vorpruefen(&zustand, PFAD, &formular) {
         Ok(b) => b,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let projekt_kontext =
         match start_lauf_projekt_laden(&zustand, PFAD, formular.project_id.as_deref()).await {
             Ok(p) => p,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
     let plan = match start_lauf_plan_bauen(
         &zustand,
@@ -1075,7 +1020,7 @@ pub(super) async fn start_lauf(
     .await
     {
         Ok(plan) => plan,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     starte_lauf_kind(&zustand, plan, PFAD).await
 }
@@ -1150,7 +1095,7 @@ async fn folge_einreihen(
     let (mut plan, naechste_vorgabe) =
         match folge_plan_aus_vorgabe(zustand, &vorgabe, false, &formular, pfad, false).await {
             Ok(ergebnis) => ergebnis,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
     if let Err(antwort) = folge_anhaenge_notizen_werkzeuge(
         zustand,
@@ -1166,7 +1111,7 @@ async fn folge_einreihen(
     )
     .await
     {
-        return antwort;
+        return antwort.into_response();
     }
 
     let (queue_id, eintrag) =
@@ -1215,12 +1160,11 @@ async fn folge_einreihen(
         .into_response()
 }
 
-#[allow(clippy::result_large_err)]
 fn folge_formular_vorpruefen(
     zustand: &AppState,
     pfad: &str,
     formular: &FolgeFormular,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     nul_pruefen(
         zustand,
         pfad,
@@ -1241,10 +1185,7 @@ fn folge_formular_vorpruefen(
             "prompt is missing without attachment or exceeds 20000 characters",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: prompt",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt").into());
     }
     if formular.prompt.starts_with('-') {
         audit_abgewiesen(
@@ -1253,10 +1194,7 @@ fn folge_formular_vorpruefen(
             "prompt starts with '-'",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: prompt",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: prompt").into());
     }
     if formular.enqueue && formular.interrupt {
         audit_abgewiesen(
@@ -1268,18 +1206,18 @@ fn folge_formular_vorpruefen(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Invalid input: enqueue and interrupt are mutually exclusive",
-        ));
+        )
+        .into());
     }
     Ok(())
 }
 
-#[allow(clippy::result_large_err)]
 fn json_und_run_id<T>(
     zustand: &AppState,
     id: &str,
     pfad: &str,
     koerper: Result<Json<T>, JsonRejection>,
-) -> Result<(T, RunId), Response> {
+) -> Result<(T, RunId), super::ApiError> {
     let Json(formular) = match koerper {
         Ok(formular) => formular,
         Err(JsonRejection::BytesRejection(BytesRejection::FailedToBufferBody(
@@ -1291,14 +1229,13 @@ fn json_und_run_id<T>(
                 "Request body exceeds limit",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                MELDUNG_ANFRAGE_ZU_GROSS,
-            ));
+            return Err(
+                json_fehler(StatusCode::PAYLOAD_TOO_LARGE, MELDUNG_ANFRAGE_ZU_GROSS).into(),
+            );
         }
         Err(_) => {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid JSON", pfad);
-            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body"));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body").into());
         }
     };
     let run_id = RunId::parse(id).map_err(|_| {
@@ -1308,7 +1245,6 @@ fn json_und_run_id<T>(
     Ok((formular, run_id))
 }
 
-#[allow(clippy::result_large_err)]
 async fn folge_vorgabe_aufloesen(
     zustand: &AppState,
     letzter_id: &str,
@@ -1316,7 +1252,7 @@ async fn folge_vorgabe_aufloesen(
     lauf_zustand: String,
     letzte_queue_vorgabe: Option<FolgeVorgabe>,
     pfad: &str,
-) -> Result<FolgeVorgabe, Response> {
+) -> Result<FolgeVorgabe, super::ApiError> {
     if let Some(v) = letzte_queue_vorgabe {
         return Ok(v);
     }
@@ -1342,14 +1278,10 @@ async fn folge_vorgabe_aufloesen(
     })
     .await
     .unwrap_or_else(|_| {
-        Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ))
+        Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
     })
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge(
     State(zustand): State<AppState>,
     AxumPfad(id): AxumPfad<String>,
@@ -1358,15 +1290,15 @@ pub(super) async fn folge(
     let pfad = format!("/api/runs/{id}/follow-up");
     let (formular, run_id) = match json_und_run_id(&zustand, &id, &pfad, koerper) {
         Ok(paar) => paar,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     if let Err(antwort) = folge_formular_vorpruefen(&zustand, &pfad, &formular) {
-        return antwort;
+        return antwort.into_response();
     }
 
     let chain_id = match folge_chain_id(&zustand, &run_id, &id, &pfad).await {
         Ok(chain_id) => chain_id,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let sperre = zustand.warteschlange.sperre_fuer(&chain_id);
     let _ketten_guard = sperre.lock().await;
@@ -1379,7 +1311,7 @@ pub(super) async fn folge(
     let (letzter_id, lauf_aktiv, letzte_ereignisse, lauf_zustand) =
         match folge_kettenstand(&zustand, &run_id, &pfad, false).await {
             Ok(stand) => stand,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
     let (queue_len, letzte_queue_vorgabe) = {
         let karte = zustand.warteschlange.innere.lock().await;
@@ -1411,7 +1343,7 @@ pub(super) async fn folge(
         };
         let plan = match folge_vorbereiten(&zustand, &ziel, &letzter_id, &formular, &pfad).await {
             Ok(plan) => plan,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         {
             let mut karte = zustand.warteschlange.innere.lock().await;
@@ -1446,7 +1378,7 @@ pub(super) async fn folge(
     .await
     {
         Ok(v) => v,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
 
     folge_einreihen(
@@ -1455,7 +1387,6 @@ pub(super) async fn folge(
     .await
 }
 
-#[allow(clippy::result_large_err)]
 fn fork_kontext_laden(
     arbeit: &AppState,
     run_id: &RunId,
@@ -1463,13 +1394,13 @@ fn fork_kontext_laden(
     pfad_kopie: &str,
     from_here: bool,
     home: Option<&Path>,
-) -> Result<(FolgeVorgabe, Option<String>, Vec<String>), Response> {
+) -> Result<(FolgeVorgabe, Option<String>, Vec<String>), super::ApiError> {
     let Some(ledger) = ledger_lesen(&arbeit.daten).map_err(|detail| {
         audit_fehler(arbeit, "fork", &detail, Some(pfad_kopie));
         json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
     })?
     else {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
     };
     let lauf = ledger
         .zustand(run_id)
@@ -1495,7 +1426,7 @@ fn fork_kontext_laden(
                 "Previous run has not finished",
                 pfad_kopie,
             );
-            return Err(folge_konflikt("run_active"));
+            return Err(folge_konflikt("run_active").into());
         }
         vorfahren_ids(&ledger, &basis_id).map_err(|detail| {
             audit_fehler(arbeit, "fork", &detail, Some(pfad_kopie));
@@ -1521,7 +1452,6 @@ fn fork_kontext_laden(
 /// `POST /api/runs/{id}/fork`: startet einen neuen Zweig ausgehend vom selben Vorgaenger
 /// (`parent_run_id` des gewaehlten Runs) oder ab `{id}` selbst (`from_here: true`),
 /// ohne den bestehenden Zweig oder dessen Sitzung zu zerstoeren.
-#[allow(clippy::result_large_err)]
 pub(super) async fn fork_lauf(
     State(zustand): State<AppState>,
     AxumPfad(id): AxumPfad<String>,
@@ -1530,11 +1460,11 @@ pub(super) async fn fork_lauf(
     let pfad = format!("/api/runs/{id}/fork");
     let (formular, run_id) = match json_und_run_id(&zustand, &id, &pfad, koerper) {
         Ok(paar) => paar,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let folge_form = formular.als_folge_formular();
     if let Err(antwort) = folge_formular_vorpruefen(&zustand, &pfad, &folge_form) {
-        return antwort;
+        return antwort.into_response();
     }
 
     let home = std::env::var_os("HOME")
@@ -1556,13 +1486,10 @@ pub(super) async fn fork_lauf(
     })
     .await
     .unwrap_or_else(|_| {
-        Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ))
+        Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
     }) {
         Ok(daten) => daten,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
 
     let (mut plan, _) = match folge_plan_aus_vorgabe_mit_modus(
@@ -1580,7 +1507,7 @@ pub(super) async fn fork_lauf(
     .await
     {
         Ok(ergebnis) => ergebnis,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     if let Err(antwort) = folge_anhaenge_notizen_werkzeuge(
         &zustand,
@@ -1596,7 +1523,7 @@ pub(super) async fn fork_lauf(
     )
     .await
     {
-        return antwort;
+        return antwort.into_response();
     }
 
     match starte_lauf_kind_intern(&zustand, plan, &pfad).await {
@@ -1608,31 +1535,30 @@ pub(super) async fn fork_lauf(
             })),
         )
             .into_response(),
-        Err(antwort) => antwort,
+        Err(antwort) => antwort.into_response(),
     }
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_chain_id(
     zustand: &AppState,
     run_id: &RunId,
     id: &str,
     pfad: &str,
-) -> Result<String, Response> {
+) -> Result<String, super::ApiError> {
     let arbeit = zustand.clone();
     let run_id = run_id.clone();
     let id = id.to_owned();
     let pfad = pfad.to_owned();
-    tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || -> Result<String, super::ApiError> {
         let Some(ledger) = ledger_lesen(&arbeit.daten).map_err(|detail| {
             audit_fehler(&arbeit, "folge", &detail, Some(&pfad));
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
         };
         if ledger.zustand(&run_id).is_err() {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
         }
         let kette = vorfahren_ids(&ledger, &run_id)
             .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER))?;
@@ -1640,30 +1566,26 @@ pub(super) async fn folge_chain_id(
     })
     .await
     .unwrap_or_else(|_| {
-        Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ))
+        Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
     })
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_kettenstand(
     zustand: &AppState,
     run_id: &RunId,
     pfad: &str,
     festes_ziel: bool,
-) -> Result<(String, bool, Vec<Ereignis>, String), Response> {
+) -> Result<(String, bool, Vec<Ereignis>, String), super::ApiError> {
     let arbeit = zustand.clone();
     let run_id = run_id.clone();
     let pfad = pfad.to_owned();
-    tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || -> Result<_, super::ApiError> {
         let Some(ledger) = ledger_lesen(&arbeit.daten).map_err(|detail| {
             audit_fehler(&arbeit, "folge", &detail, Some(&pfad));
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
         };
         // Eingereihte Auftraege behalten ihr Ziel auch bei einem spaeteren
         // Fork ab diesem Lauf. Regulaere Folgen verwenden das Ende des Zweigs.
@@ -1691,25 +1613,20 @@ pub(super) async fn folge_kettenstand(
     })
     .await
     .unwrap_or_else(|_| {
-        Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ))
+        Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
     })
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_vorbereiten(
     zustand: &AppState,
     run_id: &RunId,
     id: &str,
     formular: &FolgeFormular,
     pfad: &str,
-) -> Result<StartPlan, Response> {
+) -> Result<StartPlan, super::ApiError> {
     folge_vorbereiten_mit_option(zustand, run_id, id, formular, pfad, None).await
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_vorbereiten_mit_option(
     zustand: &AppState,
     run_id: &RunId,
@@ -1717,7 +1634,7 @@ pub(super) async fn folge_vorbereiten_mit_option(
     formular: &FolgeFormular,
     pfad: &str,
     fallback_vorgabe: Option<FolgeVorgabe>,
-) -> Result<StartPlan, Response> {
+) -> Result<StartPlan, super::ApiError> {
     let home = std::env::var_os("HOME")
         .filter(|wert| !wert.is_empty())
         .map(PathBuf::from);
@@ -1790,7 +1707,7 @@ pub(super) fn auftrag_ergaenzen(vorher: &str, ergaenzung: &str) -> String {
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+#[allow(clippy::too_many_arguments)]
 async fn lauf_vor_folge_stoppen(
     zustand: &AppState,
     letzter_run_id: &RunId,
@@ -1802,7 +1719,7 @@ async fn lauf_vor_folge_stoppen(
     home: Option<&Path>,
     pfad: &str,
     ist_queue_eintrag: bool,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     if !ist_queue_eintrag {
         formular.prompt = auftrag_ergaenzen(
             auftrag(&letzte_ereignisse).unwrap_or_default(),
@@ -1818,7 +1735,8 @@ async fn lauf_vor_folge_stoppen(
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Prompt and supplement together may contain at most 20,000 characters.",
-            ));
+            )
+            .into());
         }
     }
     // Eingabe, Modell, Zugriff und Anhaenge erst pruefen, bevor der laufende Job gestoppt wird.
@@ -1872,7 +1790,7 @@ async fn lauf_vor_folge_stoppen(
             "Run could not be stopped in time",
             pfad,
         );
-        return Err(folge_konflikt("run_active"));
+        return Err(folge_konflikt("run_active").into());
     }
     Ok(())
 }
@@ -1888,7 +1806,7 @@ pub(super) async fn folge_unterbrechen_und_starten(
     let (letzter_id, lauf_aktiv, letzte_ereignisse, lauf_zustand) =
         match folge_kettenstand(zustand, run_id, pfad, queue_eintrag.is_some()).await {
             Ok(stand) => stand,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
     if zustand
         .warteschlange
@@ -1923,7 +1841,7 @@ pub(super) async fn folge_unterbrechen_und_starten(
         )
         .await
     {
-        return antwort;
+        return antwort.into_response();
     }
 
     {
@@ -1946,7 +1864,7 @@ pub(super) async fn folge_unterbrechen_und_starten(
     .await
     {
         Ok(plan) => plan,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     match starte_lauf_kind_intern(zustand, plan, pfad).await {
         Ok(neue_id) => {
@@ -1956,17 +1874,16 @@ pub(super) async fn folge_unterbrechen_und_starten(
                 .await;
             (StatusCode::ACCEPTED, Json(json!({"run_id": neue_id}))).into_response()
         }
-        Err(antwort) => antwort,
+        Err(antwort) => antwort.into_response(),
     }
 }
 
-#[allow(clippy::result_large_err)]
 fn folge_lese_ordner_validieren(
     zustand: &AppState,
     pfad: &str,
     read_dirs: &[LeseOrdnerEingabe],
     zugriff: &str,
-) -> Result<Vec<crate::huelle::LeseOrdner>, Response> {
+) -> Result<Vec<crate::huelle::LeseOrdner>, super::ApiError> {
     if read_dirs.is_empty() {
         return Ok(Vec::new());
     }
@@ -1974,15 +1891,12 @@ fn folge_lese_ordner_validieren(
         .filter(|w| !w.is_empty())
         .map(PathBuf::from)
     else {
-        return Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ));
+        return Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into());
     };
     validiere_lese_ordner(zustand, pfad, read_dirs, zugriff, &home)
 }
 
-#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn folge_anhaenge_notizen_werkzeuge(
     zustand: &AppState,
     plan: &mut StartPlan,
@@ -1994,7 +1908,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
     read_dirs: Vec<LeseOrdnerEingabe>,
     auto_knowledge: bool,
     pfad: &str,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     let lese_ordner = folge_lese_ordner_validieren(zustand, pfad, &read_dirs, &plan.zugriff)?;
     let vision_ok = if anhaenge_ids.is_empty() {
         true
@@ -2022,7 +1936,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
             } else {
                 meldung
             };
-            return Err(anhaenge::fehlerantwort(status, meldung, plan.backend));
+            return Err(anhaenge::fehlerantwort(status, meldung, plan.backend).into());
         }
     };
     let mut prompt_nach_anhang = vorbereitet.prompt;
@@ -2050,13 +1964,14 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
             Ok(Ok(None)) => {}
             Ok(Err((status, code, msg))) => {
                 audit_abgewiesen(zustand, status, msg, pfad);
-                return Err((status, Json(json!({"error": msg, "code": code}))).into_response());
+                return Err((status, Json(json!({"error": msg, "code": code})))
+                    .into_response()
+                    .into());
             }
             Err(_) => {
-                return Err(json_fehler(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    MELDUNG_SERVERFEHLER,
-                ));
+                return Err(
+                    json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into(),
+                );
             }
         }
     }
@@ -2086,7 +2001,7 @@ pub(super) async fn folge_anhaenge_notizen_werkzeuge(
             "Tool selection rejected",
             pfad,
         );
-        return Err(json_fehler(StatusCode::BAD_REQUEST, meldung));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, meldung).into());
     }
     Ok(())
 }
@@ -2099,14 +2014,13 @@ struct RunStartKontext<'a> {
     pfad: &'a str,
 }
 
-#[allow(clippy::result_large_err)]
 fn vorgabe_aus_run_started(
     zustand: &AppState,
     ctx: &RunStartKontext<'_>,
     ereignisse: &[Ereignis],
     start_ereignisse: &[Ereignis],
     gestartet: &kalnor_protocol::ereignis::LaufGestartet,
-) -> Result<FolgeVorgabe, Response> {
+) -> Result<FolgeVorgabe, super::ApiError> {
     let backend = match Backend::parsen(Some(externer_backend_name(&gestartet.backend))) {
         Ok(backend) => backend,
         Err(_) => {
@@ -2116,12 +2030,12 @@ fn vorgabe_aus_run_started(
                 "Unknown run backend",
                 ctx.pfad,
             );
-            return Err(folge_konflikt("not_resumable"));
+            return Err(folge_konflikt("not_resumable").into());
         }
     };
     let Some(cwd) = gestartet.cwd.bekannt() else {
         audit_abgewiesen(zustand, StatusCode::CONFLICT, "Run has no cwd", ctx.pfad);
-        return Err(folge_konflikt("not_resumable"));
+        return Err(folge_konflikt("not_resumable").into());
     };
     let home = ctx.home.ok_or_else(|| {
         audit_abgewiesen(zustand, StatusCode::CONFLICT, "HOME is not set", ctx.pfad);
@@ -2197,7 +2111,7 @@ fn vorgabe_aus_run_started(
     })
 }
 
-#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+#[allow(clippy::too_many_arguments)]
 pub(super) fn vorgabe_aus_lauf_oder_fallback(
     zustand: &AppState,
     daten: &Path,
@@ -2207,7 +2121,7 @@ pub(super) fn vorgabe_aus_lauf_oder_fallback(
     home: Option<&Path>,
     fallback: Option<FolgeVorgabe>,
     pfad: &str,
-) -> Result<FolgeVorgabe, Response> {
+) -> Result<FolgeVorgabe, super::ApiError> {
     let start_ereignisse = if lauf_start(ereignisse).is_some() {
         std::borrow::Cow::Borrowed(ereignisse)
     } else if let Ok(Some(ledger)) = ledger_lesen(daten)
@@ -2237,11 +2151,10 @@ pub(super) fn vorgabe_aus_lauf_oder_fallback(
         "Run has no run_started event",
         pfad,
     );
-    Err(folge_konflikt("not_resumable"))
+    Err(folge_konflikt("not_resumable").into())
 }
 
 #[cfg(test)]
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_plan_mit_home(
     zustand: &AppState,
     run_id: &RunId,
@@ -2249,11 +2162,11 @@ pub(super) async fn folge_plan_mit_home(
     formular: &FolgeFormular,
     pfad: &str,
     home: Option<&Path>,
-) -> Result<StartPlan, Response> {
+) -> Result<StartPlan, super::ApiError> {
     folge_plan_mit_home_und_option(zustand, run_id, id, formular, pfad, home, false, None).await
 }
 
-#[allow(clippy::result_large_err, clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn folge_plan_mit_home_und_option(
     zustand: &AppState,
     run_id: &RunId,
@@ -2263,18 +2176,18 @@ pub(super) async fn folge_plan_mit_home_und_option(
     home: Option<&Path>,
     fallback_bruecke: bool,
     vorgabe_fallback: Option<FolgeVorgabe>,
-) -> Result<StartPlan, Response> {
+) -> Result<StartPlan, super::ApiError> {
     let arbeit = zustand.clone();
     let run_id = run_id.clone();
     let pfad_kopie = pfad.to_owned();
     let home = home.map(Path::to_path_buf);
-    let vorgabe = tokio::task::spawn_blocking(move || {
+    let vorgabe = tokio::task::spawn_blocking(move || -> Result<FolgeVorgabe, super::ApiError> {
         let Some(ledger) = ledger_lesen(&arbeit.daten).map_err(|detail| {
             audit_fehler(&arbeit, "folge", &detail, Some(&pfad_kopie));
             json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER)
         })?
         else {
-            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+            return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
         };
         // Der Aufrufer hat das Blatt schon unter der Kettensperre festgelegt.
         // Ein zwischenzeitlicher Fork darf dieses Ziel nicht verschieben.
@@ -2290,7 +2203,7 @@ pub(super) async fn folge_plan_mit_home_und_option(
                 "Run has not finished",
                 &pfad_kopie,
             );
-            return Err(folge_konflikt("run_active"));
+            return Err(folge_konflikt("run_active").into());
         }
         let ereignisse = ledger.ereignisse(&letzter).map_err(|detail| {
             audit_fehler(&arbeit, "folge", &detail.to_string(), Some(&pfad_kopie));
@@ -2310,10 +2223,7 @@ pub(super) async fn folge_plan_mit_home_und_option(
     })
     .await
     .unwrap_or_else(|_| {
-        Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MELDUNG_SERVERFEHLER,
-        ))
+        Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, MELDUNG_SERVERFEHLER).into())
     })?;
 
     let (plan, _) =
@@ -2321,7 +2231,6 @@ pub(super) async fn folge_plan_mit_home_und_option(
     Ok(plan)
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_plan_aus_vorgabe(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2329,7 +2238,7 @@ pub(super) async fn folge_plan_aus_vorgabe(
     formular: &FolgeFormular,
     pfad: &str,
     fallback_bruecke: bool,
-) -> Result<(StartPlan, FolgeVorgabe), Response> {
+) -> Result<(StartPlan, FolgeVorgabe), super::ApiError> {
     folge_plan_aus_vorgabe_mit_modus(
         zustand,
         vorgabe,
@@ -2342,7 +2251,6 @@ pub(super) async fn folge_plan_aus_vorgabe(
     .await
 }
 
-#[allow(clippy::result_large_err)]
 async fn folge_modell_aufloesen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2350,12 +2258,12 @@ async fn folge_modell_aufloesen(
     ziel_backend: Backend,
     backend_wechsel: bool,
     pfad: &str,
-) -> Result<(Option<String>, Option<Vec<modelle::Modell>>), Response> {
+) -> Result<(Option<String>, Option<Vec<modelle::Modell>>), super::ApiError> {
     if let Some(modell) = &formular.modell
         && (modell.is_empty() || modell.starts_with('-') || modell.chars().count() > 128)
     {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid model", pfad);
-        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model").into());
     }
     let mut agy_modelle_cache: Option<Vec<modelle::Modell>> = None;
     let ziel_modell = match formular.modell.as_deref() {
@@ -2368,7 +2276,9 @@ async fn folge_modell_aufloesen(
                     Ok(norm) => norm,
                     Err(_) => {
                         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid model", pfad);
-                        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
+                        return Err(
+                            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model").into()
+                        );
                     }
                 }
             } else {
@@ -2387,7 +2297,7 @@ async fn folge_modell_aufloesen(
                     "model is not in the backend list",
                     pfad,
                 );
-                return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
+                return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model").into());
             }
             if ziel_backend == Backend::Agy {
                 agy_modelle_cache = Some(verfuegbare_modelle);
@@ -2405,7 +2315,7 @@ async fn folge_modell_aufloesen(
                         "local model could not be resolved",
                         pfad,
                     );
-                    return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model"));
+                    return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: model").into());
                 }
             }
             Some(normalisiert)
@@ -2421,7 +2331,6 @@ async fn folge_modell_aufloesen(
     Ok((ziel_modell, agy_modelle_cache))
 }
 
-#[allow(clippy::result_large_err)]
 async fn folge_lokal_reasoning_aufloesen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2429,7 +2338,7 @@ async fn folge_lokal_reasoning_aufloesen(
     ziel_modell: Option<&str>,
     backend_wechsel: bool,
     pfad: &str,
-) -> Result<Option<String>, Response> {
+) -> Result<Option<String>, super::ApiError> {
     let zusammen = match crate::effort::zusammenfuehren(
         formular.effort.as_deref(),
         formular.reasoning.as_deref(),
@@ -2437,19 +2346,13 @@ async fn folge_lokal_reasoning_aufloesen(
         Ok(wert) => wert,
         Err(_) => {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid effort", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: effort",
-            ));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort").into());
         }
     };
     if let Some(stufe) = zusammen {
         if crate::effort::pruefen_modell(Backend::Lokal, ziel_modell, &stufe).is_err() {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid effort", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: effort",
-            ));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort").into());
         }
         let pruef_modell = ziel_modell.map(str::to_owned);
         let pruef_stufe = stufe.clone();
@@ -2471,10 +2374,9 @@ async fn folge_lokal_reasoning_aufloesen(
                 &format!("invalid {feld}"),
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                format!("Invalid input: {feld}"),
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}")).into(),
+            );
         }
         Ok(Some(stufe))
     } else if formular.reasoning.as_deref() == Some("off") {
@@ -2487,10 +2389,7 @@ async fn folge_lokal_reasoning_aufloesen(
         .is_ok_and(|res| res.is_ok());
         if !lokal_ok {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid reasoning", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: reasoning",
-            ));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning").into());
         }
         Ok(Some("off".to_owned()))
     } else if !backend_wechsel {
@@ -2514,7 +2413,7 @@ async fn folge_lokal_reasoning_aufloesen(
     }
 }
 
-#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+#[allow(clippy::too_many_arguments)]
 async fn folge_effort_aufloesen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2524,7 +2423,7 @@ async fn folge_effort_aufloesen(
     ziel_modell: Option<String>,
     mut agy_modelle_cache: Option<Vec<modelle::Modell>>,
     pfad: &str,
-) -> Result<(Option<String>, Option<String>, Option<String>), Response> {
+) -> Result<(Option<String>, Option<String>, Option<String>), super::ApiError> {
     let (effort, reasoning) = if ziel_backend == Backend::Lokal {
         let r = folge_lokal_reasoning_aufloesen(
             zustand,
@@ -2539,10 +2438,7 @@ async fn folge_effort_aufloesen(
     } else {
         if formular.reasoning.is_some() {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid reasoning", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: reasoning",
-            ));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: reasoning").into());
         }
         let agy_modelle = if ziel_backend == Backend::Agy {
             if let Some(liste) = agy_modelle_cache.take() {
@@ -2563,10 +2459,7 @@ async fn folge_effort_aufloesen(
                 || agy_eintrag.is_some_and(|e| !e.effort_erlaubt(stufe))
             {
                 audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid effort", pfad);
-                return Err(json_fehler(
-                    StatusCode::BAD_REQUEST,
-                    "Invalid input: effort",
-                ));
+                return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: effort").into());
             }
             Some(stufe.to_owned())
         } else if !backend_wechsel {
@@ -2590,7 +2483,7 @@ async fn folge_effort_aufloesen(
     Ok((ziel_modell, effort, reasoning))
 }
 
-#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+#[allow(clippy::too_many_arguments)]
 async fn folge_kontext_prompt_bauen(
     zustand: &AppState,
     letzter_id: &str,
@@ -2599,7 +2492,7 @@ async fn folge_kontext_prompt_bauen(
     prompt_text: &str,
     compact: bool,
     pfad: &str,
-) -> Result<String, Response> {
+) -> Result<String, super::ApiError> {
     let daten = zustand.daten.clone();
     let letzter_id = letzter_id.to_owned();
     let modell_fuer_kontext = ziel_modell.map(str::to_owned);
@@ -2627,7 +2520,7 @@ async fn folge_kontext_prompt_bauen(
     })
 }
 
-#[allow(clippy::too_many_arguments, clippy::result_large_err)]
+#[allow(clippy::too_many_arguments)]
 async fn folge_modus_aufloesen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2639,7 +2532,7 @@ async fn folge_modus_aufloesen(
     fallback_bruecke: bool,
     modus: FolgeModus,
     pfad: &str,
-) -> Result<(Option<String>, Option<String>, String, bool), Response> {
+) -> Result<(Option<String>, Option<String>, String, bool), super::ApiError> {
     match modus {
         FolgeModus::Fork { eltern, vorfahren } => {
             // Verzweigung: nie die Sitzung des bestehenden Zweigs mutieren.
@@ -2690,13 +2583,13 @@ async fn folge_modus_aufloesen(
             let (resume, prompt, prompt_stdin) = if nutze_resume {
                 if !vorgabe.hat_sitzung {
                     audit_abgewiesen(zustand, StatusCode::CONFLICT, "Run cannot be resumed", pfad);
-                    return Err(folge_konflikt("not_resumable"));
+                    return Err(folge_konflikt("not_resumable").into());
                 }
                 let session = if mit_kontext {
                     let Some(session) = vorgabe.session_id.as_deref().filter(|s| !s.is_empty())
                     else {
                         audit_abgewiesen(zustand, StatusCode::CONFLICT, "Run has no session", pfad);
-                        return Err(folge_konflikt("not_resumable"));
+                        return Err(folge_konflikt("not_resumable").into());
                     };
                     Some(session.to_owned())
                 } else {
@@ -2732,7 +2625,6 @@ async fn folge_modus_aufloesen(
     }
 }
 
-#[allow(clippy::result_large_err)]
 fn folge_werkzeuge_pruefen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2740,7 +2632,7 @@ fn folge_werkzeuge_pruefen(
     ziel_backend: Backend,
     zugriff: &str,
     pfad: &str,
-) -> Result<werkzeuge::WerkzeugWahl, Response> {
+) -> Result<werkzeuge::WerkzeugWahl, super::ApiError> {
     // read ist eine Schreibobergrenze: schreibende MCP-Werkzeuge des Vorlaufs gehen dort nicht.
     let werkzeuge = if zugriff == "none" {
         // Stufe none: keine Werkzeuge, auch keine MCP-Server und Skills des Vorlaufs; einzige
@@ -2771,7 +2663,7 @@ fn folge_werkzeuge_pruefen(
                     || !formular.withheld_notes.is_empty(),
             ) {
                 audit_abgewiesen(zustand, status, grund, pfad);
-                return Err(json_fehler(status, meldung));
+                return Err(json_fehler(status, meldung).into());
             }
             wahl.recherche = true;
         }
@@ -2792,7 +2684,7 @@ fn folge_werkzeuge_pruefen(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "The previous run used writing MCP tools; they require write or exec access (read is a write ceiling)",
-        ));
+        ).into());
     }
     Ok(werkzeuge)
 }
@@ -2823,13 +2715,12 @@ fn kette_hat_private_notizen(ledger: &SqliteLedger, run_id: &RunId) -> Result<bo
     Ok(false)
 }
 
-#[allow(clippy::result_large_err)]
 async fn folge_local_only_pruefen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
     ziel_backend: Backend,
     pfad: &str,
-) -> Result<bool, Response> {
+) -> Result<bool, super::ApiError> {
     // Serverseitiges „Strikt lokal“-Schloss pruefen (live aus gespraeche.v1.json + Vorgabe
     // + private Wissensnotizen im bisherigen Gespraech, fail-closed bei unlesbarer Datei).
     let daten_lock = zustand.daten.clone();
@@ -2874,7 +2765,7 @@ async fn folge_local_only_pruefen(
         } else {
             "This conversation is locked to Local only. Switching to an online backend is not allowed."
         };
-        return Err(folge_konflikt_mit_text("local_only_locked", meldung));
+        return Err(folge_konflikt_mit_text("local_only_locked", meldung).into());
     }
     Ok(gespraech_local_only)
 }
@@ -2886,7 +2777,6 @@ struct FolgeZusatzoptionen {
     max_budget_usd: Option<String>,
 }
 
-#[allow(clippy::result_large_err)]
 fn folge_zusatzoptionen_pruefen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -2894,7 +2784,7 @@ fn folge_zusatzoptionen_pruefen(
     ziel_backend: Backend,
     backend_wechsel: bool,
     pfad: &str,
-) -> Result<FolgeZusatzoptionen, Response> {
+) -> Result<FolgeZusatzoptionen, super::ApiError> {
     let agent = pruefe_agent_eingabe(ziel_backend, formular.agent.as_deref()).map_err(|m| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "invalid agent", pfad);
         json_fehler(StatusCode::BAD_REQUEST, m)
@@ -2947,14 +2837,13 @@ fn folge_zusatzoptionen_pruefen(
     })
 }
 
-#[allow(clippy::result_large_err)]
 fn folge_zugriff_pruefen<'a>(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
     formular: &'a FolgeFormular,
     ziel_backend: Backend,
     pfad: &str,
-) -> Result<&'a str, Response> {
+) -> Result<&'a str, super::ApiError> {
     // Gespraeche ohne Projekt haben Standard `none`, erlauben aber explizite Wahl (`read`/`write`/`exec`).
     let zugriff =
         formular
@@ -2968,10 +2857,7 @@ fn folge_zugriff_pruefen<'a>(
             "unknown access level for backend",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: access",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: access").into());
     }
     if let Some(timeout_s) = formular.timeout_s
         && !(1..=86_400).contains(&timeout_s)
@@ -2982,38 +2868,30 @@ fn folge_zugriff_pruefen<'a>(
             "timeout_s outside 1..86400",
             pfad,
         );
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: timeout_s",
-        ));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: timeout_s").into());
     }
     Ok(zugriff)
 }
 
-#[allow(clippy::result_large_err)]
 fn folge_ziel_backend_aufloesen(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
     formular: &FolgeFormular,
     pfad: &str,
-) -> Result<Backend, Response> {
+) -> Result<Backend, super::ApiError> {
     match formular.backend.as_deref() {
         Some("") => {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "backend leer", pfad);
-            Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: backend",
-            ))
+            Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend").into())
         }
         Some(wert) => Backend::parsen(Some(wert)).map_err(|_| {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "unknown backend", pfad);
-            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend")
+            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: backend").into()
         }),
         None => Ok(vorgabe.backend),
     }
 }
 
-#[allow(clippy::result_large_err)]
 pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
     zustand: &AppState,
     vorgabe: &FolgeVorgabe,
@@ -3022,7 +2900,7 @@ pub(super) async fn folge_plan_aus_vorgabe_mit_modus(
     pfad: &str,
     fallback_bruecke: bool,
     modus: FolgeModus,
-) -> Result<(StartPlan, FolgeVorgabe), Response> {
+) -> Result<(StartPlan, FolgeVorgabe), super::ApiError> {
     let ziel_backend = folge_ziel_backend_aufloesen(zustand, vorgabe, formular, pfad)?;
     let backend_wechsel = ziel_backend != vorgabe.backend;
     let gespraech_local_only =

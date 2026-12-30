@@ -34,7 +34,7 @@ use kalnor_workcopy::workcopy_id_neu;
 use crate::backend::Backend;
 use crate::befehle::Daten;
 use crate::fehler::Fehler;
-use crate::kette::dateien::{Owner, ketten_verzeichnis, zufall_hex};
+use crate::kette::dateien::{Owner, ketten_verzeichnis};
 use crate::kette::diffblock;
 use crate::kette::pfadregel::plan_pfad_pruefen;
 use crate::kette::pruefung::Pruefdefinition;
@@ -651,7 +651,7 @@ pub(crate) fn ausfuehren(
         abbruch.clone(),
         waechter_stop.clone(),
     );
-    let marke = zufall_hex(8)?;
+    let marke = kalnor_security::crypto::random_hex(8)?;
     let mut kette = kette_erstellen(
         daten,
         run_id,

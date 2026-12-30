@@ -153,7 +153,7 @@ fn cache_lesen(daten: &Path) -> Option<Kurse> {
 fn cache_schreiben(daten: &Path, k: &Kurse) {
     if let Ok(text) = serde_json::to_vec_pretty(k) {
         let _ = std::fs::create_dir_all(daten);
-        let _ = crate::kette::dateien::atomar_schreiben(&daten.join(CACHE_DATEI), &text);
+        let _ = kalnor_security::fs_atomic::atomic_write(&daten.join(CACHE_DATEI), &text);
     }
 }
 

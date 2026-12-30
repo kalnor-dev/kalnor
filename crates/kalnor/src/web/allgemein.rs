@@ -278,7 +278,7 @@ fn feld_setzen(feld: &str, neu: serde_json::Value) -> Result<(), &'static str> {
     let mut text = serde_json::to_string_pretty(&wert).map_err(|_| "Invalid configuration")?;
     text.push('\n');
     std::fs::create_dir_all(&ordner).map_err(|_| "Configuration directory not writable")?;
-    crate::kette::dateien::atomar_schreiben(&ziel, text.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(&ziel, text.as_bytes())
         .map_err(|_| "web.v1.json could not be written")
 }
 
