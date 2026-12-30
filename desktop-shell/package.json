@@ -82,13 +82,12 @@
   "overrides": {
     "tar": "^8.2.3",
     "plist": "^5.2.2",
+    "minimatch@9": "^11.0.31",
+    "minimatch@10": "^11.0.31",
+    "minimatch@11": "^11.0.31",
+    "glob@14": "^15.0.20",
     "app-builder-lib": {
-      "minimatch": "^11.0.31",
       "semver": "^7.8.6"
-    },
-    "@electron/universal": {
-      "minimatch": "^11.0.31"
-    },
-    "glob@14": "^15.0.20"
+    }
   }
 }
