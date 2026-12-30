@@ -15830,6 +15830,21 @@ function wissenPruefenLassen(n, istWiderspruch, konfliktHinweis) {
 
 /* ----- Notizkopf: Bestätigen, Bearbeiten, Verwerfen, Mitgeben, Gehört zu ----- */
 
+function baueStaleAuswahl(id) {
+  const select = document.createElement("select");
+  select.className = "w-stale-wahl";
+  if (id) select.id = id;
+  select.ariaLabel = tr("review.stale_extend_label", "Extend review date");
+  [30, 90, 180, 365].forEach((days) => {
+    const opt = document.createElement("option");
+    opt.value = String(days);
+    opt.textContent = tr("review.stale_plus_days", "+{days} days", { days: String(days) });
+    if (days === 90) opt.selected = true;
+    select.appendChild(opt);
+  });
+  return select;
+}
+
 function wissenAktionenBauen(n) {
   const ziel = $("w-aktionen");
   leeren(ziel);
@@ -15839,11 +15854,15 @@ function wissenAktionenBauen(n) {
     return;
   }
   if (n.writable) {
-    const nochOffen = n.state === "entwurf" || n.changed_since_confirmation;
+    const nochOffen = n.state === "entwurf" || n.changed_since_confirmation || Boolean(n.outdated);
     if (n.conflict) {
       wissenKnopf(ziel, "Zum Widerspruch", "primaer", wissenZumWiderspruch);
     } else if (nochOffen) {
-      wissenKnopf(ziel, tr("app.s_2019ffd29d", "Confirm"), "primaer", () => wissenBestaetigen(n));
+      const staleSel = n.outdated ? baueStaleAuswahl("w-stale-tage") : null;
+      wissenKnopf(ziel, tr("app.s_2019ffd29d", "Confirm"), "primaer", () =>
+        wissenBestaetigen(n, null, false, staleSel ? Number(staleSel.value) : null)
+      );
+      if (staleSel) ziel.appendChild(staleSel);
     }
     wissenKnopf(ziel, tr("settings.config.mcp_edit", "Edit"), n.conflict || nochOffen ? "" : "primaer", () => wissenBearbeiten(n));
     wissenKnopf(ziel, tr("html.common.discard", "Discard"), "ghost", () => wissenVerwerfen(n));
@@ -15891,10 +15910,14 @@ function wissenZumWiderspruch() {
   }
 }
 
-async function wissenBestaetigen(n, nach, review) {
+async function wissenBestaetigen(n, nach, review, staleDays) {
   $("w-fehler").textContent = "";
   try {
-    const a = await post("/api/knowledge/confirm", { id: n.id, sha256: n.sha256, review: Boolean(review) });
+    const payload = { id: n.id, sha256: n.sha256, review: Boolean(review) };
+    if (typeof staleDays === "number" && staleDays > 0) {
+      payload.stale_days = staleDays;
+    }
+    const a = await post("/api/knowledge/confirm", payload);
     if (a.unchanged) {
       toast(tr("app.s_b7bb095f7d", "Already confirmed"));
     } else {
@@ -16719,7 +16742,12 @@ async function dsEntscheiden(art) {
   };
   try {
     if (art === "bestaetigen") {
-      const a = await post("/api/knowledge/confirm", { id: n.id, sha256: n.sha256, review: true });
+      const payload = { id: n.id, sha256: n.sha256, review: true };
+      const staleSel = $("ds-stale-tage");
+      if (staleSel && Number(staleSel.value) > 0) {
+        payload.stale_days = Number(staleSel.value);
+      }
+      const a = await post("/api/knowledge/confirm", payload);
       DS.zaehl.b += 1;
       if (a.unchanged || !a.commit) {
         toast(tr("app.s_b7bb095f7d", "Already confirmed"));
@@ -16813,6 +16841,9 @@ function dsNotizBauen(ziel) {
   if (!n.conflict) {
     const b = wissenKnopf(leiste, tr("app.s_2019ffd29d", "Confirm"), "primaer", () => dsEntscheiden("bestaetigen"));
     b.id = "ds-bestaetigen";
+    if (n.outdated) {
+      leiste.appendChild(baueStaleAuswahl("ds-stale-tage"));
+    }
   }
   wissenKnopf(leiste, tr("settings.config.mcp_edit", "Edit"), "", () => {
     wissenOeffneNotiz(n.id);

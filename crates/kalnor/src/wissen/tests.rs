@@ -56,6 +56,7 @@ fn legacy_quellen(wurzel: &Path, work_write: bool) -> Quellen {
         full_desktop: false,
         read_roots: read,
         write_roots: write,
+        private_terms: Vec::new(),
     }
 }
 
@@ -100,8 +101,23 @@ fn index_schreibt_deterministisch_und_lehnt_teil_legacy_ab() {
     assert!(
         idx.contains("- [private/projekte/alpha.md](private/projekte/alpha.md) - Projekt Alpha")
     );
+    assert!(
+        idx.contains("- [private/wissen/beta.md](private/wissen/beta.md) - [entwurf] Beta Wissen"),
+        "{idx}"
+    );
+    assert!(
+        idx.contains("- [private/inbox/neu.md](private/inbox/neu.md) - [entwurf] Inbox Eintrag"),
+        "{idx}"
+    );
     assert!(!idx.contains("2026-11-25.md"));
     assert!(!idx.contains("pflege-log.md"));
+    use std::os::unix::fs::PermissionsExt;
+    let mode = fs::metadata(wurzel.join("INDEX.md"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o644, "INDEX.md mode must be 0644, got {mode:o}");
 }
 
 #[test]
@@ -240,4 +256,184 @@ fn lauf_werkzeuge_erzwingen_vertraulichkeit_und_aktualitaet() {
     assert!(beta_text.contains("stale_after (2020-01-01)"));
     assert!(beta_text.contains("CONFLICT block"));
     assert!(beta_text.ends_with("[ENDE WISSENSNOTIZ]"));
+}
+
+#[test]
+fn index_excludes_archives_and_deprecated_and_sets_0644() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let t = tempfile::tempdir().unwrap();
+    let wurzel = t.path().join("wissen");
+    schreibe(
+        &wurzel.join("private/wissen/live.md"),
+        "---\ntitle: Live Note\ntype: wissen\nstatus: active\nverified: true\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nText.\n",
+    );
+    schreibe(
+        &wurzel.join("private/wissen/draft-note.md"),
+        "---\ntitle: Draft Note\ntype: wissen\nstatus: draft\nverified: false\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nText.\n",
+    );
+    schreibe(
+        &wurzel.join("private/archiv/old.md"),
+        "---\ntitle: Old Note\ntype: wissen\nstatus: deprecated\ncreated: 2025-01-01\nupdated: 2025-01-01\n---\nOld.\n",
+    );
+    schreibe(
+        &wurzel.join("private/legacy-archiv/old2.md"),
+        "---\ntitle: Old Legacy\ntype: wissen\nstatus: deprecated\ncreated: 2025-01-01\nupdated: 2025-01-01\n---\nOld.\n",
+    );
+    schreibe(
+        &wurzel.join("private/wissen/dep-outside.md"),
+        "---\ntitle: Deprecated Outside\ntype: wissen\nstatus: deprecated\ncreated: 2025-01-01\nupdated: 2025-01-01\n---\nOld.\n",
+    );
+
+    let q = legacy_quellen(&wurzel, true);
+    let res = schreibe_index_dateien(&q).unwrap();
+    assert_eq!(res[0].notes, 2);
+
+    let idx = fs::read_to_string(wurzel.join("INDEX.md")).unwrap();
+    assert!(idx.contains("- [private/wissen/live.md](private/wissen/live.md) - Live Note"));
+    assert!(idx.contains(
+        "- [private/wissen/draft-note.md](private/wissen/draft-note.md) - [entwurf] Draft Note"
+    ));
+    assert!(!idx.contains("private/archiv/old.md"));
+    assert!(!idx.contains("private/legacy-archiv/old2.md"));
+    assert!(!idx.contains("dep-outside.md"));
+    assert!(idx.contains("<!-- Archivierte Notizen ausgeblendet: 3 -->"));
+    let mode = fs::metadata(wurzel.join("INDEX.md"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o644);
+}
+
+#[test]
+fn check_enforces_lifecycle_drawer_allowlist_and_links() {
+    let t = tempfile::tempdir().unwrap();
+    let wurzel = t.path().join("wissen");
+    schreibe(
+        &wurzel.join("private/archiv/bad-active.md"),
+        "---\ntitle: Bad Active\ntype: wissen\nstatus: active\ncreated: 2025-01-01\nupdated: 2025-01-01\nstale_after: 2020-01-01\n---\nShould not trigger stale.\n",
+    );
+    schreibe(
+        &wurzel.join("private/wissen/bad-dep.md"),
+        "---\ntitle: Bad Dep\ntype: wissen\nstatus: deprecated\ncreated: 2025-01-01\nupdated: 2025-01-01\n---\nMoved wrongly.\n",
+    );
+    schreibe(
+        &wurzel.join("private/wissen/bad-verified.md"),
+        "---\ntitle: Bad Verified\ntype: projekt\nstatus: active\nverified: false\ncreated: 2026-12-01\nupdated: 2026-12-01\nexported_from: legacy\n---\nSee `[[ignored-inline]]` and [broken](../nowhere.md) and [[only-arch]].\n```\n[[ignored-fence]]\n[also-ignored](../nope.md)\n```\n~~~\n[[ignored-tilde]]\n~~~\n",
+    );
+    schreibe(
+        &wurzel.join("private/archiv/only-arch.md"),
+        "---\ntitle: Archived Target\ntype: wissen\nstatus: deprecated\ncreated: 2025-01-01\nupdated: 2025-01-01\n---\nHistory.\n",
+    );
+    schreibe(
+        &wurzel.join("private/archiv/dup.md"),
+        "---\ntitle: Dup 1\ntype: wissen\nstatus: deprecated\ncreated: 2025-01-01\nupdated: 2025-01-01\nexported_from: allowed-in-archive\n---\nOld.\n",
+    );
+    schreibe(
+        &wurzel.join("private/wissen/dup.md"),
+        "---\ntitle: Dup 2\ntype: wissen\nstatus: active\nverified: true\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nValid [archive link](../archiv/only-arch.md) and [[bad-verified]].\n",
+    );
+
+    let q = legacy_quellen(&wurzel, true);
+    let b = pruefe_bestand(&q, false).unwrap();
+
+    assert!(
+        b.frontmatter.iter().any(|e| e.contains("bad-active.md")
+            && e.contains("archived note must have status: deprecated"))
+    );
+    assert!(
+        b.frontmatter.iter().any(|e| e.contains("bad-dep.md")
+            && e.contains("deprecated note must be stored under archiv/"))
+    );
+    assert!(
+        b.frontmatter.iter().any(|e| e.contains("bad-verified.md")
+            && e.contains("active note cannot have verified: false"))
+    );
+    assert!(
+        b.frontmatter.iter().any(|e| e.contains("bad-verified.md")
+            && e.contains("unknown frontmatter key: exported_from"))
+    );
+    assert!(b.frontmatter.iter().any(|e| e.contains("bad-verified.md")
+        && e.contains("type 'projekt' does not match folder 'wissen/'")));
+    assert!(
+        !b.frontmatter
+            .iter()
+            .any(|e| e.contains("dup.md") && e.contains("unknown frontmatter key")),
+        "frozen archive skips allowlist"
+    );
+
+    assert!(
+        b.links
+            .iter()
+            .any(|e| e.contains("broken relative link") && e.contains("../nowhere.md"))
+    );
+    assert!(b.links.iter().any(|e| e.contains("ambiguous stem 'dup'")));
+    assert!(!b.links.iter().any(|e| e.contains("ignored-inline")));
+    assert!(!b.links.iter().any(|e| e.contains("ignored-fence")));
+    assert!(!b.links.iter().any(|e| e.contains("ignored-tilde")));
+    assert!(!b.links.iter().any(|e| e.contains("nope.md")));
+
+    assert!(
+        b.warnings
+            .iter()
+            .any(|w| w.contains("[[only-arch]] points only to archive"))
+    );
+    assert!(
+        b.warnings
+            .iter()
+            .any(|w| w.contains("[../archiv/only-arch.md] points to archive"))
+    );
+
+    assert!(
+        !b.stale.iter().any(|e| e.contains("bad-active.md")),
+        "archive skips stale_after"
+    );
+    assert!(
+        !b.orphans.iter().any(|e| e.contains("archiv/")),
+        "archive skips orphan check"
+    );
+    assert!(b.errors_total > 0);
+}
+
+#[test]
+fn check_enforces_scope_isolation_with_configurable_private_terms() {
+    let t = tempfile::tempdir().unwrap();
+    let wurzel = t.path().join("wissen");
+    schreibe(
+        &wurzel.join("private/wissen/priv.md"),
+        "---\ntitle: Private\ntype: wissen\nstatus: active\nverified: true\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nHost secret-node01 and private-lab.invalid are fine here.\n",
+    );
+    schreibe(
+        &wurzel.join("public/wissen/pub.md"),
+        "---\ntitle: Public Leak\ntype: wissen\nstatus: active\nverified: true\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nOops secret-node01 leaked.\n",
+    );
+    schreibe(
+        &wurzel.join("work/wissen/partial.md"),
+        "---\ntitle: Partial Ok\ntype: wissen\nstatus: active\nverified: true\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nIdentifier mysecret-node01x should not trigger boundary match.\n",
+    );
+    schreibe(
+        &wurzel.join(".kalnor/knowledge-check.json"),
+        r#"{"private_terms": ["private-lab.invalid"]}"#,
+    );
+    schreibe(
+        &wurzel.join("work/wissen/cfg-leak.md"),
+        "---\ntitle: Repo Config Leak\ntype: wissen\nstatus: active\nverified: true\ncreated: 2026-12-01\nupdated: 2026-12-01\n---\nMentions private-lab.invalid.\n",
+    );
+
+    let mut q = legacy_quellen(&wurzel, true);
+    q.private_terms = vec!["secret-node01".to_owned()];
+    let b = pruefe_bestand(&q, false).unwrap();
+    assert_eq!(b.scope_leaks.len(), 2, "{:?}", b.scope_leaks);
+    assert!(
+        b.scope_leaks
+            .iter()
+            .any(|e| e.contains("public/wissen/pub.md") && e.contains("secret-node01"))
+    );
+    assert!(
+        b.scope_leaks
+            .iter()
+            .any(|e| e.contains("work/wissen/cfg-leak.md") && e.contains("private-lab.invalid"))
+    );
+    assert!(b.errors_total >= 2);
 }

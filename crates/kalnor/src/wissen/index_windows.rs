@@ -10,7 +10,7 @@ use crate::env_sync::{
 };
 
 use super::{
-    IndexZiel, MAX_DATEI_BYTES, MAX_DATEIEN, MAX_SUCHE_BYTES, Quellen, SCOPES, index_titel,
+    IndexZiel, MAX_DATEI_BYTES, MAX_DATEIEN, MAX_SUCHE_BYTES, Quellen, SCOPES, index_eintrag,
     rendere_index_eintraege, sammle_notizen_windows, windows::Wurzel,
 };
 
@@ -164,8 +164,7 @@ fn rendere(
         *byte_budget = byte_budget
             .checked_sub(text.len())
             .ok_or("INDEX-Notizen ueberschreiten insgesamt 32 MiB")?;
-        let titel = index_titel(&rel, &text);
-        Ok((rel, titel))
+        Ok(index_eintrag(&rel, &text))
     }))
 }
 

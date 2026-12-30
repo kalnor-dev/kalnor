@@ -236,6 +236,7 @@ mod tests {
             full_desktop: false,
             read_roots: read,
             write_roots: BTreeMap::new(),
+            private_terms: Vec::new(),
         };
         let text = kontext_mit(&q).unwrap();
         assert!(
@@ -269,6 +270,7 @@ mod tests {
             full_desktop: false,
             read_roots: read,
             write_roots: BTreeMap::new(),
+            private_terms: Vec::new(),
         };
         let text = kontext_mit(&q).unwrap();
         assert!(text.contains("weitere kleine Gruppen:"), "{text}");

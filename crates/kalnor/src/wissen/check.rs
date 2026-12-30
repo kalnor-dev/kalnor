@@ -8,19 +8,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 #[cfg(not(windows))]
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path};
 #[cfg(not(windows))]
 use std::process::Command;
 
 use serde::Serialize;
 use time::OffsetDateTime;
 
-use super::frontmatter::iso_datum_gueltig;
+use super::frontmatter::{
+    iso_datum_gueltig, relative_markdown_links, validiere_frontmatter_erweitert,
+};
 #[cfg(windows)]
 use super::windows;
 use super::{
-    BINAER_ENDUNGEN, MAX_DATEI_BYTES, Quellen, lese_regulaer_begrenzt, offene_konflikte,
-    parse_frontmatter, sammle_aus_quellen, validiere_frontmatter, wiki_links,
+    BINAER_ENDUNGEN, MAX_DATEI_BYTES, Quellen, ist_archiv_pfad, lese_regulaer_begrenzt,
+    offene_konflikte, parse_frontmatter, parse_private_terms, sammle_aus_quellen, wiki_links,
 };
 
 fn ist_binaer_suffix(pfad: &Path) -> bool {
@@ -393,52 +395,239 @@ pub struct CheckBericht {
     pub secrets: Vec<String>,
     /// Dateien mit UTF-8-BOM.
     pub bom: Vec<String>,
+    /// Private terms found in non-archive `public/` or `work/` notes.
+    pub scope_leaks: Vec<String>,
     /// Verwaiste Notizen ohne eingehende Wiki-Links.
     pub orphans: Vec<String>,
+    /// Informational warnings (e.g. active notes referencing archive-only targets).
+    pub warnings: Vec<String>,
     /// Summe der fehlerrelevanten Befunde (inklusive Drafts nur bei `include_drafts`).
     pub errors_total: usize,
 }
 
+const MAX_CHECK_CONFIG_BYTES: u64 = 64 * 1024;
+
+/// Load optional repo-local `private_terms` from `<root>/.kalnor/knowledge-check.json`
+/// and merge them with `quellen.private_terms` (case-insensitive dedup).
+fn lade_private_terms(quellen: &Quellen) -> Vec<String> {
+    let mut terms = quellen.private_terms.clone();
+    #[cfg(not(windows))]
+    {
+        let mut roots: BTreeSet<&Path> = BTreeSet::new();
+        for root in quellen.read_roots.values() {
+            roots.insert(root.as_path());
+        }
+        for root in roots {
+            let cfg_path = root.join(".kalnor/knowledge-check.json");
+            let Ok(Some(text)) = lese_regulaer_begrenzt(&cfg_path, MAX_CHECK_CONFIG_BYTES) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) else {
+                continue;
+            };
+            for term in parse_private_terms(val.get("private_terms")) {
+                if !terms.iter().any(|t| t.eq_ignore_ascii_case(&term)) {
+                    terms.push(term);
+                }
+            }
+        }
+    }
+    terms
+}
+
+/// Normalize a relative Markdown link target against `base_dir` without leaving the repo root.
+fn normalisiere_rel_pfad(base_dir: &Path, target: &str) -> Option<String> {
+    let raw = if base_dir.as_os_str().is_empty() {
+        Path::new(target).to_path_buf()
+    } else {
+        base_dir.join(target)
+    };
+    let mut parts: Vec<String> = Vec::new();
+    for comp in raw.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::Normal(seg) => parts.push(seg.to_str()?.to_owned()),
+            Component::ParentDir => {
+                parts.pop()?;
+            }
+            Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+fn contains_term_boundary(haystack: &str, needle_lower: &str) -> bool {
+    let h = haystack.to_ascii_lowercase();
+    let hb = h.as_bytes();
+    let nb = needle_lower.as_bytes();
+    if nb.is_empty() {
+        return false;
+    }
+    let is_word = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+    let mut from = 0usize;
+    while let Some(pos) = h[from..].find(needle_lower) {
+        let idx = from + pos;
+        let end = idx + nb.len();
+        let left_ok = idx == 0 || !is_word(hb[idx - 1]);
+        let right_ok = end == hb.len() || !is_word(hb[end]);
+        if left_ok && right_ok {
+            return true;
+        }
+        from = idx + 1;
+    }
+    false
+}
+
+fn pruefe_relative_links(
+    rel: &str,
+    text: &str,
+    is_active: bool,
+    scope_root: Option<&Path>,
+    bericht: &mut CheckBericht,
+) {
+    let base_dir = Path::new(rel).parent().unwrap_or_else(|| Path::new(""));
+    for target in relative_markdown_links(text) {
+        let rel_norm = normalisiere_rel_pfad(base_dir, &target);
+        let root_norm = normalisiere_rel_pfad(Path::new(""), &target);
+        let Some(root) = scope_root else {
+            continue;
+        };
+        let found = rel_norm
+            .as_deref()
+            .filter(|p| root.join(p).exists())
+            .or_else(|| root_norm.as_deref().filter(|p| root.join(p).exists()));
+        match found {
+            None => bericht
+                .links
+                .push(format!("{rel}: [{target}] (broken relative link)")),
+            Some(resolved) if is_active && ist_archiv_pfad(resolved) => bericht
+                .warnings
+                .push(format!("{rel}: [{target}] points to archive ({resolved})")),
+            Some(_) => {}
+        }
+    }
+}
+
+fn pruefe_scope_isolation(
+    rel: &str,
+    text: &str,
+    private_terms: &[String],
+    bericht: &mut CheckBericht,
+) {
+    if private_terms.is_empty() || !(rel.starts_with("public/") || rel.starts_with("work/")) {
+        return;
+    }
+    for term in private_terms {
+        if contains_term_boundary(text, &term.to_ascii_lowercase()) {
+            bericht
+                .scope_leaks
+                .push(format!("{rel}: private term '{term}' in non-private scope"));
+        }
+    }
+}
+
+struct CheckKontext<'a> {
+    stems: &'a BTreeMap<String, BTreeSet<String>>,
+    live_stems: &'a BTreeSet<String>,
+    archive_stems: &'a BTreeSet<String>,
+    heute: &'a str,
+    private_terms: &'a [String],
+    root_for: &'a dyn Fn(&str) -> Option<&'a Path>,
+}
+
 fn pruefe_notizinhalte(
-    texte: &[(String, String)],
-    stems: &BTreeMap<String, BTreeSet<String>>,
-    heute: &str,
+    texte: &[(String, String, BTreeMap<String, String>)],
+    ctx: &CheckKontext<'_>,
     bericht: &mut CheckBericht,
 ) -> BTreeSet<String> {
     let mut verlinkt: BTreeSet<String> = BTreeSet::new();
-    for (rel, text) in texte {
-        let fm = parse_frontmatter(text);
-        for err in validiere_frontmatter(&fm) {
+    for (rel, text, fm) in texte {
+        let ist_archiv = ist_archiv_pfad(rel);
+        let status = fm.get("status").map(String::as_str).unwrap_or("");
+        let ist_inaktiv = ist_archiv || status == "deprecated";
+        let ist_aktiv = status == "active" && !ist_archiv;
+
+        for err in validiere_frontmatter_erweitert(rel, fm, ist_archiv) {
             bericht.frontmatter.push(format!("{rel}: {err}"));
         }
         for ziel in wiki_links(text) {
-            if let Some(treffer) = stems.get(&ziel) {
+            if let Some(treffer) = ctx.stems.get(&ziel) {
                 verlinkt.extend(treffer.iter().cloned());
-                if treffer.len() > 1 {
-                    bericht.links.push(format!(
-                        "{rel}: [[{ziel}]] mehrdeutig ({} Ziele)",
-                        treffer.len()
-                    ));
+                if ist_aktiv && !ctx.live_stems.contains(&ziel) && ctx.archive_stems.contains(&ziel)
+                {
+                    bericht
+                        .warnings
+                        .push(format!("{rel}: [[{ziel}]] points only to archive"));
                 }
             } else {
                 bericht.links.push(format!("{rel}: [[{ziel}]]"));
             }
         }
-        if let Some(sa) = fm.get("stale_after").filter(|s| !s.is_empty())
+        if !ist_archiv {
+            pruefe_relative_links(rel, text, ist_aktiv, (ctx.root_for)(rel), bericht);
+            pruefe_scope_isolation(rel, text, ctx.private_terms, bericht);
+        }
+        if !ist_inaktiv
+            && let Some(sa) = fm.get("stale_after").filter(|s| !s.is_empty())
             && iso_datum_gueltig(sa)
-            && sa.as_str() < heute
+            && sa.as_str() < ctx.heute
         {
             bericht.stale.push(format!("{rel} (seit {sa})"));
         }
-        if fm.get("status").map(String::as_str) == Some("draft") {
+        if status == "draft" && !ist_archiv {
             bericht.drafts.push(rel.clone());
         }
         let k = offene_konflikte(text);
-        if k > 0 {
+        if k > 0 && !ist_inaktiv {
             bericht.conflicts.push(format!("{rel} ({k})"));
         }
     }
     verlinkt
+}
+
+fn melde_mehrdeutige_stems(stems: &BTreeMap<String, BTreeSet<String>>, bericht: &mut CheckBericht) {
+    for (stem, pfade) in stems {
+        if pfade.len() > 1 {
+            let liste: Vec<&str> = pfade.iter().map(String::as_str).collect();
+            bericht
+                .links
+                .push(format!("ambiguous stem '{stem}': {}", liste.join(", ")));
+        }
+    }
+}
+
+fn melde_waisen(
+    texte: &[(String, String, BTreeMap<String, String>)],
+    verlinkt: &BTreeSet<String>,
+    bericht: &mut CheckBericht,
+) {
+    for (rel, _, fm) in texte {
+        let teile: Vec<&str> = rel.split('/').collect();
+        let inaktiv =
+            ist_archiv_pfad(rel) || fm.get("status").map(String::as_str) == Some("deprecated");
+        if !inaktiv
+            && !verlinkt.contains(rel)
+            && !rel.ends_with("profil.md")
+            && !teile.contains(&"inbox")
+        {
+            bericht.orphans.push(rel.clone());
+        }
+    }
+}
+
+fn berechne_fehler_summe(bericht: &CheckBericht, include_drafts: bool) -> usize {
+    bericht.frontmatter.len()
+        + bericht.links.len()
+        + bericht.stale.len()
+        + bericht.conflicts.len()
+        + bericht.secrets.len()
+        + bericht.bom.len()
+        + bericht.scope_leaks.len()
+        + if include_drafts {
+            bericht.drafts.len()
+        } else {
+            0
+        }
 }
 
 /// Prueft den Wissensbestand gegen Schema, Wiki-Links, Fristen, Konflikte, Secrets und BOM.
@@ -460,8 +649,11 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
         heute_date.day()
     );
 
-    let mut texte: Vec<(String, String)> = Vec::with_capacity(notizen.len());
+    let mut texte: Vec<(String, String, BTreeMap<String, String>)> =
+        Vec::with_capacity(notizen.len());
     let mut stems: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut live_stems: BTreeSet<String> = BTreeSet::new();
+    let mut archive_stems: BTreeSet<String> = BTreeSet::new();
     let mut bericht = CheckBericht {
         notes_total: notizen.len(),
         ..Default::default()
@@ -470,7 +662,8 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
     #[cfg(windows)]
     let mut gelesen = 0usize;
     for (rel, quelle) in &notizen {
-        if let Some(stem) = Path::new(rel).file_stem().and_then(|s| s.to_str()) {
+        let stem_opt = Path::new(rel).file_stem().and_then(|s| s.to_str());
+        if let Some(stem) = stem_opt {
             stems
                 .entry(stem.to_owned())
                 .or_default()
@@ -484,7 +677,19 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
             .map(|bytes| bytes.map(|b| String::from_utf8_lossy(&b).into_owned()))
             .map_err(|e| e.to_string());
         match text {
-            Ok(Some(t)) => texte.push((rel.clone(), t)),
+            Ok(Some(t)) => {
+                let fm = parse_frontmatter(&t);
+                let inaktiv = ist_archiv_pfad(rel)
+                    || fm.get("status").map(String::as_str) == Some("deprecated");
+                if let Some(stem) = stem_opt {
+                    if inaktiv {
+                        archive_stems.insert(stem.to_owned());
+                    } else {
+                        live_stems.insert(stem.to_owned());
+                    }
+                }
+                texte.push((rel.clone(), t, fm));
+            }
             Ok(None) => bericht
                 .frontmatter
                 .push(format!("{rel}: file larger than 1 MiB")),
@@ -492,14 +697,25 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
         }
     }
 
-    let verlinkt = pruefe_notizinhalte(&texte, &stems, &heute, &mut bericht);
-
-    for (rel, _) in &notizen {
-        let teile: Vec<&str> = rel.split('/').collect();
-        if !verlinkt.contains(rel) && !rel.ends_with("profil.md") && !teile.contains(&"inbox") {
-            bericht.orphans.push(rel.clone());
-        }
-    }
+    melde_mehrdeutige_stems(&stems, &mut bericht);
+    let private_terms = lade_private_terms(quellen);
+    let root_for = |rel: &str| -> Option<&Path> {
+        let scope = rel.split('/').next()?;
+        quellen
+            .read_roots
+            .get(scope)
+            .map(std::path::PathBuf::as_path)
+    };
+    let ctx = CheckKontext {
+        stems: &stems,
+        live_stems: &live_stems,
+        archive_stems: &archive_stems,
+        heute: &heute,
+        private_terms: &private_terms,
+        root_for: &root_for,
+    };
+    let verlinkt = pruefe_notizinhalte(&texte, &ctx, &mut bericht);
+    melde_waisen(&texte, &verlinkt, &mut bericht);
 
     #[cfg(not(windows))]
     if quellen.full_desktop
@@ -524,17 +740,7 @@ pub fn pruefe_bestand(quellen: &Quellen, include_drafts: bool) -> Result<CheckBe
         }
     }
 
-    bericht.errors_total = bericht.frontmatter.len()
-        + bericht.links.len()
-        + bericht.stale.len()
-        + bericht.conflicts.len()
-        + bericht.secrets.len()
-        + bericht.bom.len()
-        + if include_drafts {
-            bericht.drafts.len()
-        } else {
-            0
-        };
+    bericht.errors_total = berechne_fehler_summe(&bericht, include_drafts);
     Ok(bericht)
 }
 

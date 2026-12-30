@@ -939,6 +939,7 @@ mod tests {
             full_desktop: true,
             read_roots: write.clone(),
             write_roots: write,
+            private_terms: Vec::new(),
         };
         assert!(
             pruefe_flush_ziel(&root.join("private/daily/2026-11-25.md"), &q, "desktop").is_ok()
