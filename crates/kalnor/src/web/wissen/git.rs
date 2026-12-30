@@ -146,7 +146,7 @@ impl Git {
         args.extend(pfade.iter().map(String::as_str));
         let e = self.lauf(&args)?;
         if !e.ok {
-            return Err(std::io::Error::other("git status fehlgeschlagen"));
+            return Err(std::io::Error::other("git status failed"));
         }
         let mut aus = Vec::new();
         let mut teile = e.aus.split(|b| *b == 0).filter(|t| !t.is_empty());

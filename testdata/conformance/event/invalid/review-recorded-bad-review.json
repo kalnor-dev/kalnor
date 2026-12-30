@@ -1,6 +1,6 @@
 {
   "reason": "embedded review must satisfy chain_review",
-  "expect_error": "Runde 1",
+  "expect_error": "round 1",
   "document": {
     "schema_version": 0,
     "run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
