@@ -252,14 +252,9 @@ pub fn lese_notiz(quellen: &Quellen, id: &str) -> Result<GeleseneNotiz, String> 
 
 const MAX_LAUF_NOTIZ_BYTES: usize = 32 * 1024;
 
-/// Prueft, ob eine Notiz-ID (`<scope>/.../<datei>.md`) in einem Archivordner liegt
-/// (`archiv/` oder `archive/`, Aktualitaetsrangfolge Stufe 5).
+/// Check whether a note identifier points into an archive directory (`archiv/`, `archive/`, `*-archiv/`, `*-archive/`).
 fn ist_archiv_notiz_id(id: &str) -> bool {
-    let teile: Vec<&str> = id.split('/').collect();
-    teile.len() >= 3
-        && teile[1..teile.len() - 1]
-            .iter()
-            .any(|t| t.eq_ignore_ascii_case("archiv") || t.eq_ignore_ascii_case("archive"))
+    super::ist_archiv_pfad(id)
 }
 
 fn heute_iso_utc() -> String {

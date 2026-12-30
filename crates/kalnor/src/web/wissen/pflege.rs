@@ -954,6 +954,65 @@ pub(in crate::web) struct EntscheidungAnfrage {
     sha256: String,
     #[serde(default)]
     review: bool,
+    #[serde(default)]
+    stale_days: Option<u16>,
+    #[serde(default)]
+    stale_after: Option<String>,
+}
+
+const STANDARD_STALE_TAGE: i64 = 90;
+const MAX_STALE_TAGE: u16 = 3650;
+
+/// Compute an ISO date (`YYYY-MM-DD`) offset by `days` from `iso`.
+fn datum_plus_tage(iso: &str, days: i64) -> Option<String> {
+    let mut parts = iso.split('-');
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: u8 = parts.next()?.parse().ok()?;
+    let day: u8 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let date =
+        time::Date::from_calendar_date(year, time::Month::try_from(month).ok()?, day).ok()?;
+    let next = date.checked_add(time::Duration::days(days))?;
+    Some(format!(
+        "{:04}-{:02}-{:02}",
+        next.year(),
+        next.month() as u8,
+        next.day()
+    ))
+}
+
+fn berechne_neues_stale_after(
+    kopf: &[String],
+    heute_tag: &str,
+    stale_days: Option<u16>,
+    stale_after: Option<&str>,
+) -> Result<Option<String>, Fehler> {
+    if let Some(date) = stale_after {
+        if !kopf::iso_datum_gueltig(date) || date <= heute_tag {
+            return Err(Fehler::Ungueltig(
+                "stale_after must be a future ISO date (YYYY-MM-DD).".into(),
+            ));
+        }
+        return Ok(Some(date.to_owned()));
+    }
+    if let Some(days) = stale_days {
+        if !(1..=MAX_STALE_TAGE).contains(&days) {
+            return Err(Fehler::Ungueltig(
+                "stale_days must be between 1 and 3650.".into(),
+            ));
+        }
+        return datum_plus_tage(heute_tag, i64::from(days))
+            .map(Some)
+            .ok_or_else(|| Fehler::Ungueltig("Could not compute stale_after date.".into()));
+    }
+    let ist_abgelaufen = kopf::wert(kopf, "stale_after")
+        .is_some_and(|d| kopf::iso_datum_gueltig(&d) && d.as_str() <= heute_tag);
+    if ist_abgelaufen {
+        return Ok(datum_plus_tage(heute_tag, STANDARD_STALE_TAGE));
+    }
+    Ok(None)
 }
 
 fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
@@ -967,8 +1026,17 @@ fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
             "Confirmation is only possible after the conflict is resolved.".into(),
         ));
     }
+    let heute_tag = heute();
+    let neues_stale_after = match g.z.kopf.as_deref() {
+        Some(k) => {
+            berechne_neues_stale_after(k, &heute_tag, a.stale_days, a.stale_after.as_deref())?
+        }
+        None => None,
+    };
     let store = bestaetigungen_laden();
-    let schon = !g.n.entwurf && store.get(&g.id).is_some_and(|e| e.sha256 == g.sha);
+    let schon = neues_stale_after.is_none()
+        && !g.n.entwurf
+        && store.get(&g.id).is_some_and(|e| e.sha256 == g.sha);
     if schon || g.z.kopf.is_none() {
         return Ok(json!({"ok": true, "unchanged": true, "id": a.id, "sha256": g.sha}));
     }
@@ -978,7 +1046,10 @@ fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
         if kopf::wert(k, "status").as_deref() == Some("draft") {
             kopf::setze(k, "status", "active");
         }
-        kopf::setze(k, "updated", &heute());
+        kopf::setze(k, "updated", &heute_tag);
+        if let Some(ref sa) = neues_stale_after {
+            kopf::setze(k, "stale_after", sa);
+        }
     }
     let bytes = kopf::zusammen(&z).into_bytes();
     let h = Handlung {
@@ -999,7 +1070,7 @@ fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
             a.id.clone(),
             Some(Bestaetigung {
                 sha256: sha(&bytes),
-                datum: Some(heute()),
+                datum: Some(heute_tag),
             }),
         )],
     };
@@ -1007,7 +1078,12 @@ fn op_bestaetigen(a: EntscheidungAnfrage) -> Result<Value, Fehler> {
     if a.review {
         durchsicht::entscheidung_zaehlen();
     }
-    Ok(antwort_ok(&a.id, &bytes, &aus, json!({})))
+    Ok(antwort_ok(
+        &a.id,
+        &bytes,
+        &aus,
+        json!({"stale_after": neues_stale_after}),
+    ))
 }
 
 pub(in crate::web) async fn bestaetigen(

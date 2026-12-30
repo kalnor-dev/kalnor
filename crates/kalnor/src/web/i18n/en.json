@@ -2210,6 +2210,8 @@
   "review.all_projects_dative": "all projects",
   "review.reviewed_summary": " reviewed: ",
   "review.more_prefix": "Next ",
+  "review.stale_extend_label": "Extend review date",
+  "review.stale_plus_days": "+{days} days",
   "sidebar.filter_menu_title": "Group, sort & filter conversations",
   "sidebar.group_by": "Group by",
   "sidebar.group_status": "Status",

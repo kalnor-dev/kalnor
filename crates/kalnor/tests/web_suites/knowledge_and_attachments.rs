@@ -2062,6 +2062,89 @@ fn wissen_festhalten_mit_beiden_knoepfen_und_sichtbarkeit() {
 }
 
 #[test]
+fn wissen_bestaetigen_setzt_updated_und_verlaengert_abgelaufenes_stale_after() {
+    let (_verz, _daten, _home, wurzel, mut server, cookie) = schreib_umfeld();
+    let id = "private/wissen/ueberfaellig.md";
+    let pfad = wurzel.join(id);
+    fs::create_dir_all(pfad.parent().unwrap()).unwrap();
+    fs::write(
+        &pfad,
+        "---\ntitle: Ueberfaellig\ntype: wissen\nstatus: active\nverified: true\ncreated: 2025-01-01\nupdated: 2025-01-01\nstale_after: 2025-06-01\n---\nText.\n",
+    )
+    .unwrap();
+    git_ok(&wurzel, &["add", id]);
+    git_ok(&wurzel, &["commit", "-m", "chore: overdue fixture"]);
+
+    let n = notiz_lesen(&server, &cookie, id);
+    assert_eq!(n["outdated"], true);
+
+    // Invalid stale_days / past stale_after are rejected with 400.
+    let (status, _) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/confirm",
+        serde_json::json!({"id": id, "sha256": n["sha256"], "stale_days": 0}),
+    );
+    assert_eq!(status, 400);
+    let (status, _) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/confirm",
+        serde_json::json!({"id": id, "sha256": n["sha256"], "stale_after": "2020-01-01"}),
+    );
+    assert_eq!(status, 400);
+
+    // Confirming an overdue note updates `updated` to today and rolls `stale_after` forward +90 days.
+    let (status, a) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/confirm",
+        serde_json::json!({"id": id, "sha256": n["sha256"]}),
+    );
+    assert_eq!(status, 200, "{a}");
+    let rolled = a["stale_after"].as_str().expect("stale_after rolled");
+    assert!(rolled > heute_iso().as_str(), "rolled={rolled}");
+    let content = fs::read_to_string(&pfad).unwrap();
+    assert!(
+        content.contains(&format!("updated: {}", heute_iso())),
+        "{content}"
+    );
+    assert!(
+        content.contains(&format!("stale_after: {rolled}")),
+        "{content}"
+    );
+    let n2 = notiz_lesen(&server, &cookie, id);
+    assert_eq!(n2["outdated"], false);
+
+    // Explicit stale_days override works even after confirmation.
+    let (status, a2) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/confirm",
+        serde_json::json!({"id": id, "sha256": n2["sha256"], "stale_days": 180}),
+    );
+    assert_eq!(status, 200, "{a2}");
+    let rolled2 = a2["stale_after"].as_str().expect("stale_after 180");
+    assert!(
+        rolled2 > rolled,
+        "rolled2={rolled2} should exceed rolled={rolled}"
+    );
+
+    // INDEX.md written by knowledge/create has mode 0644.
+    let (status, _) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/create",
+        serde_json::json!({"title": "Mode Check", "text": "Body.", "visibility": "privat"}),
+    );
+    assert_eq!(status, 200);
+    if wurzel.join("INDEX.md").exists() {
+        assert_eq!(modus(&wurzel.join("INDEX.md")) & 0o777, 0o644);
+    }
+    server.stoppen();
+}
+
+#[test]
 fn wissen_widerspruch_klaeren_und_zuordnung_setzen() {
     let (_verz, _daten, _home, wurzel, mut server, cookie) = schreib_umfeld();
     let n = notiz_lesen(&server, &cookie, LOGS);

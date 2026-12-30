@@ -81,6 +81,8 @@ pub struct Quellen {
     pub read_roots: BTreeMap<String, PathBuf>,
     /// Schreib-Wurzelverzeichnisse je Scope-Name.
     pub write_roots: BTreeMap<String, PathBuf>,
+    /// Optional private host/project terms forbidden in `public/` and `work/` notes.
+    pub private_terms: Vec<String>,
 }
 
 /// Liest `sources.json` ausschliesslich aus `KALNOR_CONFIG` (bzw. `$XDG_CONFIG_HOME/kalnor`
@@ -201,11 +203,51 @@ pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
             write_roots.insert(scope.clone(), root);
         }
     }
+    let private_terms = parse_private_terms(obj.get("private_terms"));
     Ok(Quellen {
         legacy,
         full_desktop,
         read_roots,
         write_roots,
+        private_terms,
+    })
+}
+
+/// Extract trimmed, non-empty, deduplicated strings from an optional JSON array.
+fn parse_private_terms(value: Option<&Value>) -> Vec<String> {
+    let Some(arr) = value.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out: Vec<String> = Vec::new();
+    for item in arr {
+        let Some(raw) = item.as_str() else {
+            continue;
+        };
+        let term = raw.trim();
+        if !term.is_empty()
+            && !out
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(term))
+        {
+            out.push(term.to_owned());
+        }
+    }
+    out
+}
+
+/// Check whether a relative note path sits inside an archive directory
+/// (`archiv/`, `archive/`, `*-archiv/`, or `*-archive/`, case-insensitive).
+pub(super) fn ist_archiv_pfad(rel: &str) -> bool {
+    let teile: Vec<&str> = rel.split('/').collect();
+    if teile.len() < 3 {
+        return false;
+    }
+    teile[1..teile.len() - 1].iter().any(|t| {
+        let lower = t.to_ascii_lowercase();
+        lower == "archiv"
+            || lower == "archive"
+            || lower.ends_with("-archiv")
+            || lower.ends_with("-archive")
     })
 }
 
@@ -435,7 +477,20 @@ fn sammle_aus_quellen(
     Ok(gesamt)
 }
 
+/// Parsed metadata for a single `INDEX.md` entry.
+pub(super) struct IndexEintrag {
+    pub rel: String,
+    pub titel: String,
+    pub is_draft: bool,
+    pub is_archived: bool,
+}
+
 /// Rendert `INDEX.md` deterministisch aus den gesammelten Notizen.
+///
+/// Archive directories (`*/archiv/**`, `*-archiv/**`) and notes with
+/// `status: deprecated` are excluded from the generated listing and counted in
+/// a trailing HTML comment. Draft notes (`status: draft`) are prefixed with
+/// `[entwurf]`.
 ///
 /// # Errors
 ///
@@ -445,12 +500,25 @@ fn sammle_aus_quellen(
 pub fn rendere_index(notizen: &[(String, PathBuf)]) -> Result<(String, usize), String> {
     rendere_index_eintraege(notizen.iter().map(|(rel, pfad)| {
         let text = lese_regulaer_begrenzt(pfad, MAX_DATEI_BYTES)?.unwrap_or_default();
-        Ok((rel.clone(), index_titel(rel, &text)))
+        Ok(index_eintrag(rel, &text))
     }))
 }
 
-fn index_titel(rel: &str, text: &str) -> String {
+pub(super) fn index_eintrag(rel: &str, text: &str) -> IndexEintrag {
     let fm = parse_frontmatter(text);
+    let status = fm.get("status").map(String::as_str).unwrap_or("");
+    let is_archived = ist_archiv_pfad(rel) || status == "deprecated";
+    let is_draft = status == "draft";
+    let titel = index_titel_aus_fm(rel, &fm);
+    IndexEintrag {
+        rel: rel.to_owned(),
+        titel,
+        is_draft,
+        is_archived,
+    }
+}
+
+fn index_titel_aus_fm(rel: &str, fm: &BTreeMap<String, String>) -> String {
     let stem = Path::new(rel)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -462,19 +530,27 @@ fn index_titel(rel: &str, text: &str) -> String {
 }
 
 fn rendere_index_eintraege(
-    eintraege: impl Iterator<Item = Result<(String, String), String>>,
+    eintraege: impl Iterator<Item = Result<IndexEintrag, String>>,
 ) -> Result<(String, usize), String> {
-    let mut gruppen: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let mut gruppen: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
     let mut anzahl = 0usize;
+    let mut ausgeblendet = 0usize;
     for eintrag in eintraege {
-        let (rel, titel) = eintrag?;
-        let gruppe = Path::new(&rel)
+        let e = eintrag?;
+        if e.is_archived {
+            ausgeblendet += 1;
+            continue;
+        }
+        let gruppe = Path::new(&e.rel)
             .parent()
             .and_then(|p| p.to_str())
             .filter(|p| !p.is_empty())
             .unwrap_or(".")
             .to_owned();
-        gruppen.entry(gruppe).or_default().push((rel, titel));
+        gruppen
+            .entry(gruppe)
+            .or_default()
+            .push((e.rel, e.titel, e.is_draft));
         anzahl += 1;
     }
 
@@ -484,10 +560,19 @@ fn rendere_index_eintraege(
     for (gruppe, mut eintraege) in gruppen {
         out.push_str(&format!("## {gruppe}\n\n"));
         eintraege.sort_by(|a, b| a.0.cmp(&b.0));
-        for (rel, titel) in eintraege {
-            out.push_str(&format!("- [{rel}]({rel}) - {titel}\n"));
+        for (rel, titel, is_draft) in eintraege {
+            if is_draft {
+                out.push_str(&format!("- [{rel}]({rel}) - [entwurf] {titel}\n"));
+            } else {
+                out.push_str(&format!("- [{rel}]({rel}) - {titel}\n"));
+            }
         }
         out.push('\n');
+    }
+    if ausgeblendet > 0 {
+        out.push_str(&format!(
+            "<!-- Archivierte Notizen ausgeblendet: {ausgeblendet} -->\n"
+        ));
     }
     Ok((out, anzahl))
 }
@@ -552,7 +637,7 @@ fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
             return Err(format!("INDEX target {} is a symlink", ziel.display()));
         }
         let (inhalt, count) = rendere_index(&g.notizen)?;
-        kalnor_security::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
+        kalnor_security::fs_atomic::atomic_write_mode(&ziel, inhalt.as_bytes(), 0o644)
             .map_err(|e| format!("INDEX {} schreiben: {e}", ziel.display()))?;
         geschrieben.push(IndexZiel {
             path: ziel,
@@ -592,17 +677,22 @@ pub fn index_erzeugen_fuer_pflege(wurzel: &Path) -> Result<(), String> {
             };
             let notizen = sammle_notizen(wurzel, scopes)?;
             let (inhalt, _) = rendere_index(&notizen)?;
-            return kalnor_security::fs_atomic::atomic_write(
+            return kalnor_security::fs_atomic::atomic_write_mode(
                 &wurzel.join("INDEX.md"),
                 inhalt.as_bytes(),
+                0o644,
             )
             .map_err(|e| format!("INDEX schreiben: {e}"));
         }
     }
     let notizen = sammle_notizen(wurzel, &SCOPES)?;
     let (inhalt, _) = rendere_index(&notizen)?;
-    kalnor_security::fs_atomic::atomic_write(&wurzel.join("INDEX.md"), inhalt.as_bytes())
-        .map_err(|e| format!("INDEX schreiben: {e}"))
+    kalnor_security::fs_atomic::atomic_write_mode(
+        &wurzel.join("INDEX.md"),
+        inhalt.as_bytes(),
+        0o644,
+    )
+    .map_err(|e| format!("INDEX schreiben: {e}"))
 }
 
 // ---------- Wartungspruefungen (`kalnor wissen check`) ----------
@@ -621,7 +711,12 @@ fn drucke_check_bericht(b: &CheckBericht, als_json: bool) -> Result<i32, Fehler>
             ("Offene KONFLIKT-Bloecke", &b.conflicts),
             ("Klartext-Geheimnisse (versioniert)", &b.secrets),
             ("UTF-8-BOM in Textdateien", &b.bom),
+            (
+                "Scope-Isolation (private Begriffe in public/work)",
+                &b.scope_leaks,
+            ),
             ("Verwaiste Notizen (unverlinkt)", &b.orphans),
+            ("Hinweise / Warnungen (informational)", &b.warnings),
         ] {
             aus.push_str(&format!("## {titel}: {}\n", liste.len()));
             for e in liste {

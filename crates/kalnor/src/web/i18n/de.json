@@ -2210,6 +2210,8 @@
   "review.all_projects_dative": "allen Projekten",
   "review.reviewed_summary": " durchgesehen: ",
   "review.more_prefix": "Weitere ",
+  "review.stale_extend_label": "Prüfdatum verlängern",
+  "review.stale_plus_days": "+{days} Tage",
   "sidebar.filter_menu_title": "Gespräche gruppieren, sortieren & filtern",
   "sidebar.group_by": "Gruppieren nach",
   "sidebar.group_status": "Status",
