@@ -41,7 +41,6 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::dateien::{atomar_schreiben, zufall_hex};
 use crate::codex::{huelle_quellen_pruefen, verbotene_pfade};
 use crate::konfig;
 
@@ -708,7 +707,8 @@ fn build_anlegen(
             wurzel.display()
         )));
     }
-    let zufall = zufall_hex(16).map_err(|f| infra(format!("Zufall: {f}")))?;
+    let zufall =
+        kalnor_security::crypto::random_hex(16).map_err(|f| infra(format!("Zufall: {f}")))?;
     let eltern = wurzel.join(kette_id);
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -1114,7 +1114,8 @@ exec "$@""#;
             Ok(text) => kalnor_security::filtern(text).into_bytes(),
             Err(_) => ausschnitt.clone(),
         };
-        atomar_schreiben(datei, &zu_schreiben).map_err(|f| infra(format!("Ergebnisdatei: {f}")))?;
+        kalnor_security::fs_atomic::atomic_write(datei, &zu_schreiben)
+            .map_err(|f| infra(format!("Ergebnisdatei: {f}")))?;
     }
     Ok(PruefErgebnis {
         exit_code,

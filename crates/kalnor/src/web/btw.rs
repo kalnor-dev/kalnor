@@ -597,7 +597,7 @@ pub(super) async fn btw_fragen(
     let plan = side_chat_plan(backend, cwd, model.clone(), prompt, 120, local_only);
     let spawned_id = match starte_lauf_kind_intern(&zustand, plan, &pfad).await {
         Ok(rid) => rid,
-        Err(resp) => return resp,
+        Err(resp) => return resp.into_response(),
     };
     let entry_id = format!("btw_{spawned_id}");
     let created_at = crate::konfig::jetzt_ts();
@@ -812,7 +812,7 @@ pub(super) async fn rubber_duck_starten(
     let plan = side_chat_plan(backend, cwd, model.clone(), prompt, 180, local_only);
     let spawned_id = match starte_lauf_kind_intern(&zustand, plan, &pfad).await {
         Ok(rid) => rid,
-        Err(resp) => return resp,
+        Err(resp) => return resp.into_response(),
     };
     let review_id = format!("rd_{spawned_id}");
     let created_at = crate::konfig::jetzt_ts();

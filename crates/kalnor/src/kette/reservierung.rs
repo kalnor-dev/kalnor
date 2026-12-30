@@ -21,7 +21,7 @@ use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
-use super::dateien::{KETTEN_ORDNER, Owner, OwnerLeben, atomar_schreiben, ordner_anlegen};
+use super::dateien::{KETTEN_ORDNER, Owner, OwnerLeben, ordner_anlegen};
 
 /// So lange wartet ein Einstieg auf die kurze flock-Sperre.
 const SPERR_FRIST: Duration = Duration::from_secs(5);
@@ -314,7 +314,7 @@ pub fn reservieren(
     }
     let text = serde_json::to_vec(reservierung)
         .map_err(|fehler| ReservierungFehler::Io(fehler.to_string()))?;
-    atomar_schreiben(&datei, &text)?;
+    kalnor_security::fs_atomic::atomic_write(&datei, &text)?;
     Ok(())
 }
 

@@ -354,7 +354,7 @@ fn bestaetigungen_speichern(m: &BTreeMap<String, Bestaetigung>) -> Result<(), St
         .collect();
     let text = serde_json::to_string_pretty(&json!({"version": 1, "eintraege": eintraege}))
         .map_err(|e| e.to_string())?;
-    crate::kette::dateien::atomar_schreiben(&ordner.join(BESTAETIGT_DATEI), text.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(&ordner.join(BESTAETIGT_DATEI), text.as_bytes())
         .map_err(|e| e.to_string())
 }
 

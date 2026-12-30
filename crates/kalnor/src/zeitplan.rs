@@ -37,7 +37,7 @@ use crate::cli::{
     ScheduleRunDueArgs, ScheduleSystemdUnitArgs,
 };
 use crate::fehler::Fehler;
-use crate::kette::dateien::{atomar_schreiben, ordner_anlegen};
+use crate::kette::dateien::ordner_anlegen;
 use crate::kette::supervisor::budget_equiv_parsen;
 use crate::konfig;
 use crate::zugriff::Stufe;
@@ -956,7 +956,7 @@ fn speichern_gesperrt(
     }
     let mut text = serde_json::to_string_pretty(daten)?;
     text.push('\n');
-    atomar_schreiben(&pfad, text.as_bytes())?;
+    kalnor_security::fs_atomic::atomic_write(&pfad, text.as_bytes())?;
     Ok(())
 }
 
@@ -1482,8 +1482,8 @@ pub fn systemd_units_installieren(
             )));
         }
     }
-    atomar_schreiben(&service_pfad, units.service.as_bytes())?;
-    atomar_schreiben(&timer_pfad, units.timer.as_bytes())?;
+    kalnor_security::fs_atomic::atomic_write(&service_pfad, units.service.as_bytes())?;
+    kalnor_security::fs_atomic::atomic_write(&timer_pfad, units.timer.as_bytes())?;
     Ok((service_pfad, timer_pfad))
 }
 

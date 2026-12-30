@@ -14,7 +14,6 @@ use time::OffsetDateTime;
 
 use super::{hooks_state_dir, profil_lesen};
 use crate::cli::HookFlushArgs;
-use crate::kette::dateien::{atomar_schreiben, zufall_hex};
 use crate::konfig::konfig_verzeichnis;
 use crate::wissen::{Quellen, quellen_laden};
 
@@ -232,7 +231,8 @@ fn write_offset(statefile: &Path, offset: u64, token: Option<&str>) -> Result<()
         Some(t) => json!({"offset": offset, "token": t}).to_string(),
         None => offset.to_string(),
     };
-    atomar_schreiben(statefile, content.as_bytes()).map_err(|e| format!("Offset schreiben: {e}"))
+    kalnor_security::fs_atomic::atomic_write(statefile, content.as_bytes())
+        .map_err(|e| format!("Offset schreiben: {e}"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,7 +265,7 @@ fn reserve_offset_locked(
         return Ok(None);
     };
     let reserved = offset + u64::try_from(nl).unwrap_or(0) + 1;
-    let token = zufall_hex(16).map_err(|e| format!("Token: {e}"))?;
+    let token = kalnor_security::crypto::random_hex(16).map_err(|e| format!("Token: {e}"))?;
     write_offset(statefile, reserved, Some(&token))?;
     Ok(Some(Reservierung {
         offset,
@@ -503,7 +503,7 @@ fn run_with_timeout(
 fn run_codex(prompt: &str, model: &str) -> Result<String, String> {
     let state = hooks_state_dir();
     fs::create_dir_all(&state).map_err(|e| format!("State directory: {e}"))?;
-    let zufall = zufall_hex(6).map_err(|e| e.to_string())?;
+    let zufall = kalnor_security::crypto::random_hex(6).map_err(|e| e.to_string())?;
     let out_file =
         std::env::temp_dir().join(format!("kalnor-flush-{}-{zufall}.txt", std::process::id()));
 

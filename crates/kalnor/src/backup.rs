@@ -16,7 +16,7 @@ use time::format_description::well_known::Rfc3339;
 
 use crate::cli::BackupArgs;
 use crate::fehler::Fehler;
-use crate::kette::dateien::{atomar_schreiben, ordner_anlegen, zufall_hex};
+use crate::kette::dateien::ordner_anlegen;
 use crate::konfig::daten_verzeichnis_lesend;
 
 const DB_NAMEN: [&str; 2] = ["ledger.sqlite", "extern-usage.sqlite"];
@@ -199,7 +199,8 @@ impl Drop for TempOrdner {
 }
 
 fn temp_ordner(root: &Path) -> Result<TempOrdner, String> {
-    let zufall = zufall_hex(8).map_err(|e| format!("Temp directory name: {e}"))?;
+    let zufall =
+        kalnor_security::crypto::random_hex(8).map_err(|e| format!("Temp directory name: {e}"))?;
     let pfad = root.join(format!(".kalnor-{}-{zufall}", std::process::id()));
     fs::DirBuilder::new()
         .mode(0o700)
@@ -301,7 +302,7 @@ pub fn backup_databases(
 
     let (entries, sum_lines) = sichere_datenbanken_in(state_dir, day_dir)?;
 
-    atomar_schreiben(&day_dir.join("SHA256SUMS"), sum_lines.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(&day_dir.join("SHA256SUMS"), sum_lines.as_bytes())
         .map_err(|e| format!("Write SHA256SUMS: {e}"))?;
 
     let created_utc = OffsetDateTime::now_utc()
@@ -316,7 +317,7 @@ pub fn backup_databases(
     let mut manifest_bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|e| format!("Manifest JSON: {e}"))?;
     manifest_bytes.push(b'\n');
-    atomar_schreiben(&day_dir.join("manifest.json"), &manifest_bytes)
+    kalnor_security::fs_atomic::atomic_write(&day_dir.join("manifest.json"), &manifest_bytes)
         .map_err(|e| format!("Write manifest.json: {e}"))?;
 
     manifest_pruefen(day_dir)?;

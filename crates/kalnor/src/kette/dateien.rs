@@ -37,25 +37,6 @@ pub fn ordner_anlegen(pfad: &Path) -> std::io::Result<()> {
         .create(pfad)
 }
 
-/// `n` Zufallsbytes aus dem OS-CSPRNG als Hex-Text.
-///
-/// # Errors
-///
-/// Gibt einen I/O-Fehler zurueck, wenn der CSPRNG nicht lesbar ist.
-pub fn zufall_hex(n: usize) -> std::io::Result<String> {
-    kalnor_security::crypto::random_hex(n)
-}
-
-/// Schreibt eine Datei atomar mit Rechten 0600 (Tempdatei `create_new`, fsync,
-/// `rename`, Verzeichnis-fsync, Symlink-Ablehnung).
-///
-/// # Errors
-///
-/// Gibt einen I/O-Fehler zurueck, wenn Schreiben, Synchronisieren oder Umbenennen fehlschlaegt.
-pub fn atomar_schreiben(pfad: &Path, inhalt: &[u8]) -> std::io::Result<()> {
-    kalnor_security::fs_atomic::atomic_write(pfad, inhalt)
-}
-
 /// Owner einer Kette (`chains/<id>/owner`): der Supervisor-Prozess.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Owner {
@@ -116,7 +97,7 @@ impl Owner {
             "v1\n{} {}\n{}\n",
             self.pid, self.startzeit, self.lease_epoch
         );
-        atomar_schreiben(&ordner.join("owner"), text.as_bytes())
+        kalnor_security::fs_atomic::atomic_write(&ordner.join("owner"), text.as_bytes())
             .map_err(|fehler| fehler.to_string())
     }
 
@@ -175,7 +156,7 @@ pub fn cgroup_basis_schreiben(
 ) -> Result<(), String> {
     let ordner = ketten_verzeichnis(daten, chain_run_id)?;
     ordner_anlegen(&ordner).map_err(|fehler| fehler.to_string())?;
-    atomar_schreiben(
+    kalnor_security::fs_atomic::atomic_write(
         &ordner.join("cgroup-base"),
         format!("{}\n", basis.display()).as_bytes(),
     )
@@ -219,7 +200,8 @@ fn cgroup_basis_gueltig(pfad: &Path) -> bool {
 pub fn abbruch_anfordern(daten: &Path, chain_run_id: &str) -> Result<(), String> {
     let ordner = ketten_verzeichnis(daten, chain_run_id)?;
     ordner_anlegen(&ordner).map_err(|fehler| fehler.to_string())?;
-    atomar_schreiben(&ordner.join("cancel_requested"), b"1\n").map_err(|fehler| fehler.to_string())
+    kalnor_security::fs_atomic::atomic_write(&ordner.join("cancel_requested"), b"1\n")
+        .map_err(|fehler| fehler.to_string())
 }
 
 /// Ist der Abbruch der Kette angefordert?
@@ -260,7 +242,8 @@ pub fn plan_datei_schreiben(
     let roh = serde_json::to_string_pretty(plan_json).map_err(|f| f.to_string())?;
     let gefiltert = kalnor_security::filtern_json_text(&roh);
     let pfad = ordner.join("plan.json");
-    atomar_schreiben(&pfad, format!("{gefiltert}\n").as_bytes()).map_err(|f| f.to_string())?;
+    kalnor_security::fs_atomic::atomic_write(&pfad, format!("{gefiltert}\n").as_bytes())
+        .map_err(|f| f.to_string())?;
     Ok(pfad)
 }
 
@@ -349,7 +332,8 @@ pub fn plan_freigeben(
         serde_json::to_vec(&freigabe).map_err(|f| PlanFreigabeFehler::Io(f.to_string()))?;
     let tmp = ordner.join(format!(
         ".plan_proceed.tmp.{}",
-        zufall_hex(6).map_err(|f| PlanFreigabeFehler::Io(f.to_string()))?
+        kalnor_security::crypto::random_hex(6)
+            .map_err(|f| PlanFreigabeFehler::Io(f.to_string()))?
     ));
     let schreiben = (|| -> std::io::Result<()> {
         let mut datei = OpenOptions::new()

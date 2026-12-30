@@ -5,7 +5,7 @@
 //! prueft vor dem Start, damit Fehler als englische JSON-Meldung ankommen. Auth,
 //! Host- und CSRF-Pruefung liegen in der Middleware `schutz`.
 
-#![allow(clippy::result_large_err, clippy::type_complexity)]
+#![allow(clippy::type_complexity)]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -87,10 +87,10 @@ pub(super) fn routen() -> Router<AppState> {
         )
 }
 
-fn lauf_id(zustand: &AppState, id: &str, pfad: &str) -> Result<RunId, Response> {
+fn lauf_id(zustand: &AppState, id: &str, pfad: &str) -> Result<RunId, super::ApiError> {
     RunId::parse(id).map_err(|_| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
-        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
+        json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id").into()
     })
 }
 
@@ -199,7 +199,7 @@ async fn status(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<String>)
     let pfad = format!("/api/chains/{id}");
     let run = match lauf_id(&zustand, &id, &pfad) {
         Ok(run) => run,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let arbeit = zustand.clone();
     match tokio::task::spawn_blocking(move || status_antwort(&arbeit, &run))
@@ -287,13 +287,13 @@ fn bericht_parameter(
     erlaubt: &[&str],
     pfad: &str,
     zustand: &AppState,
-) -> Result<HashMap<String, String>, Response> {
+) -> Result<HashMap<String, String>, super::ApiError> {
     let abweisen = |feld: &str| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid parameter", pfad);
         json_fehler(StatusCode::BAD_REQUEST, format!("Invalid input: {feld}"))
     };
     let Ok(Query(parameter)) = abfrage else {
-        return Err(abweisen("query"));
+        return Err(abweisen("query").into());
     };
     for (name, wert) in &parameter {
         if !erlaubt.contains(&name.as_str()) || wert.is_empty() {
@@ -303,13 +303,13 @@ fn bericht_parameter(
                 .find(|e| **e == name)
                 .copied()
                 .unwrap_or("query");
-            return Err(abweisen(feld));
+            return Err(abweisen(feld).into());
         }
     }
     if let Some(by) = parameter.get("by")
         && !["role", "model", "verdict"].contains(&by.as_str())
     {
-        return Err(abweisen("by"));
+        return Err(abweisen("by").into());
     }
     Ok(parameter)
 }
@@ -324,11 +324,11 @@ async fn bericht_kette(
     let pfad = format!("/api/chains/{id}/report");
     let run = match lauf_id(&zustand, &id, &pfad) {
         Ok(run) => run,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let parameter = match bericht_parameter(abfrage, &["by"], &pfad, &zustand) {
         Ok(p) => p,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let by = parameter.get("by").cloned();
     let arbeit = zustand.clone();
@@ -360,7 +360,7 @@ async fn bericht_gesamt(
     const PFAD: &str = "/api/chains/report";
     let parameter = match bericht_parameter(abfrage, &["since", "last", "by"], PFAD, &zustand) {
         Ok(p) => p,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let abweisen = |feld: &str| {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid parameter", PFAD);
@@ -436,31 +436,37 @@ const ROUTE_PARAMETER: [&str; 13] = [
 /// Ereignis, keine Aenderung am Ledger, kein Lauf, keine Netzabfrage; die Kontingente
 /// kommen aus den juengsten Beobachtungen im Ledger; SQLite darf `-wal` und `-shm`
 /// anlegen). Politik und Preise werden je Anfrage frisch gelesen, nicht beim Serverstart.
-fn route_vorgaben_parsen(parameter: &HashMap<String, String>) -> Result<Vorgaben, Response> {
-    let rolle = |name: &str| -> Result<Option<Rolle>, Response> {
+fn route_vorgaben_parsen(parameter: &HashMap<String, String>) -> Result<Vorgaben, super::ApiError> {
+    let rolle = |name: &str| -> Result<Option<Rolle>, super::ApiError> {
         match parameter.get(name) {
             Some(text) => Rolle::parsen(text)
                 .map(Some)
-                .map_err(|f| ungueltig(name, f)),
+                .map_err(|f| ungueltig(name, f).into()),
             None => Ok(None),
         }
     };
-    let betrag = |name: &str, parser: fn(&str) -> Result<u64, String>| match parameter.get(name) {
-        Some(text) => parser(text).map(Some).map_err(|t| {
-            ungueltig(
-                name,
-                t.trim_start_matches("--budget-usd: ")
-                    .trim_start_matches("--budget-equiv-usd: "),
-            )
-        }),
-        None => Ok(None),
+    let betrag = |name: &str,
+                  parser: fn(&str) -> Result<u64, String>|
+     -> Result<Option<u64>, super::ApiError> {
+        match parameter.get(name) {
+            Some(text) => parser(text).map(Some).map_err(|t| {
+                ungueltig(
+                    name,
+                    t.trim_start_matches("--budget-usd: ")
+                        .trim_start_matches("--budget-equiv-usd: "),
+                )
+                .into()
+            }),
+            None => Ok(None),
+        }
     };
-    let effort = |name: &str| -> Result<Option<String>, Response> {
+    let effort = |name: &str| -> Result<Option<String>, super::ApiError> {
         match parameter.get(name) {
             Some(t) if !EFFORT_STUFEN.contains(&t.as_str()) => Err(ungueltig(
                 name,
                 format!("allowed values are {}", EFFORT_STUFEN.join(", ")),
-            )),
+            )
+            .into()),
             Some(t) => Ok(Some(t.clone())),
             None => Ok(None),
         }
@@ -518,7 +524,7 @@ async fn route_erklaerung(
     const PFAD: &str = "/api/chains/route";
     let parameter = match bericht_parameter(abfrage, &ROUTE_PARAMETER, PFAD, &zustand) {
         Ok(p) => p,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let abweisen = |feld: &str| {
         audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid parameter", PFAD);
@@ -555,7 +561,7 @@ async fn route_erklaerung(
         Ok(v) => v,
         Err(antwort) => {
             audit_abgewiesen(&zustand, StatusCode::BAD_REQUEST, "Invalid parameter", PFAD);
-            return antwort;
+            return antwort.into_response();
         }
     };
     let arbeit = zustand.clone();
@@ -599,7 +605,7 @@ async fn pruef_ausgabe(
     let pfad = format!("/api/chains/{id}/checks/{runde}/{index}/output");
     let run = match lauf_id(&zustand, &id, &pfad) {
         Ok(run) => run,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let arbeit = zustand.clone();
     let ergebnis = tokio::task::spawn_blocking(move || -> Result<Option<Vec<u8>>, String> {
@@ -732,7 +738,7 @@ fn ungueltig(feld: &str, grund: impl std::fmt::Display) -> Response {
 fn rolle_pruefen(
     name: &str,
     form: Option<&RolleForm>,
-) -> Result<(Option<String>, Option<String>, Option<Rolle>), Response> {
+) -> Result<(Option<String>, Option<String>, Option<Rolle>), super::ApiError> {
     let Some(form) = form else {
         return Ok((None, None, None));
     };
@@ -741,7 +747,7 @@ fn rolle_pruefen(
         .flatten()
     {
         if enthaelt_nul(text) {
-            return Err(ungueltig(&format!("roles.{name}"), "NUL im Text"));
+            return Err(ungueltig(&format!("roles.{name}"), "NUL im Text").into());
         }
     }
     let effort = form.effort.clone().filter(|e| !e.is_empty());
@@ -751,24 +757,23 @@ fn rolle_pruefen(
         return Err(ungueltig(
             &format!("roles.{name}.effort"),
             format!("allowed values are {}", EFFORT_STUFEN.join(", ")),
-        ));
+        )
+        .into());
     }
     let backend = form.backend.clone().filter(|b| !b.is_empty());
     let modell = form.model.clone().filter(|m| !m.is_empty());
     let (text, rolle) = match (&backend, &modell) {
         (None, None) => (None, None),
         (None, Some(_)) => {
-            return Err(ungueltig(
-                &format!("roles.{name}"),
-                "a model requires a backend",
-            ));
+            return Err(ungueltig(&format!("roles.{name}"), "a model requires a backend").into());
         }
         (Some(b), m) => {
             if m.as_deref().is_some_and(|m| m.contains('@')) {
                 return Err(ungueltig(
                     &format!("roles.{name}.model"),
                     "model must not contain '@'",
-                ));
+                )
+                .into());
             }
             let text = match m {
                 Some(m) => format!("{b}:{m}"),
@@ -784,7 +789,7 @@ fn rolle_pruefen(
 /// Betrag eines Budgetfelds (`budget_usd`, `budget_equiv_usd`) als Text: leer oder `null`
 /// heisst nicht gesetzt, eine Zahl wird auf 6 Nachkommastellen gebracht. Die Pruefung des
 /// Textes macht der Aufrufer mit `budget_parsen` bzw. `budget_equiv_parsen`.
-fn betrag_text(feld: &str, wert: Option<Value>) -> Result<Option<String>, Response> {
+fn betrag_text(feld: &str, wert: Option<Value>) -> Result<Option<String>, super::ApiError> {
     match wert {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(t)) if t.trim().is_empty() => Ok(None),
@@ -794,11 +799,11 @@ fn betrag_text(feld: &str, wert: Option<Value>) -> Result<Option<String>, Respon
                 .as_f64()
                 .filter(|w| w.is_finite() && *w >= 0.0 && *w < 1.0e9)
             else {
-                return Err(ungueltig(feld, "invalid amount"));
+                return Err(ungueltig(feld, "invalid amount").into());
             };
             Ok(Some(format!("{wert:.6}")))
         }
-        Some(_) => Err(ungueltig(feld, "expected a number or string")),
+        Some(_) => Err(ungueltig(feld, "expected a number or string").into()),
     }
 }
 
@@ -807,7 +812,7 @@ fn plan_rollen_pruefen(
     klasse: &str,
     zugriff: &str,
     route: Route,
-) -> Result<([Option<String>; 3], [Option<String>; 3]), Response> {
+) -> Result<([Option<String>; 3], [Option<String>; 3]), super::ApiError> {
     let rollen_form = rollen_form.unwrap_or_default();
     let (plan_text, plan_effort, plan_rolle) = rolle_pruefen("plan", rollen_form.plan.as_ref())?;
     let (impl_text, impl_effort, impl_rolle) =
@@ -863,7 +868,7 @@ fn plan_router_grenzen_pruefen(
     max_tier: Option<&str>,
     allow_escalation: &[String],
     budget_equiv: Option<&str>,
-) -> Result<(), Response> {
+) -> Result<(), super::ApiError> {
     // Die Router-Flags gelten nur im Modus auto; sonst Bedienfehler wie bei der CLI. Im
     // Modus auto prueft derselbe Code wie `chain run` gegen die Politik (Stufenname oder
     // -nummer, Modelle der Leitern).
@@ -874,7 +879,7 @@ fn plan_router_grenzen_pruefen(
                 !allow_escalation.is_empty(),
                 budget_equiv.is_some(),
             ) {
-                return Err(ungueltig(&f.feld, f.text));
+                return Err(ungueltig(&f.feld, f.text).into());
             }
         }
         Route::Auto if max_tier.is_some() || !allow_escalation.is_empty() => {
@@ -896,12 +901,11 @@ fn plan_router_grenzen_pruefen(
     Ok(())
 }
 
-#[allow(clippy::result_large_err)]
 fn plan_budgets_pruefen(
     budget_usd: Option<Value>,
     budget_equiv_usd: Option<Value>,
     max_tier: Option<Value>,
-) -> Result<(Option<String>, Option<String>, Option<String>), Response> {
+) -> Result<(Option<String>, Option<String>, Option<String>), super::ApiError> {
     let budget = betrag_text("budget_usd", budget_usd)?;
     if let Some(text) = &budget {
         budget_parsen(text)
@@ -920,26 +924,26 @@ fn plan_budgets_pruefen(
         None | Some(Value::Null) => None,
         Some(Value::String(t)) if t.is_empty() => None,
         Some(Value::String(t)) if enthaelt_nul(&t) => {
-            return Err(ungueltig("max_tier", "NUL im Text"));
+            return Err(ungueltig("max_tier", "NUL im Text").into());
         }
         Some(Value::String(t)) => Some(t),
         Some(Value::Number(n)) if n.is_u64() => Some(n.to_string()),
-        Some(_) => return Err(ungueltig("max_tier", "expected tier name or number")),
+        Some(_) => return Err(ungueltig("max_tier", "expected tier name or number").into()),
     };
     Ok((budget, budget_equiv, max_tier))
 }
 
-#[allow(clippy::result_large_err)]
 fn plan_checks_pruefen(
     cwd: &Path,
     checks_roh: Option<Vec<Vec<String>>>,
-) -> Result<Vec<String>, Response> {
+) -> Result<Vec<String>, super::ApiError> {
     let checks_roh = checks_roh.unwrap_or_default();
     if checks_roh.len() > MAX_PRUEFBEFEHLE {
         return Err(ungueltig(
             "checks",
             format!("at most {MAX_PRUEFBEFEHLE} check commands"),
-        ));
+        )
+        .into());
     }
     let mut checks = Vec::new();
     for argv in &checks_roh {
@@ -951,13 +955,15 @@ fn plan_checks_pruefen(
 }
 
 /// Validiert wie `kalnor chain run`; Fehler sind fertige 400-Antworten.
-fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPlan, Response> {
+fn plan_pruefen(
+    zustand: &AppState,
+    formular: KettenFormular,
+) -> Result<KettenPlan, super::ApiError> {
     for text in [&formular.cwd, &formular.prompt] {
         if enthaelt_nul(text) {
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: NUL byte in text",
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, "Invalid input: NUL byte in text").into(),
+            );
         }
     }
     for text in [&formular.class, &formular.access, &formular.route]
@@ -966,10 +972,9 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
         .chain(formular.allow_escalation.iter().flatten())
     {
         if enthaelt_nul(text) {
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: NUL byte in text",
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, "Invalid input: NUL byte in text").into(),
+            );
         }
     }
     let home = std::env::var_os("HOME")
@@ -979,35 +984,36 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
     let cwd = pruefe_cwd(&formular.cwd, &home, &zustand.daten).map_err(|g| ungueltig("cwd", g))?;
     let zeichen = formular.prompt.chars().count();
     if !(1..=20_000).contains(&zeichen) {
-        return Err(ungueltig("prompt", "1 to 20000 characters"));
+        return Err(ungueltig("prompt", "1 to 20000 characters").into());
     }
     if formular.prompt.trim().is_empty() {
-        return Err(ungueltig("prompt", "prompt is empty"));
+        return Err(ungueltig("prompt", "prompt is empty").into());
     }
     if formular.prompt.starts_with('-') {
-        return Err(ungueltig("prompt", "must not start with '-'"));
+        return Err(ungueltig("prompt", "must not start with '-'").into());
     }
     let klasse = formular.class.unwrap_or_else(|| "subscription".to_owned());
     if !["local", "subscription", "external"].contains(&klasse.as_str()) {
         return Err(ungueltig(
             "class",
             "allowed values are local, subscription, and external",
-        ));
+        )
+        .into());
     }
     let zugriff = formular.access.unwrap_or_else(|| "write".to_owned());
     if !["write", "exec"].contains(&zugriff.as_str()) {
-        return Err(ungueltig("access", "allowed values are write and exec"));
+        return Err(ungueltig("access", "allowed values are write and exec").into());
     }
     let route = match formular.route.as_deref() {
         None | Some("auto") => Route::Auto,
         Some("fixed") => Route::Fixed,
-        Some(_) => return Err(ungueltig("route", "allowed values are auto and fixed")),
+        Some(_) => return Err(ungueltig("route", "allowed values are auto and fixed").into()),
     };
     let (rollen, efforts) = plan_rollen_pruefen(formular.roles, &klasse, &zugriff, route)?;
     let checks = plan_checks_pruefen(&cwd, formular.checks)?;
     let max_repairs = formular.max_repairs.unwrap_or(1);
     if max_repairs > 1 {
-        return Err(ungueltig("max_repairs", "allowed values are 0 and 1"));
+        return Err(ungueltig("max_repairs", "allowed values are 0 and 1").into());
     }
     let (budget, budget_equiv, max_tier) = plan_budgets_pruefen(
         formular.budget_usd,
@@ -1023,11 +1029,11 @@ fn plan_pruefen(zustand: &AppState, formular: KettenFormular) -> Result<KettenPl
     )?;
     let max_steps = formular.max_steps.unwrap_or(MAX_STEPS_STANDARD);
     if !(1..=50).contains(&max_steps) {
-        return Err(ungueltig("max_steps", "1 to 50"));
+        return Err(ungueltig("max_steps", "1 to 50").into());
     }
     let timeout = formular.timeout.unwrap_or(TIMEOUT_STANDARD);
     if !(1..=86_400).contains(&timeout) {
-        return Err(ungueltig("timeout", "1 to 86400 seconds"));
+        return Err(ungueltig("timeout", "1 to 86400 seconds").into());
     }
     Ok(KettenPlan {
         cwd,
@@ -1148,7 +1154,6 @@ enum StartErgebnis {
     Zeit,
 }
 
-#[allow(clippy::result_large_err)]
 async fn kette_kind_starten(
     zustand: &AppState,
     plan: &KettenPlan,
@@ -1258,12 +1263,14 @@ async fn starten(
         let ergebnis = plan_pruefen(&pruef_zustand, formular);
         ergebnis.and_then(|plan| match pruefen_frei(&pruef_zustand.daten, &plan.cwd) {
             Ok(()) => Ok(plan),
-            Err(fehler) => Err(reservierung_antwort(&fehler).unwrap_or_else(|| {
-                json_fehler(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    MELDUNG_START_FEHLGESCHLAGEN,
-                )
-            })),
+            Err(fehler) => Err(reservierung_antwort(&fehler)
+                .unwrap_or_else(|| {
+                    json_fehler(
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        MELDUNG_START_FEHLGESCHLAGEN,
+                    )
+                })
+                .into()),
         })
     })
     .await;
@@ -1271,7 +1278,7 @@ async fn starten(
         Ok(Ok(plan)) => plan,
         Ok(Err(antwort)) => {
             audit_abgewiesen(&zustand, antwort.status(), "Kettenstart abgelehnt", PFAD);
-            return antwort;
+            return antwort.into_response();
         }
         Err(fehler) => return serverfehler(&zustand, "chain_start", &fehler.to_string(), PFAD),
     };
@@ -1284,7 +1291,7 @@ async fn starten(
     };
     let (platz, kind, stderr) = match kette_kind_starten(&zustand, &plan, &kontext, PFAD).await {
         Ok(paar) => paar,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let (sender, empfaenger) = tokio::sync::oneshot::channel::<StartErgebnis>();
     let frist = start_frist(plan.auto);
@@ -1431,7 +1438,7 @@ async fn abbrechen(State(zustand): State<AppState>, AxumPfad(id): AxumPfad<Strin
     let pfad = format!("/api/chains/{id}/cancel");
     let run = match lauf_id(&zustand, &id, &pfad) {
         Ok(run) => run,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let arbeit = zustand.clone();
     let pruef_run = run.clone();
@@ -1522,7 +1529,7 @@ fn parse_proceed_form(
     zustand: &AppState,
     pfad: &str,
     koerper: Result<Bytes, BytesRejection>,
-) -> Result<ProceedFormular, Response> {
+) -> Result<ProceedFormular, super::ApiError> {
     let bytes = match koerper {
         Ok(bytes) => bytes,
         Err(BytesRejection::FailedToBufferBody(FailedToBufferBody::LengthLimitError(_))) => {
@@ -1532,10 +1539,9 @@ fn parse_proceed_form(
                 "Request body exceeds limit",
                 pfad,
             );
-            return Err(json_fehler(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                MELDUNG_ANFRAGE_ZU_GROSS,
-            ));
+            return Err(
+                json_fehler(StatusCode::PAYLOAD_TOO_LARGE, MELDUNG_ANFRAGE_ZU_GROSS).into(),
+            );
         }
         Err(_) => {
             audit_abgewiesen(
@@ -1544,7 +1550,7 @@ fn parse_proceed_form(
                 "Invalid request body",
                 pfad,
             );
-            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body"));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body").into());
         }
     };
     let formular: ProceedFormular = if bytes.is_empty() {
@@ -1554,13 +1560,13 @@ fn parse_proceed_form(
             Ok(f) => f,
             Err(_) => {
                 audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid JSON", pfad);
-                return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body"));
+                return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: body").into());
             }
         }
     };
     if formular.note.as_deref().is_some_and(enthaelt_nul) {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "NUL byte in note", pfad);
-        return Err(ungueltig("note", "NUL byte in text"));
+        return Err(ungueltig("note", "NUL byte in text").into());
     }
     Ok(formular)
 }
@@ -1573,11 +1579,11 @@ async fn fortsetzen(
     let pfad = format!("/api/chains/{id}/proceed");
     let run = match lauf_id(&zustand, &id, &pfad) {
         Ok(run) => run,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let formular = match parse_proceed_form(&zustand, &pfad, koerper) {
         Ok(formular) => formular,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let arbeit = zustand.clone();
     let pruef_run = run.clone();

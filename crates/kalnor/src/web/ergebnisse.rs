@@ -187,25 +187,21 @@ fn fehler_antwort(
     }
 }
 
-#[allow(clippy::result_large_err)]
 fn lauf_und_ledger(
     zustand: &AppState,
     id: &str,
     pfad: &str,
-) -> Result<(SqliteLedger, RunId), Response> {
+) -> Result<(SqliteLedger, RunId), super::ApiError> {
     let Ok(run_id) = RunId::parse(id) else {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
-        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id"));
+        return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id").into());
     };
     match ledger_lesen(&zustand.daten) {
         Ok(Some(ledger)) => Ok((ledger, run_id)),
-        Ok(None) => Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run")),
+        Ok(None) => Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into()),
         Err(detail) => {
             audit_fehler(zustand, "results", &detail, Some(pfad));
-            Err(json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server error",
-            ))
+            Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error").into())
         }
     }
 }
@@ -266,7 +262,7 @@ pub(super) async fn liste(
         let pfad = format!("/api/runs/{id}/results");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         let pruefer = |cwd: &str| super::aenderungen::gepruefte_cwd(cwd, &zustand);
         match ergebnisse::liste(&ledger, &zustand.daten, &run_id, &pruefer) {
@@ -303,7 +299,7 @@ pub(super) async fn datei(
         let inline = parameter.get("disposition").is_some_and(|d| d == "inline");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         let pruefer = |cwd: &str| super::aenderungen::gepruefte_cwd(cwd, &zustand);
         let bytes =
@@ -351,7 +347,7 @@ pub(super) async fn zip(
         let pfad = format!("/api/runs/{id}/results/zip");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         let pruefer = |cwd: &str| super::aenderungen::gepruefte_cwd(cwd, &zustand);
         match ergebnisse::zip_bauen(&ledger, &zustand.daten, &run_id, &pruefer) {
@@ -387,7 +383,7 @@ pub(super) async fn ordner_oeffnen(
         }
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         let pruefer = |cwd: &str| super::aenderungen::gepruefte_cwd(cwd, &zustand);
         let liste = match ergebnisse::liste(&ledger, &zustand.daten, &run_id, &pruefer) {
@@ -422,7 +418,7 @@ pub(super) async fn antwort(
         let pfad = format!("/api/runs/{id}/answer");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         match ergebnisse::antwort_markdown_mit_sicht(&ledger, &run_id, false) {
             Ok(text) => datei_antwort(
@@ -457,7 +453,7 @@ pub(super) async fn export(
         let pfad = format!("/api/runs/{id}/export");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         if ledger.zustand(&run_id).is_err() {
             return json_fehler(StatusCode::NOT_FOUND, "Unknown run");
@@ -499,7 +495,7 @@ pub(super) async fn codeblock(
         let pfad = format!("/api/runs/{id}/answer/blocks/{seq}/{index}");
         let (ledger, run_id) = match lauf_und_ledger(&zustand, &id, &pfad) {
             Ok(ok) => ok,
-            Err(antwort) => return antwort,
+            Err(antwort) => return antwort.into_response(),
         };
         let rohtext_erlaubt = super::verwaltung::rohtext_erlaubt(&ledger, &zustand.daten, &run_id);
         match ergebnisse::code_bloecke_mit_sicht(&ledger, &run_id, rohtext_erlaubt) {

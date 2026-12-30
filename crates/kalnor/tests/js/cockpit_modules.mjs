@@ -47,6 +47,14 @@ import {
   toggleHunkSelection,
   validateBundleJsonClient,
   validateProjectContext,
+  glossarNormalisiere,
+  glossarFindeBegriff,
+  glossarSuche,
+  kettenSeit,
+  kettenAbfrage,
+  kettenSumme,
+  kettenWert,
+  kettenQuote,
 } from "../../src/web/app/main.js";
 
 assert.equal(UI_STRANGLER_PHASE, "2+3");
@@ -431,5 +439,29 @@ assert.deepEqual(shouldAnimateSeasonal("winter", new Date(2026, 6, 15), false, t
   animate: false,
   staticFrame: false,
 });
+
+// ---------- 14. Glossary & Chain Usage Modules ----------
+assert.equal(glossarNormalisiere("  „Sandbox“! "), "Sandbox");
+assert.equal(glossarNormalisiere("<script>"), "script");
+assert.equal(glossarNormalisiere("a"), "");
+assert.equal(glossarNormalisiere("one two three four"), "");
+assert.equal(glossarNormalisiere("x".repeat(41)), "");
+assert.ok(glossarFindeBegriff("sandbox"));
+assert.equal(glossarFindeBegriff("quantumcomputer"), null);
+assert.ok(glossarSuche("").length >= 16);
+
+const fixedNow = new Date("2026-12-30T12:00:00Z"); // Wednesday
+assert.equal(kettenSeit("today", fixedNow), "2026-12-30");
+assert.equal(kettenSeit("week", fixedNow), "2026-12-28");
+assert.equal(kettenSeit("month", fixedNow), "2026-12-01");
+assert.equal(kettenSeit("all", fixedNow), "");
+assert.equal(kettenAbfrage("role", "today", 50, fixedNow), "by=role&last=50&since=2026-12-30");
+assert.equal(kettenSumme(null, String), "–");
+assert.equal(kettenSumme({ sum: 42, unknown: 0 }, String), "42");
+assert.equal(kettenSumme({ sum: 42, unknown: 2 }, String), "≥ 42");
+assert.equal(kettenWert(null, String), "–");
+assert.equal(kettenWert(7, String), "7");
+assert.equal(kettenQuote(0.754), "75 %");
+assert.equal(kettenQuote(null), "–");
 
 console.log("cockpit_modules.mjs: alle Assertions bestanden");

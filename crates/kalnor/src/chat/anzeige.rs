@@ -77,14 +77,6 @@ impl Anzeige {
         }
     }
 
-    /// Erzwingt ein vollständiges atomares Neuzeichnen (`Ctrl+L`).
-    #[allow(dead_code)]
-    pub(super) fn neu_zeichnen(&self) {
-        if let Some(bild) = &self.bildschirm {
-            let _ = bild.neu_zeichnen(&mut std::io::stderr().lock());
-        }
-    }
-
     /// Aktualisiert Projekt und Git-Branch im Kopf nach einem Auftrag.
     pub(super) fn projekt(&self, cwd: &Path) {
         if let Some(bild) = &self.bildschirm {

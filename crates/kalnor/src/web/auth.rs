@@ -204,14 +204,6 @@ pub(super) fn validate_allow_host(raw: &str) -> Result<String, &'static str> {
     }
 }
 
-/// Verifies that the HTTP `Host` header matches `kalnor.localhost:{port}`
-/// exactly (DNS-rebinding protection).
-#[must_use]
-#[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn host_ok(port: u16, headers: &HeaderMap) -> bool {
-    host_ok_allowed(port, &[], headers)
-}
-
 /// Verifies that `Host` matches either `kalnor.localhost:{port}` or one of the
 /// explicitly configured LAN/Tailscale hosts (`{host}:{port}`, or `{host}` on default ports).
 #[must_use]
@@ -233,14 +225,6 @@ pub(super) fn host_ok_allowed(port: u16, allowed_hosts: &[String], headers: &Hea
             host_lower == format!("{allowed}:{port}") || host_lower == *allowed
         }
     })
-}
-
-/// Verifies that the `Origin` header matches `http://kalnor.localhost:{port}`
-/// exactly (CSRF and Cross-Site WebSocket Hijacking protection).
-#[must_use]
-#[cfg_attr(not(test), allow(dead_code))]
-pub(super) fn origin_ok(port: u16, headers: &HeaderMap) -> bool {
-    origin_ok_allowed(port, &[], headers)
 }
 
 /// Verifies that `Origin` matches `http://kalnor.localhost:{port}` or an explicitly
@@ -292,6 +276,14 @@ pub(super) fn session_from_cookie(cookie: &str, port: u16) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn host_ok(port: u16, headers: &HeaderMap) -> bool {
+        host_ok_allowed(port, &[], headers)
+    }
+
+    fn origin_ok(port: u16, headers: &HeaderMap) -> bool {
+        origin_ok_allowed(port, &[], headers)
+    }
     use axum::http::HeaderValue;
 
     #[test]

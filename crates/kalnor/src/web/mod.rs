@@ -47,6 +47,8 @@ use kalnor_protocol::{Ereignis, Payload, RunId, Wert, ZugriffArt};
 
 mod aenderungen;
 mod allgemein;
+mod api_error;
+use api_error::ApiError;
 pub(crate) mod anhaenge;
 mod appearance;
 mod archiv;

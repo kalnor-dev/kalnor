@@ -1626,7 +1626,7 @@ fn local_only_sperrt_folge_und_fork_auf_online_backends() {
             .expect("Online-Backend muss abgelehnt werden");
         assert_eq!(err.status(), StatusCode::CONFLICT, "backend={backend}");
         let body = laufzeit
-            .block_on(axum::body::to_bytes(err.into_body(), 4096))
+            .block_on(axum::body::to_bytes(err.into_response().into_body(), 4096))
             .unwrap();
         let val: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(val["code"], json!("local_only_locked"));

@@ -72,7 +72,7 @@ pub(super) async fn liste(
     let pfad = format!("/api/runs/{id}/changes");
     match tokio::task::spawn_blocking(move || match aenderungen_json(&zustand, &id, &pfad) {
         Ok(wert) => Json(wert).into_response(),
-        Err(antwort) => antwort,
+        Err(antwort) => antwort.into_response(),
     })
     .await
     {
@@ -104,7 +104,7 @@ fn diff_sync(zustand: AppState, id: String, pfad: String, relativ: String) -> Re
         Ok(None) => {
             return json_fehler(StatusCode::NOT_FOUND, "No workcopy");
         }
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let ak = match Arbeitskopie::oeffnen(&zustand.daten, &session, &basis) {
         Ok(ak) => ak,
@@ -131,13 +131,12 @@ fn diff_sync(zustand: AppState, id: String, pfad: String, relativ: String) -> Re
     }
 }
 
-#[allow(clippy::result_large_err)]
 fn auswahl_args_bauen(
     zustand: &AppState,
     pfad: &str,
     files: Option<Vec<String>>,
     hunks: Option<std::collections::BTreeMap<String, Vec<usize>>>,
-) -> Result<Vec<String>, Response> {
+) -> Result<Vec<String>, super::ApiError> {
     let mut auswahl_args: Vec<String> = Vec::new();
     if files.is_none() && hunks.is_none() {
         return Ok(auswahl_args);
@@ -146,10 +145,9 @@ fn auswahl_args_bauen(
     let hunks = hunks.unwrap_or_default();
     if dateien.is_empty() && hunks.is_empty() {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "leere Auswahl", pfad);
-        return Err(json_fehler(
-            StatusCode::BAD_REQUEST,
-            "Invalid input: selection is empty",
-        ));
+        return Err(
+            json_fehler(StatusCode::BAD_REQUEST, "Invalid input: selection is empty").into(),
+        );
     }
     if dateien.len().saturating_add(hunks.len()) > MAX_AUSWAHL_PFADE {
         audit_abgewiesen(
@@ -161,7 +159,8 @@ fn auswahl_args_bauen(
         return Err(json_fehler(
             StatusCode::BAD_REQUEST,
             "Invalid input: selection too large",
-        ));
+        )
+        .into());
     }
     let mut datei_menge: BTreeSet<String> = BTreeSet::new();
     for datei in &dateien {
@@ -172,7 +171,7 @@ fn auswahl_args_bauen(
                 "Invalid file path in selection",
                 pfad,
             );
-            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: files"));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: files").into());
         }
         datei_menge.insert(datei.clone());
     }
@@ -185,7 +184,7 @@ fn auswahl_args_bauen(
                 "Invalid file path in hunk selection",
                 pfad,
             );
-            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: hunks"));
+            return Err(json_fehler(StatusCode::BAD_REQUEST, "Invalid input: hunks").into());
         }
         if datei_menge.contains(datei) {
             audit_abgewiesen(
@@ -197,22 +196,23 @@ fn auswahl_args_bauen(
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Invalid input: path present in both files and hunks",
-            ));
+            )
+            .into());
         }
         if indizes.is_empty() {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "leere Hunk-Liste", pfad);
             return Err(json_fehler(
                 StatusCode::BAD_REQUEST,
                 "Invalid input: no hunks selected for path",
-            ));
+            )
+            .into());
         }
         gesamt_hunks = gesamt_hunks.saturating_add(indizes.len());
         if gesamt_hunks > MAX_AUSWAHL_HUNKS {
             audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Too many hunks", pfad);
-            return Err(json_fehler(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: too many hunks",
-            ));
+            return Err(
+                json_fehler(StatusCode::BAD_REQUEST, "Invalid input: too many hunks").into(),
+            );
         }
     }
     for datei in &datei_menge {
@@ -254,7 +254,7 @@ pub(super) async fn uebernehmen(
     }
     let auswahl_args = match auswahl_args_bauen(&zustand, &pfad, formular.files, formular.hunks) {
         Ok(args) => args,
-        Err(antwort) => return antwort,
+        Err(antwort) => return antwort.into_response(),
     };
     let ziel_id = ziel_lauf_fuer_aktion(&zustand, &id, &pfad).await;
     let mut argumente: Vec<&str> = vec![
@@ -658,11 +658,10 @@ pub(super) async fn uebernehmen_branch(
     let pfad_klon = pfad.clone();
     let start = Instant::now();
     let ergebnis =
-        tokio::task::spawn_blocking(move || -> Result<ApplyBranchErgebnis, Box<Response>> {
-            let kontext =
-                arbeitskopie_kontext(&zustand_klon, &id_klon, &pfad_klon).map_err(Box::new)?;
+        tokio::task::spawn_blocking(move || -> Result<ApplyBranchErgebnis, super::ApiError> {
+            let kontext = arbeitskopie_kontext(&zustand_klon, &id_klon, &pfad_klon)?;
             let Some((_, session, basis)) = kontext else {
-                return Err(Box::new(json_fehler(StatusCode::NOT_FOUND, "No workcopy")));
+                return Err(json_fehler(StatusCode::NOT_FOUND, "No workcopy").into());
             };
             match apply_branch_in(
                 &zustand_klon.daten,
@@ -672,9 +671,11 @@ pub(super) async fn uebernehmen_branch(
                 formular.stand.as_deref(),
             ) {
                 Ok(res) => Ok(res),
-                Err(ApplyBranchFehler::Status(status, grund, meldung)) => Err(Box::new(
-                    (status, Json(json!({ "error": meldung, "reason": grund }))).into_response(),
-                )),
+                Err(ApplyBranchFehler::Status(status, grund, meldung)) => {
+                    Err((status, Json(json!({ "error": meldung, "reason": grund })))
+                        .into_response()
+                        .into())
+                }
                 Err(ApplyBranchFehler::Intern(detail)) => {
                     audit_fehler(
                         &zustand_klon,
@@ -682,10 +683,7 @@ pub(super) async fn uebernehmen_branch(
                         &detail,
                         Some(&pfad_klon),
                     );
-                    Err(Box::new(json_fehler(
-                        StatusCode::INTERNAL_SERVER_ERROR,
-                        "Server error",
-                    )))
+                    Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error").into())
                 }
             }
         })
@@ -716,7 +714,7 @@ pub(super) async fn uebernehmen_branch(
             }))
             .into_response()
         }
-        Ok(Err(antwort)) => *antwort,
+        Ok(Err(antwort)) => antwort.into_response(),
         Err(_) => json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"),
     }
 }
@@ -1086,8 +1084,7 @@ fn leere_aenderungen_json(leer_stand: &str) -> Value {
     })
 }
 
-#[allow(clippy::result_large_err)]
-fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, Response> {
+fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, super::ApiError> {
     let leer_stand = kalnor_workcopy::aenderungen::stand_hash(&[])
         .map_err(|_| json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error"))?;
     let Some((_, session, basis)) = arbeitskopie_kontext(zustand, id, pfad)? else {
@@ -1100,10 +1097,7 @@ fn aenderungen_json(zustand: &AppState, id: &str, pfad: &str) -> Result<Value, R
         }
         Err(fehler) => {
             audit_fehler(zustand, "changes", &fehler.to_string(), Some(pfad));
-            return Err(json_fehler(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Server error",
-            ));
+            return Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error").into());
         }
     };
     let aenderungen = ak.aenderungen().map_err(|fehler| {
@@ -1167,12 +1161,11 @@ pub(super) fn arbeitskopie_existiert_meta(daten: &Path, session: &str) -> bool {
 /// Durchsucht die Kette rueckwaerts (juengster Lauf zuerst): zuerst nach einer real
 /// existierenden Arbeitskopie, sonst nach dem juengsten Lauf mit `run_started`.
 /// `None` bedeutet: keine Arbeitskopie moeglich.
-#[allow(clippy::result_large_err)]
 fn arbeitskopie_kontext(
     zustand: &AppState,
     id: &str,
     pfad: &str,
-) -> Result<Option<(String, String, PathBuf)>, Response> {
+) -> Result<Option<(String, String, PathBuf)>, super::ApiError> {
     let run_id = RunId::parse(id).map_err(|_| {
         audit_abgewiesen(zustand, StatusCode::BAD_REQUEST, "Invalid run ID", pfad);
         json_fehler(StatusCode::BAD_REQUEST, "Invalid input: id")
@@ -1182,10 +1175,10 @@ fn arbeitskopie_kontext(
         json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error")
     })?
     else {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
     };
     if ledger.zustand(&run_id).is_err() {
-        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run"));
+        return Err(json_fehler(StatusCode::NOT_FOUND, "Unknown run").into());
     }
     let kette = kette_ids(&ledger, &run_id).map_err(|detail| {
         audit_fehler(zustand, "changes", &detail, Some(pfad));
@@ -1193,10 +1186,7 @@ fn arbeitskopie_kontext(
     })?;
     if kette.is_empty() {
         audit_fehler(zustand, "changes", "Conversation is empty", Some(pfad));
-        return Err(json_fehler(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Server error",
-        ));
+        return Err(json_fehler(StatusCode::INTERNAL_SERVER_ERROR, "Server error").into());
     }
     let mut juengster_start: Option<(String, Option<String>, Option<String>)> = None;
     for lauf_str in kette.iter().rev() {
@@ -1235,7 +1225,7 @@ fn arbeitskopie_kontext(
             "Run has no run_started event",
             pfad,
         );
-        return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed"));
+        return Err(json_fehler(StatusCode::CONFLICT, "Run cannot be resumed").into());
     };
     let (Some(session), Some(cwd)) = (session, cwd) else {
         return Ok(None);

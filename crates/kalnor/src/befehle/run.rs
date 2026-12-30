@@ -1226,6 +1226,22 @@ fn run_start_ereignisse_schreiben(
     Ok(())
 }
 
+/// Provider-specific configuration extracted from `LaufPlan::Provider`.
+struct ProviderPlanSpec {
+    profil: AnbieterProfil,
+    programm: PathBuf,
+    cwd: PathBuf,
+    schluessel: String,
+    max_runden: usize,
+    kontext_fenster_tokens: usize,
+    zugriff: Zugriff,
+    sitzung: Option<String>,
+    verlauf: Vec<serde_json::Value>,
+    autostart: Option<lokal::Server>,
+    geheimnisdateien: bool,
+    lese_ordner: Vec<crate::huelle::LeseOrdner>,
+}
+
 fn run_plan_ausfuehren(
     plan: LaufPlan,
     ctx: RunLaufKontext<'_>,
@@ -1236,71 +1252,20 @@ fn run_plan_ausfuehren(
             programm,
             cwd,
             huelle,
-        } => run_claude_ausfuehren(
-            ctx.daten,
-            ctx.run_id,
-            ctx.owner,
-            ctx.trampolin,
-            ctx.modell_prompt,
-            ctx.timeout,
-            ctx.freigaben,
-            ctx.freigabe,
-            ctx.egress_proxy_url,
-            ctx.geladene_bilder,
-            ctx.jobbudget,
-            ctx.args,
-            ctx.abbruch,
-            profil,
-            programm,
-            cwd,
-            huelle,
-        ),
+        } => run_claude_ausfuehren(ctx, profil, programm, cwd, huelle),
         LaufPlan::Codex {
             profil,
             programm,
             cwd,
             huelle,
-        } => run_codex_ausfuehren(
-            ctx.daten,
-            ctx.run_id,
-            ctx.owner,
-            ctx.trampolin,
-            ctx.modell_prompt,
-            ctx.timeout,
-            ctx.freigaben,
-            ctx.freigabe,
-            ctx.egress_proxy_url,
-            ctx.jobbudget,
-            ctx.abbruch,
-            profil,
-            programm,
-            cwd,
-            huelle,
-        ),
+        } => run_codex_ausfuehren(ctx, profil, programm, cwd, huelle),
         LaufPlan::Agy {
             profil,
             programm,
             cwd,
             huelle,
             laufzeit,
-        } => run_agy_ausfuehren(
-            ctx.daten,
-            ctx.run_id,
-            ctx.owner,
-            ctx.trampolin,
-            ctx.modell_prompt,
-            ctx.timeout,
-            ctx.freigaben,
-            ctx.freigabe,
-            ctx.egress_proxy_url,
-            ctx.jobbudget,
-            ctx.abbruch,
-            profil,
-            programm,
-            cwd,
-            huelle,
-            laufzeit,
-        ),
+        } => run_agy_ausfuehren(ctx, profil, programm, cwd, huelle, laufzeit),
         provider @ LaufPlan::Provider { .. } => run_provider_arm(provider, ctx),
     }
 }
@@ -1325,12 +1290,7 @@ fn run_provider_arm(plan: LaufPlan, ctx: RunLaufKontext<'_>) -> Result<Result<()
             "internal error: expected provider plan".to_owned(),
         ));
     };
-    run_provider_plan_ausfuehren(
-        ctx.daten,
-        ctx.run_id,
-        ctx.owner,
-        ctx.modell_prompt,
-        ctx.timeout,
+    let spec = ProviderPlanSpec {
         profil,
         programm,
         cwd,
@@ -1343,64 +1303,44 @@ fn run_provider_arm(plan: LaufPlan, ctx: RunLaufKontext<'_>) -> Result<Result<()
         autostart,
         geheimnisdateien,
         lese_ordner,
-        ctx.geladene_bilder,
-        ctx.freigabe,
-        ctx.vorhandene_ak_id,
-        ctx.jobbudget,
-        ctx.args,
-        ctx.werkzeugsatz,
-        ctx.freigabe_modus,
-        ctx.autostart_gescheitert,
-        ctx.abbruch,
-    )
+    };
+    run_provider_plan_ausfuehren(ctx, spec)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_claude_ausfuehren(
-    daten: &Daten,
-    run_id: &RunId,
-    owner: &str,
-    trampolin: &Path,
-    modell_prompt: String,
-    timeout: Duration,
-    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
-    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
-    egress_proxy_url: Option<String>,
-    geladene_bilder: Vec<GeladenesBild>,
-    jobbudget: Option<&crate::zeitplan::JobBudget>,
-    args: &RunArgs,
-    abbruch: &Abbruch,
+    ctx: RunLaufKontext<'_>,
     profil: ClaudeProfil,
     programm: PathBuf,
     cwd: PathBuf,
     huelle: Huelle,
 ) -> Result<Result<(), String>, Fehler> {
     let mut spez = ClaudeLaufSpez::neu(
-        run_id.clone(),
+        ctx.run_id.clone(),
         programm,
-        trampolin.to_path_buf(),
-        modell_prompt,
+        ctx.trampolin.to_path_buf(),
+        ctx.modell_prompt,
         profil,
     );
-    spez.owner = owner.to_owned();
+    spez.owner = ctx.owner.to_owned();
     spez.lease_ms = LEASE_MS;
-    spez.actor_id = owner.to_owned();
+    spez.actor_id = ctx.owner.to_owned();
     spez.arbeitsverzeichnis = cwd;
     spez.huelle = Some(huelle);
-    spez.timeout = Some(timeout);
-    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-    spez.freigaben = freigaben;
-    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
-    spez.egress_proxy_url = egress_proxy_url;
+    spez.timeout = Some(ctx.timeout);
+    spez.pid_datei = Some(ctx.daten.pid_dir.join(ctx.run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(ctx.daten.roh_dir.clone());
+    spez.freigaben = ctx.freigaben;
+    spez.workcopy_id = ctx.freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.egress_proxy_url = ctx.egress_proxy_url;
     spez.live_wurzel = strom_entscheidung(
-        args.stream.as_deref(),
+        ctx.args.stream.as_deref(),
         true,
         std::env::var("KALNOR_STREAM").ok().as_deref(),
-        freigabe.is_some(),
+        ctx.freigabe.is_some(),
     )
-    .then(|| daten.wurzel.clone());
-    spez.bilder = geladene_bilder
+    .then(|| ctx.daten.wurzel.clone());
+    spez.bilder = ctx
+        .geladene_bilder
         .into_iter()
         .map(|b| kalnor_runner::BildDaten {
             mime: b.mime.to_owned(),
@@ -1408,34 +1348,23 @@ fn run_claude_ausfuehren(
         })
         .collect();
     Ok(crate::zeitplan::cli_mit_budget(
-        jobbudget,
-        &daten.ledger,
-        run_id,
-        abbruch,
-        || claude_lauf(&daten.ledger, &spez, abbruch),
+        ctx.jobbudget,
+        &ctx.daten.ledger,
+        ctx.run_id,
+        ctx.abbruch,
+        || claude_lauf(&ctx.daten.ledger, &spez, ctx.abbruch),
     ))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_codex_ausfuehren(
-    daten: &Daten,
-    run_id: &RunId,
-    owner: &str,
-    trampolin: &Path,
-    modell_prompt: String,
-    timeout: Duration,
-    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
-    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
-    egress_proxy_url: Option<String>,
-    jobbudget: Option<&crate::zeitplan::JobBudget>,
-    abbruch: &Abbruch,
+    ctx: RunLaufKontext<'_>,
     profil: CodexProfil,
     programm: PathBuf,
     cwd: PathBuf,
     huelle: Huelle,
 ) -> Result<Result<(), String>, Fehler> {
     let usage_basis = profil.resume_id().and_then(|session| {
-        let stand = codex::usage_stand(daten.ledger.as_ref(), session);
+        let stand = codex::usage_stand(ctx.daten.ledger.as_ref(), session);
         if stand.is_none() {
             schreibe_stderr(&format!(
                 "Note: no known usage baseline for session {session}; \
@@ -1445,47 +1374,36 @@ fn run_codex_ausfuehren(
         stand
     });
     let mut spez = CodexLaufSpez::neu(
-        run_id.clone(),
+        ctx.run_id.clone(),
         programm,
-        trampolin.to_path_buf(),
-        modell_prompt,
+        ctx.trampolin.to_path_buf(),
+        ctx.modell_prompt,
         profil,
     );
     spez.bild_pfade = spez.profil.bild_pfade.clone();
-    spez.owner = owner.to_owned();
+    spez.owner = ctx.owner.to_owned();
     spez.lease_ms = LEASE_MS;
-    spez.actor_id = owner.to_owned();
+    spez.actor_id = ctx.owner.to_owned();
     spez.arbeitsverzeichnis = cwd;
     spez.huelle = Some(huelle);
     spez.usage_basis = usage_basis;
-    spez.timeout = Some(timeout);
-    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-    spez.freigaben = freigaben;
-    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
-    spez.egress_proxy_url = egress_proxy_url;
+    spez.timeout = Some(ctx.timeout);
+    spez.pid_datei = Some(ctx.daten.pid_dir.join(ctx.run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(ctx.daten.roh_dir.clone());
+    spez.freigaben = ctx.freigaben;
+    spez.workcopy_id = ctx.freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.egress_proxy_url = ctx.egress_proxy_url;
     Ok(crate::zeitplan::cli_mit_budget(
-        jobbudget,
-        &daten.ledger,
-        run_id,
-        abbruch,
-        || codex_lauf(&daten.ledger, &spez, abbruch),
+        ctx.jobbudget,
+        &ctx.daten.ledger,
+        ctx.run_id,
+        ctx.abbruch,
+        || codex_lauf(&ctx.daten.ledger, &spez, ctx.abbruch),
     ))
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_agy_ausfuehren(
-    daten: &Daten,
-    run_id: &RunId,
-    owner: &str,
-    trampolin: &Path,
-    modell_prompt: String,
-    timeout: Duration,
-    freigaben: Option<kalnor_runner::FreigabeEmpfaenger>,
-    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
-    egress_proxy_url: Option<String>,
-    jobbudget: Option<&crate::zeitplan::JobBudget>,
-    abbruch: &Abbruch,
+    ctx: RunLaufKontext<'_>,
     profil: AgyProfil,
     programm: PathBuf,
     cwd: PathBuf,
@@ -1493,33 +1411,33 @@ fn run_agy_ausfuehren(
     laufzeit: agy::AgyLaufLaufzeit,
 ) -> Result<Result<(), String>, Fehler> {
     let mut spez = AgyLaufSpez::neu(
-        run_id.clone(),
+        ctx.run_id.clone(),
         programm,
-        trampolin.to_path_buf(),
-        modell_prompt.clone(),
+        ctx.trampolin.to_path_buf(),
+        ctx.modell_prompt.clone(),
         profil.clone(),
     );
-    spez.owner = owner.to_owned();
+    spez.owner = ctx.owner.to_owned();
     spez.lease_ms = LEASE_MS;
-    spez.actor_id = owner.to_owned();
+    spez.actor_id = ctx.owner.to_owned();
     spez.arbeitsverzeichnis = cwd;
     spez.huelle = Some(huelle);
     spez.dbus_adresse = Some(laufzeit.dbus_adresse().to_owned());
-    spez.timeout = Some(timeout);
-    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-    spez.freigaben = freigaben;
-    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
-    spez.egress_proxy_url = egress_proxy_url;
+    spez.timeout = Some(ctx.timeout);
+    spez.pid_datei = Some(ctx.daten.pid_dir.join(ctx.run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(ctx.daten.roh_dir.clone());
+    spez.freigaben = ctx.freigaben;
+    spez.workcopy_id = ctx.freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.egress_proxy_url = ctx.egress_proxy_url;
     if profil.stream_input {
-        spez.stdin_daten = Some(kalnor_runner::agy_stream_eingabe_zeile(&modell_prompt)?);
+        spez.stdin_daten = Some(kalnor_runner::agy_stream_eingabe_zeile(&ctx.modell_prompt)?);
     }
     Ok(crate::zeitplan::cli_mit_budget(
-        jobbudget,
-        &daten.ledger,
-        run_id,
-        abbruch,
-        || agy_lauf(&daten.ledger, &spez, abbruch),
+        ctx.jobbudget,
+        &ctx.daten.ledger,
+        ctx.run_id,
+        ctx.abbruch,
+        || agy_lauf(&ctx.daten.ledger, &spez, ctx.abbruch),
     ))
 }
 
@@ -1621,68 +1539,47 @@ fn provider_standards_guide(modell_prompt: &str, cwd_kanonisch: &Path) -> Option
     (!text.is_empty()).then_some(text)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_provider_plan_ausfuehren(
-    daten: &Daten,
-    run_id: &RunId,
-    owner: &str,
-    modell_prompt: String,
-    timeout: Duration,
-    profil: AnbieterProfil,
-    programm: PathBuf,
-    cwd: PathBuf,
-    schluessel: String,
-    max_runden: usize,
-    kontext_fenster_tokens: usize,
-    zugriff: Zugriff,
-    sitzung: Option<String>,
-    verlauf: Vec<serde_json::Value>,
-    autostart: Option<lokal::Server>,
-    geheimnisdateien: bool,
-    lese_ordner: Vec<crate::huelle::LeseOrdner>,
-    geladene_bilder: Vec<GeladenesBild>,
-    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
-    vorhandene_ak_id: Option<String>,
-    jobbudget: Option<&crate::zeitplan::JobBudget>,
-    args: &RunArgs,
-    werkzeugsatz: Option<&Arc<crate::werkzeugsatz::Werkzeugsatz>>,
-    freigabe_modus: kalnor_provider::FreigabeModus,
-    autostart_gescheitert: &Arc<std::sync::atomic::AtomicBool>,
-    abbruch: &Abbruch,
+    mut ctx: RunLaufKontext<'_>,
+    spec: ProviderPlanSpec,
 ) -> Result<Result<(), String>, Fehler> {
-    let cwd_kanonisch = cwd.clone();
+    let modell_prompt = std::mem::take(&mut ctx.modell_prompt);
+    let geladene_bilder = std::mem::take(&mut ctx.geladene_bilder);
+    let vorhandene_ak_id = ctx.vorhandene_ak_id.take();
+    let cwd_kanonisch = spec.cwd.clone();
     let hat_ui_im_prompt = modell_prompt.contains("<<<BEGIN UI_PROFILE ");
     let standards_guide = provider_standards_guide(&modell_prompt, &cwd_kanonisch);
     let mut spez = ProviderLaufSpez::neu(
-        run_id.clone(),
-        programm,
+        ctx.run_id.clone(),
+        spec.programm,
         modell_prompt,
-        profil,
-        schluessel,
-        cwd,
+        spec.profil,
+        spec.schluessel,
+        spec.cwd,
     );
     spez.standards_guide = standards_guide;
     spez.ui_profil_in_system = !hat_ui_im_prompt;
-    spez.owner = owner.to_owned();
+    spez.owner = ctx.owner.to_owned();
     spez.lease_ms = LEASE_MS;
-    spez.actor_id = owner.to_owned();
-    spez.timeout = Some(timeout);
-    spez.max_runden = max_runden;
-    spez.kontext_fenster_tokens = kontext_fenster_tokens;
-    spez.zugriff = zugriff;
-    spez.geheimnisdateien_frei = geheimnisdateien;
-    spez.sitzung = sitzung;
-    spez.verlauf = verlauf;
-    spez.sitzungs_verzeichnis = Some(daten.sitzungen_dir.clone());
-    spez.pid_datei = Some(daten.pid_dir.join(run_id.as_str()));
-    spez.rohstrom_verzeichnis = Some(daten.roh_dir.clone());
-    spez.daten_wurzel = Some(daten.wurzel.clone());
+    spez.actor_id = ctx.owner.to_owned();
+    spez.timeout = Some(ctx.timeout);
+    spez.max_runden = spec.max_runden;
+    spez.kontext_fenster_tokens = spec.kontext_fenster_tokens;
+    spez.zugriff = spec.zugriff;
+    spez.geheimnisdateien_frei = spec.geheimnisdateien;
+    spez.sitzung = spec.sitzung;
+    spez.verlauf = spec.verlauf;
+    spez.sitzungs_verzeichnis = Some(ctx.daten.sitzungen_dir.clone());
+    spez.pid_datei = Some(ctx.daten.pid_dir.join(ctx.run_id.as_str()));
+    spez.rohstrom_verzeichnis = Some(ctx.daten.roh_dir.clone());
+    spez.daten_wurzel = Some(ctx.daten.wurzel.clone());
     spez.ausblenden = konfig::geschuetzte_pfade()?
         .into_iter()
         .map(|(_, pfad)| pfad)
         .collect();
-    lese_ordner_masken_anwenden(&mut spez.ausblenden, &lese_ordner, &cwd_kanonisch)?;
-    spez.lese_ordner = lese_ordner
+    lese_ordner_masken_anwenden(&mut spez.ausblenden, &spec.lese_ordner, &cwd_kanonisch)?;
+    spez.lese_ordner = spec
+        .lese_ordner
         .into_iter()
         .map(|o| (o.pfad, o.rekursiv))
         .collect();
@@ -1693,72 +1590,57 @@ fn run_provider_plan_ausfuehren(
             daten: b.daten,
         })
         .collect();
-    spez.workcopy_id = freigabe.map(|f| f.workcopy_id().to_owned());
+    spez.workcopy_id = ctx.freigabe.map(|f| f.workcopy_id().to_owned());
     spez.arbeitskopie_schluessel = vorhandene_ak_id;
     spez.strom = strom_entscheidung(
-        args.stream.as_deref(),
+        ctx.args.stream.as_deref(),
         spez.profil.strom,
         std::env::var("KALNOR_STREAM").ok().as_deref(),
-        freigabe.is_some(),
+        ctx.freigabe.is_some(),
     );
-    spez.live_wurzel = spez.strom.then(|| daten.wurzel.clone());
+    spez.live_wurzel = spez.strom.then(|| ctx.daten.wurzel.clone());
     provider_spez_ergaenzen(
         &mut spez,
-        daten,
-        run_id,
+        &ctx,
         &cwd_kanonisch,
-        zugriff,
-        freigabe,
-        jobbudget,
-        args,
-        werkzeugsatz,
-        freigabe_modus,
-        autostart,
-        autostart_gescheitert,
+        spec.zugriff,
+        spec.autostart,
     )?;
     let transport = Arc::new(HttpClient::neu(TIMEOUT_STANDARD, TIMEOUT_STANDARD));
     let ergebnis = provider_lauf(
-        &daten.ledger,
+        &ctx.daten.ledger,
         &spez,
         transport,
         WerkzeugKind::starten,
-        abbruch,
+        ctx.abbruch,
     )
     .map(|_| ())
     .map_err(|fehler| fehler.to_string());
-    kalnor_provider::freigabe::aufraeumen(&daten.wurzel, run_id);
+    kalnor_provider::freigabe::aufraeumen(&ctx.daten.wurzel, ctx.run_id);
     Ok(ergebnis)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn provider_spez_ergaenzen(
     spez: &mut ProviderLaufSpez,
-    daten: &Daten,
-    run_id: &RunId,
+    ctx: &RunLaufKontext<'_>,
     cwd_kanonisch: &Path,
     zugriff: Zugriff,
-    freigabe: Option<&crate::kette::freigabe::EingeloesteFreigabe>,
-    jobbudget: Option<&crate::zeitplan::JobBudget>,
-    args: &RunArgs,
-    werkzeugsatz: Option<&Arc<crate::werkzeugsatz::Werkzeugsatz>>,
-    freigabe_modus: kalnor_provider::FreigabeModus,
     autostart: Option<lokal::Server>,
-    autostart_gescheitert: &Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), Fehler> {
-    if let Some(rest) = freigabe.and_then(|f| f.inhalt().budget_rest_micro_usd) {
+    if let Some(rest) = ctx.freigabe.and_then(|f| f.inhalt().budget_rest_micro_usd) {
         spez.kosten_gate = Some(crate::kette::schritt::kosten_gate(
-            daten.ledger.clone(),
-            run_id.clone(),
+            ctx.daten.ledger.clone(),
+            ctx.run_id.clone(),
             konfig::preise_geladen().ok(),
             rest,
         ));
-    } else if let Some(budget) = jobbudget {
-        spez.kosten_gate = Some(budget.kosten_gate(daten.ledger.clone(), run_id.clone()));
+    } else if let Some(budget) = ctx.jobbudget {
+        spez.kosten_gate = Some(budget.kosten_gate(ctx.daten.ledger.clone(), ctx.run_id.clone()));
     }
     if zugriff.fuehrt_aus() {
         spez.toolchain = konfig::toolchain_pfade()?;
     }
-    if let Some(satz) = werkzeugsatz {
+    if let Some(satz) = ctx.werkzeugsatz {
         if zugriff.fuehrt_aus() {
             for pfad in konfig::skill_pfade_pruefen(&satz.skill_ordner(), cwd_kanonisch)? {
                 if !spez.toolchain.contains(&pfad) {
@@ -1769,9 +1651,9 @@ fn provider_spez_ergaenzen(
         let erweiterung: Arc<dyn kalnor_provider::LaufErweiterung> = satz.clone();
         spez.erweiterung = Some(erweiterung);
     }
-    spez.freigabe_modus = freigabe_modus;
+    spez.freigabe_modus = ctx.freigabe_modus;
     if let Some(server) = autostart {
-        let gescheitert = Arc::clone(autostart_gescheitert);
+        let gescheitert = Arc::clone(ctx.autostart_gescheitert);
         spez.vorstart = Some(Arc::new(move |abbruch, rest| {
             let ergebnis = crate::llama::lauf::vor_lauf(&server, abbruch, rest);
             if matches!(
@@ -1783,12 +1665,12 @@ fn provider_spez_ergaenzen(
             ergebnis
         }));
     }
-    if !args.mcp.is_empty() || args.skills.is_some() {
+    if !ctx.args.mcp.is_empty() || ctx.args.skills.is_some() {
         spez.auswahl = Some(kalnor_provider::AuswahlEintrag {
-            mcp: args.mcp.clone(),
-            mcp_write: args.mcp_schreiben.clone(),
-            allow_risk: args.mcp_risiko,
-            skills: match crate::werkzeugsatz::SkillAuswahl::parsen(args.skills.as_deref()) {
+            mcp: ctx.args.mcp.clone(),
+            mcp_write: ctx.args.mcp_schreiben.clone(),
+            allow_risk: ctx.args.mcp_risiko,
+            skills: match crate::werkzeugsatz::SkillAuswahl::parsen(ctx.args.skills.as_deref()) {
                 crate::werkzeugsatz::SkillAuswahl::Alle => json!("all"),
                 crate::werkzeugsatz::SkillAuswahl::Keine => json!("none"),
                 crate::werkzeugsatz::SkillAuswahl::Liste(l) => json!(l),

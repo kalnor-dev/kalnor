@@ -16,7 +16,6 @@ use serde_json::{Value, json};
 use crate::cli::{WissenArgs, WissenBefehl};
 use crate::fehler::Fehler;
 #[cfg(not(windows))]
-use crate::kette::dateien::atomar_schreiben;
 use crate::konfig::konfig_verzeichnis;
 
 #[cfg(windows)]
@@ -553,7 +552,7 @@ fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
             return Err(format!("INDEX target {} is a symlink", ziel.display()));
         }
         let (inhalt, count) = rendere_index(&g.notizen)?;
-        atomar_schreiben(&ziel, inhalt.as_bytes())
+        kalnor_security::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())
             .map_err(|e| format!("INDEX {} schreiben: {e}", ziel.display()))?;
         geschrieben.push(IndexZiel {
             path: ziel,
@@ -593,13 +592,16 @@ pub fn index_erzeugen_fuer_pflege(wurzel: &Path) -> Result<(), String> {
             };
             let notizen = sammle_notizen(wurzel, scopes)?;
             let (inhalt, _) = rendere_index(&notizen)?;
-            return atomar_schreiben(&wurzel.join("INDEX.md"), inhalt.as_bytes())
-                .map_err(|e| format!("INDEX schreiben: {e}"));
+            return kalnor_security::fs_atomic::atomic_write(
+                &wurzel.join("INDEX.md"),
+                inhalt.as_bytes(),
+            )
+            .map_err(|e| format!("INDEX schreiben: {e}"));
         }
     }
     let notizen = sammle_notizen(wurzel, &SCOPES)?;
     let (inhalt, _) = rendere_index(&notizen)?;
-    atomar_schreiben(&wurzel.join("INDEX.md"), inhalt.as_bytes())
+    kalnor_security::fs_atomic::atomic_write(&wurzel.join("INDEX.md"), inhalt.as_bytes())
         .map_err(|e| format!("INDEX schreiben: {e}"))
 }
 

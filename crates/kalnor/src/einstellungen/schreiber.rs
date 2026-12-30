@@ -293,7 +293,7 @@ fn einstellungen(daten: &Path) -> PathBuf {
 
 /// Legt eine Plan-Datei atomar ab (0600).
 pub(crate) fn plan_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    atomar_schreiben(pfad, bytes)
+    kalnor_security::fs_atomic::atomic_write(pfad, bytes)
 }
 
 pub(crate) fn plaene_ordner(daten: &Path) -> PathBuf {
@@ -351,12 +351,6 @@ fn neu_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .open(pfad)?;
     datei.write_all(bytes)?;
     datei.sync_all()
-}
-
-/// Atomares Schreiben einer Datei im Daten- oder Konfigordner: Temp-Datei mit Zufallsnamen im
-/// selben Ordner, `fsync`, `rename`, `fsync` des Ordners.
-fn atomar_schreiben(pfad: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    kalnor_security::fs_atomic::atomic_write(pfad, bytes)
 }
 
 fn ordner_sync(ordner: &Path) -> std::io::Result<()> {

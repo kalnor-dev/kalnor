@@ -13,7 +13,6 @@ use serde_json::json;
 
 use super::{Befund, Kategorie, Schwere, SichtbarerText, UiProfil};
 use crate::fehler::Fehler;
-use crate::kette::dateien::zufall_hex;
 
 const CDP_AUDIT_MJS: &str = include_str!("cdp_audit.mjs");
 const AUDIT_FRIST: Duration = Duration::from_secs(60);
@@ -22,7 +21,7 @@ struct TempOrdner(PathBuf);
 
 impl TempOrdner {
     fn neu() -> Result<Self, Fehler> {
-        let zufall = zufall_hex(8)?;
+        let zufall = kalnor_security::crypto::random_hex(8)?;
         let pfad = std::env::temp_dir().join(format!("kalnor-uicheck-{zufall}"));
         DirBuilder::new()
             .mode(0o700)
