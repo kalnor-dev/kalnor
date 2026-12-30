@@ -59,7 +59,7 @@ const MELDUNG_UNGUELTIG: &str = "Invalid note";
 const MELDUNG_NICHT_GEFUNDEN: &str = "Note not found";
 const MELDUNG_ZU_GROSS: &str = "Note is too large to display";
 const MELDUNG_FIRMA_ODER_SCOPE: &str = "This knowledge base is not enabled on this machine.";
-const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
+const MELDUNG_SERVERFEHLER: &str = "Internal server error";
 const MELDUNG_FIRMA: &str = "Company knowledge is not enabled on this machine.";
 const VERWALTUNG: [&str; 5] = [
     "index.md",

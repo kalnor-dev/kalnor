@@ -9,12 +9,61 @@ exceeds scripts/lint-ratchet-baseline.json. Pass `--update` to lower the baselin
 from collections import Counter
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE_PATH = ROOT / "scripts" / "lint-ratchet-baseline.json"
-TRACKED = ("clippy::missing_errors_doc", "clippy::too_many_lines", "missing_docs")
+TRACKED = (
+    "allow_too_many_lines",
+    "clippy::missing_errors_doc",
+    "clippy::too_many_lines",
+    "missing_docs",
+)
+ALLOW_TOO_MANY_LINES_RE = re.compile(r"#!?\[allow\([^)]*clippy::too_many_lines[^)]*\)\]")
+
+
+def count_allow_too_many_lines() -> int:
+    """Count `#[allow(clippy::too_many_lines)]` in production Rust files outside `#[cfg(test)]`."""
+    total = 0
+    crates_dir = ROOT / "crates"
+    for path in crates_dir.rglob("*.rs"):
+        rel_parts = path.relative_to(crates_dir).parts
+        if "tests" in rel_parts or "target" in rel_parts:
+            continue
+        if path.name == "tests.rs" or path.name.endswith("_tests.rs"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        # Stop scanning inside trailing `#[cfg(test)] mod tests { ... }`.
+        in_test_mod = False
+        brace_depth = 0
+        saw_cfg_test = False
+        for line in text.splitlines():
+            stripped = line.strip()
+            if in_test_mod:
+                brace_depth += line.count("{") - line.count("}")
+                if brace_depth <= 0:
+                    in_test_mod = False
+                continue
+            if stripped == "#[cfg(test)]":
+                saw_cfg_test = True
+                continue
+            if saw_cfg_test:
+                if stripped.startswith("mod ") or " mod " in stripped:
+                    if "{" in line:
+                        in_test_mod = True
+                        brace_depth = line.count("{") - line.count("}")
+                    saw_cfg_test = False
+                    continue
+                if stripped.startswith("fn ") or stripped.startswith("pub ") or stripped.startswith("use "):
+                    saw_cfg_test = False
+                    continue
+                if not stripped.startswith("#[") and stripped:
+                    saw_cfg_test = False
+            if ALLOW_TOO_MANY_LINES_RE.search(stripped):
+                total += 1
+    return total
 
 
 def measure() -> dict[str, int]:
@@ -55,7 +104,9 @@ def measure() -> dict[str, int]:
         code = (obj.get("message", {}).get("code") or {}).get("code")
         if code in TRACKED:
             counts[code] += 1
-    return {k: counts.get(k, 0) for k in sorted(TRACKED)}
+    result = {k: counts.get(k, 0) for k in sorted(TRACKED)}
+    result["allow_too_many_lines"] = count_allow_too_many_lines()
+    return result
 
 
 def main() -> int:

@@ -2,7 +2,7 @@
 //! Status, Liste, Abbruch, Vorbelegung und Ausschnitt der Pruefausgabe.
 //!
 //! Die Validierung entspricht `kalnor chain run` (gleiche Funktionen); der Server
-//! prueft vor dem Start, damit Fehler als deutsche JSON-Meldung ankommen. Auth,
+//! prueft vor dem Start, damit Fehler als englische JSON-Meldung ankommen. Auth,
 //! Host- und CSRF-Pruefung liegen in der Middleware `schutz`.
 
 #![allow(clippy::result_large_err, clippy::type_complexity)]

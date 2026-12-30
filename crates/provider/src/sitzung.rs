@@ -5,8 +5,7 @@
 //! abgelegt (0600, Ordner 0700, atomar). Die Datei enthaelt nie Schluessel,
 //! sondern nur Anbieter, Modell und den Nachrichtenverlauf.
 
-use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -33,23 +32,14 @@ pub struct SessionVerlauf {
     pub nachrichten: Vec<Value>,
 }
 
-/// Erzeugt eine neue Session-ID aus `/dev/urandom`.
+/// Generates a new session ID (`sess_` plus 32 lowercase hex chars from the OS CSPRNG).
 ///
 /// # Errors
 ///
-/// Liefert `ProviderFehler::Io`, wenn `/dev/urandom` nicht geoeffnet oder
-/// gelesen werden kann.
+/// Returns `ProviderFehler::Io` if the OS CSPRNG fails.
 pub fn session_id_neu() -> Result<String, ProviderFehler> {
-    let mut datei =
-        File::open("/dev/urandom").map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
-    let mut bytes = [0_u8; HEX_LAENGE / 2];
-    datei
-        .read_exact(&mut bytes)
+    let hex = kalnor_security::crypto::random_hex(HEX_LAENGE / 2)
         .map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
-    let mut hex = String::with_capacity(HEX_LAENGE);
-    for byte in bytes {
-        hex.push_str(&format!("{byte:02x}"));
-    }
     Ok(format!("{SESSION_PRAEFIX}{hex}"))
 }
 
@@ -123,7 +113,6 @@ pub fn sitzung_speichern(
             verzeichnis.display()
         )));
     }
-    let tmp = verzeichnis.join(format!(".{session}.tmp"));
     let bereinigt = SessionVerlauf {
         anbieter: verlauf.anbieter.clone(),
         modell: verlauf.modell.clone(),
@@ -134,20 +123,8 @@ pub fn sitzung_speichern(
             .collect(),
     };
     let text = serde_json::to_string(&bereinigt)?;
-    {
-        let mut datei =
-            File::create(&tmp).map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
-        datei
-            .set_permissions(fs::Permissions::from_mode(0o600))
-            .map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
-        datei
-            .write_all(text.as_bytes())
-            .map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
-        datei
-            .sync_all()
-            .map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
-    }
-    fs::rename(&tmp, &pfad).map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
+    kalnor_security::fs_atomic::atomic_write(&pfad, text.as_bytes())
+        .map_err(|fehler| ProviderFehler::Io(fehler.to_string()))?;
     Ok(())
 }
 

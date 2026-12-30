@@ -1,6 +1,6 @@
 {
   "reason": "round 2 needs prev_review_sha256",
-  "expect_error": "Runde > 1",
+  "expect_error": "round > 1",
   "document": {
     "schema_version": 0,
     "chain_run_id": "run_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",

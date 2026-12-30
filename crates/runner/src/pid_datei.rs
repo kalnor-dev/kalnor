@@ -1,15 +1,11 @@
 //! Atomare PID-Datei und Lebendpruefung eines Supervisors.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::fehler::{PidDateiFehler, StatFehler};
 use crate::prozess::ProzessStat;
 use crate::typen::Leben;
-
-static ZAEHLER: AtomicU64 = AtomicU64::new(0);
 
 /// Inhalt einer PID-Datei.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,21 +30,13 @@ impl PidDatei {
     /// Liefert `PidDateiFehler::Ungueltig`, wenn `pfad` keinen Dateinamen hat,
     /// oder `PidDateiFehler::Io` bei Schreib-, Sync- oder Rename-Fehlern.
     pub fn schreiben(pfad: &Path, daten: PidDatei) -> Result<(), PidDateiFehler> {
-        let verzeichnis = match pfad.parent() {
-            Some(verzeichnis) if !verzeichnis.as_os_str().is_empty() => verzeichnis,
-            _ => Path::new("."),
-        };
         let dateiname = pfad
             .file_name()
             .ok_or_else(|| PidDateiFehler::Ungueltig("Path has no file name".to_owned()))?;
-        let zaehler = ZAEHLER.fetch_add(1, Ordering::Relaxed);
-        let tmp_name = format!(
-            ".{}.tmp.{}.{}",
-            dateiname.to_string_lossy(),
-            std::process::id(),
-            zaehler
-        );
-        let tmp_pfad = verzeichnis.join(tmp_name);
+        let ziel = match pfad.parent() {
+            Some(verzeichnis) if !verzeichnis.as_os_str().is_empty() => pfad.to_path_buf(),
+            _ => Path::new(".").join(dateiname),
+        };
         let inhalt = format!(
             "v2\n{}\n{} {}\n{} {}\n",
             daten.cgroup_pfad.display(),
@@ -57,20 +45,7 @@ impl PidDatei {
             daten.kind_pid,
             daten.kind_startzeit
         );
-        let ergebnis = (|| {
-            let mut datei = OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&tmp_pfad)?;
-            datei.write_all(inhalt.as_bytes())?;
-            datei.sync_all()
-        })();
-        if ergebnis.is_err() {
-            let _ = fs::remove_file(&tmp_pfad);
-        }
-        ergebnis?;
-        fs::rename(&tmp_pfad, pfad)?;
-        File::open(verzeichnis)?.sync_all()?;
+        kalnor_security::fs_atomic::atomic_write(&ziel, inhalt.as_bytes())?;
         Ok(())
     }
 

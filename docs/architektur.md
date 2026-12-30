@@ -59,17 +59,17 @@ Das setzt `Cargo.toml` durch.
 
 | Crate | Verantwortung | Phase |
 |---|---|---|
-| `geheimnis` | Zentraler Geheimnisfilter (Umgebungswerte, Muster) und Schwärzung für Persistenz und Anzeige; wird von `ledger`, `mcp`, `runner`, `provider` und `kalnor` genutzt | 1c |
-| `protokoll` | Ereignis-Umschlag und Payload-Typen, `Wert<T>`, kanonische Form, Hash-Kette, Vertragsprüfung gegen `schemas/`, Lebenszyklus-Tabelle als Daten | 1a |
-| `sandbox` | Vertraulichkeitsklassen, Trifecta-Prüfung, plattformunabhängiger `SandboxPlan` (`plattform`), `bwrap`-Projektion (`LeseSandbox`), macOS-Seatbelt-SBPL (`seatbelt`), Windows-AppContainer-/Job-Plan (`appcontainer`), klassischer Seccomp-BPF-Filter (`SeccompDatei`) und Loopback-Egress-Proxy (`egress_proxy`) | 1a, 1c |
-| `arbeitskopie` | Host-Seite der Overlay-Arbeitskopien (`oben`/`arbeit`), Änderungsliste, Zeilendiffs, `StandHash`, atomares Übernehmen, Verwerfen und Rückgängig | 1b |
-| `mcp` | Synchroner, größenbegrenzter MCP-Client für explizit freigegebene Server (Stdio/HTTP; nutzt `geheimnis`) | 1c |
-| `desktop` | Stdio-MCP-Server (`kalnor-desktop-mcp`) für Desktop-Bedienung über Barrierefreiheits-APIs (Linux AT-SPI/KWin/Portal, Windows UI Automation, macOS AXUIElement; enthält die dokumentierte FFI-`unsafe`-Ausnahme) | 1c |
-| `ledger` | Speicher-Traits und SQLite, Projektion `request`/`billing`, Preistabellen, Berichte (nutzt `geheimnis`, `protokoll`) | 1a |
-| `lebenszyklus` | Zustandsmaschine, Lease mit Epoche, CAS, Abbildung Endstatus auf Zustand (nutzt `protokoll`, `ledger`) | 1a |
-| `runner` | Supervisor (cgroup v2 je Lauf, pidfd), PID-Datei, Waisen-Recovery, Rohstrom, Backend-Adapter `claude`, `codex` und `agy` (`docs/runner-claude.md`, `docs/runner-codex.md`; nutzt `geheimnis`, `protokoll`, `ledger`, `lebenszyklus`) | 1a, 1b |
-| `provider` | Eigener Adapter für OpenAI-Chat- und Anthropic-Messages-APIs (`deepseek`, `kimi`, `anthropic-api`, eigene Registry-Anbieter, `local`) mit eigener Werkzeugschleife, Kontext-Hygiene und Sandbox-Werkzeugkind (`docs/provider.md`; nutzt `geheimnis`, `protokoll`, `sandbox`, `arbeitskopie`, `ledger`, `lebenszyklus`, `runner`) | 1b |
-| `kalnor` | Haupt-Binary: CLI, Chat, Auftragsketten, Router, MCP-Broker, Git-Worktrees, lokale Server, Wissen, Hooks, Env-Sync, UI-Check, Standards und lokale Web-Arbeitsfläche (Axum im Modul `web`, Tokio zusätzlich im D-Bus-Proxy) | 1a |
+| `kalnor-security` | Zentraler Geheimnisfilter (Umgebungswerte, Muster), Schwärzung, atomares Schreiben (`fs_atomic`), CSPRNG/SHA-256 (`crypto`), `.env`-Codec (`env_codec`) und SSRF-/Loopback-Netzwerkprüfung (`net`); genutzt von `workcopy`, `mcp`, `ledger`, `runner`, `provider` und `kalnor` | 1c |
+| `kalnor-protocol` | Ereignis-Umschlag und Payload-Typen, `Wert<T>`, kanonische Form, Hash-Kette, Vertragsprüfung gegen `schemas/`, Lebenszyklus-Tabelle als Daten | 1a |
+| `kalnor-sandbox` | Vertraulichkeitsklassen, Trifecta-Prüfung, plattformunabhängiger `SandboxPlan` (`plattform`), `bwrap`-Projektion (`LeseSandbox`), macOS-Seatbelt-SBPL (`seatbelt`), Windows-AppContainer-/Job-Plan (`appcontainer`), klassischer Seccomp-BPF-Filter (`SeccompDatei`) und Loopback-Egress-Proxy (`egress_proxy`) | 1a, 1c |
+| `kalnor-workcopy` | Host-Seite der Overlay-Arbeitskopien (`oben`/`arbeit`), Änderungsliste, Zeilendiffs, `StandHash`, atomares Übernehmen, Verwerfen und Rückgängig (nutzt `kalnor-security`) | 1b |
+| `kalnor-mcp` | Synchroner, größenbegrenzter MCP-Client für explizit freigegebene Server (Stdio/HTTP; nutzt `kalnor-security`) | 1c |
+| `kalnor-desktop` | Stdio-MCP-Server (`kalnor-desktop-mcp`) für Desktop-Bedienung über Barrierefreiheits-APIs (Linux AT-SPI/KWin/Portal, Windows UI Automation, macOS AXUIElement; enthält die dokumentierte FFI-`unsafe`-Ausnahme) | 1c |
+| `kalnor-ledger` | Speicher-Traits und SQLite, Projektion `request`/`billing`, Preistabellen, Berichte (nutzt `kalnor-security`, `kalnor-protocol`) | 1a |
+| `kalnor-lifecycle` | Zustandsmaschine, Lease mit Epoche, CAS, Abbildung Endstatus auf Zustand (nutzt `kalnor-protocol`, `kalnor-ledger`) | 1a |
+| `kalnor-runner` | Supervisor (cgroup v2 je Lauf, pidfd), PID-Datei, Waisen-Recovery, Rohstrom, Backend-Adapter `claude`, `codex` und `agy` (`docs/runner-claude.md`, `docs/runner-codex.md`; nutzt `kalnor-security`, `kalnor-protocol`, `kalnor-ledger`, `kalnor-lifecycle`, `kalnor-sandbox`) | 1a, 1b |
+| `kalnor-provider` | Eigener Adapter für OpenAI-Chat- und Anthropic-Messages-APIs (`deepseek`, `kimi`, `anthropic-api`, eigene Registry-Anbieter, `local`) mit eigener Werkzeugschleife, Kontext-Hygiene und Sandbox-Werkzeugkind (`docs/provider.md`; nutzt `kalnor-security`, `kalnor-protocol`, `kalnor-sandbox`, `kalnor-workcopy`, `kalnor-ledger`, `kalnor-lifecycle`, `kalnor-runner`) | 1b |
+| `kalnor` | Haupt-Binary: CLI, Chat, Auftragsketten, Router, MCP-Broker, Git-Worktrees, lokale Server, Wissen, Hooks, UI-Check, Standards und lokale Web-Arbeitsfläche (Axum im Modul `web`, Tokio zusätzlich im D-Bus-Proxy) | 1a |
 
 Später kommen `medien`, `router`, `wissen`, `abnahme`,
 `orchestrator` und `evals` dazu, eingeordnet nach Gesamtplan 4.1.
@@ -858,9 +858,17 @@ Aufrufers.
 | `time` | RFC 3339 formatieren und parsen |
 | `clap` (derive) | CLI |
 | `ureq` | HTTPS zu den Anbietern im Provider-Pfad, synchron, rustls |
-| `axum`, `tokio` | Arbeitsfläche im Modul `web`. Tokio zusätzlich für Desktop-MCP und D-Bus-Proxy || `tempfile` | Private temporäre Dateien für Zwischenablagebilder im Terminal-Chat und Tests |
+| `axum`, `tokio` | Arbeitsfläche im Modul `web`. Tokio zusätzlich für Desktop-MCP und D-Bus-Proxy |
+| `tempfile` | Private temporäre Dateien für Zwischenablagebilder im Terminal-Chat und Tests |
+| `base64` | Base64-Kodierung für Bildanhänge und Provider-Payloads |
+| `getrandom` | Betriebssystem-CSPRNG für IDs, Nonces und temporäre Dateinamen (`kalnor-security::crypto`) |
+| `memchr`, `regex` | Schnelle Byte-Suche und Mustererkennung für Geheimnisfilter und Log-Parsing |
+| `signal-hook` | Saubere Signalbehandlung (`SIGINT`/`SIGTERM`/`SIGWINCH`) in synchroner CLI/TUI |
+| `rustyline` | Dateigebundene Eingabe-Historie im Terminal-Chat |
+| `zbus` | D-Bus-Secret-Proxy (`org.freedesktop.secrets`) und Linux-Desktop-AT-SPI/KWin/Portal-Adapter |
 | `crossterm` | Liest Tastatur und Bracketed Paste während laufender Terminalaufträge und beim Diktieren ohne blockierendes Readline im synchronen Ereignistakt. |
 | `unicode-segmentation`, `unicode-width` | Der Terminal-Chat bricht Text an Graphemgrenzen um und misst die belegten Terminalspalten. |
+| Plattformspezifische Crate-Gruppen (`desktop`, `kalnor`) | Linux: `png`, `ashpd`, `pipewire`; Windows: `windows`, `windows-sys`, `winx`, `win-custody`, `winsafe`, `junction`, `cap-primitives`, `tarseer-nt`, `gix-index`; macOS: `objc2*`, `plist` |
 
 ## Prüfung
 

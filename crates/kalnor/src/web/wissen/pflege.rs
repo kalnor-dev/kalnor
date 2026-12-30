@@ -1180,7 +1180,7 @@ fn op_verwerfen_batch(a: VerwerfenBatchAnfrage) -> Result<Value, Fehler> {
         }
         vorpruefung(git, &pfade)?;
     }
-    let count = a.items.len();
+    let count = a.items.len().min(MAX_BATCH);
     let mut commits = Vec::with_capacity(gruppen.len());
     let mut archived_ids = Vec::with_capacity(count);
     let mut warnungen = Vec::new();

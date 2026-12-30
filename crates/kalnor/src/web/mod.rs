@@ -155,17 +155,17 @@ const MELDUNG_QUEUE_GESTOPPT: &str =
 
 const MELDUNG_NICHT_ANGEMELDET: &str = "Not signed in";
 const MELDUNG_HOST: &str = "invalid Host header";
-const MELDUNG_ABGELEHNT: &str = "Aktion abgelehnt";
-const MELDUNG_START_FEHLGESCHLAGEN: &str = "Start fehlgeschlagen";
+const MELDUNG_ABGELEHNT: &str = "Action rejected";
+const MELDUNG_START_FEHLGESCHLAGEN: &str = "Start failed";
 const CWD_GESCHUETZT_PRAEFIX: &str = "cwd is inside protected data";
 const MELDUNG_CWD_GESCHUETZT: &str = "Invalid input: cwd is inside or equals protected data (Kalnor data, config, registry repo with secrets/, or keys). Choose a different folder; parent folders that merely contain them are allowed (the wrapper hides them).";
 const MELDUNG_ALLGEMEIN_GESCHUETZT: &str = "Invalid input: cwd — the folder for conversations without a project (web.v1.json, general_dir) is inside protected data (Kalnor data, config, registry repo with secrets/, or keys). Choose a different location.";
 const MELDUNG_ALLGEMEIN_UNGUELTIG: &str = "Invalid input: cwd — the folder for conversations without a project is not usable (web.v1.json, general_dir: absolute path under $HOME).";
-const MELDUNG_AKTION_FEHLGESCHLAGEN: &str = "Aktion fehlgeschlagen";
-const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
+const MELDUNG_AKTION_FEHLGESCHLAGEN: &str = "Action failed";
+const MELDUNG_SERVERFEHLER: &str = "Internal server error";
 const MELDUNG_ZU_VIELE_KINDER: &str = "Too many concurrent runs";
 const MELDUNG_ANFRAGE_ZU_GROSS: &str = "Request too large";
-const MELDUNG_ABGEMELDET: &str = "abgemeldet";
+const MELDUNG_ABGEMELDET: &str = "signed out";
 
 const INDEX_HTML: &str = include_str!("index.html");
 const APP_CSS: &str = include_str!("app.css");

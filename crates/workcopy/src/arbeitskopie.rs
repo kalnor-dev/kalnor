@@ -69,19 +69,13 @@ pub fn workcopy_id_gueltig(wert: &str) -> bool {
         .is_some_and(|hex| hex.len() == HEX_LAENGE && hex.bytes().all(hex_klein))
 }
 
-/// Erzeugt eine neue Arbeitskopie-ID (`wc_` plus 32 Hex-Zeichen aus `/dev/urandom`).
+/// Generates a new workcopy ID (`wc_` plus 32 lowercase hex chars from the OS CSPRNG).
 ///
 /// # Errors
 ///
-/// Liefert [`ArbeitskopieFehler::Io`], wenn `/dev/urandom` nicht geoeffnet
-/// oder gelesen werden kann.
+/// Returns [`ArbeitskopieFehler::Io`] if the OS CSPRNG fails.
 pub fn workcopy_id_neu() -> Result<String, ArbeitskopieFehler> {
-    use std::io::Read as _;
-    let mut bytes = [0_u8; HEX_LAENGE / 2];
-    File::open("/dev/urandom")
-        .and_then(|mut datei| datei.read_exact(&mut bytes))
-        .map_err(io)?;
-    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let hex = kalnor_security::crypto::random_hex(HEX_LAENGE / 2).map_err(io)?;
     Ok(format!("{WORKCOPY_PRAEFIX}{hex}"))
 }
 

@@ -29,8 +29,9 @@ cargo test
 For changes touching `desktop-shell/` or packaging scripts:
 
 ```sh
-(cd desktop-shell && npm ci && npm audit --omit=dev && node --test appearance.test.js tray.test.js)
+(cd desktop-shell && npm ci && npm audit --omit=dev && node --test appearance.test.js tray.test.js i18n.test.js)
 node --test scripts/package.test.mjs
+python3 scripts/icons-check.py
 ```
 
 ## Architecture & Code Rules

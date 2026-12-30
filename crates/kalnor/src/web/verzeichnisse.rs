@@ -19,7 +19,7 @@ const MAX_EINTRAEGE: usize = 1000;
 const MAX_ZULETZT: usize = 8;
 const MELDUNG_UNGUELTIG: &str = "Invalid directory";
 const MELDUNG_NICHT_LESBAR: &str = "Directory not readable";
-const MELDUNG_SERVERFEHLER: &str = "Serverfehler";
+const MELDUNG_SERVERFEHLER: &str = "Internal server error";
 
 #[derive(Debug)]
 enum VerzeichnisFehler {

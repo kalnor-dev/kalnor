@@ -52,9 +52,9 @@ impl Steuerung {
     #[must_use]
     pub fn grund(&self) -> Option<&'static str> {
         if self.abbruch.load(Ordering::Relaxed) {
-            Some("abgebrochen")
+            Some("cancelled")
         } else if Instant::now() >= self.ende {
-            Some("Gesamtfrist abgelaufen")
+            Some("total timeout expired")
         } else {
             None
         }
@@ -659,7 +659,7 @@ fn server_vorbereiten(
                     lauf::START_FRIST.min(steuerung.rest()),
                     Some(&steuerung.abbruch),
                 )
-                .map_err(|f| format!("Start fehlgeschlagen: {f}"))?;
+                .map_err(|f| format!("Start failed: {f}"))?;
                 Ok((true, false, Some(t0.elapsed().as_secs_f64() * 1000.0)))
             }
         }
@@ -792,7 +792,7 @@ pub fn messen(
         } else {
             format!("; cleanup failed: {}", aufraeumen.join("; "))
         };
-        let kategorie = if grund == "abgebrochen" {
+        let kategorie = if grund == "cancelled" {
             super::Kategorie::Abgebrochen
         } else {
             super::Kategorie::Frist
@@ -1070,7 +1070,7 @@ mod tests {
         });
         let start = Instant::now();
         let r = post_json(&format!("{url}/x"), &json!({"a": 1}), &steuerung);
-        assert_eq!(r, Err("abgebrochen".to_owned()));
+        assert_eq!(r, Err("cancelled".to_owned()));
         assert!(start.elapsed() < Duration::from_secs(4));
         assert_eq!(
             empfaenger.recv_timeout(Duration::from_secs(5)),
@@ -1085,7 +1085,7 @@ mod tests {
             &Mutex::new(None),
             Some(&steuerung),
         );
-        assert_eq!(r, Err("abgebrochen".to_owned()));
+        assert_eq!(r, Err("cancelled".to_owned()));
     }
 
     #[test]

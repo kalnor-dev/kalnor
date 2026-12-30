@@ -62,16 +62,16 @@ pub(super) fn ordner_pruefen(wert: &Value, daten: &Path) -> Ergebnis<String> {
     Ok(pfad.to_string_lossy().into_owned())
 }
 
-pub(super) fn projekt_id_neu(p: &Projekte) -> String {
-    loop {
-        let id = format!(
-            "p_{}",
-            crate::kette::dateien::zufall_hex(5).unwrap_or_else(|_| "0".repeat(10))
-        );
+pub(super) fn projekt_id_neu(p: &Projekte) -> Ergebnis<String> {
+    for _ in 0..32 {
+        let hex = kalnor_security::crypto::random_hex(5)
+            .map_err(|_| Fehl::intern("Failed to generate project ID"))?;
+        let id = format!("p_{hex}");
         if !p.projects.iter().any(|x| x.id == id) {
-            return id;
+            return Ok(id);
         }
     }
+    Err(Fehl::intern("Failed to generate unique project ID"))
 }
 
 pub(in crate::web) fn projekt_id_gueltig(id: &str) -> bool {

@@ -6,8 +6,8 @@
 //! `<eid>.response` via temp file + hardlink so partial reads or duplicate decisions
 //! cannot occur.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -96,11 +96,8 @@ pub fn id_gueltig(wert: &str) -> bool {
 /// # Errors
 /// Returns [`ElicitationFehler::Io`] if random bytes cannot be generated.
 pub fn neue_id() -> Result<String, ElicitationFehler> {
-    let mut bytes = [0_u8; HEX_LAENGE / 2];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut bytes))
+    let hex = kalnor_security::crypto::random_hex(HEX_LAENGE / 2)
         .map_err(|e| ElicitationFehler::Io(e.to_string()))?;
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     Ok(format!("{PRAEFIX}{hex}"))
 }
 
@@ -426,24 +423,7 @@ pub fn entscheiden(
         "decided_at_ms": jetzt_ms(),
     })
     .to_string();
-    let mut zufall = [0_u8; 8];
-    File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut zufall))
-        .map_err(io)?;
-    let hex: String = zufall.iter().map(|b| format!("{b:02x}")).collect();
-    let temp = ordner.join(format!("{eid}.{hex}.tmp"));
-    let mut datei = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temp)
-        .map_err(io)?;
-    datei.write_all(stored.as_bytes()).map_err(io)?;
-    datei.sync_all().map_err(io)?;
-    drop(datei);
-    let link = fs::hard_link(&temp, &ziel);
-    let _ = fs::remove_file(&temp);
-    match link {
+    match kalnor_security::fs_atomic::atomic_write_new(&ziel, stored.as_bytes(), 0o600) {
         Ok(()) => Ok(response),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             Err(ElicitationFehler::SchonEntschieden)

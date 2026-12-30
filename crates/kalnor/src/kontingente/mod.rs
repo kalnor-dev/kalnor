@@ -177,7 +177,7 @@ impl Kontingente {
             {
                 let result = match backend {
                     name if balance_art(name).is_some() => fetch_balance(name),
-                    name if ist_anbieter(name) => Err("Keine Guthabenabfrage"),
+                    name if ist_anbieter(name) => Err("No balance query"),
                     "codex" => self.codex_snapshot(&ledger),
                     "claude" => self.claude_snapshot(&ledger),
                     "agy" => self.agy_snapshot(&ledger),

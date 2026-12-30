@@ -847,7 +847,7 @@ fn strenger_ladepfad_bricht_ab_waehrend_report_tolerant_bleibt() {
         assert_eq!(web.get("/api/chains/report").status().as_u16(), 200);
         let (status, wert) = web.json("/api/chains/route");
         assert_eq!(status, 500, "{name}");
-        assert_eq!(wert["error"], "Serverfehler", "{name}");
+        assert_eq!(wert["error"], "Internal server error", "{name}");
         let text = wert.to_string();
         assert!(!text.contains(&ziel), "{name}: Lauf-ID in der Antwort");
         assert!(!text.contains(u.daten.to_str().unwrap()));
@@ -999,7 +999,7 @@ fn ledger_zugriffsfehler_sind_kein_fehlendes_ledger() {
         assert_eq!(aus.status.code(), Some(1), "{name}");
         assert!(aus.stdout.is_empty(), "{name}: Ausgabe trotz Fehler");
         assert_eq!(status, 500, "{name}");
-        assert_eq!(wert["error"], "Serverfehler", "{name}");
+        assert_eq!(wert["error"], "Internal server error", "{name}");
         assert!(!wert.to_string().contains(u.daten.to_str().unwrap()));
     }
 }
@@ -1021,7 +1021,7 @@ fn ungueltige_preistabelle_ist_exit_1_und_web_500_ohne_pfad() {
     assert!(aus.stdout.is_empty());
     let (status, wert) = web.json("/api/chains/route");
     assert_eq!(status, 500);
-    assert_eq!(wert["error"], "Serverfehler");
+    assert_eq!(wert["error"], "Internal server error");
     assert!(!wert.to_string().contains(u.konfig.to_str().unwrap()));
 }
 

@@ -27,11 +27,9 @@ pub(super) fn secret_in_datei_setzen(
 ) -> Result<(), &'static str> {
     let parent = pfad.parent().ok_or("Invalid secret path")?;
     dir_0700(parent)?;
-    let bestehend = if pfad.exists() {
-        fs::read_to_string(pfad).map_err(|_| "Secret file not readable")?
-    } else {
-        String::new()
-    };
+    let bestehend = kalnor_security::env_codec::read_env_text(pfad)
+        .map_err(|_| "Secret file not readable")?
+        .unwrap_or_default();
     let out = kalnor_security::env_codec::upsert_env_text(&bestehend, name, value);
     atomar_schreiben_modus(pfad, out.as_bytes(), 0o600)
         .map_err(|_| "Secret file could not be written")?;
@@ -61,27 +59,12 @@ pub(in crate::web) fn registriere_konfigurierte_geheimnisse() {
 }
 
 pub(super) fn secret_aus_datei_entfernen(pfad: &Path, name: &str) -> Result<(), &'static str> {
-    if !pfad.exists() {
+    let Some(bestehend) =
+        kalnor_security::env_codec::read_env_text(pfad).map_err(|_| "Secret file not readable")?
+    else {
         return Ok(());
-    }
-    let bestehend = fs::read_to_string(pfad).map_err(|_| "Secret file not readable")?;
-    let mut zeilen = Vec::new();
-    for z in bestehend.lines() {
-        let t = z.trim();
-        let ohne_export = t.strip_prefix("export ").map(str::trim_start).unwrap_or(t);
-        let passt = !t.is_empty()
-            && !t.starts_with('#')
-            && ohne_export
-                .split_once('=')
-                .is_some_and(|(k, _)| k.trim() == name);
-        if !passt {
-            zeilen.push(z.to_owned());
-        }
-    }
-    let mut out = zeilen.join("\n");
-    if !out.is_empty() {
-        out.push('\n');
-    }
+    };
+    let out = kalnor_security::env_codec::remove_env_key(&bestehend, name);
     atomar_schreiben_modus(pfad, out.as_bytes(), 0o600)
         .map_err(|_| "Secret file could not be written")
 }

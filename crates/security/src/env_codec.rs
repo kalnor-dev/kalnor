@@ -34,21 +34,38 @@ pub fn parse_env(text: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Reads a regular `.env` file as UTF-8 text, rejecting symlinks and non-regular
+/// files fail-closed.
+///
+/// # Errors
+///
+/// Returns an `std::io::Error` with [`std::io::ErrorKind::InvalidInput`] if
+/// `path` is a symlink or non-regular file, or any I/O error other than
+/// [`std::io::ErrorKind::NotFound`] (which returns `Ok(None)`).
+pub fn read_env_text(path: &Path) -> std::io::Result<Option<String>> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "target is a symlink or not a regular file",
+        ));
+    }
+    fs::read_to_string(path).map(Some)
+}
+
 /// Reads and parses a regular `.env` file.
 ///
 /// Rejects symlinks and non-regular files fail-closed by returning an empty map.
 #[must_use]
 pub fn read_env_file(path: &Path) -> BTreeMap<String, String> {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return BTreeMap::new();
-    };
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return BTreeMap::new();
+    match read_env_text(path) {
+        Ok(Some(text)) => parse_env(&text),
+        Ok(None) | Err(_) => BTreeMap::new(),
     }
-    let Ok(text) = fs::read_to_string(path) else {
-        return BTreeMap::new();
-    };
-    parse_env(&text)
 }
 
 /// Formats a single `NAME=VALUE` line, quoting and escaping `value` when it
@@ -95,6 +112,33 @@ pub fn upsert_env_text(existing: &str, name: &str, value: &str) -> String {
     }
     if !replaced {
         lines.push(new_line);
+    }
+    let mut out = lines.join("\n");
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
+/// Removes all definitions of `name` (with or without an `export ` prefix)
+/// from `existing`, preserving comments, blank lines, and unrelated entries.
+#[must_use]
+pub fn remove_env_key(existing: &str, name: &str) -> String {
+    let mut lines = Vec::new();
+    for line in existing.lines() {
+        let trimmed = line.trim();
+        let without_export = trimmed
+            .strip_prefix("export ")
+            .map(str::trim_start)
+            .unwrap_or(trimmed);
+        let matches_key = !trimmed.is_empty()
+            && !trimmed.starts_with('#')
+            && without_export
+                .split_once('=')
+                .is_some_and(|(k, _)| k.trim() == name);
+        if !matches_key {
+            lines.push(line.to_owned());
+        }
     }
     let mut out = lines.join("\n");
     if !out.is_empty() {
@@ -190,5 +234,25 @@ mod tests {
         fs::write(&target, "SECRET=do-not-read\n").unwrap();
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert!(read_env_file(&link).is_empty());
+        assert_eq!(
+            read_env_text(&link).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidInput
+        );
+    }
+
+    #[test]
+    fn read_env_text_and_remove_env_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.env");
+        assert!(read_env_text(&missing).unwrap().is_none());
+
+        let file = dir.path().join("keys.env");
+        let initial = "# comment\nexport A=1\nB=2\nA=dup\n";
+        fs::write(&file, initial).unwrap();
+        assert_eq!(read_env_text(&file).unwrap().as_deref(), Some(initial));
+
+        assert_eq!(remove_env_key(initial, "A"), "# comment\nB=2\n");
+        assert_eq!(remove_env_key(initial, "MISSING"), initial);
+        assert_eq!(remove_env_key("A=1\n", "A"), "");
     }
 }
