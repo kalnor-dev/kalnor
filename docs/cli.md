@@ -51,10 +51,12 @@ kalnor usage sync [--path <dir>] [--machine <name>] [--no-git] [--json]
 kalnor usage import-ledger <file> [--machine <name>] [--json]
 kalnor backup [--keep <n>] [--state-dir <dir>] [--backup-root <dir>] [--json]
 kalnor backup --verify [--backup-dir <dir>] [--backup-root <dir>] [--json]
-kalnor wissen index [--json]
-kalnor wissen check [--include-drafts] [--json]
-kalnor wissen search <query> [--scope private|work|public] [--limit <n>] [--json]
-kalnor wissen read <id> [--json]
+kalnor knowledge index [--compact] [--json]
+kalnor knowledge check [--include-drafts] [--json]
+kalnor knowledge search <query> [--scope private|work|public] [--status draft|active|deprecated] [--include-archive] [--limit <n>] [--json]
+kalnor knowledge read <id> [--json]
+kalnor knowledge install-hook [--repo <path>] [--force] [--print-ci github|gitea] [--json]
+kalnor knowledge drift-check [--stale-days <n>] [--scope private|work|public] [--json]
 kalnor changes <run> [--json] [--diff <path>]
 kalnor apply <run> [--state <hash>] [--force-conflicts] [--json]
 kalnor discard <run> [--json]
@@ -313,6 +315,45 @@ Indizes gelten als aktuell. Abweichende vorhandene Dateien führen zu einem
 Fehler. Für ihre automatische Aktualisierung fehlt die atomare bedingte
 Ersetzung der geprüften Datei. Ein späterer Schreibfehler kann bereits
 angelegte Indizes bestehen lassen.
+
+### Knowledge Search, Compact Index, Hooks, `daily_dir`, and Drift Check
+
+All new `kalnor knowledge` features are strictly opt-in, backwards-compatible,
+and non-destructive:
+
+- **SQLite FTS5 search (`kalnor knowledge search`):** Uses a derived,
+  rebuildable cache at `$KALNOR_DATA/knowledge.sqlite` (mode `0600` on Unix,
+  outside every vault). Supports diacritic-insensitive matching
+  (`unicode61 remove_diacritics 2`), BM25 ranking (`title > tags > headings >
+  body`), `active`-before-`draft` prioritization, `--scope`, `--status`,
+  `--include-archive` (archive directories and `status: deprecated` excluded by
+  default), `--limit`, `--json`, and secret-redacted section snippets with
+  heading and line range. Incremental updates track `(mtime_ns, sha256)` and
+  prune deleted notes.
+- **Compact index (`kalnor knowledge index --compact`):** Opt-in mode for large
+  vaults. Filters live notes by configurable `compact_types` in `sources.json`
+  (default: `["area", "bereich", "project", "projekt"]`) or `compact: true` in
+  frontmatter, and points readers to `kalnor knowledge search`. Standard
+  `kalnor knowledge index` remains unchanged.
+- **Portable hook installer (`kalnor knowledge install-hook`):** Installs a
+  portable POSIX `sh` `.git/hooks/pre-commit` hook (`# kalnor-managed-hook`)
+  that fails closed if `kalnor` is missing or `kalnor knowledge check` exits
+  non-zero. Refuses to overwrite unmanaged hooks unless `--force` is passed.
+  Use `--print-ci github` or `--print-ci gitea` to print a CI workflow template
+  without modifying the repository.
+- **Optional `daily_dir` in `sources.json`:** Redirects new `kalnor hook flush`
+  daily files to an external absolute directory (e.g.
+  `~/.local/state/kalnor/daily`). Existing `daily/` files inside a vault are
+  never migrated, modified, or deleted.
+- **Read-only drift check (`kalnor knowledge drift-check [--stale-days 14] [--scope ...] [--json]`):**
+  Never writes to the vault or Git. Lists notes with `stale_after <= today + N`,
+  open drafts, open conflict blocks, and optional `tracks:` mismatches (e.g.
+  `repo:example-app@1.0.0`, `compose:infra`, `file:example-app:README.md`)
+  against local checkouts mapped in `sources.json:tracks_repos`. Vaults without
+  `tracks:` report `0` tracked drift findings.
+- **Optional local embeddings (`sources.json:embeddings`):** Strictly opt-in
+  and validated to accept only loopback hosts (`127.0.0.1`, `localhost`,
+  `[::1]`). Private notes are never sent to external embedding endpoints.
 
 `hook` fuehrt die Agenten-Hooks nativ ueber JSON auf stdin aus: `session-start`
 liefert den SessionStart-Kontext (Notizzahl in `kalnor-wissen`, Profil aus

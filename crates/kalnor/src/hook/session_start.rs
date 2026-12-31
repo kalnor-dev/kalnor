@@ -237,6 +237,10 @@ mod tests {
             read_roots: read,
             write_roots: BTreeMap::new(),
             private_terms: Vec::new(),
+            compact_types: Vec::new(),
+            daily_dir: None,
+            tracks_repos: BTreeMap::new(),
+            embeddings: None,
         };
         let text = kontext_mit(&q).unwrap();
         assert!(
@@ -271,6 +275,10 @@ mod tests {
             read_roots: read,
             write_roots: BTreeMap::new(),
             private_terms: Vec::new(),
+            compact_types: Vec::new(),
+            daily_dir: None,
+            tracks_repos: BTreeMap::new(),
+            embeddings: None,
         };
         let text = kontext_mit(&q).unwrap();
         assert!(text.contains("weitere kleine Gruppen:"), "{text}");

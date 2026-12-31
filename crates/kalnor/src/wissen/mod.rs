@@ -24,7 +24,10 @@ mod index_windows;
 pub(crate) mod windows;
 
 mod check;
+mod drift;
 mod frontmatter;
+mod fts;
+mod hooks;
 mod suche;
 #[cfg(all(test, not(windows)))]
 mod tests;
@@ -32,10 +35,20 @@ mod tests;
 pub use check::{CheckBericht, pruefe_bestand};
 #[cfg(all(test, not(windows)))]
 use check::{scanne_geheimnismuster, scanne_url_passwoerter};
+pub use drift::{
+    ConflictItem, DraftItem, DriftReport, DriftSummary, StaleItem, TrackDriftItem,
+    format_drift_report, run_drift_check, run_drift_check_at,
+};
 pub use frontmatter::{offene_konflikte, parse_frontmatter, validiere_frontmatter, wiki_links};
 use frontmatter::{ohne_frontmatter, parse_tags};
+pub use fts::sync_knowledge_index;
+pub use hooks::{
+    HookInstallResult, MANAGED_MARKER, ci_template, hook_script, install_pre_commit_hook,
+    resolve_repo_root,
+};
 pub use suche::{
-    GeleseneNotiz, SuchTreffer, lese_fuer_lauf, lese_notiz, suche_fuer_lauf, suche_notizen,
+    GeleseneNotiz, SuchOptionen, SuchTreffer, lese_fuer_lauf, lese_notiz, suche_fuer_lauf,
+    suche_notizen, suche_notizen_erweitert,
 };
 
 const SCOPES: [&str; 3] = ["private", "work", "public"];
@@ -50,25 +63,44 @@ const SKIP_ROOT_FILES: [&str; 6] = [
 ];
 
 const PFLICHTFELDER: [&str; 5] = ["title", "type", "status", "created", "updated"];
-const ERLAUBTE_TYPEN: [&str; 6] = [
+const ERLAUBTE_TYPEN: [&str; 12] = [
     "kontext",
     "projekt",
     "bereich",
     "wissen",
     "entscheidung",
     "inbox",
+    "context",
+    "project",
+    "area",
+    "knowledge",
+    "decision",
+    "note",
 ];
+const DEFAULT_COMPACT_TYPES: [&str; 4] = ["area", "bereich", "project", "projekt"];
 const ERLAUBTE_STATUS: [&str; 3] = ["draft", "active", "deprecated"];
 
 const MAX_TIEFE: usize = 10;
 const MAX_DATEIEN: usize = 5000;
 const MAX_DATEI_BYTES: u64 = 1024 * 1024;
+#[cfg(windows)]
 const MAX_SUCHE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_WOERTER: usize = 8;
 const MAX_FUNDSATZ: usize = 180;
 const BINAER_ENDUNGEN: [&str; 10] = [
     "png", "jpg", "jpeg", "gif", "pdf", "zip", "db", "woff", "woff2", "ico",
 ];
+
+/// Optional local loopback embedding configuration (`sources.json:embeddings`).
+#[derive(Debug, Clone)]
+pub struct EmbeddingsConfig {
+    /// Whether optional semantic embedding indexing is enabled.
+    pub enabled: bool,
+    /// OpenAI-compatible loopback endpoint URL (`127.0.0.1`, `localhost`, or `[::1]`).
+    pub endpoint: String,
+    /// Embedding model identifier configured by the user.
+    pub model: String,
+}
 
 /// Freigegebene Scopes laut `sources.json`.
 #[derive(Debug, Clone)]
@@ -83,6 +115,14 @@ pub struct Quellen {
     pub write_roots: BTreeMap<String, PathBuf>,
     /// Optional private host/project terms forbidden in `public/` and `work/` notes.
     pub private_terms: Vec<String>,
+    /// Optional frontmatter `type` values included by `knowledge index --compact`.
+    pub compact_types: Vec<String>,
+    /// Optional external directory for new `kalnor hook flush` daily files.
+    pub daily_dir: Option<PathBuf>,
+    /// Optional mapping of logical repository names to local checkouts for `drift-check`.
+    pub tracks_repos: BTreeMap<String, PathBuf>,
+    /// Optional local loopback embeddings configuration (strictly opt-in).
+    pub embeddings: Option<EmbeddingsConfig>,
 }
 
 /// Liest `sources.json` ausschliesslich aus `KALNOR_CONFIG` (bzw. `$XDG_CONFIG_HOME/kalnor`
@@ -204,13 +244,84 @@ pub fn quellen_aus_str(text: &str) -> Result<Quellen, String> {
         }
     }
     let private_terms = parse_private_terms(obj.get("private_terms"));
+    let compact_types = parse_private_terms(obj.get("compact_types"));
+    let daily_dir = parse_optional_abs_dir(obj.get("daily_dir"), "daily_dir")?;
+    let tracks_repos = parse_tracks_repos(obj.get("tracks_repos"))?;
+    let embeddings = fts::parse_embeddings_config(obj.get("embeddings"))?;
     Ok(Quellen {
         legacy,
         full_desktop,
         read_roots,
         write_roots,
         private_terms,
+        compact_types,
+        daily_dir,
+        tracks_repos,
+        embeddings,
     })
+}
+
+fn expand_tilde(raw: &str) -> Result<PathBuf, String> {
+    if let Some(rest) = raw.strip_prefix("~/") {
+        let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .filter(|v| !v.is_empty())
+            .ok_or_else(|| format!("Cannot expand '{raw}': HOME is not set"))?;
+        Ok(PathBuf::from(home).join(rest))
+    } else {
+        Ok(PathBuf::from(raw))
+    }
+}
+
+fn parse_optional_abs_dir(value: Option<&Value>, key: &str) -> Result<Option<PathBuf>, String> {
+    let Some(val) = value else {
+        return Ok(None);
+    };
+    if val.is_null() {
+        return Ok(None);
+    }
+    let raw = val
+        .as_str()
+        .ok_or_else(|| format!("sources.json: {key} must be a string path"))?
+        .trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let path = expand_tilde(raw)?;
+    if !path.is_absolute() {
+        return Err(format!("sources.json: {key} must be an absolute path"));
+    }
+    Ok(Some(path))
+}
+
+fn parse_tracks_repos(value: Option<&Value>) -> Result<BTreeMap<String, PathBuf>, String> {
+    let mut map = BTreeMap::new();
+    let Some(val) = value else {
+        return Ok(map);
+    };
+    if val.is_null() {
+        return Ok(map);
+    }
+    let obj = val
+        .as_object()
+        .ok_or_else(|| "sources.json: tracks_repos must be an object".to_owned())?;
+    for (name, target) in obj {
+        let raw = target
+            .as_str()
+            .ok_or_else(|| format!("sources.json: tracks_repos.{name} must be a string path"))?
+            .trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let path = expand_tilde(raw)?;
+        if !path.is_absolute() {
+            return Err(format!(
+                "sources.json: tracks_repos.{name} must be an absolute path"
+            ));
+        }
+        map.insert(name.clone(), path);
+    }
+    Ok(map)
 }
 
 /// Extract trimmed, non-empty, deduplicated strings from an optional JSON array.
@@ -481,16 +592,18 @@ fn sammle_aus_quellen(
 pub(super) struct IndexEintrag {
     pub rel: String,
     pub titel: String,
+    pub type_name: String,
     pub is_draft: bool,
     pub is_archived: bool,
+    pub is_compact: bool,
 }
 
 /// Rendert `INDEX.md` deterministisch aus den gesammelten Notizen.
 ///
-/// Archive directories (`*/archiv/**`, `*-archiv/**`) and notes with
-/// `status: deprecated` are excluded from the generated listing and counted in
-/// a trailing HTML comment. Draft notes (`status: draft`) are prefixed with
-/// `[entwurf]`.
+/// Archive directories (`*/archiv/**`, `*-archiv/**`, `*/archive/**`,
+/// `*-archive/**`) and notes with `status: deprecated` are excluded from the
+/// generated listing and counted in a trailing HTML comment. Draft notes
+/// (`status: draft`) are prefixed with `[entwurf]`.
 ///
 /// # Errors
 ///
@@ -498,10 +611,28 @@ pub(super) struct IndexEintrag {
 /// gelesen werden kann.
 #[cfg(not(windows))]
 pub fn rendere_index(notizen: &[(String, PathBuf)]) -> Result<(String, usize), String> {
-    rendere_index_eintraege(notizen.iter().map(|(rel, pfad)| {
-        let text = lese_regulaer_begrenzt(pfad, MAX_DATEI_BYTES)?.unwrap_or_default();
-        Ok(index_eintrag(rel, &text))
-    }))
+    rendere_index_mit(notizen, false, &[])
+}
+
+/// Render `INDEX.md` optionally filtered to compact entries (`compact_types` or `compact: true`).
+///
+/// # Errors
+///
+/// Returns `Err` if any note file cannot be read safely as a regular file.
+#[cfg(not(windows))]
+pub fn rendere_index_mit(
+    notizen: &[(String, PathBuf)],
+    compact: bool,
+    compact_types: &[String],
+) -> Result<(String, usize), String> {
+    rendere_index_eintraege(
+        notizen.iter().map(|(rel, pfad)| {
+            let text = lese_regulaer_begrenzt(pfad, MAX_DATEI_BYTES)?.unwrap_or_default();
+            Ok(index_eintrag(rel, &text))
+        }),
+        compact,
+        compact_types,
+    )
 }
 
 pub(super) fn index_eintrag(rel: &str, text: &str) -> IndexEintrag {
@@ -509,12 +640,16 @@ pub(super) fn index_eintrag(rel: &str, text: &str) -> IndexEintrag {
     let status = fm.get("status").map(String::as_str).unwrap_or("");
     let is_archived = ist_archiv_pfad(rel) || status == "deprecated";
     let is_draft = status == "draft";
+    let type_name = fm.get("type").cloned().unwrap_or_default();
+    let is_compact = fm.get("compact").map(String::as_str) == Some("true");
     let titel = index_titel_aus_fm(rel, &fm);
     IndexEintrag {
         rel: rel.to_owned(),
         titel,
+        type_name,
         is_draft,
         is_archived,
+        is_compact,
     }
 }
 
@@ -529,16 +664,35 @@ fn index_titel_aus_fm(rel: &str, fm: &BTreeMap<String, String>) -> String {
         .unwrap_or_else(|| stem.to_owned())
 }
 
+fn matches_compact_type(type_name: &str, compact_types: &[String]) -> bool {
+    if compact_types.is_empty() {
+        DEFAULT_COMPACT_TYPES
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case(type_name))
+    } else {
+        compact_types
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case(type_name))
+    }
+}
+
 fn rendere_index_eintraege(
     eintraege: impl Iterator<Item = Result<IndexEintrag, String>>,
+    compact: bool,
+    compact_types: &[String],
 ) -> Result<(String, usize), String> {
     let mut gruppen: BTreeMap<String, Vec<(String, String, bool)>> = BTreeMap::new();
     let mut anzahl = 0usize;
     let mut ausgeblendet = 0usize;
+    let mut compact_omitted = 0usize;
     for eintrag in eintraege {
         let e = eintrag?;
         if e.is_archived {
             ausgeblendet += 1;
+            continue;
+        }
+        if compact && !e.is_compact && !matches_compact_type(&e.type_name, compact_types) {
+            compact_omitted += 1;
             continue;
         }
         let gruppe = Path::new(&e.rel)
@@ -554,9 +708,15 @@ fn rendere_index_eintraege(
         anzahl += 1;
     }
 
-    let mut out = String::from(
-        "# Index\n\nGeneriert aus Frontmatter (kalnor wissen index). Nicht manuell bearbeiten.\n\n",
-    );
+    let mut out = if compact {
+        String::from(
+            "# Index (compact)\n\nGenerated from frontmatter (`kalnor knowledge index --compact`). Do not edit manually.\nUse `kalnor knowledge search \"<query>\"` to find additional notes.\n\n",
+        )
+    } else {
+        String::from(
+            "# Index\n\nGeneriert aus Frontmatter (kalnor wissen index). Nicht manuell bearbeiten.\n\n",
+        )
+    };
     for (gruppe, mut eintraege) in gruppen {
         out.push_str(&format!("## {gruppe}\n\n"));
         eintraege.sort_by(|a, b| a.0.cmp(&b.0));
@@ -568,6 +728,11 @@ fn rendere_index_eintraege(
             }
         }
         out.push('\n');
+    }
+    if compact && compact_omitted > 0 {
+        out.push_str(&format!(
+            "<!-- Additional live notes omitted in compact mode: {compact_omitted} -->\n"
+        ));
     }
     if ausgeblendet > 0 {
         out.push_str(&format!(
@@ -592,7 +757,7 @@ struct IndexGruppe {
 }
 
 #[cfg(not(windows))]
-fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
+fn schreibe_index_dateien(quellen: &Quellen, compact: bool) -> Result<Vec<IndexZiel>, String> {
     if quellen.write_roots.is_empty() {
         return Err("INDEX generation aborted due to missing write authorization".to_owned());
     }
@@ -636,7 +801,7 @@ fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
         if fs::symlink_metadata(&ziel).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err(format!("INDEX target {} is a symlink", ziel.display()));
         }
-        let (inhalt, count) = rendere_index(&g.notizen)?;
+        let (inhalt, count) = rendere_index_mit(&g.notizen, compact, &quellen.compact_types)?;
         kalnor_security::fs_atomic::atomic_write_mode(&ziel, inhalt.as_bytes(), 0o644)
             .map_err(|e| format!("INDEX {} schreiben: {e}", ziel.display()))?;
         geschrieben.push(IndexZiel {
@@ -740,6 +905,15 @@ fn drucke_check_bericht(b: &CheckBericht, als_json: bool) -> Result<i32, Fehler>
 /// Gibt `Err` zurueck, wenn die Quellenfreigabe fehlt oder ungueltig ist, der ausgewaehlte
 /// Unterbefehl fehlschlaegt oder die Ausgabe nicht geschrieben werden kann.
 pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
+    if let WissenBefehl::InstallHook {
+        repo,
+        force,
+        print_ci,
+        json: als_json,
+    } = args.befehl
+    {
+        return ausfuehren_install_hook(repo, force, print_ci, als_json);
+    }
     #[cfg(windows)]
     let quellen = if matches!(args.befehl, WissenBefehl::Index { .. }) {
         quellen_laden_mit(|konfig| lese_sources_datei_windows(konfig, true))
@@ -750,14 +924,22 @@ pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
     #[cfg(not(windows))]
     let quellen = quellen_laden().map_err(Fehler::Bedienung)?;
     match args.befehl {
-        WissenBefehl::Index { json: als_json } => {
+        WissenBefehl::Index {
+            compact,
+            json: als_json,
+        } => {
             #[cfg(not(windows))]
-            let ziele = schreibe_index_dateien(&quellen).map_err(Fehler::Bedienung)?;
+            let ziele = schreibe_index_dateien(&quellen, compact).map_err(Fehler::Bedienung)?;
             #[cfg(windows)]
-            let ziele =
-                index_windows::schreibe_index_dateien(&quellen).map_err(Fehler::Bedienung)?;
+            let ziele = index_windows::schreibe_index_dateien(&quellen, compact)
+                .map_err(Fehler::Bedienung)?;
+            #[cfg(not(windows))]
+            let _ = fts::sync_knowledge_index(&quellen);
             if als_json {
-                println!("{}", json!({"ok": true, "written": ziele}));
+                println!(
+                    "{}",
+                    json!({"ok": true, "compact": compact, "written": ziele})
+                );
             } else {
                 for z in ziele {
                     println!("{} ({}): {} Notizen", z.path.display(), z.scope, z.notes);
@@ -776,28 +958,18 @@ pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
         WissenBefehl::Search {
             query,
             scope,
+            status,
+            include_archive,
             limit,
             json: als_json,
         } => {
-            let treffer = suche_notizen(&quellen, &query, scope.as_deref(), limit)
-                .map_err(Fehler::Bedienung)?;
-            if als_json {
-                let _ = crate::terminal::stdout_zeile(json!({"query": query, "hits": treffer}))?;
-            } else if treffer.is_empty() {
-                let _ = crate::terminal::stdout_zeile("No matches.")?;
-            } else {
-                for t in treffer {
-                    if !crate::terminal::stdout_zeile(format_args!("{}  ({})", t.id, t.title))? {
-                        return Ok(0);
-                    }
-                    if let Some(s) = t.snippet
-                        && !crate::terminal::stdout_zeile(format_args!("  {s}"))?
-                    {
-                        return Ok(0);
-                    }
-                }
-            }
-            Ok(0)
+            let opts = SuchOptionen {
+                scope,
+                status,
+                include_archive,
+                limit,
+            };
+            ausfuehren_search(&quellen, &query, &opts, als_json)
         }
         WissenBefehl::Read { id, json: als_json } => {
             let notiz = lese_notiz(&quellen, &id).map_err(Fehler::Bedienung)?;
@@ -813,5 +985,75 @@ pub fn ausfuehren(args: WissenArgs) -> Result<i32, Fehler> {
             }
             Ok(0)
         }
+        WissenBefehl::DriftCheck {
+            stale_days,
+            scope,
+            json: als_json,
+        } => {
+            let report = run_drift_check(&quellen, stale_days, scope.as_deref())
+                .map_err(Fehler::Bedienung)?;
+            if als_json {
+                let _ = crate::terminal::stdout_zeile(
+                    serde_json::to_string_pretty(&report).map_err(Fehler::Json)?,
+                )?;
+            } else {
+                let _ = crate::terminal::stdout_text(&format_drift_report(&report))?;
+            }
+            Ok(0)
+        }
+        WissenBefehl::InstallHook { .. } => unreachable!("handled above"),
     }
+}
+
+fn ausfuehren_search(
+    quellen: &Quellen,
+    query: &str,
+    opts: &SuchOptionen,
+    als_json: bool,
+) -> Result<i32, Fehler> {
+    let treffer = suche_notizen_erweitert(quellen, query, opts).map_err(Fehler::Bedienung)?;
+    if als_json {
+        let _ = crate::terminal::stdout_zeile(json!({"query": query, "hits": treffer}))?;
+    } else if treffer.is_empty() {
+        let _ = crate::terminal::stdout_zeile("No matches.")?;
+    } else {
+        for t in treffer {
+            if !crate::terminal::stdout_zeile(format_args!("{}  ({})", t.id, t.title))? {
+                return Ok(0);
+            }
+            if let Some(s) = t.snippet
+                && !crate::terminal::stdout_zeile(format_args!("  {s}"))?
+            {
+                return Ok(0);
+            }
+        }
+    }
+    Ok(0)
+}
+
+fn ausfuehren_install_hook(
+    repo: Option<PathBuf>,
+    force: bool,
+    print_ci: Option<String>,
+    als_json: bool,
+) -> Result<i32, Fehler> {
+    if let Some(provider) = print_ci {
+        let tpl = ci_template(&provider).map_err(Fehler::Bedienung)?;
+        let _ = crate::terminal::stdout_text(tpl)?;
+        return Ok(0);
+    }
+    let root = resolve_repo_root(repo.as_deref(), None).map_err(Fehler::Bedienung)?;
+    let res = install_pre_commit_hook(&root, force).map_err(Fehler::Bedienung)?;
+    if als_json {
+        let _ = crate::terminal::stdout_zeile(
+            serde_json::to_string_pretty(&res).map_err(Fehler::Json)?,
+        )?;
+    } else {
+        let _ = crate::terminal::stdout_zeile(format_args!(
+            "Pre-commit hook {} at {}",
+            res.action,
+            res.hook_path.display()
+        ))?;
+    }
+    Ok(0)
 }

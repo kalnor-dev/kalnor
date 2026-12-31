@@ -9,8 +9,9 @@ use time::{Date, Month};
 
 use super::{ERLAUBTE_STATUS, ERLAUBTE_TYPEN, PFLICHTFELDER};
 
-/// Strict frontmatter key allowlist matching `_meta/frontmatter-schema.md`.
-const ERLAUBTE_FELDER: [&str; 10] = [
+/// Strict frontmatter key allowlist matching `_meta/frontmatter-schema.md`
+/// plus optional opt-in automation keys (`compact`, `tracks`).
+const ERLAUBTE_FELDER: [&str; 12] = [
     "title",
     "type",
     "status",
@@ -21,6 +22,8 @@ const ERLAUBTE_FELDER: [&str; 10] = [
     "stale_after",
     "sources",
     "projekt",
+    "compact",
+    "tracks",
 ];
 
 /// Parst den Frontmatter-Block (`---` am Dateianfang) wie `fmlib.parse`.
@@ -84,49 +87,62 @@ pub(super) fn ohne_frontmatter(text: &str) -> &str {
     text
 }
 
-pub(super) fn parse_tags(text: &str) -> Vec<String> {
+pub(super) fn parse_yaml_list(text: &str, target_key: &str) -> Vec<String> {
     let Some(rest) = text
         .strip_prefix("---\n")
         .or_else(|| text.strip_prefix("---\r\n"))
     else {
         return Vec::new();
     };
-    let mut tags = Vec::new();
-    let mut in_tags = false;
+    let mut items = Vec::new();
+    let mut in_list = false;
     for zeile in rest.lines() {
         if zeile.trim_end() == "---" {
             break;
         }
-        if in_tags {
+        if in_list {
             let t = zeile.trim_start();
             if zeile.starts_with([' ', '\t']) || t.starts_with('-') {
                 if let Some(eintrag) = t.strip_prefix('-') {
                     let sauber = eintrag.trim().trim_matches(['"', '\'']).trim();
                     if !sauber.is_empty() {
-                        tags.push(sauber.to_owned());
+                        items.push(sauber.to_owned());
                     }
                 }
                 continue;
             }
-            in_tags = false;
+            in_list = false;
         }
         if let Some((k, v)) = zeile.split_once(':')
-            && k.trim() == "tags"
+            && k.trim() == target_key
         {
             let wert = v.trim();
             if let Some(innen) = wert.strip_prefix('[') {
                 for teil in innen.trim_end_matches(']').split(',') {
                     let sauber = teil.trim().trim_matches(['"', '\'']).trim();
                     if !sauber.is_empty() {
-                        tags.push(sauber.to_owned());
+                        items.push(sauber.to_owned());
                     }
                 }
             } else if wert.is_empty() {
-                in_tags = true;
+                in_list = true;
+            } else {
+                let sauber = wert.trim_matches(['"', '\'']).trim();
+                if !sauber.is_empty() {
+                    items.push(sauber.to_owned());
+                }
             }
         }
     }
-    tags
+    items
+}
+
+pub(super) fn parse_tags(text: &str) -> Vec<String> {
+    parse_yaml_list(text, "tags")
+}
+
+pub(super) fn parse_tracks(text: &str) -> Vec<String> {
+    parse_yaml_list(text, "tracks")
 }
 
 fn gueltiges_projekt(wert: &str) -> bool {
@@ -187,6 +203,11 @@ pub fn validiere_frontmatter(fm: &BTreeMap<String, String>) -> Vec<String> {
         && !matches!(v.as_str(), "true" | "false")
     {
         errs.push(format!("invalid verified value: {v}"));
+    }
+    if let Some(c) = fm.get("compact").filter(|v| !v.is_empty())
+        && !matches!(c.as_str(), "true" | "false")
+    {
+        errs.push(format!("invalid compact value: {c}"));
     }
     for feld in ["created", "updated", "stale_after"] {
         if let Some(d) = fm.get(feld).filter(|v| !v.is_empty())
