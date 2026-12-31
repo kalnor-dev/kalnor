@@ -725,19 +725,31 @@ impl AgyMapper {
                 .map(Wert::Bekannt)
                 .unwrap_or(Wert::Unbekannt)
         };
-        let cache_read = match zahl("cache_read_tokens") {
-            Wert::Bekannt(v) => Wert::Bekannt(v),
-            Wert::Unbekannt => zahl("cache_read_input_tokens"),
+        let input_tokens = zahl("input_tokens");
+        let output_tokens = zahl("output_tokens");
+        let cache_feld = |keys: &[&str]| -> Wert<u64> {
+            for key in keys {
+                if let Some(val) = usage.get(*key) {
+                    return val.as_u64().map(Wert::Bekannt).unwrap_or(Wert::Unbekannt);
+                }
+            }
+            if matches!(input_tokens, Wert::Bekannt(_)) {
+                Wert::Bekannt(0)
+            } else {
+                Wert::Unbekannt
+            }
         };
+        let cache_read = cache_feld(&["cache_read_tokens", "cache_read_input_tokens"]);
+        let cache_write = cache_feld(&["cache_write_tokens", "cache_creation_input_tokens"]);
         let reasoning = match zahl("thinking_tokens") {
             Wert::Bekannt(v) => Wert::Bekannt(v),
             Wert::Unbekannt => zahl("reasoning_tokens"),
         };
         Payload::Usage(Nutzung {
-            input_tokens: zahl("input_tokens"),
-            output_tokens: zahl("output_tokens"),
+            input_tokens,
+            output_tokens,
             cache_read_tokens: cache_read,
-            cache_write_tokens: zahl("cache_write_tokens"),
+            cache_write_tokens: cache_write,
             reasoning_tokens: reasoning,
             cost_micro_usd: Wert::Unbekannt,
             models: vec![modell_name],
@@ -1256,6 +1268,43 @@ mod tests {
                 "detail sollte strukturierten Fehler enthalten: {text}"
             ),
             Wert::Unbekannt => panic!("detail erwartet"),
+        }
+    }
+
+    #[test]
+    fn fehlende_cache_felder_bei_bekanntem_input_werden_null_aber_fehler_bleiben_unbekannt() {
+        let mut mapper = AgyMapper::neu(Wert::Bekannt("gemini-helium".to_owned()), Wert::Unbekannt);
+        let ok_line = r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":13941,"output_tokens":759}}}"#;
+        let ev = mapper.zeile(ok_line);
+        match &ev[0] {
+            Payload::Usage(u) => {
+                assert_eq!(u.input_tokens, Wert::Bekannt(13941));
+                assert_eq!(u.output_tokens, Wert::Bekannt(759));
+                assert_eq!(u.cache_read_tokens, Wert::Bekannt(0));
+                assert_eq!(u.cache_write_tokens, Wert::Bekannt(0));
+            }
+            other => panic!("unexpected payload: {other:?}"),
+        }
+
+        let bad_cache = r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":2,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":100,"output_tokens":10,"cache_read_tokens":"bad"}}}"#;
+        let ev2 = mapper.zeile(bad_cache);
+        match &ev2[0] {
+            Payload::Usage(u) => {
+                assert_eq!(u.cache_read_tokens, Wert::Unbekannt);
+                assert_eq!(u.cache_write_tokens, Wert::Bekannt(0));
+            }
+            other => panic!("unexpected payload: {other:?}"),
+        }
+
+        let missing_input = r#"{"event":"step_update","step_update":{"conversation_id":"c1","step_index":3,"state":"DONE","step_type":"agent_response","usage":{"output_tokens":10}}}"#;
+        let ev3 = mapper.zeile(missing_input);
+        match &ev3[0] {
+            Payload::Usage(u) => {
+                assert_eq!(u.input_tokens, Wert::Unbekannt);
+                assert_eq!(u.cache_read_tokens, Wert::Unbekannt);
+                assert_eq!(u.cache_write_tokens, Wert::Unbekannt);
+            }
+            other => panic!("unexpected payload: {other:?}"),
         }
     }
 }

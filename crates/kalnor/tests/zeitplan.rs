@@ -334,3 +334,102 @@ fn schedule_cli_crud_dry_run_und_schutzpruefungen() {
     let json_after: serde_json::Value = serde_json::from_slice(&list_after.stdout).unwrap();
     assert_eq!(json_after["jobs"].as_array().unwrap().len(), 0);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn schedule_enforces_budget_and_cost_resolution_for_agy_models() {
+    let temp = tempfile::tempdir().unwrap();
+    let konfig = temp.path().join("konfig");
+    let daten = temp.path().join("daten");
+    let home = temp.path().join("home");
+    let xdg = temp.path().join("xdg");
+    let repo = home.join("dev/my-repo");
+    fs::create_dir_all(&repo).unwrap();
+
+    // Fake agy binary emitting step_update events with input/output tokens only
+    // (no cache_read_tokens or cache_write_tokens), matching real agy output.
+    let fake_agy = temp.path().join("fake-agy");
+    let script = r#"#!/bin/sh
+echo '{"event":"init","conversation_id":"conv-sched-1","init":{"cwd":"'"$PWD"'","tools":[]}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"conv-sched-1","step_index":1,"state":"DONE","step_type":"agent_response","model":"gemini-4-neon-medium","text_delta":"Plan ready. ","duration_seconds":0.1,"usage":{"input_tokens":13941,"output_tokens":759}}}'
+echo '{"event":"step_update","step_update":{"conversation_id":"conv-sched-1","step_index":2,"state":"DONE","step_type":"agent_response","model":"gemini-helium-medium","text_delta":"Done.","duration_seconds":0.1,"usage":{"input_tokens":1000,"output_tokens":200}}}'
+echo '{"event":"result","result":{"conversation_id":"conv-sched-1","status":"SUCCESS","response":"Plan ready. Done.","duration_seconds":0.2,"num_turns":2}}'
+"#;
+    fs::write(&fake_agy, script).unwrap();
+    fs::set_permissions(&fake_agy, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let agy_cli = || {
+        let mut cmd = cli(&konfig, &daten, &home, &xdg);
+        cmd.env("KALNOR_AGY_BIN", &fake_agy);
+        cmd
+    };
+
+    let cases = [
+        ("agy-helium-ok", "gemini-helium", "1", true, ""),
+        ("agy-neon-ok", "gemini-4-neon", "1", true, ""),
+        ("agy-orch-ok", "gemini-pro-orchestrator-neon", "1", true, ""),
+        (
+            "agy-helium-tight",
+            "gemini-helium",
+            "0.0001",
+            false,
+            "budget:",
+        ),
+        (
+            "agy-unknown",
+            "gemini-unknown-model",
+            "1",
+            false,
+            "unknown_cost:",
+        ),
+    ];
+
+    for (id, model, budget, expect_ok, expected_err) in cases {
+        let add_out = agy_cli()
+            .args(["schedule", "add", "--id", id, "--name", id, "--cwd"])
+            .arg(&repo)
+            .args([
+                "--interval",
+                "10",
+                "--backend",
+                "agy",
+                "--model",
+                model,
+                "--budget-equiv-usd",
+                budget,
+                "--prompt",
+                "Check status",
+            ])
+            .output()
+            .unwrap();
+        assert!(add_out.status.success(), "add {id}: {add_out:?}");
+
+        let run_out = agy_cli()
+            .args(["schedule", "run-due", "--json"])
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&run_out.stdout);
+        let stderr = String::from_utf8_lossy(&run_out.stderr);
+        if expect_ok {
+            assert!(
+                run_out.status.success(),
+                "{id} expected success: stdout={stdout}\nstderr={stderr}"
+            );
+            let parsed: serde_json::Value = serde_json::from_slice(&run_out.stdout).unwrap();
+            let results = parsed["results"].as_array().expect("results array");
+            assert_eq!(results.len(), 1, "{id}: {parsed}");
+            assert_eq!(results[0]["ok"], true, "{id}: {parsed}");
+        } else {
+            assert!(
+                stdout.contains(expected_err) || stderr.contains(expected_err),
+                "{id} expected '{expected_err}': stdout={stdout}\nstderr={stderr}"
+            );
+        }
+
+        let rm_out = agy_cli()
+            .args(["schedule", "remove", id, "--json"])
+            .output()
+            .unwrap();
+        assert!(rm_out.status.success(), "remove {id}: {rm_out:?}");
+    }
+}

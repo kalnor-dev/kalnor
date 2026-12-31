@@ -258,12 +258,35 @@ impl PreisTabelle {
             .map_err(PreisFehler::clone)
     }
 
-    /// Sucht den passenden Eintrag; `None`, wenn Anbieter oder Modell fehlen.
+    /// Looks up the price entry for `(provider, model)`.
+    ///
+    /// Exact matches always win. When `provider == "google"` and no exact entry
+    /// exists, a single trailing `agy` thinking-level suffix (`-minimal`,
+    /// `-low`, `-medium`, `-high`, `-xhigh`) is stripped so step-level models
+    /// like `gemini-4-neon-medium` or `gemini-helium-minimal` resolve to their
+    /// base model entry. Unknown models remain `None` (fail-closed).
     #[must_use]
     pub fn finde_eintrag(&self, provider: &str, model: &str) -> Option<&PreisEintrag> {
-        self.eintraege
+        if let Some(exact) = self
+            .eintraege
             .iter()
             .find(|eintrag| eintrag.provider == provider && eintrag.model == model)
+        {
+            return Some(exact);
+        }
+        if provider == "google" {
+            for suffix in ["-minimal", "-low", "-medium", "-high", "-xhigh"] {
+                if let Some(base) = model.strip_suffix(suffix)
+                    && !base.is_empty()
+                {
+                    return self
+                        .eintraege
+                        .iter()
+                        .find(|eintrag| eintrag.provider == provider && eintrag.model == base);
+                }
+            }
+        }
+        None
     }
 }
 
@@ -559,7 +582,7 @@ mod tests {
     fn eingebettete_tabelle_ist_gueltig() {
         let tabelle = PreisTabelle::eingebettet().unwrap();
         assert_eq!(tabelle.version, "v3");
-        assert_eq!(tabelle.eintraege.len(), 33);
+        assert_eq!(tabelle.eintraege.len(), 35);
         let gemini = tabelle
             .finde_eintrag("google", "gemini-4-argon-medium")
             .unwrap();
@@ -1051,5 +1074,62 @@ mod tests {
         let text = laden(&zwei).unwrap_err().to_string();
         assert!(text.contains("exactly one window"), "{text}");
         assert!(laden(&eintrag_json("anthropic", &fenster_json("always", None))).is_ok());
+    }
+
+    #[test]
+    fn google_agy_models_resolve_with_effort_suffixes_and_exact_costs() {
+        let tabelle = PreisTabelle::eingebettet().expect("embedded price table");
+        for model in [
+            "gemini-helium",
+            "gemini-helium-minimal",
+            "gemini-helium-medium",
+            "gemini-4-neon",
+            "gemini-4-neon-high",
+            "gemini-pro-orchestrator-neon",
+        ] {
+            assert!(
+                tabelle.finde_eintrag("google", model).is_some(),
+                "missing price entry for google/{model}"
+            );
+        }
+        for unknown in ["gemini-unknown", "gemini-unknown-high"] {
+            assert!(
+                tabelle.finde_eintrag("google", unknown).is_none(),
+                "unexpected price entry for google/{unknown}"
+            );
+        }
+
+        let zaehler = TokenZaehler {
+            input_uncached: Wert::Bekannt(13_941),
+            cache_read: Wert::Bekannt(0),
+            cache_write: Wert::Bekannt(0),
+            output: Wert::Bekannt(759),
+            reasoning: Wert::Unbekannt,
+        };
+        let helium = tabelle.finde_eintrag("google", "gemini-helium").unwrap();
+        assert_eq!(
+            listenpreis(&helium.fenster[0], &zaehler),
+            Wert::Bekannt(26_604)
+        );
+
+        let neon = tabelle
+            .finde_eintrag("google", "gemini-4-neon-medium")
+            .unwrap();
+        assert_eq!(
+            listenpreis(&neon.fenster[0], &zaehler),
+            Wert::Bekannt(53_208)
+        );
+
+        let incomplete = TokenZaehler {
+            input_uncached: Wert::Unbekannt,
+            cache_read: Wert::Bekannt(0),
+            cache_write: Wert::Bekannt(0),
+            output: Wert::Bekannt(759),
+            reasoning: Wert::Unbekannt,
+        };
+        assert_eq!(
+            listenpreis(&helium.fenster[0], &incomplete),
+            Wert::Unbekannt
+        );
     }
 }
