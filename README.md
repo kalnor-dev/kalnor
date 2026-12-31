@@ -141,4 +141,6 @@ Public CLI commands, options, HTTP routes, JSON schemas, and the web UI support 
 
 ## License
 
-Kalnor is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [LICENSE](LICENSE) and [docs/lizenzen.md](docs/lizenzen.md).
+Copyright (c) 2026 Andreas Hafner and Kalnor Contributors.
+
+Kalnor is licensed under the **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** — see [LICENSE](LICENSE), [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES), and [docs/lizenzen.md](docs/lizenzen.md).

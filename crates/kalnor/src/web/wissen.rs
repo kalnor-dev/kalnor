@@ -1271,38 +1271,38 @@ mod tests {
             std::fs::create_dir_all(d).unwrap();
         }
         std::fs::write(
-            priv_dir.join("produktnamen-titanium-hive.md"),
-            "---\ntitle: Titanium Hive Design\nstatus: draft\n---\n# Titanium Hive\n\nApp Design Richtlinien und Farbpalette fuer Titanium Hive.",
+            priv_dir.join("produktnamen-acme-nova.md"),
+            "---\ntitle: Acme Nova Design\nstatus: draft\n---\n# Acme Nova\n\nApp Design Richtlinien und Farbpalette fuer Acme Nova.",
         )
         .unwrap();
         std::fs::write(
-            arch_dir.join("alt-titanium-hive.md"),
-            "# Titanium Hive Archiv\nAlte App Design Richtlinien.",
+            arch_dir.join("alt-acme-nova.md"),
+            "# Acme Nova Archiv\nAlte App Design Richtlinien.",
         )
         .unwrap();
         std::fs::write(
             daily_dir.join("2026-12-25.md"),
-            "# Daily\nTitanium Hive Design besprochen.",
+            "# Daily\nAcme Nova Design besprochen.",
         )
         .unwrap();
         std::fs::write(
             priv_dir.join("index.md"),
-            "# Index\nTitanium Hive App Design Richtlinien.",
+            "# Index\nAcme Nova App Design Richtlinien.",
         )
         .unwrap();
         std::fs::write(
             priv_dir.join("pflege-log.md"),
-            "# Pflege-Log\nTitanium Hive App Design Richtlinien.",
+            "# Pflege-Log\nAcme Nova App Design Richtlinien.",
         )
         .unwrap();
         std::fs::write(
             pub_dir.join("design-basis.md"),
-            "---\ntitle: Titanium Hive Public Guide\nstatus: draft\n---\n# Titanium Hive Public Guide\n\nPublic app design overview.",
+            "---\ntitle: Acme Nova Public Guide\nstatus: draft\n---\n# Acme Nova Public Guide\n\nPublic app design overview.",
         )
         .unwrap();
         std::fs::write(
             work_dir.join("intern.md"),
-            "# Intern\nTitanium Hive internes App Design Dokument.",
+            "# Intern\nAcme Nova internes App Design Dokument.",
         )
         .unwrap();
         let w = Wurzeln {
@@ -1315,11 +1315,11 @@ mod tests {
             verweigert: vec![],
             repo: t.path().to_path_buf(),
         };
-        let prompt = "Kannst Du mir die App Design Richtlinien von titanium hive raussuchen?";
+        let prompt = "Kannst Du mir die App Design Richtlinien von acme nova raussuchen?";
 
         let abo = auto_kontext_notizen_in(&w, prompt, "subscription", &[]);
         assert!(
-            abo.contains(&"private/projekte/produktnamen-titanium-hive.md".to_owned()),
+            abo.contains(&"private/projekte/produktnamen-acme-nova.md".to_owned()),
             "{abo:?}"
         );
         assert!(
@@ -1333,7 +1333,7 @@ mod tests {
         let extern_res = auto_kontext_notizen_in(&w, prompt, "external", &[]);
         assert_eq!(extern_res, vec!["public/wissen/design-basis.md"]);
 
-        let ausschl = vec!["private/projekte/produktnamen-titanium-hive.md".to_owned()];
+        let ausschl = vec!["private/projekte/produktnamen-acme-nova.md".to_owned()];
         let ohne = auto_kontext_notizen_in(&w, prompt, "subscription", &ausschl);
         assert!(!ohne.iter().any(|id| id == &ausschl[0]), "{ohne:?}");
 
@@ -1343,16 +1343,16 @@ mod tests {
 
         let wrapped = format!(
             "{}new section with agy (gemini-pro-orchestrator-neon)]\n\
-             Nutzer: Wie funktioniert athanor router antigravity?\n\
-             Assistent: athanor antigravity router details\n\n\
+             Nutzer: Wie funktioniert kalnor router antigravity?\n\
+             Assistent: kalnor antigravity router details\n\n\
              {}\n\
-             Kannst Du mir die App Design Richtlinien von titanium hive raussuchen?",
+             Kannst Du mir die App Design Richtlinien von acme nova raussuchen?",
             super::super::KONTEXT_KOPF_PRAEFIX,
             super::super::KONTEXT_ANFRAGE_MARKE
         );
         let wrapped_res = auto_kontext_notizen_in(&w, &wrapped, "subscription", &[]);
         assert!(
-            wrapped_res.contains(&"private/projekte/produktnamen-titanium-hive.md".to_owned()),
+            wrapped_res.contains(&"private/projekte/produktnamen-acme-nova.md".to_owned()),
             "{wrapped_res:?}"
         );
     }

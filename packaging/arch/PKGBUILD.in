@@ -52,6 +52,6 @@ package() {
     ln -s ../kalnor-tray-login.service "$units/graphical-session.target.wants/kalnor-tray-login.service"
     install -Dm644 packaging/arch/kalnor.desktop "$pkgdir/usr/share/applications/kalnor.desktop"
     install -Dm644 desktop-shell/icon.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/kalnor.svg"
-    install -Dm644 -t "$pkgdir/usr/share/licenses/kalnor" LICENSE docs/lizenzen.md crates/kalnor/src/web/schrift/OFL.txt
+    install -Dm644 -t "$pkgdir/usr/share/licenses/kalnor" LICENSE THIRD-PARTY-LICENSES docs/lizenzen.md crates/kalnor/src/web/schrift/OFL.txt
     install -Dm644 crates/kalnor/src/web/vendor/xterm/LICENSE "$pkgdir/usr/share/licenses/kalnor/xterm-LICENSE"
 }

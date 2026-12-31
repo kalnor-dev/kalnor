@@ -3164,3 +3164,63 @@ fn archiv_api_prueft_content_type_validierung_und_csrf() {
     assert_eq!(r.status().as_u16(), 401);
     server.stoppen();
 }
+
+#[test]
+fn license_routes_serve_embedded_texts_and_reject_traversal() {
+    let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
+    let mut server = server_starten(&daten, &home, &[]);
+    let cookie = anmelden(&server);
+
+    let r = get_cookie(&server, &cookie, "/licenses/LICENSE");
+    assert_eq!(r.status().as_u16(), 200);
+    assert!(
+        r.headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/plain"))
+    );
+    let body = r.into_body().read_to_string().expect("body");
+    assert!(body.contains("GNU AFFERO GENERAL PUBLIC LICENSE"));
+
+    let r = get_cookie(&server, &cookie, "/licenses/THIRD-PARTY-LICENSES");
+    assert_eq!(r.status().as_u16(), 200);
+    let body = r.into_body().read_to_string().expect("body");
+    assert!(body.contains("External Rust Crates"));
+    assert!(body.contains("serde "));
+
+    assert_eq!(
+        get_cookie(&server, &cookie, "/licenses/OFL.txt")
+            .status()
+            .as_u16(),
+        200
+    );
+    assert_eq!(
+        get_cookie(&server, &cookie, "/licenses/xterm-LICENSE")
+            .status()
+            .as_u16(),
+        200
+    );
+    assert_eq!(
+        get_cookie(&server, &cookie, "/licenses/nonexistent")
+            .status()
+            .as_u16(),
+        404
+    );
+    assert_eq!(
+        get_cookie(&server, &cookie, "/licenses/..%2FREADME.md")
+            .status()
+            .as_u16(),
+        404
+    );
+
+    let r = get_cookie(&server, &cookie, "/licenses/SOURCE");
+    assert_eq!(r.status().as_u16(), 200);
+    let body = r.into_body().read_to_string().expect("body");
+    assert!(body.contains("https://github.com/kalnor-dev/kalnor"));
+
+    let html = include_str!("../../src/web/index.html");
+    assert!(html.contains("/licenses/SOURCE"));
+    assert!(html.contains("/licenses/LICENSE"));
+    assert!(html.contains("/licenses/THIRD-PARTY-LICENSES"));
+    server.stoppen();
+}

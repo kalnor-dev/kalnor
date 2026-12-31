@@ -58,11 +58,13 @@ install -Dm644 packaging/arch/kalnor.desktop $pkg/usr/share/applications/kalnor.
 desktop-file-validate $pkg/usr/share/applications/kalnor.desktop; or exit 1
 install -Dm644 desktop-shell/icon.svg $pkg/usr/share/icons/hicolor/scalable/apps/kalnor.svg; or exit 1
 mkdir -p $pkg/usr/share/doc/kalnor $pkg/usr/share/licenses/kalnor; or exit 1
-install -Dm644 -t $pkg/usr/share/licenses/kalnor LICENSE docs/lizenzen.md crates/kalnor/src/web/schrift/OFL.txt packaging/voice/whisper-model-LICENSE; or exit 1
+install -Dm644 -t $pkg/usr/share/licenses/kalnor LICENSE THIRD-PARTY-LICENSES docs/lizenzen.md crates/kalnor/src/web/schrift/OFL.txt packaging/voice/whisper-model-LICENSE; or exit 1
 install -Dm644 crates/kalnor/src/web/vendor/xterm/LICENSE $pkg/usr/share/licenses/kalnor/xterm-LICENSE; or exit 1
 # Debian slim retains the canonical copyright file in package documentation.
-cat LICENSE docs/lizenzen.md packaging/voice/whisper-model-LICENSE /opt/whisper/whisper-cpp-LICENSE crates/kalnor/src/web/schrift/OFL.txt crates/kalnor/src/web/vendor/xterm/LICENSE $runtime/LICENSE \
+cat LICENSE THIRD-PARTY-LICENSES docs/lizenzen.md packaging/voice/whisper-model-LICENSE /opt/whisper/whisper-cpp-LICENSE crates/kalnor/src/web/schrift/OFL.txt crates/kalnor/src/web/vendor/xterm/LICENSE $runtime/LICENSE \
     > $pkg/usr/share/doc/kalnor/copyright; or exit 1
+printf '\nElectron / Chromium third-party licenses: /usr/lib/kalnor/electron/LICENSES.chromium.html\n' \
+    >> $pkg/usr/share/doc/kalnor/copyright; or exit 1
 sed "s/@VERSION@/$paketversion/g" /rezept/control.in > $pkg/DEBIAN/control; or exit 1
 printf '%s\n' \
     '#!/bin/sh' \

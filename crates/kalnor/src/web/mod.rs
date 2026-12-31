@@ -192,6 +192,28 @@ const SCHRIFTEN: [(&str, &[u8]); 4] = [
     ),
 ];
 const SCHRIFT_LIZENZ: &str = include_str!("schrift/OFL.txt");
+const KALNOR_LIZENZ: &str = include_str!("../../../../LICENSE");
+const DRITT_LIZENZEN: &str = include_str!("../../../../THIRD-PARTY-LICENSES");
+const KALNOR_QUELLE_HINWEIS: &str = "\
+Kalnor - Source Code & Licensing Notice
+=======================================
+
+Kalnor is free software licensed under the GNU Affero General Public License
+v3.0 or later (AGPL-3.0-or-later).
+Copyright (c) 2026 Andreas Hafner and Kalnor Contributors.
+
+Corresponding Source Code:
+  https://github.com/kalnor-dev/kalnor
+
+Project Homepage:
+  https://kalnor.dev
+
+Local License & Attribution Documents:
+  /licenses/LICENSE               Kalnor license (AGPL-3.0-or-later)
+  /licenses/THIRD-PARTY-LICENSES  Third-party crates, notices, and assets
+  /licenses/OFL.txt               Font license (SIL OFL 1.1)
+  /licenses/xterm-LICENSE         Terminal emulator license (MIT)
+";
 
 /// Fehler der Arbeitsflaeche.
 #[derive(Debug)]
@@ -2420,6 +2442,7 @@ fn router(zustand: AppState) -> Router {
         .route("/manifest.webmanifest", get(pwa_manifest))
         .route("/pwa-icon.svg", get(favicon_ruhig))
         .route("/schrift/{name}", get(schrift))
+        .route("/licenses/{name}", get(lizenz_datei))
         .route("/terminal/{name}", get(terminal_datei))
         .route(
             "/api/terminal/settings",
@@ -2661,6 +2684,29 @@ async fn schrift(AxumPfad(name): AxumPfad<String>) -> Response {
         .headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static("font/woff2"));
     antwort
+}
+
+/// Serves embedded license and attribution documents without filesystem access.
+async fn lizenz_datei(AxumPfad(name): AxumPfad<String>) -> Response {
+    let text = match name.as_str() {
+        "SOURCE" => KALNOR_QUELLE_HINWEIS,
+        "LICENSE" => KALNOR_LIZENZ,
+        "THIRD-PARTY-LICENSES" => DRITT_LIZENZEN,
+        "OFL.txt" => SCHRIFT_LIZENZ,
+        "xterm-LICENSE" => {
+            let Some((_, daten)) = shell::asset("LICENSE") else {
+                return json_fehler(StatusCode::NOT_FOUND, "not found");
+            };
+            let mut antwort = Response::new(Body::from(daten));
+            antwort.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/plain; charset=utf-8"),
+            );
+            return antwort;
+        }
+        _ => return json_fehler(StatusCode::NOT_FOUND, "not found"),
+    };
+    text_antwort("text/plain; charset=utf-8", text)
 }
 
 /// Terminal-Client und xterm.js (eingebettet, nur feste Namen, kein Dateisystemzugriff).

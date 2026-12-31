@@ -6,7 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock LICENSE THIRD-PARTY-LICENSES ./
 COPY config ./config
 COPY schemas ./schemas
 COPY docs/benutzerhandbuch.md docs/user-guide.md ./docs/
@@ -30,6 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=builder /src/target/release/kalnor /usr/local/bin/kalnor
 COPY LICENSE /usr/share/doc/kalnor/LICENSE
+COPY THIRD-PARTY-LICENSES /usr/share/doc/kalnor/THIRD-PARTY-LICENSES
 COPY docs/lizenzen.md /usr/share/doc/kalnor/lizenzen.md
 COPY crates/kalnor/src/web/schrift/OFL.txt /usr/share/doc/kalnor/OFL.txt
 COPY crates/kalnor/src/web/vendor/xterm/LICENSE /usr/share/doc/kalnor/xterm-LICENSE
