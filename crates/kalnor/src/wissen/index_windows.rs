@@ -43,7 +43,10 @@ impl IndexPlan {
     }
 }
 
-pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>, String> {
+pub(super) fn schreibe_index_dateien(
+    quellen: &Quellen,
+    compact: bool,
+) -> Result<Vec<IndexZiel>, String> {
     if quellen.write_roots.is_empty() {
         return Err("INDEX generation aborted due to missing write authorization".to_owned());
     }
@@ -100,7 +103,14 @@ pub(super) fn schreibe_index_dateien(quellen: &Quellen) -> Result<Vec<IndexZiel>
         } else {
             std::slice::from_ref(&scope)
         };
-        let (text, notes) = rendere(wurzel, scopes, &mut byte_budget, &mut datei_budget)?;
+        let (text, notes) = rendere(
+            wurzel,
+            scopes,
+            compact,
+            &quellen.compact_types,
+            &mut byte_budget,
+            &mut datei_budget,
+        )?;
         if text.len() as u64 > MAX_KONFIG_BYTES {
             return Err("INDEX ueberschreitet 4 MiB".to_owned());
         }
@@ -139,6 +149,8 @@ fn pfad_id(datei: &File) -> io::Result<DateiId> {
 fn rendere(
     wurzel: &Wurzel,
     scopes: &[&str],
+    compact: bool,
+    compact_types: &[String],
     byte_budget: &mut usize,
     datei_budget: &mut usize,
 ) -> Result<(String, usize), String> {
@@ -155,17 +167,21 @@ fn rendere(
             .ok_or("too many notes for INDEX")?;
         notizen.extend(namen);
     }
-    rendere_index_eintraege(notizen.into_iter().map(|rel| {
-        let roh = wurzel
-            .lies(Path::new(&rel), MAX_DATEI_BYTES)
-            .map_err(|e| format!("INDEX note not safely readable: {e}"))?
-            .ok_or("INDEX-Notiz ueberschreitet 1 MiB")?;
-        let text = String::from_utf8_lossy(&roh);
-        *byte_budget = byte_budget
-            .checked_sub(text.len())
-            .ok_or("INDEX-Notizen ueberschreiten insgesamt 32 MiB")?;
-        Ok(index_eintrag(&rel, &text))
-    }))
+    rendere_index_eintraege(
+        notizen.into_iter().map(|rel| {
+            let roh = wurzel
+                .lies(Path::new(&rel), MAX_DATEI_BYTES)
+                .map_err(|e| format!("INDEX note not safely readable: {e}"))?
+                .ok_or("INDEX-Notiz ueberschreitet 1 MiB")?;
+            let text = String::from_utf8_lossy(&roh);
+            *byte_budget = byte_budget
+                .checked_sub(text.len())
+                .ok_or("INDEX-Notizen ueberschreiten insgesamt 32 MiB")?;
+            Ok(index_eintrag(&rel, &text))
+        }),
+        compact,
+        compact_types,
+    )
 }
 
 #[cfg(test)]

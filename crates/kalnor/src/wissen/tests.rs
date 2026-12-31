@@ -57,6 +57,10 @@ fn legacy_quellen(wurzel: &Path, work_write: bool) -> Quellen {
         read_roots: read,
         write_roots: write,
         private_terms: Vec::new(),
+        compact_types: Vec::new(),
+        daily_dir: None,
+        tracks_repos: BTreeMap::new(),
+        embeddings: None,
     }
 }
 
@@ -91,10 +95,10 @@ fn index_schreibt_deterministisch_und_lehnt_teil_legacy_ab() {
 
     // Legacy ohne Schreibrecht fuer alle drei Scopes wird abgelehnt.
     let unvollstaendig = legacy_quellen(&wurzel, false);
-    assert!(schreibe_index_dateien(&unvollstaendig).is_err());
+    assert!(schreibe_index_dateien(&unvollstaendig, false).is_err());
 
     let q = legacy_quellen(&wurzel, true);
-    let res = schreibe_index_dateien(&q).unwrap();
+    let res = schreibe_index_dateien(&q, false).unwrap();
     assert_eq!(res.len(), 1);
     assert_eq!(res[0].notes, 6);
     let idx = fs::read_to_string(wurzel.join("INDEX.md")).unwrap();
@@ -286,7 +290,7 @@ fn index_excludes_archives_and_deprecated_and_sets_0644() {
     );
 
     let q = legacy_quellen(&wurzel, true);
-    let res = schreibe_index_dateien(&q).unwrap();
+    let res = schreibe_index_dateien(&q, false).unwrap();
     assert_eq!(res[0].notes, 2);
 
     let idx = fs::read_to_string(wurzel.join("INDEX.md")).unwrap();
@@ -436,4 +440,101 @@ fn check_enforces_scope_isolation_with_configurable_private_terms() {
             .any(|e| e.contains("work/wissen/cfg-leak.md") && e.contains("private-lab.invalid"))
     );
     assert!(b.errors_total >= 2);
+}
+
+#[test]
+fn sources_json_parses_optional_automation_keys_and_enforces_loopback_embeddings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let vault = tmp.path().join("my-vault");
+    fs::create_dir_all(&vault).unwrap();
+    let daily = tmp.path().join("external-daily");
+    let app = tmp.path().join("example-app");
+
+    // Existing minimal sources.json remains 100% backwards compatible.
+    let minimal = format!(
+        r#"{{"version":1,"sources":{{"public":{{"root":"{}","read":true,"write":false}}}}}}"#,
+        vault.display()
+    );
+    let q_min = quellen_aus_str(&minimal).unwrap();
+    assert!(q_min.compact_types.is_empty());
+    assert!(q_min.daily_dir.is_none());
+    assert!(q_min.tracks_repos.is_empty());
+    assert!(q_min.embeddings.is_none());
+
+    // Optional fields parse cleanly when valid.
+    let full = serde_json::json!({
+        "version": 1,
+        "compact_types": ["project", "area"],
+        "daily_dir": daily,
+        "tracks_repos": { "example-app": app },
+        "embeddings": {
+            "enabled": true,
+            "endpoint": "http://127.0.0.1:11434/v1/embeddings",
+            "model": "nomic-embed-text"
+        },
+        "sources": {
+            "public": { "root": vault, "read": true, "write": false }
+        }
+    });
+    let q_full = quellen_aus_str(&full.to_string()).unwrap();
+    assert_eq!(q_full.compact_types, vec!["project", "area"]);
+    assert_eq!(q_full.daily_dir.as_deref(), Some(daily.as_path()));
+    assert_eq!(
+        q_full.tracks_repos.get("example-app").map(PathBuf::as_path),
+        Some(app.as_path())
+    );
+    assert!(q_full.embeddings.as_ref().is_some_and(|e| e.enabled));
+
+    // External non-loopback embedding endpoints are strictly rejected.
+    let remote = serde_json::json!({
+        "version": 1,
+        "embeddings": {
+            "enabled": true,
+            "endpoint": "https://api.example.com/v1/embeddings",
+            "model": "text-embedding"
+        },
+        "sources": {
+            "public": { "root": vault, "read": true, "write": false }
+        }
+    });
+    assert!(quellen_aus_str(&remote.to_string()).is_err());
+
+    // Relative daily_dir is rejected.
+    let rel_daily = serde_json::json!({
+        "version": 1,
+        "daily_dir": "relative/daily",
+        "sources": {
+            "public": { "root": vault, "read": true, "write": false }
+        }
+    });
+    assert!(quellen_aus_str(&rel_daily.to_string()).is_err());
+}
+
+#[test]
+fn fts5_handles_special_punctuation_and_active_over_draft_ranking() {
+    let tmp = tempfile::tempdir().unwrap();
+    let vault = tmp.path().join("my-vault");
+    schreibe(
+        &vault.join("public/notes/draft-first.md"),
+        "---\ntitle: \"Alpha Draft\"\ntype: knowledge\nstatus: draft\ncreated: 2026-10-01\nupdated: 2026-10-01\n---\nAlpha topic notes.\n",
+    );
+    schreibe(
+        &vault.join("public/notes/active-second.md"),
+        "---\ntitle: \"Alpha Active\"\ntype: knowledge\nstatus: active\ncreated: 2026-10-01\nupdated: 2026-10-01\n---\nAlpha topic notes.\n",
+    );
+    let q = legacy_quellen(&vault, true);
+    let db = tmp.path().join("knowledge.sqlite");
+    let opts = SuchOptionen {
+        scope: None,
+        status: None,
+        include_archive: false,
+        limit: 10,
+    };
+    // Punctuation and FTS5 operator syntax must never cause a query parse error.
+    assert!(fts::search_with_db(&q, "alpha (\"OR\" * : -NOT)", &opts, Some(&db)).is_ok());
+
+    let hits = fts::search_with_db(&q, "alpha * : ()", &opts, Some(&db)).unwrap();
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    assert_eq!(hits[0].id, "public/notes/active-second.md");
+    assert_eq!(hits[1].id, "public/notes/draft-first.md");
 }

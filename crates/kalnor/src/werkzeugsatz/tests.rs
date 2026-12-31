@@ -472,6 +472,10 @@ fn contextual_policy_eskaliert_can_send_nach_fremdem_inhalt() {
         read_roots,
         write_roots: BTreeMap::new(),
         private_terms: Vec::new(),
+        compact_types: Vec::new(),
+        daily_dir: None,
+        tracks_repos: BTreeMap::new(),
+        embeddings: None,
     };
 
     let mut satz = leerer_satz(Vertraulichkeitsklasse::AboCli, false);

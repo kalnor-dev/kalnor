@@ -1,6 +1,6 @@
 {
   "version": "v3",
-  "source": "DeepSeek: https://api-docs.deepseek.com/quick_start/pricing; Kimi: https://platform.kimi.ai/docs/pricing/chat; Anthropic: https://platform.claude.com/docs/en/about-claude/pricing; OpenAI: https://developers.openai.com/api/docs/pricing. Werte in Mikro-USD je 1 Mio. Tokens.",
+  "source": "DeepSeek: https://api-docs.deepseek.com/quick_start/pricing; Kimi: https://platform.kimi.ai/docs/pricing/chat; Anthropic: https://platform.claude.com/docs/en/about-claude/pricing; OpenAI: https://developers.openai.com/api/docs/pricing; Google: https://ai.google.dev/gemini-api/docs/pricing (retrieved 2026-12-31). Werte in Mikro-USD je 1 Mio. Tokens.",
   "entries": [
     {
       "provider": "deepseek",
@@ -439,11 +439,39 @@
       "windows": [
         {
           "name": "always",
-          "input_uncached_micro_usd_per_mtok": 2000000,
-          "cache_read_micro_usd_per_mtok": 200000,
+          "input_uncached_micro_usd_per_mtok": 3000000,
+          "cache_read_micro_usd_per_mtok": 150000,
           "cache_write_micro_usd_per_mtok": "unknown",
-          "output_micro_usd_per_mtok": 12000000,
-          "reasoning_micro_usd_per_mtok": 12000000
+          "output_micro_usd_per_mtok": 15000000,
+          "reasoning_micro_usd_per_mtok": 15000000
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "gemini-4-neon",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 3000000,
+          "cache_read_micro_usd_per_mtok": 150000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 15000000,
+          "reasoning_micro_usd_per_mtok": 15000000
+        }
+      ]
+    },
+    {
+      "provider": "google",
+      "model": "gemini-helium",
+      "windows": [
+        {
+          "name": "always",
+          "input_uncached_micro_usd_per_mtok": 1500000,
+          "cache_read_micro_usd_per_mtok": 75000,
+          "cache_write_micro_usd_per_mtok": "unknown",
+          "output_micro_usd_per_mtok": 7500000,
+          "reasoning_micro_usd_per_mtok": 7500000
         }
       ]
     },

@@ -13,9 +13,13 @@ use time::OffsetDateTime;
 
 use super::frontmatter::iso_datum_gueltig;
 use super::{
-    MAX_DATEI_BYTES, MAX_FUNDSATZ, MAX_SUCHE_BYTES, MAX_TIEFE, MAX_WOERTER, Quellen, SCOPES,
-    SKIP_ROOT_FILES, lese_regulaer_begrenzt, offene_konflikte, ohne_frontmatter, ordner_gesperrt,
-    parse_frontmatter, parse_tags, sammle_aus_quellen, teil_zulaessig,
+    MAX_DATEI_BYTES, MAX_TIEFE, Quellen, SCOPES, SKIP_ROOT_FILES, offene_konflikte,
+    ohne_frontmatter, ordner_gesperrt, parse_frontmatter, teil_zulaessig,
+};
+#[cfg(windows)]
+use super::{
+    MAX_FUNDSATZ, MAX_SUCHE_BYTES, MAX_WOERTER, lese_regulaer_begrenzt, parse_tags,
+    sammle_aus_quellen,
 };
 
 /// Ein einzelner Treffer einer Wissenssuche mit Metadaten und kurzem Fundsatz.
@@ -33,8 +37,31 @@ pub struct SuchTreffer {
     pub match_in: &'static str,
     /// Kurzer, durch den Geheimnisfilter bereinigter Textauszug.
     pub snippet: Option<String>,
+    /// Nearest preceding Markdown heading (when available via FTS5 search).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heading: Option<String>,
+    /// 1-based start line of the snippet inside the note body.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_start: Option<usize>,
+    /// 1-based end line of the snippet inside the note body.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_end: Option<usize>,
 }
 
+/// Optional filters for [`suche_notizen_erweitert`].
+#[derive(Debug, Clone, Default)]
+pub struct SuchOptionen {
+    /// Optional scope filter (`private`, `work`, `public`).
+    pub scope: Option<String>,
+    /// Optional status filter (`active`, `draft`, `deprecated`).
+    pub status: Option<String>,
+    /// Whether archive directories and `status: deprecated` notes are included.
+    pub include_archive: bool,
+    /// Maximum number of matches (clamped to `1..=100`).
+    pub limit: usize,
+}
+
+#[cfg(windows)]
 fn fundsatz_snippet(text: &str, woerter: &[String]) -> Option<String> {
     let (zeile, klein) = text.lines().find_map(|z| {
         let klein = z.to_lowercase();
@@ -74,6 +101,43 @@ pub fn suche_notizen(
     scope_filter: Option<&str>,
     limit: usize,
 ) -> Result<Vec<SuchTreffer>, String> {
+    let opts = SuchOptionen {
+        scope: scope_filter.map(str::to_owned),
+        status: None,
+        include_archive: false,
+        limit,
+    };
+    suche_notizen_erweitert(quellen, anfrage, &opts)
+}
+
+/// Search notes with optional status and archive filters using the local SQLite FTS5 cache.
+///
+/// # Errors
+///
+/// Returns `Err` if `scope` or `status` is invalid, the query is empty, or the
+/// knowledge base / FTS5 index cannot be read.
+pub fn suche_notizen_erweitert(
+    quellen: &Quellen,
+    anfrage: &str,
+    opts: &SuchOptionen,
+) -> Result<Vec<SuchTreffer>, String> {
+    #[cfg(not(windows))]
+    {
+        super::fts::search_with_db(quellen, anfrage, opts, None)
+    }
+    #[cfg(windows)]
+    {
+        suche_notizen_windows_scan(quellen, anfrage, opts)
+    }
+}
+
+#[cfg(windows)]
+fn suche_notizen_windows_scan(
+    quellen: &Quellen,
+    anfrage: &str,
+    opts: &SuchOptionen,
+) -> Result<Vec<SuchTreffer>, String> {
+    let scope_filter = opts.scope.as_deref();
     if let Some(s) = scope_filter
         && !SCOPES.contains(&s)
     {
@@ -87,17 +151,7 @@ pub fn suche_notizen(
     if woerter.is_empty() {
         return Err("Search query must not be empty".to_owned());
     }
-    let max_treffer = limit.clamp(1, 100);
-    #[cfg(not(windows))]
-    let notizen = {
-        let mut notizen = sammle_aus_quellen(quellen, false)?;
-        if let Some(s) = scope_filter {
-            let praefix = format!("{s}/");
-            notizen.retain(|(rel, _)| rel.starts_with(&praefix));
-        }
-        notizen
-    };
-    #[cfg(windows)]
+    let max_treffer = opts.limit.clamp(1, 100);
     let WindowsNotizen { wurzeln, notizen } = windows_notizen(quellen, scope_filter)?;
 
     let mut im_titel = Vec::new();
@@ -115,13 +169,21 @@ pub fn suche_notizen(
             break;
         }
         let fm = parse_frontmatter(&gesamt);
+        let status = fm.get("status").cloned().unwrap_or_default();
+        if !opts.include_archive && (super::ist_archiv_pfad(&rel) || status == "deprecated") {
+            continue;
+        }
+        if let Some(want) = opts.status.as_deref()
+            && status != want
+        {
+            continue;
+        }
         let tags = parse_tags(&gesamt);
         let title = fm
             .get("title")
             .filter(|t| !t.is_empty())
             .cloned()
             .unwrap_or_else(|| rel.clone());
-        let status = fm.get("status").cloned().unwrap_or_default();
         let updated = fm.get("updated").cloned().unwrap_or_default();
         let text = ohne_frontmatter(&gesamt);
 
@@ -144,6 +206,9 @@ pub fn suche_notizen(
             updated,
             match_in,
             snippet,
+            heading: None,
+            line_start: None,
+            line_end: None,
         };
         if kopf_treffer {
             im_titel.push(treffer);

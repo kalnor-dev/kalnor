@@ -318,23 +318,32 @@ fn pruefe_flush_ziel(target: &Path, quellen: &Quellen, profil: &str) -> Result<P
     if profil != "desktop" {
         return Err("source access denied".to_owned());
     }
-    let Some(root) = quellen.write_roots.get("private") else {
-        return Err("source access denied".to_owned());
-    };
     let Some(name) = target.file_name().and_then(|s| s.to_str()) else {
         return Err("source access denied".to_owned());
     };
     if !ist_tages_md(name) {
         return Err("source access denied".to_owned());
     }
-    for seg in [root.join("private"), root.join("private/daily")] {
-        if let Ok(m) = fs::symlink_metadata(&seg)
+    let expected = if let Some(daily_dir) = quellen.daily_dir.as_deref() {
+        if let Ok(m) = fs::symlink_metadata(daily_dir)
             && (m.file_type().is_symlink() || !m.is_dir())
         {
             return Err("source access denied (Symlink)".to_owned());
         }
-    }
-    let expected = root.join("private/daily").join(name);
+        daily_dir.join(name)
+    } else {
+        let Some(root) = quellen.write_roots.get("private") else {
+            return Err("source access denied".to_owned());
+        };
+        for seg in [root.join("private"), root.join("private/daily")] {
+            if let Ok(m) = fs::symlink_metadata(&seg)
+                && (m.file_type().is_symlink() || !m.is_dir())
+            {
+                return Err("source access denied (Symlink)".to_owned());
+            }
+        }
+        root.join("private/daily").join(name)
+    };
     if let Ok(m) = fs::symlink_metadata(&expected)
         && (m.file_type().is_symlink() || !m.is_file())
     {
@@ -681,17 +690,21 @@ fn ermittle_flush_ziel() -> Option<PathBuf> {
         }
     };
     let heute = OffsetDateTime::now_utc().date();
-    let tag_name = format!(
-        "daily/{:04}-{:02}-{:02}.md",
+    let date_file = format!(
+        "{:04}-{:02}-{:02}.md",
         heute.year(),
         heute.month() as u8,
         heute.day()
     );
-    let target = match quellen.write_roots.get("private") {
-        Some(r) => r.join("private").join(&tag_name),
-        None => {
-            log_msg("no authorized flush source - flush disabled");
-            return None;
+    let target = if let Some(daily_dir) = quellen.daily_dir.as_deref() {
+        daily_dir.join(&date_file)
+    } else {
+        match quellen.write_roots.get("private") {
+            Some(r) => r.join("private").join("daily").join(&date_file),
+            None => {
+                log_msg("no authorized flush source - flush disabled");
+                return None;
+            }
         }
     };
     if pruefe_flush_ziel(&target, &quellen, &profil).is_err() {
@@ -940,6 +953,10 @@ mod tests {
             read_roots: write.clone(),
             write_roots: write,
             private_terms: Vec::new(),
+            compact_types: Vec::new(),
+            daily_dir: None,
+            tracks_repos: BTreeMap::new(),
+            embeddings: None,
         };
         assert!(
             pruefe_flush_ziel(&root.join("private/daily/2026-11-25.md"), &q, "desktop").is_ok()
@@ -948,5 +965,17 @@ mod tests {
             pruefe_flush_ziel(&root.join("private/daily/2026-11-25.md"), &q, "server").is_err()
         );
         assert!(pruefe_flush_ziel(&root.join("private/daily/evil.md"), &q, "desktop").is_err());
+
+        // Optional external daily_dir redirects new flushes without touching the vault.
+        let ext_daily = t.path().join("external-daily");
+        let q_ext = Quellen {
+            daily_dir: Some(ext_daily.clone()),
+            ..q.clone()
+        };
+        assert!(pruefe_flush_ziel(&ext_daily.join("2026-11-25.md"), &q_ext, "desktop").is_ok());
+        assert!(
+            pruefe_flush_ziel(&root.join("private/daily/2026-11-25.md"), &q_ext, "desktop")
+                .is_err()
+        );
     }
 }

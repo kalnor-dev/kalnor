@@ -125,7 +125,7 @@ pub enum Befehl {
     Report(ReportArgs),
     /// Show quotas and balances across all backends.
     Quota(QuotaArgs),
-    /// Manage and search the knowledge base (`index`, `check`, `search`, `read`).
+    /// Manage and search the knowledge base (`index`, `check`, `search`, `read`, `install-hook`, `drift-check`).
     #[command(name = "knowledge", alias = "wissen")]
     Wissen(WissenArgs),
     /// Create a consistent backup of Kalnor databases (VACUUM INTO) or verify a backup.
