@@ -56,13 +56,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p dist/stage/docs dist/stage/licenses
-          cp target/release/kalnor LICENSE README.md CHANGELOG.md dist/stage/
+          cp target/release/kalnor LICENSE THIRD-PARTY-LICENSES README.md CHANGELOG.md dist/stage/
           cp docs/lizenzen.md dist/stage/docs/lizenzen.md
           cp docs/lizenzen.md dist/stage/licenses/lizenzen.md
           cp crates/kalnor/src/web/schrift/OFL.txt dist/stage/licenses/OFL.txt
           cp crates/kalnor/src/web/vendor/xterm/LICENSE dist/stage/licenses/xterm-LICENSE
           tar -C dist/stage -czf "dist/kalnor-${VERSION}-linux-x86_64.tar.gz" \
-            kalnor LICENSE README.md CHANGELOG.md docs licenses
+            kalnor LICENSE THIRD-PARTY-LICENSES README.md CHANGELOG.md docs licenses
           (cd dist && sha256sum "kalnor-${VERSION}-linux-x86_64.tar.gz" > SHA256SUMS.txt)
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

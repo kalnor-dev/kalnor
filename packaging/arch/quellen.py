@@ -54,7 +54,7 @@ def buildquellen(repo: Path) -> list[Path]:
     )
     dateien.update(Path(os.fsdecode(name)) for name in config.split(b"\0") if name)
     dateien.update(map(Path, (
-        "Cargo.toml", "Cargo.lock", "LICENSE", "docs/benutzerhandbuch.md", "docs/user-guide.md",
+        "Cargo.toml", "Cargo.lock", "LICENSE", "THIRD-PARTY-LICENSES", "docs/benutzerhandbuch.md", "docs/user-guide.md",
         "docs/lizenzen.md", "packaging/arch/kalnor.desktop",
         "packaging/voice/modell.json", "packaging/voice/whisper-model-LICENSE",
         "packaging/arch/kalnor-web.service",

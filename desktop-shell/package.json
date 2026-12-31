@@ -31,6 +31,16 @@
       "chrome.js",
       "package.json"
     ],
+    "extraFiles": [
+      {
+        "from": "../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../THIRD-PARTY-LICENSES",
+        "to": "THIRD-PARTY-LICENSES"
+      }
+    ],
     "linux": {
       "category": "Development;Utility",
       "target": [

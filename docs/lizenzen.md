@@ -30,13 +30,20 @@ Weitergabe. Vor einer Weitergabe des Programms (Binärpaket, Download,
 Verkauf) gilt:
 
 - MIT, BSD, ISC, Zlib, BSL-1.0 und Unicode-3.0 verlangen, dass der
-  Urheberrechtsvermerk und der Lizenztext mitgeliefert werden. Dafür wird
-  eine Datei `THIRD-PARTY-LICENSES` aus dem Abhängigkeitsbaum erzeugt und
-  dem Paket beigelegt, etwa mit `cargo about`. Sie wird bei jedem Release
-  neu erzeugt.
+  Urheberrechtsvermerk und der Lizenztext mitgeliefert werden. Dafür erzeugt
+  `python3 scripts/third-party-licenses.py` die Datei `THIRD-PARTY-LICENSES`
+  deterministisch aus `Cargo.lock` (inklusive gebündelter Assets, `NOTICE`-
+  Dateien und deduplizierter Lizenztexte). Die CI prüft sie offline mit
+  `python3 scripts/third-party-licenses.py --check`.
+- Release-Tarball, Arch-Paket, Debian-Paket, Docker-Image und
+  Desktop-Installer legen `LICENSE` und `THIRD-PARTY-LICENSES` bei. In der
+  Web-Oberfläche sind sie unter `/licenses/LICENSE` und
+  `/licenses/THIRD-PARTY-LICENSES` erreichbar und unter **Einstellungen →
+  Bedienung → Über & Lizenzen** (sowie auf den Quellcode auf GitHub) verlinkt.
 - Apache-2.0 verlangt zusätzlich, vorhandene `NOTICE`-Dateien der Crates
   weiterzugeben und Änderungen an deren Quelltext zu kennzeichnen. Kalnor
-  ändert keine Fremd-Crates.
+  ändert keine Fremd-Crates; vorhandene `NOTICE`-Dateien (z. B. `cfg_aliases`)
+  sind wörtlich in Abschnitt 3 von `THIRD-PARTY-LICENSES` enthalten.
 - SQLite ist über `rusqlite` mit der Funktion `bundled` eingebunden und
   gemeinfrei.
 

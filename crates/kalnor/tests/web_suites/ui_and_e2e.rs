@@ -2787,7 +2787,7 @@ fn detail_kopf_und_composer_chips_laufen_nicht_ueber() {
 <body>
 <div class="d-leiste" id="probe-leiste" style="width:700px;max-width:none;margin:0;">
   <div class="d-leiste-zeile">
-    <h2 id="d-titel" class="d-titel">Kannst Du mir die App Design Richtlinien von titanium hive raussuchen?</h2>
+    <h2 id="d-titel" class="d-titel">Kannst Du mir die App Design Richtlinien von Acme Nova raussuchen?</h2>
     <span id="d-badge" class="badge">Running</span>
     <span id="d-privacy" class="privacy-badge privacy-subscription">Online · Abo</span>
     <button id="d-suche-knopf" class="knopf icon ghost" type="button">Q</button>

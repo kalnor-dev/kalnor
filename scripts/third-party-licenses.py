@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Generate and verify THIRD-PARTY-LICENSES for Kalnor.
+
+Usage:
+  python3 scripts/third-party-licenses.py          # regenerate THIRD-PARTY-LICENSES
+  python3 scripts/third-party-licenses.py --check  # offline check against Cargo.lock
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+OUTPUT_FILE = REPO_ROOT / "THIRD-PARTY-LICENSES"
+CARGO_LOCK = REPO_ROOT / "Cargo.lock"
+
+LICENSE_PREFIXES = ("LICENSE", "LICENCE", "COPYING", "COPYRIGHT", "UNLICENSE")
+NOTICE_PREFIXES = ("NOTICE",)
+
+SECTION_1_HEADER = "## 1. Bundled Non-Rust Third-Party Assets"
+SECTION_2_HEADER = "## 2. External Rust Crates (from Cargo.lock)"
+SECTION_3_HEADER = "## 3. Verbatim NOTICE Files"
+SECTION_4_HEADER = "## 4. Full License Texts"
+
+# Standard MIT fallback text used only when a crates.io tarball omits a LICENSE
+# file even though its Cargo.toml declares an MIT SPDX license.
+STANDARD_MIT_FALLBACK = """MIT License (standard text; upstream tarball omitted a standalone LICENSE file)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+BUNDLED_ASSETS_SECTION = """\
+The following non-Rust third-party assets, fonts, libraries, or runtime
+references are bundled with or documented alongside Kalnor distributions:
+
+- Kalnor Sans / Kalnor Mono (subset of IBM Plex Sans 400/500/600 and IBM Plex Mono 400)
+  License: SIL Open Font License 1.1 (OFL-1.1)
+  Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
+  Notice: Modified subset renamed to "Kalnor Sans" and "Kalnor Mono".
+  Full text: crates/kalnor/src/web/schrift/OFL.txt (served at /schrift/OFL.txt and /licenses/OFL.txt)
+
+- @xterm/xterm 6.0.0 and @xterm/addon-fit 0.11.0 (xterm.js)
+  License: MIT
+  Copyright (c) 2017-2019, The xterm.js authors
+  Copyright (c) 2014-2016, SourceLair Private Company
+  Copyright (c) 2012-2013, Christopher Jeffrey
+  Notice: Local CSP compatibility patch applied to xterm.mjs (see crates/kalnor/src/web/vendor/xterm/README.md).
+  Full text: crates/kalnor/src/web/vendor/xterm/LICENSE (served at /terminal/LICENSE and /licenses/xterm-LICENSE)
+
+- Classic Monokai palette inspiration (VS Code built-in theme-monokai)
+  License: MIT
+  Copyright (c) 2015 - present Microsoft Corporation
+  Notice: See docs/lizenzen.md for the verbatim MIT notice.
+
+- OpenAI Whisper base model (ggml-base-q5_1.bin, bundled in Arch/Debian packages only)
+  License: MIT
+  Copyright (c) 2022 OpenAI
+  Full text: packaging/voice/whisper-model-LICENSE
+
+- whisper.cpp (bundled as whisper-cli in Debian package only)
+  License: MIT
+  Full text: included in /usr/share/doc/kalnor/copyright in the Debian package
+
+- Electron / Chromium runtime (used by desktop-shell installers and Debian package)
+  License: MIT (Electron) plus Chromium third-party licenses
+  Full text: shipped alongside the Electron binary as LICENSE and LICENSES.chromium.html
+  (on Debian: /usr/lib/kalnor/electron/LICENSE and /usr/lib/kalnor/electron/LICENSES.chromium.html)
+"""
+
+STANDARD_BSL10_FALLBACK = """Boost Software License - Version 1.0 - August 17th, 2003
+(standard text; upstream tarball omitted a standalone LICENSE file)
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+"""
+
+CRATE_LINE_RE = re.compile(r"^- ([^ ]+) ([^ ]+) \| (.+) \| (\[L\d+(?:, L\d+)*\])$")
+LICENSE_HEADING_RE = re.compile(r"^### \[(L\d+)\]", re.MULTILINE)
+COPYRIGHT_RE = re.compile(r"(?:copyright|\(c\)|\u00a9)", re.IGNORECASE)
+
+
+def normalize_text(raw: str) -> str:
+    """Normalize line endings and strip trailing whitespace for deduplication."""
+    lines = [line.rstrip() for line in raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    while lines and not lines[0]:
+        lines.pop(0)
+    while lines and not lines[-1]:
+        lines.pop()
+    return "\n".join(lines)
+
+
+def read_text_safely(path: Path) -> str:
+    """Read UTF-8 text with replacement fallback for legacy encodings."""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def find_matching_files(crate_dir: Path, prefixes: tuple[str, ...]) -> list[Path]:
+    """Return sorted regular files in crate_dir whose uppercase names match prefixes."""
+    if not crate_dir.is_dir():
+        return []
+    matches: list[Path] = []
+    for entry in crate_dir.iterdir():
+        if entry.is_file() and entry.name.upper().startswith(prefixes):
+            matches.append(entry)
+    return sorted(matches, key=lambda p: p.name.lower())
+
+
+def extract_copyrights(texts: list[str], authors: list[str]) -> list[str]:
+    """Extract deduplicated copyright lines from license texts, or fall back to authors."""
+    found: list[str] = []
+    seen: set[str] = set()
+    boilerplate = (
+        "copyright [yyyy]",
+        "copyright notice",
+        "copyright license",
+        "copyright owner",
+        "(c) you must retain",
+        "(c) copyright",
+    )
+    for text in texts:
+        for line in text.split("\n"):
+            stripped = line.strip()
+            if not stripped or len(stripped) > 200:
+                continue
+            low = stripped.lower()
+            if any(b in low for b in boilerplate):
+                continue
+            if not COPYRIGHT_RE.search(stripped):
+                continue
+            if stripped.startswith(("Copyright ", "copyright ", "Copyright(", "\u00a9")):
+                if stripped not in seen:
+                    seen.add(stripped)
+                    found.append(stripped)
+            elif "Copyright (c)" in stripped or "Copyright \u00a9" in stripped:
+                if stripped not in seen:
+                    seen.add(stripped)
+                    found.append(stripped)
+    if not found and authors:
+        return [f"Authors: {', '.join(authors)}"]
+    return found
+
+
+def cargo_metadata_external() -> list[dict]:
+    """Fetch locked crates and return sorted external package metadata entries."""
+    fetch = subprocess.run(
+        ["cargo", "fetch", "--locked"],
+        cwd=REPO_ROOT,
+        check=False,
+    )
+    if fetch.returncode != 0:
+        raise RuntimeError(f"cargo fetch --locked failed with exit code {fetch.returncode}")
+    meta = subprocess.run(
+        ["cargo", "metadata", "--format-version", "1", "--locked", "--offline"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    data = json.loads(meta.stdout)
+    packages = [pkg for pkg in data["packages"] if pkg.get("source") is not None]
+    packages.sort(key=lambda p: (p["name"], p["version"], p.get("source") or ""))
+    return packages
+
+
+def generate() -> None:
+    """Generate THIRD-PARTY-LICENSES deterministically from Cargo metadata."""
+    packages = cargo_metadata_external()
+    license_texts_by_hash: dict[str, tuple[str, str]] = {}
+    crate_records: list[dict] = []
+    notice_records: list[tuple[str, str, str, str]] = []
+
+    for pkg in packages:
+        name = pkg["name"]
+        version = pkg["version"]
+        spdx = pkg.get("license") or "UNKNOWN"
+        repo_url = pkg.get("repository") or ""
+        authors = pkg.get("authors") or []
+        crate_dir = Path(pkg["manifest_path"]).parent
+
+        lic_files = find_matching_files(crate_dir, LICENSE_PREFIXES)
+        notice_files = find_matching_files(crate_dir, NOTICE_PREFIXES)
+
+        texts: list[str] = []
+        hashes: list[str] = []
+        for lf in lic_files:
+            text = normalize_text(read_text_safely(lf))
+            if not text:
+                continue
+            texts.append(text)
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            if digest not in license_texts_by_hash:
+                license_texts_by_hash[digest] = (spdx, text)
+            if digest not in hashes:
+                hashes.append(digest)
+
+        if not hashes:
+            if "MIT" in spdx:
+                text = normalize_text(STANDARD_MIT_FALLBACK)
+                digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                if digest not in license_texts_by_hash:
+                    license_texts_by_hash[digest] = ("MIT (standard fallback)", text)
+                hashes.append(digest)
+            elif "BSL-1.0" in spdx:
+                text = normalize_text(STANDARD_BSL10_FALLBACK)
+                digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+                if digest not in license_texts_by_hash:
+                    license_texts_by_hash[digest] = ("BSL-1.0 (standard fallback)", text)
+                hashes.append(digest)
+            else:
+                raise RuntimeError(
+                    f"Crate {name} {version} ({spdx}) has no LICENSE file in {crate_dir}"
+                )
+
+        for nf in notice_files:
+            ntext = normalize_text(read_text_safely(nf))
+            if ntext:
+                notice_records.append((name, version, nf.name, ntext))
+
+        crate_records.append(
+            {
+                "name": name,
+                "version": version,
+                "spdx": spdx,
+                "repo": repo_url,
+                "copyrights": extract_copyrights(texts, authors),
+                "hashes": sorted(hashes),
+            }
+        )
+
+    # Assign deterministic [L01], [L02], ... IDs sorted by SHA-256 digest.
+    sorted_hashes = sorted(license_texts_by_hash.keys())
+    width = max(2, len(str(len(sorted_hashes))))
+    id_by_hash = {
+        digest: f"L{idx:0{width}d}" for idx, digest in enumerate(sorted_hashes, start=1)
+    }
+
+    lines: list[str] = [
+        "# THIRD-PARTY-LICENSES",
+        "",
+        "Kalnor itself is licensed under the GNU Affero General Public License v3.0 or later",
+        "(AGPL-3.0-or-later). Copyright (c) 2026 Andreas Hafner and Kalnor Contributors.",
+        "See LICENSE for Kalnor's full license text and docs/lizenzen.md for policy notes.",
+        "",
+        "This file is generated deterministically by `python3 scripts/third-party-licenses.py`.",
+        "Do not edit manually; re-run the generator after changing Cargo.lock.",
+        "",
+        SECTION_1_HEADER,
+        "",
+        BUNDLED_ASSETS_SECTION.rstrip("\n"),
+        "",
+        SECTION_2_HEADER,
+        "",
+        f"Total external Rust crates: {len(crate_records)}",
+        "",
+    ]
+
+    for rec in crate_records:
+        ids = ", ".join(id_by_hash[h] for h in rec["hashes"])
+        lines.append(f"- {rec['name']} {rec['version']} | {rec['spdx']} | [{ids}]")
+        for cp in rec["copyrights"]:
+            lines.append(f"  {cp}")
+        if rec["repo"]:
+            lines.append(f"  Repository: {rec['repo']}")
+
+    lines.extend(["", SECTION_3_HEADER, ""])
+    if not notice_records:
+        lines.append("No external Rust crate in Cargo.lock ships a NOTICE file.")
+    else:
+        for name, version, fname, ntext in notice_records:
+            lines.extend(
+                [
+                    f"### {name} {version} ({fname})",
+                    "",
+                    ntext,
+                    "",
+                ]
+            )
+
+    lines.extend(["", SECTION_4_HEADER, ""])
+    for digest in sorted_hashes:
+        lid = id_by_hash[digest]
+        label, text = license_texts_by_hash[digest]
+        lines.extend(
+            [
+                f"### [{lid}] {label}",
+                "",
+                text,
+                "",
+            ]
+        )
+
+    OUTPUT_FILE.write_text("\n".join(lines).rstrip("\n") + "\n", encoding="utf-8")
+    print(
+        f"Wrote {OUTPUT_FILE.relative_to(REPO_ROOT)} "
+        f"({len(crate_records)} crates, {len(sorted_hashes)} unique license texts, "
+        f"{len(notice_records)} NOTICE files)."
+    )
+
+
+def load_lockfile_crates() -> set[tuple[str, str]]:
+    """Return all external (name, version) pairs from Cargo.lock offline."""
+    data = tomllib.loads(CARGO_LOCK.read_text(encoding="utf-8"))
+    return {
+        (pkg["name"], pkg["version"])
+        for pkg in data.get("package", [])
+        if "source" in pkg
+    }
+
+
+def check() -> int:
+    """Verify THIRD-PARTY-LICENSES matches Cargo.lock offline."""
+    if not OUTPUT_FILE.is_file():
+        print(
+            "ERROR: THIRD-PARTY-LICENSES is missing. "
+            "Run: python3 scripts/third-party-licenses.py",
+            file=sys.stderr,
+        )
+        return 1
+
+    content = OUTPUT_FILE.read_text(encoding="utf-8")
+    if not content.strip():
+        print("ERROR: THIRD-PARTY-LICENSES is empty.", file=sys.stderr)
+        return 1
+
+    for header in (SECTION_1_HEADER, SECTION_2_HEADER, SECTION_3_HEADER, SECTION_4_HEADER):
+        if header not in content:
+            print(f"ERROR: Missing required section header: {header}", file=sys.stderr)
+            return 1
+
+    sec1 = content.split(SECTION_1_HEADER, 1)[1].split(SECTION_2_HEADER, 1)[0]
+    sec2 = content.split(SECTION_2_HEADER, 1)[1].split(SECTION_3_HEADER, 1)[0]
+    sec4 = content.split(SECTION_4_HEADER, 1)[1]
+
+    errors: list[str] = []
+    for token in ("OFL", "xterm", "whisper"):
+        if token.lower() not in sec1.lower():
+            errors.append(f"Section 1 must mention bundled asset '{token}'.")
+
+    doc_crates: set[tuple[str, str]] = set()
+    referenced_ids: set[str] = set()
+    for line in sec2.splitlines():
+        match = CRATE_LINE_RE.match(line.strip())
+        if not match:
+            continue
+        name, version, _spdx, ids_raw = match.groups()
+        doc_crates.add((name, version))
+        for item in ids_raw.strip("[]").split(","):
+            referenced_ids.add(item.strip())
+
+    defined_ids = set(LICENSE_HEADING_RE.findall(sec4))
+    missing_ids = sorted(referenced_ids - defined_ids)
+    if missing_ids:
+        errors.append(f"Referenced license text IDs missing in Section 4: {missing_ids}")
+
+    lock_crates = load_lockfile_crates()
+    missing_crates = sorted(lock_crates - doc_crates)
+    extra_crates = sorted(doc_crates - lock_crates)
+    if missing_crates:
+        errors.append(f"Missing crates from Cargo.lock ({len(missing_crates)}): {missing_crates[:10]}")
+    if extra_crates:
+        errors.append(f"Extra crates not in Cargo.lock ({len(extra_crates)}): {extra_crates[:10]}")
+
+    if errors:
+        print("THIRD-PARTY-LICENSES check failed:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        print("Run: python3 scripts/third-party-licenses.py", file=sys.stderr)
+        return 1
+
+    print(
+        f"THIRD-PARTY-LICENSES OK "
+        f"({len(doc_crates)} crates match Cargo.lock, {len(defined_ids)} license texts)."
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate or check THIRD-PARTY-LICENSES.")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify THIRD-PARTY-LICENSES offline against Cargo.lock.",
+    )
+    args = parser.parse_args()
+    if args.check:
+        return check()
+    generate()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

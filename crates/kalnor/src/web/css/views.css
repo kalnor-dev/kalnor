@@ -7147,6 +7147,7 @@ a.knopf {
   border-bottom: 1px solid var(--rand);
 }
 .ein-zeile.ein-breit { grid-template-columns: minmax(0, 1fr); }
+.ein-lizenzen-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .ein-text { display: grid; gap: 2px; min-width: 0; }
 .ein-name { font-size: var(--text-base); font-weight: 500; line-height: 20px; color: var(--text); }
 label.ein-name { cursor: pointer; }
