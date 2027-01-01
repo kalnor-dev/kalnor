@@ -87,3 +87,18 @@ export {
   kettenSumme,
   kettenWert,
 } from "./chain_usage.js";
+export {
+  addDaysIso,
+  applyMarkdownToolbar,
+  buildAskPrompt,
+  buildMapGraph,
+  computeBacklinks,
+  computeHealth,
+  daysUntil,
+  filterAndSortNotes,
+  findWikilinkQuery,
+  formatStaleBadge,
+  noteHealthKind,
+  renderKnowledgeMapSvg,
+  todayIsoUtc,
+} from "./knowledge_atlas.js";

@@ -14803,8 +14803,397 @@ const W = {
   markTimer: 0,
   startZeit: 0,
   startDaten: null,
-  notizSig: ""
+  notizSig: "",
+  atlas: null,
+  atlasPromise: null,
+  healthFilter: "all",
+  scopeFilter: "all",
+  recentOnly: false,
+  sortBy: "updated",
+  viewMode: "list",
+  mapFocus: null,
+  askOpen: false,
+  askQuery: "",
+  askResults: null,
+  askFehler: "",
+  askLaedt: false,
+  editorMode: "split",
+  wikiIdx: 0,
+  wikiHits: [],
+  previewTimer: 0
 };
+
+function wissenAtlasLaden() {
+  if (W.atlas) {
+    return Promise.resolve(W.atlas);
+  }
+  if (!W.atlasPromise) {
+    W.atlasPromise = import("/app/knowledge_atlas.js")
+      .then((mod) => {
+        W.atlas = mod;
+        if (S.ansicht === "wissen") {
+          renderWissen();
+        }
+        return mod;
+      })
+      .catch(() => null);
+  }
+  return W.atlasPromise;
+}
+
+function wissenScopeText(scope) {
+  if (scope === "private") return tr("kb.scope_private", "private");
+  if (scope === "work") return tr("kb.scope_work", "work");
+  if (scope === "public") return tr("app.s_0907964877", "public");
+  return String(scope || "");
+}
+
+function wissenProzentKlasse(teil, gesamt) {
+  if (!gesamt || gesamt <= 0) return "b0";
+  const pct = Math.max(0, Math.min(100, Math.round((teil * 100) / gesamt / 5) * 5));
+  return "b" + pct;
+}
+
+function wissenHealthBarBauen() {
+  const bar = $("w-health-bar");
+  if (!bar) return;
+  leeren(bar);
+  const daten = W.daten && W.daten.configured ? W.daten : null;
+  if (!daten) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const h = daten.health || (W.atlas ? W.atlas.computeHealth(wissenNotizen()) : null);
+  if (!h) return;
+  const overdue = Number(h.outdated || 0);
+  const soon = Number(h.due_soon !== undefined ? h.due_soon : (h.dueSoon || 0));
+  const total = Number(h.total || 0);
+  const confirmed = Number(h.confirmed || 0);
+  const drafts = Number(h.drafts || 0);
+  const conflicts = Number(h.conflicts || 0);
+  const items = [
+    {
+      key: "confirmed",
+      dot: "w-dot-ok",
+      label: tr("knowledge.atlas.kpi_confirmed", "Up to date"),
+      val: confirmed,
+      sub: tr("knowledge.atlas.kpi_all_sub", "of {total} notes", { total: String(total) }),
+    },
+    {
+      key: "drafts",
+      dot: "w-dot-draft",
+      label: tr("knowledge.atlas.kpi_drafts", "Drafts"),
+      val: drafts,
+      sub: drafts === 0 ? tr("knowledge.atlas.kpi_clear", "All clear") : tr("knowledge.atlas.kpi_all_sub", "of {total} notes", { total: String(total) }),
+    },
+    {
+      key: "due",
+      dot: overdue > 0 ? "w-dot-outdated" : "w-dot-due_soon",
+      label: tr("knowledge.atlas.kpi_due", "Due soon / Overdue"),
+      val: overdue + soon,
+      sub: tr("knowledge.atlas.kpi_due_sub", "{overdue} overdue · {soon} due in 14d", { overdue: String(overdue), soon: String(soon) }),
+    },
+    {
+      key: "conflicts",
+      dot: conflicts > 0 ? "w-dot-conflict" : "w-dot-ok",
+      label: tr("knowledge.atlas.kpi_conflicts", "Conflicts"),
+      val: conflicts,
+      sub: conflicts === 0 ? tr("knowledge.atlas.kpi_clear", "All clear") : tr("knowledge.atlas.kpi_all_sub", "of {total} notes", { total: String(total) }),
+    },
+  ];
+  items.forEach((item) => {
+    const aktiv = W.healthFilter === item.key;
+    const btn = el("button", "w-health-kpi" + (aktiv ? " aktiv" : ""));
+    btn.type = "button";
+    btn.ariaPressed = aktiv ? "true" : "false";
+    const head = el("span", "w-health-kpi-head");
+    head.appendChild(el("span", "w-dot " + item.dot));
+    head.appendChild(el("span", "", item.label));
+    btn.appendChild(head);
+    btn.appendChild(el("span", "w-health-kpi-val", String(item.val)));
+    btn.appendChild(el("span", "w-health-kpi-sub", item.sub));
+    btn.addEventListener("click", () => {
+      W.healthFilter = W.healthFilter === item.key ? "all" : item.key;
+      W.viewMode = "list";
+      renderWissen();
+    });
+    bar.appendChild(btn);
+  });
+}
+
+function wissenScopeBarBauen() {
+  const bar = $("w-scope-bar");
+  if (!bar) return;
+  leeren(bar);
+  [
+    ["all", tr("knowledge.atlas.scope_all", "All")],
+    ["public", tr("app.s_0907964877", "public")],
+    ["work", tr("kb.scope_work", "work")],
+    ["private", tr("kb.scope_private", "private")],
+  ].forEach(([key, label]) => {
+    const aktiv = W.scopeFilter === key;
+    const b = el("button", "w-scope-chip" + (aktiv ? " aktiv" : ""), label);
+    b.type = "button";
+    b.ariaPressed = aktiv ? "true" : "false";
+    b.addEventListener("click", () => {
+      W.scopeFilter = key;
+      renderWissen();
+    });
+    bar.appendChild(b);
+  });
+}
+
+function wissenRecentStripBauen(ziel, notes) {
+  leeren(ziel);
+  const today = (W.daten && W.daten.health && W.daten.health.today) || (W.atlas ? W.atlas.todayIsoUtc() : "");
+  const list = (W.atlas
+    ? W.atlas.filterAndSortNotes(notes, { recentOnly: true, sortBy: "updated", today })
+    : notes.slice().sort(wissenNachStand)
+  ).filter((n) => n && n.kind === "aktuell").slice(0, 6);
+  if (!list.length) {
+    ziel.hidden = true;
+    return;
+  }
+  ziel.hidden = false;
+  ziel.appendChild(el("h4", "w-recent-title", tr("knowledge.atlas.updated_week", "Updated this week")));
+  const cards = el("div", "w-recent-cards");
+  list.forEach((n) => {
+    const btn = el("button", "w-recent-card");
+    btn.type = "button";
+    const top = el("span", "w-zeile-oben");
+    const kind = W.atlas ? W.atlas.noteHealthKind(n, today) : (n.conflict ? "conflict" : n.outdated ? "outdated" : n.state === "entwurf" ? "draft" : "ok");
+    top.appendChild(el("span", "w-dot w-dot-" + kind));
+    top.appendChild(el("span", "w-recent-card-title", n.title));
+    btn.appendChild(top);
+    const meta = el("span", "w-zeile-meta", (n.scope ? wissenScopeText(n.scope) : n.visibility || "") + (n.updated ? " · " + wissenDatum(n.updated) : ""));
+    btn.appendChild(meta);
+    btn.addEventListener("click", () => {
+      W.viewMode = "list";
+      wissenOeffneNotiz(n.id);
+    });
+    cards.appendChild(btn);
+  });
+  ziel.appendChild(cards);
+}
+
+function wissenMapBauen() {
+  const wrap = $("w-map-wrap");
+  const canvas = $("w-map-canvas");
+  const crumb = $("w-map-crumb");
+  const reset = $("w-map-reset");
+  if (!wrap || !canvas || !W.atlas || !W.daten || !W.daten.configured) {
+    return;
+  }
+  const alle = W.atlas.filterAndSortNotes(wissenNotizen(), {
+    scopeFilter: W.scopeFilter,
+    recentOnly: W.recentOnly,
+    healthFilter: W.healthFilter,
+    sortBy: W.sortBy,
+    today: W.daten.health && W.daten.health.today,
+  });
+  const graph = W.atlas.buildMapGraph(
+    alle,
+    W.mapFocus,
+    W.daten.health && W.daten.health.today,
+    {
+      labels: {
+        root: tr("knowledge.atlas.map_root", "Knowledge Base"),
+        notesWord: tr("knowledge.atlas.map_notes_word", "notes"),
+        backlink: tr("knowledge.atlas.map_backlink", "backlink"),
+        link: tr("knowledge.atlas.map_link", "link"),
+      },
+    }
+  );
+  crumb.textContent = graph && graph.center ? graph.center.label + (graph.center.sub ? " · " + graph.center.sub : "") : "";
+  reset.hidden = !W.mapFocus;
+  W.atlas.renderKnowledgeMapSvg(canvas, graph, (target) => {
+    if (target.kind === "cluster") {
+      W.mapFocus = target;
+      wissenMapBauen();
+    } else if (target.kind === "note") {
+      W.mapFocus = target;
+      W.viewMode = "list";
+      wissenOeffneNotiz(target.id);
+    }
+  });
+  wissenRecentStripBauen($("w-map-recent"), alle);
+}
+
+function wissenBadgesBauen(n) {
+  const ziel = $("w-badges");
+  if (!ziel) return;
+  leeren(ziel);
+  const today = (W.daten && W.daten.health && W.daten.health.today) || (W.atlas ? W.atlas.todayIsoUtc() : "");
+  const scopeBadge = el("span", "w-badge", wissenScopeText(n.scope || n.visibility));
+  ziel.appendChild(scopeBadge);
+  if (n.type) {
+    ziel.appendChild(el("span", "w-badge", n.type));
+  }
+  const stBadge = el(
+    "span",
+    "w-badge " + (n.conflict ? "w-badge-err" : n.state === "entwurf" ? "w-badge-warn" : "w-badge-ok"),
+    n.conflict ? tr("knowledge.atlas.kpi_conflicts", "Conflicts") : n.state === "entwurf" ? tr("kb.status_draft", "draft") : tr("app.s_ef789de878", "confirmed")
+  );
+  ziel.appendChild(stBadge);
+  const stale = W.atlas ? W.atlas.formatStaleBadge(n, today, tr) : null;
+  if (stale) {
+    ziel.appendChild(el("span", "w-badge " + (stale.kind === "outdated" ? "w-badge-err" : "w-badge-warn"), stale.text));
+  }
+  if (Array.isArray(n.tags)) {
+    n.tags.slice(0, 8).forEach((tag) => {
+      ziel.appendChild(el("span", "w-badge w-badge-tag", "#" + tag));
+    });
+  }
+}
+
+function wissenBacklinksBauen(n) {
+  const ziel = $("w-backlinks");
+  if (!ziel) return;
+  leeren(ziel);
+  if (!W.atlas || !n) {
+    ziel.hidden = true;
+    return;
+  }
+  const backlinks = W.atlas.computeBacklinks(wissenNotizen(), n);
+  if (!backlinks.length) {
+    ziel.hidden = true;
+    return;
+  }
+  ziel.hidden = false;
+  ziel.appendChild(el("h4", "w-backlinks-title", tr("knowledge.atlas.backlinks", "Backlinks") + " (" + backlinks.length + ")"));
+  const list = el("div", "w-backlinks-list");
+  backlinks.forEach((bl) => {
+    const k = el("button", "knopf ghost klein-knopf", bl.title);
+    k.type = "button";
+    k.addEventListener("click", () => wissenOeffneNotiz(bl.id));
+    list.appendChild(k);
+  });
+  ziel.appendChild(list);
+}
+
+async function wissenAskSuchen() {
+  const input = $("w-ask-input");
+  const q = input ? input.value.trim() : W.askQuery.trim();
+  W.askQuery = q;
+  if (!q) {
+    W.askResults = null;
+    W.askFehler = "";
+    wissenAskRender();
+    return;
+  }
+  W.askLaedt = true;
+  W.askFehler = "";
+  wissenAskRender();
+  try {
+    const res = await api("/api/knowledge/search?q=" + encodeURIComponent(q));
+    W.askResults = res;
+  } catch (err) {
+    W.askResults = null;
+    W.askFehler = err.message || tr("app.p1_268275cc04", "Search failed");
+  } finally {
+    W.askLaedt = false;
+    wissenAskRender();
+  }
+}
+
+function wissenAskRender() {
+  const panel = $("w-ask-panel");
+  const body = $("w-ask-body");
+  if (!panel || !body) return;
+  panel.hidden = !W.askOpen;
+  if (!W.askOpen) return;
+  leeren(body);
+  if (W.askLaedt) {
+    body.appendChild(el("p", "feld-info", tr("app.s_6cb94f7c58", "Searching …")));
+    return;
+  }
+  if (W.askFehler) {
+    body.appendChild(el("p", "feld-fehler", W.askFehler));
+    return;
+  }
+  if (!W.askResults) {
+    body.appendChild(el("p", "feld-info", tr("knowledge.atlas.ask_empty", "Enter a question or keyword to search grounded sources from your knowledge base.")));
+    return;
+  }
+  const combined = (W.askResults.in_title || []).concat(W.askResults.in_text || []).filter((n) => n.kind === "aktuell");
+  const seen = new Set();
+  const sources = [];
+  combined.forEach((n) => {
+    if (!seen.has(n.id)) {
+      seen.add(n.id);
+      sources.push(n);
+    }
+  });
+  if (!sources.length) {
+    body.appendChild(el("p", "feld-info", tr("knowledge.atlas.ask_no_matches", "No matching notes found for “{q}”.", { q: W.askQuery })));
+    return;
+  }
+  const confirmed = sources.filter((s) => s.state === "bestaetigt").length;
+  const drafts = sources.length - confirmed;
+  const meter = el("div", "w-ask-meter");
+  meter.appendChild(el("span", "", tr("knowledge.atlas.ask_meter", "{count} sources · {confirmed} confirmed · {drafts} drafts", { count: String(sources.length), confirmed: String(confirmed), drafts: String(drafts) })));
+  const bar = el("div", "w-ask-bar");
+  bar.appendChild(el("span", "w-ask-bar-ok " + wissenProzentKlasse(confirmed, sources.length)));
+  meter.appendChild(bar);
+  body.appendChild(meter);
+
+  const actions = el("div", "w-ask-actions");
+  const aiBtn = el("button", "knopf primaer klein-knopf", tr("knowledge.atlas.ask_answer_ai", "Answer with AI"));
+  aiBtn.type = "button";
+  aiBtn.addEventListener("click", () => {
+    const ziel = aktiverNotizComposer();
+    sources.slice(0, 4).forEach((s) => notizHinzufuegen(ziel, s));
+    const prompt = W.atlas ? W.atlas.buildAskPrompt(W.askQuery, sources.slice(0, 4), tr) : W.askQuery;
+    if (ziel === "f") {
+      const z = folgeZ();
+      z.text = prompt;
+      $("folge-prompt").value = prompt;
+      aktualisiereFolge();
+      $("folge-prompt").focus();
+    } else {
+      $("c-prompt").value = prompt;
+      composerAktualisieren();
+      S.fokusComposer = true;
+      geheZu("#/");
+    }
+  });
+  actions.appendChild(aiBtn);
+  if (W.daten && Array.isArray(W.daten.writable) && W.daten.writable.length > 0) {
+    const capBtn = el("button", "knopf ghost klein-knopf", tr("knowledge.atlas.ask_capture", "Capture as note"));
+    capBtn.type = "button";
+    capBtn.addEventListener("click", () => {
+      const refs = sources.slice(0, 4).map((s) => "- [[" + s.name + "]]").join("\n");
+      wissenFesthalten({ titel: wissenTitelAusText(W.askQuery), text: W.askQuery + "\n\n" + refs });
+    });
+    actions.appendChild(capBtn);
+  }
+  body.appendChild(actions);
+
+  const ul = el("ul", "w-ask-sources");
+  sources.slice(0, 8).forEach((s) => {
+    const li = el("li");
+    const btn = el("button", "w-ask-source");
+    btn.type = "button";
+    const top = el("span", "w-zeile-oben");
+    const today = (W.daten && W.daten.health && W.daten.health.today) || "";
+    const kind = W.atlas ? W.atlas.noteHealthKind(s, today) : "ok";
+    top.appendChild(el("span", "w-dot w-dot-" + kind));
+    top.appendChild(el("span", "w-ask-source-title", s.title));
+    btn.appendChild(top);
+    btn.appendChild(el("span", "w-zeile-meta", wissenScopeText(s.scope || s.visibility) + (s.updated ? " · " + wissenDatum(s.updated) : "")));
+    if (s.snippet) {
+      btn.appendChild(el("span", "w-ask-source-snippet", s.snippet));
+    }
+    btn.addEventListener("click", () => {
+      W.viewMode = "list";
+      wissenOeffneNotiz(s.id);
+    });
+    li.appendChild(btn);
+    ul.appendChild(li);
+  });
+  body.appendChild(ul);
+}
 
 function wissenDatum(iso) {
   const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
@@ -14842,7 +15231,7 @@ function wissenMetaText(n, mitStand) {
     teile.push(tr("app.s_67f305afed", "deferred until ") + wissenDatum(n.later_until));
   }
   if (mitStand && n.updated) {
-    teile.push("Stand " + wissenDatum(n.updated));
+    teile.push(tr("knowledge.atlas.updated_prefix", "Updated {date}", { date: wissenDatum(n.updated) }));
   }
   return teile.filter(Boolean).join(" · ");
 }
@@ -15173,12 +15562,30 @@ function wissenZeile(n, woerter, snippet) {
       li.classList.add("ausgewaehlt");
     }
   }
-  const knopf = el("button", "w-zeile");
+  const knopf = el("button", "w-zeile" + (W.notiz && W.notiz.id === n.id ? " aktiv" : ""));
   knopf.type = "button";
+  const oben = el("span", "w-zeile-oben");
+  const today = (W.daten && W.daten.health && W.daten.health.today) || "";
+  const dotKind = W.atlas ? W.atlas.noteHealthKind(n, today) : (n.conflict ? "conflict" : n.outdated ? "outdated" : n.state === "entwurf" ? "draft" : "ok");
+  oben.appendChild(el("span", "w-dot w-dot-" + dotKind));
   const titel = el("span", "w-zeile-titel");
   wissenMarkiert(titel, n.title, woerter);
-  knopf.appendChild(titel);
-  knopf.appendChild(el("span", "w-zeile-meta", wissenMetaText(n, false)));
+  oben.appendChild(titel);
+  knopf.appendChild(oben);
+  const badges = el("span", "w-zeile-badges");
+  badges.appendChild(el("span", "w-badge", wissenScopeText(n.scope || n.visibility)));
+  const staleInfo = W.atlas ? W.atlas.formatStaleBadge(n, today, tr) : null;
+  if (staleInfo) {
+    badges.appendChild(el("span", "w-badge " + (staleInfo.kind === "outdated" ? "w-badge-err" : "w-badge-warn"), staleInfo.text));
+  } else if (n.conflict) {
+    badges.appendChild(el("span", "w-badge w-badge-err", tr("knowledge.atlas.kpi_conflicts", "Conflicts")));
+  } else if (n.state === "entwurf") {
+    badges.appendChild(el("span", "w-badge w-badge-warn", tr("kb.status_draft", "draft")));
+  }
+  if (n.updated) {
+    badges.appendChild(el("span", "w-zeile-meta", wissenDatum(n.updated)));
+  }
+  knopf.appendChild(badges);
   if (snippet) {
     const satz = el("span", "w-zeile-satz");
     satz.appendChild(el("span", "w-zeile-vor", "im Text: "));
@@ -15248,7 +15655,17 @@ function wissenNachStand(a, b) {
 }
 
 function wissenUebersichtBauen(ziel) {
-  const alle = wissenNotizen();
+  const roh = wissenNotizen();
+  const today = (W.daten && W.daten.health && W.daten.health.today) || "";
+  const alle = W.atlas
+    ? W.atlas.filterAndSortNotes(roh, {
+        healthFilter: W.healthFilter,
+        scopeFilter: W.scopeFilter,
+        recentOnly: W.recentOnly,
+        sortBy: W.sortBy,
+        today,
+      })
+    : roh;
   const aktuell = alle.filter((n) => n.kind === "aktuell");
   const nachProjekt = new Map();
   aktuell.forEach((n) => {
@@ -15262,11 +15679,13 @@ function wissenUebersichtBauen(ziel) {
   if (nachProjekt.has("")) {
     namen.push("");
   }
+  const autoOffen = W.healthFilter !== "all" || W.scopeFilter !== "all" || W.recentOnly || namen.length === 1;
   namen.forEach((name) => {
-    const liste = nachProjekt.get(name).slice().sort(wissenNachStand);
+    const liste = W.atlas ? nachProjekt.get(name) : nachProjekt.get(name).slice().sort(wissenNachStand);
     const schluessel = "p:" + name;
+    const offen = autoOffen || W.auf.has(schluessel);
     ziel.appendChild(
-      wissenGruppe(name || allgemeinLabel(), liste.length, "", W.auf.has(schluessel), () => {
+      wissenGruppe(name || allgemeinLabel(), liste.length, "", offen, () => {
         if (W.auf.has(schluessel)) {
           W.auf.delete(schluessel);
         } else {
@@ -15484,6 +15903,7 @@ function wissenNotizBauen() {
   W.notizSig = sig;
   leeren(ziel);
   $("w-titel").textContent = n.title;
+  wissenBadgesBauen(n);
   $("w-meta").textContent = wissenMetaText(n, true);
   mdBauen(ziel, n.text, (sprache, inhalt, index) => baueCodeblock(sprache, inhalt, null, index));
   wissenVerweise(ziel, n.id.split("/")[0]);
@@ -15491,6 +15911,7 @@ function wissenNotizBauen() {
   if (!n.text.trim()) {
     ziel.appendChild(el("p", "feld-info", tr("app.p1_cc0efbbfe9", "This note has no text yet.")));
   }
+  wissenBacklinksBauen(n);
   wissenAktionenBauen(n);
   const ed = $("w-editor");
   const bearb = W.bearb && W.bearb.id === n.id ? W.bearb : null;
@@ -15509,28 +15930,60 @@ function renderWissen() {
   if (!$("panel-wissen")) {
     return;
   }
+  if (!W.atlas) {
+    wissenAtlasLaden();
+  }
   const e = W.hist[W.pos] || { v: "uebersicht" };
   const istNotiz = e.v === "notiz";
   const istNeu = e.v === "neu" && Boolean(W.neu);
-  $("w-uebersicht").hidden = istNotiz || istNeu;
-  $("w-notiz").hidden = !istNotiz;
+  const istMap = W.viewMode === "map" && !istNeu;
+  const grid = $("w-atlas-grid");
+  if (grid) {
+    grid.classList.toggle("ist-map", istMap);
+    grid.classList.toggle("hat-ask", Boolean(W.askOpen));
+    grid.classList.toggle("hat-notiz", istNotiz || istNeu);
+    grid.classList.toggle("ist-bearb", Boolean(W.bearb && istNotiz));
+  }
+  const vList = $("w-view-list");
+  const vMap = $("w-view-map");
+  if (vList && vMap) {
+    vList.classList.toggle("aktiv", !istMap);
+    vList.ariaPressed = istMap ? "false" : "true";
+    vMap.classList.toggle("aktiv", istMap);
+    vMap.ariaPressed = istMap ? "true" : "false";
+  }
+  const askBtn = $("w-ask-toggle");
+  if (askBtn) {
+    askBtn.ariaPressed = W.askOpen ? "true" : "false";
+  }
+  const recentBtn = $("w-recent-btn");
+  if (recentBtn) {
+    recentBtn.ariaPressed = W.recentOnly ? "true" : "false";
+  }
+  $("w-uebersicht").hidden = false;
+  $("w-map-wrap").hidden = !istMap;
+  $("w-empty-detail").hidden = istMap || istNotiz || istNeu;
+  $("w-notiz").hidden = istMap || !istNotiz;
   $("w-neu").hidden = !istNeu;
   $("w-zurueck").disabled = W.pos <= 0;
   $("w-vor").disabled = W.pos >= W.hist.length - 1;
   wissenBrotkrume();
   wissenTabTitel();
+  wissenHealthBarBauen();
+  wissenScopeBarBauen();
+  wissenAskRender();
+
   if (istNeu) {
     if (!W.neu.gebaut) {
       wissenNeuBauen();
     }
-    return;
-  }
-  if (e.v === "neu") {
+  } else if (e.v === "neu") {
     W.hist[W.pos] = { v: "uebersicht" };
     renderWissen();
     return;
-  }
-  if (istNotiz) {
+  } else if (istMap) {
+    wissenMapBauen();
+  } else if (istNotiz) {
     const t = $("w-titel");
     if (W.notiz && W.notiz.id === e.id) {
       wissenNotizBauen();
@@ -15540,6 +15993,7 @@ function renderWissen() {
       t.textContent = tr("app.p1_76111d8106", "Could not read note");
       $("w-meta").hidden = true;
       $("w-aktionen").hidden = true;
+      $("w-backlinks").hidden = true;
       leeren($("w-editor"));
       $("w-editor").hidden = true;
       $("w-text").hidden = false;
@@ -15550,6 +16004,7 @@ function renderWissen() {
       t.textContent = tr("app.p1_ef5b0c9c8e", "Loading note ...");
       $("w-meta").hidden = true;
       $("w-aktionen").hidden = true;
+      $("w-backlinks").hidden = true;
       $("w-text").hidden = false;
       leeren($("w-text"));
     }
@@ -15557,8 +16012,10 @@ function renderWissen() {
       W.fokusTitel = false;
       t.focus({ preventScroll: true });
     }
-    return;
+  } else if (W.daten && W.daten.configured) {
+    wissenRecentStripBauen($("w-empty-recent"), wissenNotizen());
   }
+
   const zustand = $("w-zustand");
   const gruppen = $("w-gruppen");
   leeren(zustand);
@@ -15662,6 +16119,41 @@ function wissenInstallieren() {
   $("w-auswahl-aufheben").addEventListener("click", wissenAuswahlLeeren);
   $("w-festhalten").addEventListener("click", () => wissenFesthalten({}));
   $("w-durchsehen").addEventListener("click", () => geheZu(durchsichtHash(null)));
+  $("w-recent-btn").addEventListener("click", () => {
+    W.recentOnly = !W.recentOnly;
+    renderWissen();
+  });
+  $("w-sort").addEventListener("change", () => {
+    W.sortBy = $("w-sort").value || "updated";
+    renderWissen();
+  });
+  $("w-view-list").addEventListener("click", () => {
+    W.viewMode = "list";
+    renderWissen();
+  });
+  $("w-view-map").addEventListener("click", () => {
+    W.viewMode = "map";
+    renderWissen();
+  });
+  $("w-map-reset").addEventListener("click", () => {
+    W.mapFocus = null;
+    wissenMapBauen();
+  });
+  $("w-ask-toggle").addEventListener("click", () => {
+    W.askOpen = !W.askOpen;
+    renderWissen();
+    if (W.askOpen) {
+      $("w-ask-input").focus();
+    }
+  });
+  $("w-ask-close").addEventListener("click", () => {
+    W.askOpen = false;
+    renderWissen();
+  });
+  $("w-ask-form").addEventListener("submit", (ereignis) => {
+    ereignis.preventDefault();
+    wissenAskSuchen();
+  });
   $("markier-festhalten").addEventListener("mousedown", (ereignis) => ereignis.preventDefault());
   $("markier-festhalten").addEventListener("click", () => {
     const text = W.markText;
@@ -15856,7 +16348,7 @@ function wissenAktionenBauen(n) {
   if (n.writable) {
     const nochOffen = n.state === "entwurf" || n.changed_since_confirmation || Boolean(n.outdated);
     if (n.conflict) {
-      wissenKnopf(ziel, "Zum Widerspruch", "primaer", wissenZumWiderspruch);
+      wissenKnopf(ziel, tr("knowledge.atlas.go_to_conflict", "Jump to conflict"), "primaer", wissenZumWiderspruch);
     } else if (nochOffen) {
       const staleSel = n.outdated ? baueStaleAuswahl("w-stale-tage") : null;
       wissenKnopf(ziel, tr("app.s_2019ffd29d", "Confirm"), "primaer", () =>
@@ -15869,9 +16361,9 @@ function wissenAktionenBauen(n) {
   }
   const aktivZiel = aktiverNotizComposer();
   const istMit = notizIstInZiel(aktivZiel, n.id);
-  const mitKnopf = wissenKnopf(ziel, istMit ? "Nicht mitgeben" : "Mitgeben", "ghost", () => {
+  const mitKnopf = wissenKnopf(ziel, istMit ? tr("knowledge.atlas.detach_note", "Remove from chat") : tr("knowledge.atlas.attach_note", "Attach to chat"), "ghost", () => {
     const jetztMit = notizUmschalten(aktivZiel, n);
-    toast(jetztMit ? "Notiz wird mitgegeben" : tr("app.p2_ffcd40161e", "Note detached"));
+    toast(jetztMit ? tr("knowledge.atlas.note_attached", "Note attached to chat") : tr("app.p2_ffcd40161e", "Note detached"));
     wissenAktionenBauen(n);
   });
   mitKnopf.ariaPressed = istMit ? "true" : "false";
@@ -15887,6 +16379,12 @@ function wissenAktionenBauen(n) {
   wissenKnopf(menue, tr("app.s_6e64ba5a70", "Review"), "ghost", () => {
     mehr.open = false;
     wissenPruefenLassen(n, Boolean(n.conflict));
+  });
+  wissenKnopf(menue, tr("knowledge.atlas.map_focus_note", "Focus in map"), "ghost", () => {
+    mehr.open = false;
+    W.mapFocus = { kind: "note", id: n.id };
+    W.viewMode = "map";
+    renderWissen();
   });
   mehr.appendChild(menue);
   ziel.appendChild(mehr);
@@ -16163,7 +16661,28 @@ function wissenTabTitel() {
 
 function wissenBearbeiten(n) {
   wissenBearbeitenBeenden(true);
-  const b = { id: n.id, sha: n.sha256, orig: n.text, text: n.text, konflikt: null, vergleich: false, hinweis: "", fehler: "", gebaut: false, esc: false, schreibt: false };
+  const fmOrig = {
+    title: n.title || "",
+    status: n.state === "entwurf" ? "draft" : "active",
+    note_type: n.type || "wissen",
+    stale_after: n.stale_after || "",
+    tags: Array.isArray(n.tags) ? n.tags.join(", ") : "",
+  };
+  const b = {
+    id: n.id,
+    sha: n.sha256,
+    orig: n.text,
+    text: n.text,
+    fmOrig,
+    fm: Object.assign({}, fmOrig),
+    konflikt: null,
+    vergleich: false,
+    hinweis: "",
+    fehler: "",
+    gebaut: false,
+    esc: false,
+    schreibt: false,
+  };
   const alt = wissenEntwurfLesen(n.id);
   if (alt && alt.text !== n.text) {
     b.text = alt.text;
@@ -16221,7 +16740,7 @@ function wissenAbbrechen() {
     return;
   }
   const kopie = Object.assign({}, b, { gebaut: false, esc: false, schreibt: false });
-  const geaendert = b.text !== b.orig;
+  const geaendert = b.text !== b.orig || wissenFmGeaendert(b);
   wissenBearbeitenBeenden(false);
   if (geaendert) {
     hinweisZeigen(tr("app.s_6626927263", "Change discarded"), () => {
@@ -16249,6 +16768,17 @@ function wissenMeineVerwerfen() {
   });
 }
 
+function wissenFmGeaendert(b) {
+  if (!b || !b.fm || !b.fmOrig) return false;
+  return (
+    b.fm.title !== b.fmOrig.title ||
+    b.fm.status !== b.fmOrig.status ||
+    b.fm.note_type !== b.fmOrig.note_type ||
+    b.fm.stale_after !== b.fmOrig.stale_after ||
+    b.fm.tags !== b.fmOrig.tags
+  );
+}
+
 async function wissenSpeichern() {
   const b = W.bearb;
   if (!b || b.schreibt) {
@@ -16259,15 +16789,26 @@ async function wissenSpeichern() {
     wissenEditorStatus();
     return;
   }
-  if (b.text === b.orig) {
+  const fmNeu = wissenFmGeaendert(b);
+  if (b.text === b.orig && !fmNeu) {
     toast(tr("app.s_08ac344fec", "No change"));
     return;
+  }
+  const payload = { id: b.id, sha256: b.sha, text: b.text };
+  if (fmNeu) {
+    if (b.fm.title !== b.fmOrig.title) payload.title = b.fm.title.trim();
+    if (b.fm.status !== b.fmOrig.status) payload.status = b.fm.status;
+    if (b.fm.note_type !== b.fmOrig.note_type) payload.note_type = b.fm.note_type.trim();
+    if (b.fm.stale_after !== b.fmOrig.stale_after) payload.stale_after = b.fm.stale_after.trim();
+    if (b.fm.tags !== b.fmOrig.tags) {
+      payload.tags = b.fm.tags.split(",").map((s) => s.trim()).filter(Boolean);
+    }
   }
   b.schreibt = true;
   b.fehler = "";
   wissenEditorStatus();
   try {
-    const a = await post("/api/knowledge/save", { id: b.id, sha256: b.sha, text: b.text });
+    const a = await post("/api/knowledge/save", payload);
     wissenEntwurfLoeschen(b.id);
     W.bearb = null;
     if (a.unchanged) {
@@ -16363,15 +16904,19 @@ function wissenEditorStatus() {
   if (!b || !b.gebaut) {
     return;
   }
-  const geaendert = b.text !== b.orig;
-  $("w-editor-status").textContent = b.schreibt ? "Speichert …" : geaendert ? "Ungespeichert · Stand " + wissenUhr(b.zeit || Date.now()) : tr("app.s_08ac344fec", "No change");
+  const geaendert = b.text !== b.orig || wissenFmGeaendert(b);
+  $("w-editor-status").textContent = b.schreibt
+    ? tr("knowledge.atlas.saving", "Saving …")
+    : geaendert
+      ? tr("knowledge.atlas.unsaved_at", "Unsaved · {time}", { time: wissenUhr(b.zeit || Date.now()) })
+      : tr("app.s_08ac344fec", "No change");
   $("w-editor-hinweis").textContent = b.fehler || b.hinweis || "";
   $("w-editor-hinweis").className = b.fehler ? "feld-fehler" : "feld-info";
   const konflikt = $("w-konflikt");
   konflikt.hidden = !b.konflikt;
   if (b.konflikt) {
     $("w-konflikt-text").textContent =
-      tr("app.s_8f23ff5d0f", "Changed in the meantime") + (b.konflikt.updated ? " (Stand " + wissenDatum(b.konflikt.updated) + ")" : "") + tr("app.s_66e23934a0", ". Nothing was overwritten; your change is still in the editor.");
+      tr("app.s_8f23ff5d0f", "Changed in the meantime") + (b.konflikt.updated ? tr("knowledge.atlas.conflict_as_of", " (as of {date})", { date: wissenDatum(b.konflikt.updated) }) : "") + tr("app.s_66e23934a0", ". Nothing was overwritten; your change is still in the editor.");
   }
   const v = $("w-vergleich");
   v.hidden = !(b.konflikt && b.vergleich);
@@ -16382,10 +16927,148 @@ function wissenEditorStatus() {
   wissenTabTitel();
 }
 
+function wissenPreviewAktualisieren(b) {
+  const prev = $("w-editor-preview");
+  if (!prev || prev.hidden || !b) return;
+  leeren(prev);
+  if (!b.text.trim()) {
+    prev.appendChild(el("p", "feld-info", tr("knowledge.atlas.ed_preview_empty", "Live preview updates as you type.")));
+    return;
+  }
+  mdBauen(prev, b.text, (sprache, inhalt, index) => baueCodeblock(sprache, inhalt, null, index));
+}
+
+function wissenWikiPopSchliessen() {
+  const pop = $("w-wiki-pop");
+  if (pop) {
+    pop.hidden = true;
+    leeren(pop);
+  }
+  W.wikiHits = [];
+  W.wikiIdx = 0;
+}
+
+function wissenWikiEinfuegen(feld, hit, range) {
+  if (!feld || !hit || !range) return;
+  const val = feld.value || "";
+  const ins = "[[" + hit.name + "]]";
+  feld.value = val.slice(0, range.start) + ins + val.slice(range.end);
+  const caret = range.start + ins.length;
+  feld.selectionStart = caret;
+  feld.selectionEnd = caret;
+  feld.focus();
+  wissenWikiPopSchliessen();
+  feld.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function wissenWikiPopAktualisieren(feld) {
+  const pop = $("w-wiki-pop");
+  if (!pop || !W.atlas || !feld) {
+    wissenWikiPopSchliessen();
+    return;
+  }
+  const q = W.atlas.findWikilinkQuery(feld.value, feld.selectionStart);
+  if (!q) {
+    wissenWikiPopSchliessen();
+    return;
+  }
+  const needle = q.query.trim().toLowerCase();
+  const hits = wissenNotizen()
+    .filter((n) => n.kind === "aktuell" && (!needle || n.title.toLowerCase().includes(needle) || n.name.toLowerCase().includes(needle)))
+    .slice(0, 8);
+  if (!hits.length) {
+    wissenWikiPopSchliessen();
+    return;
+  }
+  W.wikiHits = hits;
+  if (W.wikiIdx >= hits.length) W.wikiIdx = 0;
+  leeren(pop);
+  hits.forEach((hit, idx) => {
+    const item = el("button", "w-wiki-item" + (idx === W.wikiIdx ? " aktiv" : ""));
+    item.type = "button";
+    item.appendChild(el("span", "", hit.title));
+    item.appendChild(el("span", "w-zeile-meta", hit.name));
+    item.addEventListener("mousedown", (ev) => {
+      ev.preventDefault();
+      wissenWikiEinfuegen(feld, hit, q);
+    });
+    pop.appendChild(item);
+  });
+  pop.hidden = false;
+}
+
 function wissenEditorBauen() {
   const b = W.bearb;
   const ziel = $("w-editor");
   leeren(ziel);
+
+  // Stage 2: Clickable Frontmatter Bar
+  const fmBar = el("div", "w-fm-bar");
+  const fmInput = (labelText, value, wide, type, onChange) => {
+    const wrap = el("div", "w-fm-field" + (wide ? " w-fm-wide" : ""));
+    const lbl = el("label", "", labelText);
+    const inp = document.createElement("input");
+    inp.type = type || "text";
+    inp.className = "eingabe";
+    inp.value = value || "";
+    inp.addEventListener("input", () => {
+      onChange(inp.value);
+      wissenEditorStatus();
+    });
+    wrap.append(lbl, inp);
+    return { wrap, inp };
+  };
+  const titleF = fmInput(tr("knowledge.atlas.fm_title", "Title"), b.fm.title, true, "text", (v) => { b.fm.title = v; });
+  const statusWrap = el("div", "w-fm-field");
+  statusWrap.appendChild(el("label", "", tr("knowledge.atlas.fm_status", "Status")));
+  const statusSel = document.createElement("select");
+  statusSel.className = "eingabe";
+  [
+    ["active", tr("knowledge.atlas.fm_status_active", "active")],
+    ["draft", tr("knowledge.atlas.fm_status_draft", "draft")],
+  ].forEach(([val, txt]) => {
+    const o = document.createElement("option");
+    o.value = val;
+    o.textContent = txt;
+    if (b.fm.status === val) o.selected = true;
+    statusSel.appendChild(o);
+  });
+  statusSel.addEventListener("change", () => {
+    b.fm.status = statusSel.value;
+    wissenEditorStatus();
+  });
+  statusWrap.appendChild(statusSel);
+  const typeF = fmInput(tr("knowledge.atlas.fm_type", "Type"), b.fm.note_type, false, "text", (v) => { b.fm.note_type = v; });
+  const staleWrap = el("div", "w-fm-field");
+  staleWrap.appendChild(el("label", "", tr("knowledge.atlas.fm_stale", "Review date")));
+  const staleRow = el("div", "w-fm-date-row");
+  const staleInp = document.createElement("input");
+  staleInp.type = "date";
+  staleInp.className = "eingabe";
+  staleInp.value = b.fm.stale_after || "";
+  staleInp.addEventListener("input", () => {
+    b.fm.stale_after = staleInp.value;
+    wissenEditorStatus();
+  });
+  const plus90 = el("button", "knopf ghost klein-knopf", tr("knowledge.atlas.fm_plus_90", "+90d"));
+  plus90.type = "button";
+  plus90.addEventListener("click", () => {
+    const base = (W.daten && W.daten.health && W.daten.health.today) || (W.atlas ? W.atlas.todayIsoUtc() : "");
+    const next = W.atlas ? W.atlas.addDaysIso(base, 90) : "";
+    if (next) {
+      staleInp.value = next;
+      b.fm.stale_after = next;
+      wissenEditorStatus();
+    }
+  });
+  staleRow.append(staleInp, plus90);
+  staleWrap.appendChild(staleRow);
+  const tagsF = fmInput(tr("knowledge.atlas.fm_tags", "Tags (comma-separated)"), b.fm.tags, true, "text", (v) => { b.fm.tags = v; });
+  fmBar.append(titleF.wrap, statusWrap, typeF.wrap, staleWrap, tagsF.wrap);
+
+  // Markdown Toolbar + Write/Split/Preview toggle
+  const toolbar = el("div", "w-ed-toolbar");
+  const tools = el("div", "w-ed-tools");
   const feld = document.createElement("textarea");
   feld.id = "w-editor-feld";
   feld.className = "eingabe w-editor-feld";
@@ -16393,6 +17076,55 @@ function wissenEditorBauen() {
   feld.rows = 18;
   feld.spellcheck = true;
   feld.ariaLabel = tr("app.p2_9745a5e26a", "Note text (Markdown)");
+  [
+    ["h2", tr("knowledge.atlas.ed_h2", "Heading")],
+    ["bold", tr("knowledge.atlas.ed_bold", "Bold")],
+    ["code", tr("knowledge.atlas.ed_code", "Code")],
+    ["list", tr("knowledge.atlas.ed_list", "List")],
+    ["quote", tr("knowledge.atlas.ed_quote", "Quote")],
+    ["wikilink", tr("knowledge.atlas.ed_link", "Wikilink")],
+  ].forEach(([act, label]) => {
+    const btn = el("button", "knopf ghost klein-knopf", label);
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      if (W.atlas) W.atlas.applyMarkdownToolbar(feld, act);
+    });
+    tools.appendChild(btn);
+  });
+  const modeSeg = el("div", "segment");
+  const edWrap = el("div", "w-editor-wrap" + (W.editorMode === "split" ? " ist-split" : ""));
+  const edCol = el("div", "w-editor-col");
+  const prev = el("div", "w-editor-preview w-text");
+  prev.id = "w-editor-preview";
+  const applyMode = (mode) => {
+    W.editorMode = mode;
+    edWrap.classList.toggle("ist-split", mode === "split");
+    edCol.hidden = mode === "preview";
+    prev.hidden = mode === "write";
+    modeSeg.querySelectorAll("button").forEach((k) => {
+      const a = k.dataset.edMode === mode;
+      k.classList.toggle("aktiv", a);
+      k.ariaPressed = a ? "true" : "false";
+    });
+    wissenPreviewAktualisieren(b);
+  };
+  [
+    ["write", tr("knowledge.atlas.ed_write", "Write")],
+    ["split", tr("knowledge.atlas.ed_split", "Split")],
+    ["preview", tr("knowledge.atlas.ed_preview", "Preview")],
+  ].forEach(([m, label]) => {
+    const btn = el("button", "segment-knopf", label);
+    btn.type = "button";
+    btn.dataset.edMode = m;
+    btn.addEventListener("click", () => applyMode(m));
+    modeSeg.appendChild(btn);
+  });
+  toolbar.append(tools, modeSeg);
+
+  const wikiPop = el("div", "w-wiki-pop");
+  wikiPop.id = "w-wiki-pop";
+  wikiPop.hidden = true;
+
   feld.addEventListener("input", () => {
     b.text = feld.value;
     b.esc = false;
@@ -16400,8 +17132,36 @@ function wissenEditorBauen() {
     b.zeit = Date.now();
     wissenEntwurfMerken(b);
     wissenEditorStatus();
+    wissenWikiPopAktualisieren(feld);
+    window.clearTimeout(W.previewTimer);
+    W.previewTimer = window.setTimeout(() => wissenPreviewAktualisieren(b), 120);
   });
   feld.addEventListener("keydown", (ereignis) => {
+    if (W.wikiHits.length > 0 && !wikiPop.hidden) {
+      if (ereignis.key === "ArrowDown") {
+        ereignis.preventDefault();
+        W.wikiIdx = (W.wikiIdx + 1) % W.wikiHits.length;
+        wissenWikiPopAktualisieren(feld);
+        return;
+      }
+      if (ereignis.key === "ArrowUp") {
+        ereignis.preventDefault();
+        W.wikiIdx = (W.wikiIdx - 1 + W.wikiHits.length) % W.wikiHits.length;
+        wissenWikiPopAktualisieren(feld);
+        return;
+      }
+      if (ereignis.key === "Enter" || ereignis.key === "Tab") {
+        ereignis.preventDefault();
+        const q = W.atlas ? W.atlas.findWikilinkQuery(feld.value, feld.selectionStart) : null;
+        wissenWikiEinfuegen(feld, W.wikiHits[W.wikiIdx], q);
+        return;
+      }
+      if (ereignis.key === "Escape") {
+        ereignis.preventDefault();
+        wissenWikiPopSchliessen();
+        return;
+      }
+    }
     if ((ereignis.ctrlKey || ereignis.metaKey) && !ereignis.shiftKey && !ereignis.altKey && (ereignis.key === "s" || ereignis.key === "S")) {
       ereignis.preventDefault();
       wissenSpeichern();
@@ -16410,6 +17170,12 @@ function wissenEditorBauen() {
       wissenEscape();
     }
   });
+  feld.addEventListener("blur", () => {
+    window.setTimeout(wissenWikiPopSchliessen, 150);
+  });
+  edCol.append(feld, wikiPop);
+  edWrap.append(edCol, prev);
+
   const leiste = el("div", "w-editor-leiste");
   const speichern = wissenKnopf(leiste, tr("settings.config.secrets_save", "Save"), "primaer", wissenSpeichern);
   speichern.id = "w-speichern";
@@ -16436,9 +17202,10 @@ function wissenEditorBauen() {
   const vergleich = el("div", "w-vergleich");
   vergleich.id = "w-vergleich";
   vergleich.hidden = true;
-  ziel.append(feld, leiste, hinweis, konflikt, vergleich);
+  ziel.append(fmBar, toolbar, edWrap, leiste, hinweis, konflikt, vergleich);
   b.gebaut = true;
   b.zeit = b.zeit || Date.now();
+  applyMode(W.editorMode || "split");
   wissenEditorStatus();
 }
 

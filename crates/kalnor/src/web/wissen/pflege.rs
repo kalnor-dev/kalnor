@@ -884,6 +884,176 @@ pub(in crate::web) struct SpeichernAnfrage {
     id: String,
     sha256: String,
     text: String,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    status: Option<String>,
+    #[serde(default)]
+    note_type: Option<String>,
+    #[serde(default)]
+    tags: Option<Vec<String>>,
+    #[serde(default)]
+    stale_after: Option<String>,
+}
+
+fn tag_liste_pruefen(roh: &[String]) -> Result<Vec<String>, Fehler> {
+    if roh.len() > 20 {
+        return Err(Fehler::Ungueltig("At most 20 tags are allowed.".into()));
+    }
+    let mut out = Vec::new();
+    for item in roh {
+        let t = item.trim().to_lowercase();
+        if t.is_empty() {
+            continue;
+        }
+        let ok = t.len() <= 40
+            && t.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && t.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+            });
+        if !ok {
+            return Err(Fehler::Ungueltig(
+                "Tags: lowercase a-z, digits, dot, hyphen, underscore (max 40 chars).".into(),
+            ));
+        }
+        if geheimnis_in(&t) {
+            return Err(Fehler::Geheimnis);
+        }
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    Ok(out)
+}
+
+fn titel_pruefen(roh: &str) -> Result<String, Fehler> {
+    let t = roh.trim();
+    if t.is_empty() || t.chars().count() > 160 || t.chars().any(char::is_control) {
+        return Err(Fehler::Ungueltig(
+            "Title must be 1 to 160 characters without control characters.".into(),
+        ));
+    }
+    if geheimnis_in(t) {
+        return Err(Fehler::Geheimnis);
+    }
+    Ok(t.to_owned())
+}
+
+fn typ_pruefen(roh: &str) -> Result<String, Fehler> {
+    let t = roh.trim().to_lowercase();
+    let ok = !t.is_empty()
+        && t.len() <= 32
+        && t.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && t.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'));
+    if !ok {
+        return Err(Fehler::Ungueltig(
+            "Type must be a lowercase slug (a-z, digits, underscore, hyphen).".into(),
+        ));
+    }
+    Ok(t)
+}
+
+/// Applies optional frontmatter updates onto `z` after strict validation.
+/// Returns `(changed, explicit_status)` where `explicit_status` is `Some(true)` for active
+/// and `Some(false)` for draft.
+fn frontmatter_anwenden(
+    z: &mut kopf::Zerlegt,
+    g: &Gelesen,
+    a: &SpeichernAnfrage,
+) -> Result<(bool, Option<bool>), Fehler> {
+    let hat_fm = a.title.is_some()
+        || a.status.is_some()
+        || a.note_type.is_some()
+        || a.tags.is_some()
+        || a.stale_after.is_some();
+    if !hat_fm {
+        return Ok((false, None));
+    }
+    let Some(k) = z.kopf.as_mut() else {
+        return Err(Fehler::Ungueltig("Note has no frontmatter header.".into()));
+    };
+    let mut geaendert = false;
+    let mut explizit_status = None;
+    if let Some(ref roh) = a.title {
+        let titel = titel_pruefen(roh)?;
+        let neu_val = kopf::zitiert(&titel);
+        if kopf::wert(k, "title").as_deref() != Some(titel.as_str()) {
+            kopf::setze(k, "title", &neu_val);
+            geaendert = true;
+        }
+    }
+    if let Some(ref roh) = a.note_type {
+        let typ = typ_pruefen(roh)?;
+        if kopf::wert(k, "type").as_deref() != Some(typ.as_str()) {
+            kopf::setze(k, "type", &typ);
+            geaendert = true;
+        }
+    }
+    if let Some(ref roh) = a.status {
+        let s = roh.trim().to_lowercase();
+        match s.as_str() {
+            "active" => {
+                if g.n.widerspruch {
+                    return Err(Fehler::Ungueltig(
+                        "Cannot activate note while an open conflict exists.".into(),
+                    ));
+                }
+                if kopf::wert(k, "status").as_deref() != Some("active")
+                    || kopf::wert(k, "verified").as_deref() != Some("true")
+                {
+                    kopf::setze(k, "status", "active");
+                    kopf::setze(k, "verified", "true");
+                    geaendert = true;
+                }
+                explizit_status = Some(true);
+            }
+            "draft" => {
+                if kopf::wert(k, "status").as_deref() != Some("draft")
+                    || kopf::wert(k, "verified").as_deref() != Some("false")
+                {
+                    kopf::setze(k, "status", "draft");
+                    kopf::setze(k, "verified", "false");
+                    geaendert = true;
+                }
+                explizit_status = Some(false);
+            }
+            _ => {
+                return Err(Fehler::Ungueltig(
+                    "Status must be `active` or `draft`.".into(),
+                ));
+            }
+        }
+    }
+    if let Some(ref roh) = a.tags {
+        let tags = tag_liste_pruefen(roh)?;
+        let neu_fmt = format!("[{}]", tags.join(", "));
+        if g.n.tags != tags {
+            if tags.is_empty() {
+                kopf::entferne(k, "tags");
+            } else {
+                kopf::setze(k, "tags", &neu_fmt);
+            }
+            geaendert = true;
+        }
+    }
+    if let Some(ref roh) = a.stale_after {
+        let s = roh.trim();
+        if s.is_empty() {
+            if kopf::wert(k, "stale_after").is_some() {
+                kopf::entferne(k, "stale_after");
+                geaendert = true;
+            }
+        } else if !kopf::iso_datum_gueltig(s) {
+            return Err(Fehler::Ungueltig(
+                "stale_after must be an ISO date (YYYY-MM-DD) or empty.".into(),
+            ));
+        } else if kopf::wert(k, "stale_after").as_deref() != Some(s) {
+            kopf::setze(k, "stale_after", s);
+            geaendert = true;
+        }
+    }
+    Ok((geaendert, explizit_status))
 }
 
 fn op_speichern(a: SpeichernAnfrage) -> Result<Value, Fehler> {
@@ -894,18 +1064,46 @@ fn op_speichern(a: SpeichernAnfrage) -> Result<Value, Fehler> {
     let g = gelesen(&w, &a.id)?;
     sha_pruefen(&g, &a.sha256)?;
     let neu_text = normalisieren(&a.text, g.z.eol);
-    if neu_text == normalisieren(&g.z.text, g.z.eol) {
+    let text_geaendert = neu_text != normalisieren(&g.z.text, g.z.eol);
+    let mut z = g.z.clone();
+    z.text = neu_text;
+    let (fm_geaendert, explizit_status) = frontmatter_anwenden(&mut z, &g, &a)?;
+    if !text_geaendert && !fm_geaendert {
         return Ok(json!({"ok": true, "unchanged": true, "id": a.id, "sha256": g.sha}));
     }
     let store = bestaetigungen_laden();
-    let mut z = g.z.clone();
-    z.text = neu_text;
-    let vermerk = eigene_aenderung(&mut z, &g, &store);
+    let heute_tag = heute();
+    let (vermerk, behalten) = match explizit_status {
+        Some(true) => {
+            if let Some(k) = z.kopf.as_mut() {
+                kopf::setze(k, "updated", &heute_tag);
+            }
+            (
+                Some(Bestaetigung {
+                    sha256: String::new(),
+                    datum: Some(heute_tag.clone()),
+                }),
+                true,
+            )
+        }
+        Some(false) => {
+            if let Some(k) = z.kopf.as_mut() {
+                kopf::setze(k, "updated", &heute_tag);
+            }
+            (None, false)
+        }
+        None => {
+            let v = eigene_aenderung(&mut z, &g, &store);
+            let beh = v.is_some();
+            (v, beh)
+        }
+    };
     let war = !g.n.entwurf;
-    let behalten = vermerk.is_some();
     let bytes = kopf::zusammen(&z).into_bytes();
     let (plus, minus) = zeilen_aenderung(&g.n.text, &z.text);
-    let was = if war && !behalten {
+    let was = if fm_geaendert && !text_geaendert {
+        "Metadaten aktualisiert".to_owned()
+    } else if war && !behalten {
         format!("Text korrigiert (+{plus} -{minus} Zeilen), Bestätigung entfällt (fremde Änderung)")
     } else {
         format!("Text korrigiert (+{plus} -{minus} Zeilen)")
@@ -927,7 +1125,7 @@ fn op_speichern(a: SpeichernAnfrage) -> Result<Value, Fehler> {
         &a.id,
         &bytes,
         &aus,
-        json!({"confirmed": behalten}),
+        json!({"confirmed": behalten, "updated": heute_tag}),
     ))
 }
 

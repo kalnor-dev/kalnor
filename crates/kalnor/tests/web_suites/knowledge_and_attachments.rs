@@ -4157,8 +4157,8 @@ fn wissen_stufe_c_und_b_reste_ui_und_csp() {
     // Stufe C + Stufe B-Reste im Client, ohne CSP-Verstoesse
     assert!(!js.contains("whether A or B is right"));
     for muster in [
-        "Mitgeben",
-        "Nicht mitgeben",
+        "knowledge.atlas.attach_note",
+        "knowledge.atlas.detach_note",
         "Review",
         "Review the open conflict in the attached note",
         "Check the attached note",
@@ -4368,4 +4368,216 @@ fn konversation_export_liefert_kette_bereinigt_gefiltert_und_prueft_eingaben() {
     }
 
     server.stoppen();
+}
+
+#[test]
+fn wissen_atlas_health_metadata_und_frontmatter_speichern() {
+    let html = include_str!("../../src/web/index.html");
+    assert!(
+        html.contains("&#x1F1FA;&#x1F1F8; English"),
+        "English language option should use US flag per guideline"
+    );
+    assert!(
+        html.contains("&#x1F1E9;&#x1F1EA; Deutsch"),
+        "German language option should stay intact"
+    );
+
+    let (_verz, _daten, _home, wurzel, mut server, cookie) = schreib_umfeld();
+    let liste = json_antwort(get_cookie(&server, &cookie, "/api/knowledge"));
+    let health = &liste["health"];
+    assert!(health["total"].as_u64().unwrap() >= 1);
+    assert!(health["today"].as_str().unwrap().len() == 10);
+    for key in [
+        "confirmed",
+        "drafts",
+        "outdated",
+        "due_soon",
+        "conflicts",
+        "recent_week",
+    ] {
+        assert!(health[key].is_u64(), "missing health.{key}: {health}");
+    }
+
+    let first_id = liste["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["kind"] == "aktuell" && n["conflict"] == false && n["readonly"] == false)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let first = liste["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == first_id)
+        .unwrap();
+    assert!(first["scope"].is_string());
+    assert!(first.get("type").is_some());
+    assert!(first.get("stale_after").is_some());
+    assert!(first["tags"].is_array());
+    assert!(first["links"].is_array());
+
+    let detail = notiz_lesen(&server, &cookie, &first_id);
+    let sha = detail["sha256"].as_str().unwrap().to_owned();
+    let orig_text = detail["text"].as_str().unwrap().to_owned();
+    let commits_vor = anzahl_commits(&wurzel);
+
+    // Invalid frontmatter inputs fail closed with no commit.
+    for (bad, expected) in [
+        (
+            serde_json::json!({"id": first_id, "sha256": sha, "text": orig_text, "stale_after": "not-a-date"}),
+            400,
+        ),
+        (
+            serde_json::json!({"id": first_id, "sha256": sha, "text": orig_text, "status": "bogus"}),
+            400,
+        ),
+        (
+            serde_json::json!({"id": first_id, "sha256": sha, "text": orig_text, "title": "DEEPSEEK_API_KEY=sk-1234567890abcdef123456"}),
+            422,
+        ),
+    ] {
+        let (st, _) = post_status(&server, &cookie, "/api/knowledge/save", bad);
+        assert_eq!(st, expected);
+    }
+    assert_eq!(anzahl_commits(&wurzel), commits_vor);
+
+    // Valid atomic frontmatter + body save succeeds and updates metadata.
+    let updated_body = format!("{orig_text}\n\nSee [[alpha-note]].\n");
+    let (st, saved) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/save",
+        serde_json::json!({
+            "id": first_id,
+            "sha256": sha,
+            "text": updated_body,
+            "title": "Atlas Updated Title",
+            "status": "active",
+            "note_type": "wissen",
+            "tags": ["atlas", "ui"],
+            "stale_after": "2027-06-30"
+        }),
+    );
+    assert_eq!(st, 200, "{saved}");
+    assert_eq!(saved["ok"], true);
+    assert_eq!(anzahl_commits(&wurzel), commits_vor + 1);
+
+    let after = notiz_lesen(&server, &cookie, &first_id);
+    assert_eq!(after["title"], "Atlas Updated Title");
+    assert_eq!(after["state"], "bestaetigt");
+    assert_eq!(after["type"], "wissen");
+    assert_eq!(after["stale_after"], "2027-06-30");
+    assert_eq!(after["tags"], serde_json::json!(["atlas", "ui"]));
+    assert!(
+        after["links"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|l| l == "alpha-note")
+    );
+
+    // Stale sha256 returns 409 Conflict.
+    let (st_conflict, _) = post_status(
+        &server,
+        &cookie,
+        "/api/knowledge/save",
+        serde_json::json!({"id": first_id, "sha256": sha, "text": "overwrite"}),
+    );
+    assert_eq!(st_conflict, 409);
+
+    server.stoppen();
+}
+
+#[test]
+fn knowledge_atlas_js_logik_und_sicherheit() {
+    let src = include_str!("../../src/web/app/knowledge_atlas.js");
+    for bad in [
+        "innerHTML",
+        "insertAdjacentHTML",
+        "style=",
+        "eval(",
+        "document.write",
+    ] {
+        assert!(!src.contains(bad), "knowledge_atlas.js contains {bad}");
+    }
+    let probe = Command::new("node").arg("--version").output();
+    if probe.map(|a| !a.status.success()).unwrap_or(true) {
+        return;
+    }
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/web/app/knowledge_atlas.js");
+    let script = format!(
+        r#"import assert from "node:assert/strict";
+import {{
+  computeHealth, daysUntil, computeBacklinks, filterAndSortNotes,
+  buildMapGraph, findWikilinkQuery, buildAskPrompt, addDaysIso
+}} from "file://{}";
+
+const today = "2027-01-01";
+assert.equal(addDaysIso(today, 90), "2027-04-01");
+assert.equal(daysUntil("2027-01-06", today), 5);
+assert.equal(daysUntil("2026-12-30", today), -2);
+assert.equal(daysUntil("bad", today), null);
+
+const notes = [
+  {{ id: "public/a.md", name: "a", title: "Alpha", kind: "aktuell", scope: "public", project: "core", state: "bestaetigt", updated: "2027-01-01", stale_after: "2027-06-01", outdated: false, conflict: false, links: ["b"] }},
+  {{ id: "work/b.md", name: "b", title: "Beta", kind: "aktuell", scope: "work", project: "core", state: "entwurf", updated: "2026-12-28", stale_after: "2027-01-05", outdated: false, conflict: false, links: [] }},
+  {{ id: "private/c.md", name: "c", title: "Gamma", kind: "aktuell", scope: "private", project: "ops", state: "bestaetigt", updated: "2026-10-01", stale_after: "2026-12-01", outdated: true, conflict: true, links: ["a"] }},
+];
+
+const h = computeHealth(notes, today);
+assert.equal(h.total, 3);
+assert.equal(h.confirmed, 2);
+assert.equal(h.drafts, 1);
+assert.equal(h.outdated, 1);
+assert.equal(h.dueSoon, 1);
+assert.equal(h.conflicts, 1);
+assert.equal(h.recentWeek, 2);
+
+const bl = computeBacklinks(notes, notes[1]);
+assert.equal(bl.length, 1);
+assert.equal(bl[0].id, "public/a.md");
+
+assert.equal(filterAndSortNotes(notes, {{ healthFilter: "due", today }}).length, 2);
+assert.equal(filterAndSortNotes(notes, {{ healthFilter: "conflicts", today }}).length, 1);
+assert.equal(filterAndSortNotes(notes, {{ scopeFilter: "work", today }}).length, 1);
+assert.equal(filterAndSortNotes(notes, {{ recentOnly: true, today }}).length, 2);
+
+const ov = buildMapGraph(notes, null, today);
+assert.equal(ov.mode, "overview");
+assert.equal(ov.nodes.length, 2);
+
+const cl = buildMapGraph(notes, {{ kind: "cluster", key: "core", label: "core" }}, today);
+assert.equal(cl.mode, "cluster");
+assert.equal(cl.nodes.length, 2);
+
+const nf = buildMapGraph(notes, {{ kind: "note", id: "public/a.md" }}, today);
+assert.equal(nf.mode, "note");
+assert.equal(nf.nodes.length, 2);
+
+const wl = findWikilinkQuery("See [[alp", 9);
+assert.deepEqual(wl, {{ start: 4, end: 9, query: "alp" }});
+assert.equal(findWikilinkQuery("Closed [[alpha]] ok", 19), null);
+
+const p = buildAskPrompt("How does caching work?", notes.slice(0, 2));
+assert.ok(p.includes("public/a.md"));
+assert.ok(p.includes("How does caching work?"));
+"#,
+        path.display()
+    );
+    let out = Command::new("node")
+        .arg("--input-type=module")
+        .arg("-e")
+        .arg(script)
+        .output()
+        .expect("node");
+    assert!(
+        out.status.success(),
+        "node test failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
 }

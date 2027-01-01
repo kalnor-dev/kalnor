@@ -916,46 +916,101 @@
           </div>
         </div>
         <div id="panel-wissen" class="panel panel-wissen">
-          <div class="w-leiste">
-            <button id="w-zurueck" class="knopf ghost icon" type="button" aria-label="Back" data-i18n-aria-label="ui.back" title="Back" data-i18n-title="ui.back" disabled>
-              <svg class="ico" aria-hidden="true"><use href="#i-back"></use></svg>
-            </button>
-            <button id="w-vor" class="knopf ghost icon" type="button" aria-label="Forward" title="Forward" disabled data-i18n-title="html.common.forward" data-i18n-aria-label="html.common.forward">
-              <svg class="ico" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
-            </button>
-            <nav id="w-brot" class="w-brot" aria-label="Breadcrumb" data-i18n-aria-label="html.knowledge.breadcrumb"></nav>
-          </div>
-          <div id="w-uebersicht">
-            <label class="sr-only" for="w-filter" data-i18n="html.knowledge.title_and_text">Title and text</label>
-            <input id="w-filter" class="eingabe w-filter" type="search" placeholder="Title and text" autocomplete="off" spellcheck="false" data-i18n-placeholder="html.knowledge.title_and_text">
-            <div id="w-werkzeuge" class="w-aktionen" hidden>
-              <button id="w-festhalten" class="knopf" type="button" data-i18n="html.knowledge.capture">Capture</button>
-              <button id="w-durchsehen" class="knopf" type="button" data-i18n="html.knowledge.review">Review</button>
+          <div id="w-health-bar" class="w-health-bar" role="group" aria-label="Knowledge health" data-i18n-aria-label="knowledge.atlas.health_aria"></div>
+          <div class="w-atlas-bar">
+            <div class="w-leiste">
+              <button id="w-zurueck" class="knopf ghost icon" type="button" aria-label="Back" data-i18n-aria-label="ui.back" title="Back" data-i18n-title="ui.back" disabled>
+                <svg class="ico" aria-hidden="true"><use href="#i-back"></use></svg>
+              </button>
+              <button id="w-vor" class="knopf ghost icon" type="button" aria-label="Forward" title="Forward" disabled data-i18n-title="html.common.forward" data-i18n-aria-label="html.common.forward">
+                <svg class="ico" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+              </button>
+              <nav id="w-brot" class="w-brot" aria-label="Breadcrumb" data-i18n-aria-label="html.knowledge.breadcrumb"></nav>
             </div>
-            <p id="w-zaehler" class="feld-info w-zaehler" aria-live="polite"></p>
-            <div id="w-zustand" role="status"></div>
-            <div id="w-gruppen" class="w-gruppen"></div>
-            <p id="w-fuss" class="feld-info w-fuss" hidden data-i18n="html.knowledge.derived_hint">Assignment derived from folder and tags.</p>
-            <div id="w-auswahl-leiste" class="w-auswahl-leiste" role="region" aria-label="Multi-select" hidden data-i18n-aria-label="html.common.multi_select">
-              <span id="w-auswahl-zahl" class="w-auswahl-zahl"></span>
-              <div class="w-auswahl-knoepfe">
-                <button id="w-auswahl-spaeter" class="knopf" type="button" data-i18n="ui.later">Later</button>
-                <button id="w-auswahl-verwerfen" class="knopf ghost" type="button" data-i18n="html.common.discard">Discard</button>
-                <button id="w-auswahl-aufheben" class="knopf ghost" type="button" data-i18n="html.common.clear_selection">Clear selection</button>
+            <div class="w-atlas-controls">
+              <div id="w-scope-bar" class="w-scope-bar" role="group" aria-label="Scope filter" data-i18n-aria-label="knowledge.atlas.scope_aria"></div>
+              <button id="w-recent-btn" class="knopf ghost klein-knopf" type="button" aria-pressed="false" data-i18n="knowledge.atlas.recent_7d">Recent (7d)</button>
+              <label class="sr-only" for="w-sort" data-i18n="knowledge.atlas.sort_label">Sort</label>
+              <select id="w-sort" class="eingabe w-sort-select" aria-label="Sort" data-i18n-aria-label="knowledge.atlas.sort_label">
+                <option value="updated" data-i18n="knowledge.atlas.sort_updated">Updated</option>
+                <option value="due" data-i18n="knowledge.atlas.sort_due">Due date</option>
+                <option value="title" data-i18n="knowledge.atlas.sort_title">Title</option>
+              </select>
+              <div id="w-view-toggle" class="segment" role="group" aria-label="View mode" data-i18n-aria-label="knowledge.atlas.view_mode">
+                <button id="w-view-list" class="segment-knopf aktiv" type="button" aria-pressed="true" data-i18n="knowledge.atlas.view_list">List</button>
+                <button id="w-view-map" class="segment-knopf" type="button" aria-pressed="false" data-i18n="knowledge.atlas.view_map">Map</button>
               </div>
-              <p class="feld-info w-auswahl-hinweis" data-i18n="ui.confirm_individually">Confirm items individually, next to the full text.</p>
+              <button id="w-ask-toggle" class="knopf klein-knopf" type="button" aria-pressed="false" aria-controls="w-ask-panel" data-i18n="knowledge.atlas.ask_btn">Ask knowledge</button>
             </div>
           </div>
-          <article id="w-notiz" class="w-notiz" hidden>
-            <h3 id="w-titel" class="w-titel" tabindex="-1"></h3>
-            <p id="w-meta" class="w-meta"></p>
-            <div id="w-aktionen" class="w-aktionen" role="group" aria-label="Note actions" hidden data-i18n-aria-label="html.knowledge.note_actions"></div>
-            <div id="w-zuordnung" class="w-aktionen w-zuordnung" hidden></div>
-            <p id="w-fehler" class="feld-fehler" role="alert"></p>
-            <div id="w-editor" class="w-editor" hidden></div>
-            <div id="w-text" class="w-text"></div>
-          </article>
-          <section id="w-neu" class="w-notiz w-neu" aria-label="New note" hidden data-i18n-aria-label="html.knowledge.new_note"></section>
+          <div id="w-atlas-grid" class="w-atlas-grid">
+            <div id="w-uebersicht" class="w-list-pane">
+              <div class="w-list-top">
+                <label class="sr-only" for="w-filter" data-i18n="html.knowledge.title_and_text">Title and text</label>
+                <input id="w-filter" class="eingabe w-filter" type="search" placeholder="Title and text" autocomplete="off" spellcheck="false" data-i18n-placeholder="html.knowledge.title_and_text">
+                <div id="w-werkzeuge" class="w-aktionen w-werkzeuge-bar" hidden>
+                  <button id="w-festhalten" class="knopf primaer klein-knopf" type="button" data-i18n="html.knowledge.capture">Capture</button>
+                  <button id="w-durchsehen" class="knopf klein-knopf" type="button" data-i18n="html.knowledge.review">Review</button>
+                </div>
+              </div>
+              <p id="w-zaehler" class="feld-info w-zaehler" aria-live="polite"></p>
+              <div id="w-zustand" role="status"></div>
+              <div id="w-gruppen" class="w-gruppen"></div>
+              <p id="w-fuss" class="feld-info w-fuss" hidden data-i18n="html.knowledge.derived_hint">Assignment derived from folder and tags.</p>
+              <div id="w-auswahl-leiste" class="w-auswahl-leiste" role="region" aria-label="Multi-select" hidden data-i18n-aria-label="html.common.multi_select">
+                <span id="w-auswahl-zahl" class="w-auswahl-zahl"></span>
+                <div class="w-auswahl-knoepfe">
+                  <button id="w-auswahl-spaeter" class="knopf" type="button" data-i18n="ui.later">Later</button>
+                  <button id="w-auswahl-verwerfen" class="knopf ghost" type="button" data-i18n="html.common.discard">Discard</button>
+                  <button id="w-auswahl-aufheben" class="knopf ghost" type="button" data-i18n="html.common.clear_selection">Clear selection</button>
+                </div>
+                <p class="feld-info w-auswahl-hinweis" data-i18n="ui.confirm_individually">Confirm items individually, next to the full text.</p>
+              </div>
+            </div>
+            <div class="w-detail-pane">
+              <div id="w-map-wrap" class="w-map-wrap" hidden>
+                <div class="w-map-head">
+                  <div id="w-map-crumb" class="w-map-crumb"></div>
+                  <button id="w-map-reset" class="knopf ghost klein-knopf" type="button" hidden data-i18n="knowledge.atlas.map_overview">Overview</button>
+                </div>
+                <div id="w-map-canvas" class="w-map-canvas"></div>
+                <div id="w-map-recent" class="w-recent-strip"></div>
+              </div>
+              <div id="w-empty-detail" class="w-empty-detail" hidden>
+                <p class="w-empty-title" data-i18n="knowledge.atlas.empty_title">Select a note to read or edit</p>
+                <p class="feld-info" data-i18n="knowledge.atlas.empty_hint">Keep your vault fresh using the health filters above, switch to Map for connections, or ask a question.</p>
+                <div id="w-empty-recent" class="w-recent-strip"></div>
+              </div>
+              <article id="w-notiz" class="w-notiz" hidden>
+                <div class="w-notiz-kopf">
+                  <h3 id="w-titel" class="w-titel" tabindex="-1"></h3>
+                  <div id="w-badges" class="w-badges"></div>
+                  <p id="w-meta" class="w-meta"></p>
+                  <div id="w-aktionen" class="w-aktionen" role="group" aria-label="Note actions" hidden data-i18n-aria-label="html.knowledge.note_actions"></div>
+                  <div id="w-zuordnung" class="w-aktionen w-zuordnung" hidden></div>
+                  <p id="w-fehler" class="feld-fehler" role="alert"></p>
+                </div>
+                <div id="w-editor" class="w-editor" hidden></div>
+                <div id="w-text" class="w-text"></div>
+                <section id="w-backlinks" class="w-backlinks" aria-label="Backlinks" hidden data-i18n-aria-label="knowledge.atlas.backlinks"></section>
+              </article>
+              <section id="w-neu" class="w-notiz w-neu" aria-label="New note" hidden data-i18n-aria-label="html.knowledge.new_note"></section>
+            </div>
+            <aside id="w-ask-panel" class="w-ask-panel" aria-label="Ask knowledge" hidden data-i18n-aria-label="knowledge.atlas.ask_btn">
+              <div class="w-ask-head">
+                <h3 class="w-ask-title" data-i18n="knowledge.atlas.ask_btn">Ask knowledge</h3>
+                <button id="w-ask-close" class="knopf ghost icon" type="button" aria-label="Close" data-i18n-aria-label="ui.close">
+                  <svg class="ico" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+              </div>
+              <form id="w-ask-form" class="w-ask-form" novalidate>
+                <label class="sr-only" for="w-ask-input" data-i18n="knowledge.atlas.ask_placeholder">Ask across your notes</label>
+                <input id="w-ask-input" class="eingabe" type="search" autocomplete="off" spellcheck="true" placeholder="Ask across your notes" data-i18n-placeholder="knowledge.atlas.ask_placeholder">
+                <button id="w-ask-submit" class="knopf primaer klein-knopf" type="submit" data-i18n="knowledge.atlas.ask_submit">Search</button>
+              </form>
+              <div id="w-ask-body" class="w-ask-body"></div>
+            </aside>
+          </div>
         </div>
       </section>
 
@@ -1053,7 +1108,7 @@
                 <div class="ein-steuer">
                   <select id="ein-sprache" class="eingabe">
                     <option value="de">&#x1F1E9;&#x1F1EA; Deutsch</option>
-                    <option value="en">&#x1F1EC;&#x1F1E7; English</option>
+                    <option value="en">&#x1F1FA;&#x1F1F8; English</option>
                   </select>
                 </div>
               </div>
