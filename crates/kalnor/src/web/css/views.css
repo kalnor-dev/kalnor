@@ -554,7 +554,7 @@
   color: var(--text-2);
 }
 
-@container (max-width: 640px) {
+@container (max-width: 760px) {
   .start-knopf {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 4px;
@@ -1148,10 +1148,12 @@
 }
 
 .cpop-kopf {
-  padding: 8px 8px 2px;
+  padding: 8px 8px 3px;
   color: var(--text-3);
   font-size: var(--text-xs);
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .cpop-gruppe + .cpop-gruppe {
@@ -1172,6 +1174,11 @@
   background: none;
   color: var(--text);
   font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
   text-align: left;
   cursor: pointer;
 }
@@ -1211,12 +1218,22 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+.cpop-titel > span {
+  min-width: 0;
 }
 
 .cpop-text {
   color: var(--text-2);
   font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
   overflow-wrap: anywhere;
 }
 
@@ -1247,6 +1264,14 @@
   font-weight: 600;
 }
 
+.cpop-plus .cpop-opt {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cpop-plus .cpop-haken {
+  display: none;
+}
+
 .cpop-notiz {
   width: min(460px, 100%);
   z-index: var(--z-popover);
@@ -1259,7 +1284,15 @@
   z-index: 26;
 }
 
-.cpop-gruppe {
+.cpop-befehl .cpop-opt {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cpop-befehl .cpop-inhalt {
+  gap: 2px;
+}
+
+.cpop-befehl .cpop-gruppe {
   padding: 6px 10px 3px;
   font-size: var(--text-xs);
   font-weight: 600;
@@ -1268,7 +1301,7 @@
   color: var(--text_3);
 }
 
-.cpop-gruppe:not(:first-child) {
+.cpop-befehl .cpop-gruppe:not(:first-child) {
   margin-top: 4px;
   border-top: 1px solid var(--rand);
 }
@@ -1277,6 +1310,8 @@
   font-family: var(--mono);
   font-weight: 600;
   color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .cpop-badge {
@@ -1295,6 +1330,11 @@
   align-items: center;
   gap: 8px;
   width: 100%;
+  min-width: 0;
+}
+
+.cpop-befehl .cpop-titel .cpop-text {
+  min-width: 0;
 }
 
 .cpop-befehl .cpop-text {
@@ -2267,6 +2307,22 @@ ul.md-liste li::marker {
   border: 0;
   border-radius: 14px;
   background: color-mix(in srgb, var(--signal) 9%, var(--flaeche_2));
+}
+
+.nachricht.auftrag > [data-f="verweis"] {
+  justify-self: start;
+  order: 9;
+  min-height: 24px;
+  padding: 0 4px;
+  font-size: var(--text-xs);
+  color: var(--text-3);
+  opacity: 0.72;
+}
+
+.nachricht.auftrag:hover > [data-f="verweis"],
+.nachricht.auftrag > [data-f="verweis"]:focus-visible {
+  opacity: 1;
+  color: var(--text);
 }
 
 .nachricht.auftrag.eingeklappt .auftrag-text {
@@ -6089,12 +6145,12 @@ a.knopf {
   padding: 8px 12px;
 }
 
-.gruppe-knopf[aria-expanded="true"] .ico {
+.gruppe-knopf[aria-expanded="true"] [data-f="ikone"] .ico {
   transform: rotate(90deg);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .gruppe-knopf .ico {
+  .gruppe-knopf [data-f="ikone"] .ico {
     transition: transform 150ms ease-out;
   }
 }
@@ -6222,7 +6278,7 @@ a.knopf {
 
 .w-gruppe-knopf {
   display: grid;
-  grid-template-columns: 16px auto minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 8px;
   width: 100%;
@@ -6238,6 +6294,17 @@ a.knopf {
   cursor: pointer;
 }
 
+.w-gruppe-knopf:has(.w-gruppe-notiz) {
+  grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr) auto;
+}
+
+.w-gruppe-titel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .w-gruppe-knopf:hover {
   background: var(--hover);
 }
@@ -6249,8 +6316,9 @@ a.knopf {
 }
 
 .w-gruppe-zahl {
-  grid-column: 4;
+  grid-column: auto;
   margin-left: auto;
+  white-space: nowrap;
   color: var(--text_3);
   font-weight: 400;
   font-size: var(--text-sm);

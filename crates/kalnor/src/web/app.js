@@ -23559,7 +23559,7 @@ function befehlPopRender(ziel) {
       if (item.aliase && item.aliase.length) {
         kopf.appendChild(el("span", "cpop-text", item.aliase.join(", ")));
       }
-      const badgeText = item.gruppe === "lokal" ? "Aktion" : item.gruppe === "backend" ? backendName(backend || "") : "Skill";
+      const badgeText = item.gruppe === "lokal" ? tr("settings.desktop.col_action", "Action") : item.gruppe === "backend" ? backendName(backend || "") : "Skill";
       kopf.appendChild(el("span", "cpop-badge", badgeText));
       inhalt.appendChild(kopf);
       inhalt.appendChild(el("span", "cpop-text", item.beschreibung));
