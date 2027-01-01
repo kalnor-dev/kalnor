@@ -474,8 +474,8 @@
   flex-direction: column;
   gap: 24px;
   width: 100%;
-  max-width: 960px;
-  padding: 24px 24px 48px;
+  max-width: none;
+  padding: 24px 28px 48px;
   container-type: inline-size;
 }
 
@@ -508,7 +508,7 @@
 
 .start-knopf {
   display: grid;
-  grid-template-columns: 130px 110px minmax(0, 1fr) 160px 72px;
+  grid-template-columns: 130px minmax(110px, 180px) minmax(0, 1fr) minmax(160px, 260px) 72px;
   align-items: start;
   column-gap: 12px;
   width: 100%;
@@ -593,8 +593,8 @@
   display: grid;
   gap: 4px;
   width: 100%;
-  max-width: 1120px;
-  padding: 8px 24px 12px;
+  max-width: none;
+  padding: 8px 28px 12px;
 }
 
 .composer-box {
@@ -1346,8 +1346,8 @@
 }
 
 .folge-innen.composer-innen {
-  max-width: 1120px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
 }
 
 .folge-innen .composer-feld {
@@ -1526,7 +1526,7 @@
 .d-kopf,
 .zeitleiste,
 .warnband {
-  max-width: 920px;
+  max-width: none;
   margin-left: auto;
   margin-right: auto;
 }
@@ -1669,8 +1669,8 @@
   display: grid;
   gap: 6px;
   width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   padding: 12px 24px 10px;
 }
 
@@ -2034,11 +2034,22 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
-  max-width: 740px;
+  max-width: none;
   min-width: 0;
   font-size: var(--text-base);
   line-height: 1.6;
   overflow-wrap: anywhere;
+}
+
+.nachricht-text > p,
+.nachricht-text > ul,
+.nachricht-text > ol,
+.nachricht-text > blockquote,
+.w-text > p,
+.w-text > ul,
+.w-text > ol,
+.w-text > blockquote {
+  max-width: 76ch;
 }
 
 .nachricht-text p,
@@ -2249,7 +2260,7 @@ ul.md-liste li::marker {
 }
 
 #folge-im-versand {
-  max-width: min(82%, 560px);
+  max-width: min(82%, 72ch);
   margin: 0 0 10px auto;
   padding: 8px 12px;
   border-radius: 12px;
@@ -2261,7 +2272,7 @@ ul.md-liste li::marker {
 }
 
 .nachricht.auftrag {
-  max-width: min(82%, 560px);
+  max-width: min(82%, 72ch);
   margin-left: auto;
   padding: 10px 14px;
   border: 0;
@@ -2497,8 +2508,8 @@ ul.md-liste li::marker {
 /* ---------- Kosten ---------- */
 
 .kosten {
-  max-width: 980px;
-  margin: 0 auto;
+  max-width: none;
+  width: 100%;
   padding: 32px 28px 64px;
   display: grid;
   gap: 22px;
@@ -3179,7 +3190,7 @@ ul.md-liste li::marker {
 
 .panel {
   width: 100%;
-  max-width: 920px;
+  max-width: none;
   margin: 0 auto;
   padding: 22px 24px 28px;
   min-width: 0;
@@ -3190,7 +3201,7 @@ ul.md-liste li::marker {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
-  max-width: 920px;
+  max-width: none;
   width: calc(100% - 48px);
   margin: 14px auto 0;
   padding: 10px 14px;
@@ -4117,7 +4128,7 @@ ul.md-liste li::marker {
 }
 
 #d-zustand {
-  max-width: 920px;
+  max-width: none;
   margin: 0 auto;
 }
 
@@ -4125,7 +4136,7 @@ ul.md-liste li::marker {
   display: flex;
   align-items: center;
   gap: 10px;
-  max-width: 920px;
+  max-width: none;
   margin: 0 auto;
   padding: 4px 24px 18px;
   color: var(--text-3);
@@ -5333,7 +5344,7 @@ a.knopf {
 
 .k-ansicht,
 .k-eltern {
-  max-width: 920px;
+  max-width: none;
   margin-left: auto;
   margin-right: auto;
 }
@@ -6033,7 +6044,7 @@ a.knopf {
 
 .ergebnis-karte {
   display: grid;
-  max-width: 740px;
+  max-width: none;
   border: 1px solid var(--rand_bedienelement);
   border-radius: var(--radius-m);
   background: var(--flaeche);
@@ -7122,7 +7133,7 @@ a.knopf {
   --e-gruppe: 40px;
   --e-zeile: 16px;
   --e-spalte: 24px;
-  max-width: 860px;
+  max-width: none;
 }
 .einstellungen .verbrauch-kopf { padding-bottom: 16px; border-bottom: 1px solid var(--rand); }
 .einstellungen #ein-bedienung,
@@ -7140,9 +7151,10 @@ a.knopf {
 .ein-liste-offen { margin-top: 12px; }
 .ein-zeile {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 68ch) auto;
+  justify-content: start;
   align-items: start;
-  gap: 8px var(--e-spalte);
+  gap: 8px 32px;
   padding: var(--e-zeile) 0;
   border-bottom: 1px solid var(--rand);
 }
@@ -7592,7 +7604,7 @@ label.ein-name { cursor: pointer; }
   z-index: calc(var(--z-sticky) - 1);
   height: 0;
   flex: none;
-  max-width: 920px;
+  max-width: none;
   margin-inline: auto;
   pointer-events: none;
 }
@@ -8424,7 +8436,8 @@ label.ein-name { cursor: pointer; }
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 920px;
+  max-width: none;
+  width: calc(100% - 48px);
   margin: 0 auto 12px;
   padding: 6px 10px;
   border: 1px solid var(--rand);
@@ -9340,8 +9353,8 @@ label.ein-name { cursor: pointer; }
 
 .start-werte {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
 }
 
 .start-wert {

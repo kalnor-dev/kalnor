@@ -2477,6 +2477,41 @@ fn hdpi_skalierung_und_rem_umstellung() {
 }
 
 #[test]
+fn hauptbereich_nutzt_volle_breite_bei_begrenztem_fliesstext() {
+    let css = ALLE_CSS;
+    for (selector, verboten) in [
+        (".start-spur {", "max-width: 960px"),
+        (".composer-innen {", "max-width: 1120px"),
+        (".folge-innen.composer-innen {", "max-width: 1120px"),
+        (".kosten {", "max-width: 980px"),
+        (".einstellungen {\n  --e-gruppe:", "max-width: 860px"),
+        (
+            ".d-leiste,\n.d-kopf,\n.zeitleiste,\n.warnband {",
+            "max-width: 920px",
+        ),
+        (".panel {", "max-width: 920px"),
+        (".sc-drawer {", "max-width: var(--spur, 820px)"),
+    ] {
+        let start = css
+            .find(selector)
+            .unwrap_or_else(|| panic!("missing {selector}"));
+        let block = &css[start..css[start..].find('}').map(|i| start + i).unwrap()];
+        assert!(
+            !block.contains(verboten),
+            "{selector} should not contain {verboten}:\n{block}"
+        );
+        assert!(
+            block.contains("max-width: none"),
+            "{selector} should explicitly set max-width: none:\n{block}"
+        );
+    }
+    assert!(
+        css.contains(".nachricht-text > p,") && css.contains("max-width: 76ch;"),
+        "Prose lines must stay capped at 76ch for readability"
+    );
+}
+
+#[test]
 fn lokale_slash_befehle_und_ui_profil_generator() {
     let js = include_str!("../../src/web/app.js");
     let probe = Command::new("node").arg("--version").output();
