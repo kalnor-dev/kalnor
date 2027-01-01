@@ -15033,7 +15033,7 @@ function wissenBadgesBauen(n) {
   const stBadge = el(
     "span",
     "w-badge " + (n.conflict ? "w-badge-err" : n.state === "entwurf" ? "w-badge-warn" : "w-badge-ok"),
-    n.conflict ? tr("knowledge.atlas.kpi_conflicts", "Conflicts") : n.state === "entwurf" ? tr("kb.state_draft", "draft") : tr("kb.state_confirmed", "confirmed")
+    n.conflict ? tr("knowledge.atlas.kpi_conflicts", "Conflicts") : n.state === "entwurf" ? tr("kb.status_draft", "draft") : tr("app.s_ef789de878", "confirmed")
   );
   ziel.appendChild(stBadge);
   const stale = W.atlas ? W.atlas.formatStaleBadge(n, today, tr) : null;
@@ -15580,7 +15580,7 @@ function wissenZeile(n, woerter, snippet) {
   } else if (n.conflict) {
     badges.appendChild(el("span", "w-badge w-badge-err", tr("knowledge.atlas.kpi_conflicts", "Conflicts")));
   } else if (n.state === "entwurf") {
-    badges.appendChild(el("span", "w-badge w-badge-warn", tr("kb.state_draft", "draft")));
+    badges.appendChild(el("span", "w-badge w-badge-warn", tr("kb.status_draft", "draft")));
   }
   if (n.updated) {
     badges.appendChild(el("span", "w-zeile-meta", wissenDatum(n.updated)));
