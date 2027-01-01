@@ -249,6 +249,10 @@ struct Notiz {
     ist_projektnotiz: bool,
     /// `stale_after` aus den Kopfdaten (leer, wenn nicht gesetzt oder ungueltig).
     stale_after: String,
+    /// `type` aus den Kopfdaten (leer, wenn nicht gesetzt).
+    typ: String,
+    /// Deduplizierte ausgehende `[[wikilink]]`-Ziele (max. 64).
+    links: Vec<String>,
     /// Verstoesse gegen das Schema (Wortlaut wie `fmlib.validate`), nur fuer die Durchsicht.
     kopf_fehler: Vec<String>,
 }
@@ -455,6 +459,20 @@ fn notiz_bauen(scope: usize, teile: &[&str], inhalt: Option<Vec<u8>>, heute: &st
         } else {
             String::new()
         },
+        typ: kopf.typ,
+        links: {
+            let mut out: Vec<String> = Vec::new();
+            for ziel in durchsicht::verweise(text) {
+                let z = ziel.trim();
+                if !z.is_empty() && !out.iter().any(|x| x == z) {
+                    out.push(z.to_owned());
+                    if out.len() >= 64 {
+                        break;
+                    }
+                }
+            }
+            out
+        },
         kopf_fehler,
     }
 }
@@ -576,14 +594,58 @@ fn notiz_zeile(n: &Notiz) -> Value {
         "title": n.titel,
         "state": if n.entwurf { "entwurf" } else { "bestaetigt" },
         "visibility": SCOPES[n.scope].1,
+        "scope": SCOPES[n.scope].0,
+        "type": n.typ,
         "project": n.projekt,
         "project_set": n.projekt_gesetzt,
         "updated": n.stand,
+        "stale_after": n.stale_after,
         "outdated": n.veraltet,
         "conflict": n.widerspruch,
+        "tags": n.tags,
+        "links": n.links,
         "kind": n.art,
         "readonly": n.art != "aktuell",
         "too_large": n.zu_gross,
+    })
+}
+
+fn gesundheit_aus(notizen: &[Notiz], heute: time::Date) -> Value {
+    let fmt = |d: time::Date| format!("{:04}-{:02}-{:02}", d.year(), d.month() as u8, d.day());
+    let heute_s = fmt(heute);
+    let in_14 = fmt(heute.checked_add(time::Duration::days(14)).unwrap_or(heute));
+    let vor_7 = fmt(heute.checked_sub(time::Duration::days(7)).unwrap_or(heute));
+    let (mut total, mut confirmed, mut drafts) = (0usize, 0usize, 0usize);
+    let (mut outdated, mut due_soon, mut conflicts, mut recent_week) =
+        (0usize, 0usize, 0usize, 0usize);
+    for n in notizen.iter().filter(|n| n.art == "aktuell") {
+        total += 1;
+        if n.entwurf {
+            drafts += 1;
+        } else {
+            confirmed += 1;
+        }
+        if n.veraltet {
+            outdated += 1;
+        } else if !n.stale_after.is_empty() && n.stale_after.as_str() <= in_14.as_str() {
+            due_soon += 1;
+        }
+        if n.widerspruch {
+            conflicts += 1;
+        }
+        if !n.stand.is_empty() && n.stand.as_str() >= vor_7.as_str() {
+            recent_week += 1;
+        }
+    }
+    json!({
+        "total": total,
+        "confirmed": confirmed,
+        "drafts": drafts,
+        "outdated": outdated,
+        "due_soon": due_soon,
+        "conflicts": conflicts,
+        "recent_week": recent_week,
+        "today": heute_s,
     })
 }
 
@@ -1044,9 +1106,11 @@ pub(super) async fn liste(State(zustand): State<AppState>) -> Response {
         };
         let notizen = alle_notizen(&w, false)?;
         let zusatz = pflege::Zusatz::laden();
+        let health = gesundheit_aus(&notizen, time::OffsetDateTime::now_utc().date());
         Ok(json!({
             "configured": true,
             "notes": notizen.iter().map(|n| angereichert(n, &zusatz)).collect::<Vec<_>>(),
+            "health": health,
             "writable": w.schreiben,
             "denied": w.verweigert,
             "denied_text": if w.verweigert.contains(&"firma") { Value::from(MELDUNG_FIRMA) } else { Value::Null },
