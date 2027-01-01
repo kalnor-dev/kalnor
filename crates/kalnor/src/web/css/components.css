@@ -1566,7 +1566,7 @@ html[data-seasonal-active="new_year"] .saison-canvas {
 .sc-drawer {
   margin: 0 auto 10px;
   width: 100%;
-  max-width: var(--spur, 820px);
+  max-width: none;
   padding: 10px 12px;
   border: 1px solid var(--rand-stark);
   border-radius: var(--radius-m);
