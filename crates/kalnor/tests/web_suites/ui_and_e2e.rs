@@ -3580,3 +3580,73 @@ fn verwaister_lauf_laesst_sich_aufloesen_und_gespraech_fortsetzen() {
 
     server.stoppen();
 }
+
+#[test]
+fn cpop_befehl_und_app_formatierung_regressionen() {
+    let views_css = include_str!("../../src/web/css/views.css");
+    let components_css = include_str!("../../src/web/css/components.css");
+    let app_js = include_str!("../../src/web/app.js");
+
+    let block = |css: &str, selector: &str| -> String {
+        let start = css
+            .find(selector)
+            .unwrap_or_else(|| panic!("missing selector {selector}"));
+        let end = css[start..].find('}').expect("closing brace");
+        css[start..start + end].to_owned()
+    };
+
+    // Slash popover uses a single full-width column so commands never wrap char-by-char.
+    let befehl_opt = block(views_css, ".cpop-befehl .cpop-opt {");
+    assert!(
+        befehl_opt.contains("grid-template-columns: minmax(0, 1fr);"),
+        "{befehl_opt}"
+    );
+    let cmd = block(views_css, ".cpop-cmd {");
+    assert!(cmd.contains("white-space: nowrap;"), "{cmd}");
+    assert!(cmd.contains("flex-shrink: 0;"), "{cmd}");
+
+    // Group header uppercase/bold styling must stay scoped to .cpop-befehl.
+    assert!(
+        !views_css.contains("\n.cpop-gruppe {"),
+        "bare .cpop-gruppe rule must not leak typography to other popovers"
+    );
+    let befehl_gruppe = block(views_css, ".cpop-befehl .cpop-gruppe {");
+    assert!(
+        befehl_gruppe.contains("text-transform: uppercase;"),
+        "{befehl_gruppe}"
+    );
+
+    // Add (+) menu drops the unused checkmark column.
+    let plus_opt = block(views_css, ".cpop-plus .cpop-opt {");
+    assert!(
+        plus_opt.contains("grid-template-columns: minmax(0, 1fr);"),
+        "{plus_opt}"
+    );
+    let plus_haken = block(views_css, ".cpop-plus .cpop-haken {");
+    assert!(plus_haken.contains("display: none;"), "{plus_haken}");
+
+    // Only the chevron icon rotates on expanded sidebar group headers.
+    assert!(
+        !views_css.contains(".gruppe-knopf[aria-expanded=\"true\"] .ico {"),
+        "bare .gruppe-knopf .ico rotation would twist workspace icons sideways"
+    );
+    assert!(
+        views_css.contains(".gruppe-knopf[aria-expanded=\"true\"] [data-f=\"ikone\"] .ico {"),
+        "chevron slot selector missing"
+    );
+
+    // User bubble reference button aligns cleanly to the start edge.
+    let verweis = block(views_css, ".nachricht.auftrag > [data-f=\"verweis\"] {");
+    assert!(verweis.contains("justify-self: start;"), "{verweis}");
+
+    // Command palette fills the full dialog width under display: flex.
+    let palette = block(components_css, ".palette-rahmen {");
+    assert!(palette.contains("flex: 1 1 auto;"), "{palette}");
+    assert!(palette.contains("width: 100%;"), "{palette}");
+
+    // befehlPopRender uses localized Action badge key.
+    assert!(
+        app_js.contains("tr(\"settings.desktop.col_action\", \"Action\")"),
+        "befehlPopRender must localize Action badge"
+    );
+}

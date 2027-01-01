@@ -1206,6 +1206,10 @@ select.eingabe {
 .palette-rahmen {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   max-height: min(76dvh, 620px);
   background: var(--flaeche);
   color: var(--text);
