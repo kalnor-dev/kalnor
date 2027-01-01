@@ -259,8 +259,7 @@ pub fn nvidia_programm() -> PathBuf {
 /// Loest das Programm kanonisch auf und prueft die Pfadkette ([`kette_sicher`]). Genau der
 /// kanonische Pfad geht an bwrap.
 fn programm_pruefen(programm: &Path) -> Result<PathBuf, SondeFehler> {
-    let pfad = crate::codex::programm_aufloesen(programm, std::env::var_os("PATH").as_deref())
-        .ok_or(SondeFehler::Start)?;
+    let pfad = crate::codex::programm_aufloesen_im_system(programm).ok_or(SondeFehler::Start)?;
     if !kette_sicher(&pfad) {
         return Err(SondeFehler::ProbeRefused);
     }

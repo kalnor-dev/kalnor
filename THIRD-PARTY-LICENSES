@@ -1163,13 +1163,13 @@ Total external Rust crates: 365
 - wit-bindgen 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [L037, L097, L181]
   Authors: Alex Crichton <alex@alexcrichton.com>
   Repository: https://github.com/bytecodealliance/wit-bindgen
-- zbus 6.11.0 | MIT | [L140]
+- zbus 6.12.0 | MIT | [L140]
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
   Repository: https://github.com/z-galaxy/zbus/
-- zbus_macros 6.11.0 | MIT | [L140]
+- zbus_macros 6.12.0 | MIT | [L140]
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
   Repository: https://github.com/z-galaxy/zbus/
-- zbus_utils 6.2.1 | MIT | [L140]
+- zbus_utils 6.3.0 | MIT | [L140]
   Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
   Repository: https://github.com/z-galaxy/zbus/
 - zcheapstr 1.4.0 | MIT | [L042]

@@ -32,18 +32,77 @@ pub fn codex_programm() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(STANDARD_CODEX))
 }
 
-/// Loest ein Programm zu einem absoluten, kanonischen Pfad auf: enthaelt der
-/// Name einen `/`, gilt er als Pfad, sonst wird `PATH` durchsucht.
+/// Resolves a program to an absolute canonical file path using only `path_env`.
+///
+/// Paths containing a separator or absolute paths are canonicalized directly without searching
+/// `path_env`. Pure helper without user-directory fallbacks; see
+/// [`programm_aufloesen_mit_rueckfall`] and [`programm_aufloesen_im_system`].
 pub fn programm_aufloesen(programm: &Path, path_env: Option<&OsStr>) -> Option<PathBuf> {
+    programm_aufloesen_mit_rueckfall(programm, path_env, None)
+}
+
+/// Resolves a program to an absolute canonical file path, checking `path_env` first and then
+/// standard user binary directories under `home` for bare program names.
+///
+/// # Precedence and invariants
+/// - Explicit paths (absolute or with path separators) are canonicalized directly and never
+///   fall back to `path_env` or `home`.
+/// - Bare names search `path_env` first, then `$HOME/.local/bin`, `$HOME/bin`, and
+///   `$HOME/.cargo/bin` (plus `/opt/homebrew/bin` and `/usr/local/bin` on macOS).
+/// - Returns only a canonicalized regular file path; dangling symlinks return `None`.
+pub fn programm_aufloesen_mit_rueckfall(
+    programm: &Path,
+    path_env: Option<&OsStr>,
+    home: Option<&Path>,
+) -> Option<PathBuf> {
     let kandidat = if programm.components().count() > 1 || programm.is_absolute() {
         programm.to_path_buf()
     } else {
-        let path = path_env?;
-        std::env::split_paths(path)
-            .map(|verzeichnis| verzeichnis.join(programm))
-            .find(|pfad| pfad.is_file())?
+        let in_path = path_env.and_then(|path| {
+            std::env::split_paths(path)
+                .map(|verzeichnis| verzeichnis.join(programm))
+                .find(|pfad| pfad.is_file())
+        });
+        in_path.or_else(|| {
+            let home = home?;
+            #[cfg(not(target_os = "macos"))]
+            let rueckfall = [
+                home.join(".local/bin"),
+                home.join("bin"),
+                home.join(".cargo/bin"),
+            ];
+            #[cfg(target_os = "macos")]
+            let rueckfall = [
+                home.join(".local/bin"),
+                home.join("bin"),
+                home.join(".cargo/bin"),
+                PathBuf::from("/opt/homebrew/bin"),
+                PathBuf::from("/usr/local/bin"),
+            ];
+            rueckfall
+                .into_iter()
+                .map(|verzeichnis| verzeichnis.join(programm))
+                .find(|pfad| pfad.is_file())
+        })?
     };
     std::fs::canonicalize(kandidat).ok().filter(|p| p.is_file())
+}
+
+/// Resolves a program against the current process `PATH` with standard user binary fallbacks.
+///
+/// In library unit tests (`cfg!(test)`), `HOME` is ignored so tests never pick up developer-host
+/// binaries unexpectedly.
+pub fn programm_aufloesen_im_system(programm: &Path) -> Option<PathBuf> {
+    let path_env = std::env::var_os("PATH");
+    let home = if cfg!(test) {
+        None
+    } else {
+        std::env::var_os("HOME")
+            .filter(|w| !w.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    programm_aufloesen_mit_rueckfall(programm, path_env.as_deref(), home.as_deref())
 }
 
 /// Prueft die ganze Pfadkette vom Wurzelverzeichnis bis zur Datei (`pfad` ist kanonisch, ohne
@@ -799,6 +858,107 @@ mod tests {
         assert_eq!(gefunden, std::fs::canonicalize(&echt).unwrap());
         assert!(programm_aufloesen(Path::new("gibts-nicht"), Some(&path)).is_none());
         assert!(programm_aufloesen(&echt, None).is_some());
+    }
+
+    #[test]
+    fn programm_aufloesen_mit_rueckfall_nutzt_user_bin_nach_path() {
+        let basis = tempfile::tempdir().unwrap();
+        let path_dir = basis.path().join("path");
+        let home = basis.path().join("home");
+        let local_bin = home.join(".local/bin");
+        let user_bin = home.join("bin");
+        let cargo_bin = home.join(".cargo/bin");
+        let versions = home.join(".local/share/claude/versions/1.0");
+        for dir in [&path_dir, &local_bin, &user_bin, &cargo_bin, &versions] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let path_env = std::env::join_paths([&path_dir]).unwrap();
+
+        // Symlinked binary in ~/.local/bin resolves canonically when missing from PATH.
+        let claude_real = versions.join("claude");
+        std::fs::write(&claude_real, "#!/bin/sh\n").unwrap();
+        std::os::unix::fs::symlink(&claude_real, local_bin.join("claude")).unwrap();
+        assert_eq!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("claude"),
+                Some(&path_env),
+                Some(&home)
+            ),
+            Some(std::fs::canonicalize(&claude_real).unwrap())
+        );
+
+        // PATH takes precedence over ~/.local/bin.
+        let claude_in_path = path_dir.join("claude");
+        std::fs::write(&claude_in_path, "#!/bin/sh\n").unwrap();
+        assert_eq!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("claude"),
+                Some(&path_env),
+                Some(&home)
+            ),
+            Some(std::fs::canonicalize(&claude_in_path).unwrap())
+        );
+
+        // ~/bin and ~/.cargo/bin fallbacks work when missing from PATH.
+        let helper_bin = user_bin.join("my-bin-tool");
+        std::fs::write(&helper_bin, "#!/bin/sh\n").unwrap();
+        assert_eq!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("my-bin-tool"),
+                Some(&path_env),
+                Some(&home)
+            ),
+            Some(std::fs::canonicalize(&helper_bin).unwrap())
+        );
+        let cargo_tool = cargo_bin.join("my-cargo-tool");
+        std::fs::write(&cargo_tool, "#!/bin/sh\n").unwrap();
+        assert_eq!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("my-cargo-tool"),
+                Some(&path_env),
+                Some(&home)
+            ),
+            Some(std::fs::canonicalize(&cargo_tool).unwrap())
+        );
+
+        // Dangling symlink returns None.
+        std::os::unix::fs::symlink(home.join("missing"), local_bin.join("dangling")).unwrap();
+        assert!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("dangling"),
+                Some(&path_env),
+                Some(&home)
+            )
+            .is_none()
+        );
+
+        // Explicit path with separator does NOT fall back to ~/.local/bin.
+        assert!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("./claude"),
+                Some(&path_env),
+                Some(&home)
+            )
+            .is_none()
+        );
+        assert!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("/nonexistent/claude"),
+                Some(&path_env),
+                Some(&home)
+            )
+            .is_none()
+        );
+
+        // home: None does not fall back.
+        assert!(
+            super::programm_aufloesen_mit_rueckfall(
+                Path::new("my-bin-tool"),
+                Some(&path_env),
+                None
+            )
+            .is_none()
+        );
     }
 
     fn ereignis(ts: &str, payload: Payload) -> Ereignis {

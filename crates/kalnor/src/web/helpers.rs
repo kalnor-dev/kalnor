@@ -953,10 +953,6 @@ pub(super) fn pruefe_cwd(wert: &str, home: &Path, daten: &Path) -> Result<PathBu
     Ok(kanonisch)
 }
 
-pub(super) fn umgebung_gesetzt(variable: &str) -> bool {
-    std::env::var(variable).is_ok_and(|wert| !wert.is_empty())
-}
-
 pub(super) fn zufalls_hex(anzahl_bytes: usize) -> Result<String, WebFehler> {
     Ok(kalnor_security::crypto::random_hex(anzahl_bytes)?)
 }
