@@ -433,7 +433,7 @@ pub fn cli_programm_gefunden(backend: &str) -> Option<PathBuf> {
         "agy" => crate::agy::agy_programm(),
         _ => return None,
     };
-    crate::codex::programm_aufloesen(&programm, std::env::var_os("PATH").as_deref())
+    crate::codex::programm_aufloesen_im_system(&programm)
 }
 
 struct ZeileErgebnis {
@@ -555,9 +555,9 @@ fn anbieter_zeile(
     let herkunft = backend.herkunft();
     let eingebettet = herkunft == Some(Herkunft::Eingebettet);
     let variable = a.schluessel_variable().map(str::to_owned);
-    let gesetzt = variable
-        .as_deref()
-        .is_none_or(|v| crate::konfig::anbieter_schluessel(v).is_some());
+    let gesetzt = a.schluessel_variable().is_none()
+        || a.schluessel_aufloesen(herkunft.unwrap_or(Herkunft::Konfig))
+            .is_some();
     let ueberschreibung = if eingebettet {
         kontingente::ueberschreibung_variable(id)
     } else {
@@ -916,8 +916,7 @@ struct ServerZeile {
 /// ausgefuehrt).
 fn installierte_server() -> Vec<(&'static str, &'static str)> {
     let mut aus = Vec::new();
-    let path = std::env::var_os("PATH");
-    if crate::codex::programm_aufloesen(Path::new("ollama"), path.as_deref()).is_some() {
+    if crate::codex::programm_aufloesen_im_system(Path::new("ollama")).is_some() {
         aus.push(("ollama", "ollama"));
     }
     if std::env::var_os("HOME")
@@ -929,7 +928,7 @@ fn installierte_server() -> Vec<(&'static str, &'static str)> {
     if Path::new("/usr/bin/llama-server").is_file() {
         aus.push(("llamacpp", "llama-server"));
     }
-    if crate::codex::programm_aufloesen(Path::new("strata"), path.as_deref()).is_some() {
+    if crate::codex::programm_aufloesen_im_system(Path::new("strata")).is_some() {
         aus.push(("strata", "strata"));
     }
     aus

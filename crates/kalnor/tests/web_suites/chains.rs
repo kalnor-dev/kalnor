@@ -2477,6 +2477,60 @@ fn backends_startable_folgt_bei_claude_und_codex_der_pfad_aufloesung() {
 }
 
 #[test]
+fn backends_startable_liest_keys_env_und_local_bin_rueckfall() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
+    let secrets_dir = home.join(".config/kalnor/secrets");
+    std::fs::create_dir_all(&secrets_dir).unwrap();
+    let keys_env = secrets_dir.join("keys.env");
+    std::fs::write(
+        &keys_env,
+        "DEEPSEEK_API_KEY=ds-test-key\nOPENROUTER_API_KEY=or-test-key\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&keys_env, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+    // Place claude as a symlink in ~/.local/bin, excluded from PATH, without KALNOR_CLAUDE_BIN.
+    let versions_dir = home.join(".local/share/claude/versions/1.0");
+    let local_bin = home.join(".local/bin");
+    let empty_path = home.join("empty-path");
+    std::fs::create_dir_all(&versions_dir).unwrap();
+    std::fs::create_dir_all(&local_bin).unwrap();
+    std::fs::create_dir_all(&empty_path).unwrap();
+    let claude_real = versions_dir.join("claude");
+    std::fs::write(&claude_real, "#!/bin/sh\necho 'claude 1.0.0'\n").unwrap();
+    std::fs::set_permissions(&claude_real, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::os::unix::fs::symlink(&claude_real, local_bin.join("claude")).unwrap();
+
+    let mut server = server_starten(
+        &daten,
+        &home,
+        &[
+            ("PATH", empty_path.to_str().unwrap()),
+            ("KALNOR_CLAUDE_BIN", ""),
+        ],
+    );
+    let cookie = anmelden(&server);
+    let liste = json_antwort(get_cookie(&server, &cookie, "/api/backends"));
+    let finde = |name: &str| {
+        liste
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["backend"] == name)
+            .cloned()
+    };
+    assert_eq!(finde("deepseek").unwrap()["startable"], true);
+    assert_eq!(finde("openrouter").unwrap()["startable"], true);
+    assert_eq!(finde("claude").unwrap()["startable"], true);
+    assert_eq!(finde("kimi").unwrap()["startable"], false);
+    assert_eq!(finde("kimi").unwrap()["reason"], "KIMI_API_KEY missing");
+    assert!(finde("openai").is_none());
+    server.stoppen();
+}
+
+#[test]
 fn einstellungen_pruefung_hat_mindestabstand_je_backend() {
     let (_verzeichnis, daten, _cwd, home) = neues_umfeld();
     let fake = gemeinsam::FakeHttp::starten(vec![(

@@ -2135,7 +2135,7 @@ fn pruefe_target_optionen(backend: Backend, args: &RunArgs, spec: &str) -> Resul
 
 /// Loest das Programm eines Backends zu einem absoluten, kanonischen Pfad auf.
 fn programm_pruefen(programm: &Path, name: &str) -> Result<PathBuf, Fehler> {
-    codex::programm_aufloesen(programm, std::env::var_os("PATH").as_deref()).ok_or_else(|| {
+    codex::programm_aufloesen_im_system(programm).ok_or_else(|| {
         Fehler::Bedienung(format!(
             "run: {name} binary not found: {}",
             programm.display()

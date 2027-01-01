@@ -237,11 +237,19 @@ fn backend_meta(
         }
         Backend::Anbieter(_) => {
             let (anbieter, klasse_text) = anbieter_texte(backend);
-            let variable = backend
-                .eintrag()
+            let eintrag = backend.eintrag();
+            let herkunft = backend
+                .herkunft()
+                .unwrap_or(crate::anbieter::Herkunft::Konfig);
+            let variable = eintrag
                 .and_then(|a| a.schluessel_variable())
                 .unwrap_or_default();
-            let startbar = variable.is_empty() || super::umgebung_gesetzt(variable);
+            let startbar = match eintrag {
+                Some(a) if a.schluessel_variable().is_some() => {
+                    a.schluessel_aufloesen(herkunft).is_some()
+                }
+                _ => true,
+            };
             (
                 anbieter,
                 klasse_text,
